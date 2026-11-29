@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -192,7 +193,7 @@ fun LyricsSheet(
                         "Track favourite",
                         onToggleLike
                     )
-                    GlassIcon(Icons.Filled.MoreHoriz, "Track menu", { showEditor = !showEditor })
+                    GlassIcon(Icons.Filled.Close, "Close lyrics", onDismiss)
                 }
 
                 Column(
@@ -388,7 +389,8 @@ fun LyricsSheet(
                         GlassIcon(
                             if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                             "Repeat",
-                            onCycleRepeat
+                            onCycleRepeat,
+                            active = playbackState.repeatMode > 0
                         )
                         GlassIcon(Icons.Filled.QueueMusic, "Queue", onOpenQueue)
                     }
@@ -403,13 +405,20 @@ private fun GlassIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     onClick: () -> Unit,
-    primary: Boolean = false
+    primary: Boolean = false,
+    active: Boolean = false
 ) {
     Box(
         modifier = Modifier
             .size(if (primary) 58.dp else 42.dp)
             .clip(CircleShape)
-            .background(if (primary) Color.White else Color.White.copy(alpha = 0.07f))
+            .background(
+                when {
+                    primary -> Color.White
+                    active -> Color(0xFF8D1748).copy(alpha = 0.72f)
+                    else -> Color.White.copy(alpha = 0.07f)
+                }
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
