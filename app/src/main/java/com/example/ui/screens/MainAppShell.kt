@@ -775,6 +775,7 @@ fun MainAppShell(
                         lyrics = lyrics,
                         parsedLines = parsedLrc,
                         positionMs = playbackState.positionMs,
+                        playbackState = playbackState,
                         isFetching = isFetchingLyrics,
                         searchResults = lrcSearchResults,
                         onDismiss = { showLyricsSheet = false },
