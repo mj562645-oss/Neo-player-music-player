@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +84,7 @@ fun LyricsSheet(
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onToggleLike: () -> Unit,
     onAutoFetchLrcLib: () -> Unit,
     onSearchLrcLib: (String) -> Unit,
     onApplyCandidate: (LrcLibResponse) -> Unit,
@@ -177,7 +179,7 @@ fun LyricsSheet(
                     GlassIcon(
                         if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         "Track favourite",
-                        {}
+                        onToggleLike
                     )
                     GlassIcon(Icons.Filled.MoreHoriz, "Track menu", { showEditor = !showEditor })
                 }
