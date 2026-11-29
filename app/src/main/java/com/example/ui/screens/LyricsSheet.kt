@@ -25,6 +25,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -65,7 +71,9 @@ import com.example.data.media.LrcLine
 import com.example.data.media.LrcParser
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.NeoAlbumArtwork
+import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.tabularNumericStyle
 
@@ -84,6 +92,10 @@ fun LyricsSheet(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenQueue: () -> Unit,
     onAutoFetchLrcLib: () -> Unit,
     onSearchLrcLib: (String) -> Unit,
     onApplyCandidate: (LrcLibResponse) -> Unit,
@@ -117,14 +129,14 @@ fun LyricsSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xF20A1119), Color(0xF5101822), Color(0xF2081118))
-                    )
-                )
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
+            AmbientChromaticCanvas(
+                modifier = Modifier.fillMaxSize(),
+                artworkUri = track?.artworkUri,
+                forceNowPlayingArtwork = true
+            )
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -133,7 +145,7 @@ fun LyricsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    GlassIcon(Icons.Filled.Lyrics, "Close lyrics", onDismiss)
+                    GlassIcon(Icons.Filled.KeyboardArrowDown, "Close lyrics", onDismiss)
                     Text(
                         "Synchronized Lyrics",
                         modifier = Modifier.weight(1f),
@@ -188,7 +200,7 @@ fun LyricsSheet(
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color.White.copy(alpha = 0.075f))
+                        .liquidGlass(shape = RoundedCornerShape(26.dp))
                         .padding(16.dp)
                 ) {
                     if (showSearch) {
@@ -363,6 +375,8 @@ fun LyricsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
+                        GlassIcon(Icons.Filled.Equalizer, "Equalizer", onOpenEqualizer)
+                        GlassIcon(Icons.Filled.Shuffle, "Shuffle", onToggleShuffle)
                         GlassIcon(Icons.Filled.SkipPrevious, "Previous track", onPrevious)
                         GlassIcon(
                             if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -371,6 +385,12 @@ fun LyricsSheet(
                             primary = true
                         )
                         GlassIcon(Icons.Filled.SkipNext, "Next track", onNext)
+                        GlassIcon(
+                            if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            "Repeat",
+                            onCycleRepeat
+                        )
+                        GlassIcon(Icons.Filled.QueueMusic, "Queue", onOpenQueue)
                     }
                 }
             }
