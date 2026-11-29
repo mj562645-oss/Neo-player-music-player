@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -172,10 +174,12 @@ fun LiquidGlassCard(
         )
     } else baseModifier
 
-    Box(
-        modifier = clickableModifier.padding(contentPadding),
-        content = content
-    )
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = clickableModifier.padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -203,18 +207,22 @@ fun LiquidGlassButton(
         Modifier.liquidGlass(shape = shape)
     }
 
-    Row(
-        modifier = modifier
-            .then(bgModifier)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = if (isPrimary) Color.White else neo.palette.accent),
-                onClick = onClick
-            )
-            .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalContentColor provides if (isPrimary) Color.White else MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = modifier
+                .then(bgModifier)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = if (isPrimary) Color.White else neo.palette.accent),
+                    onClick = onClick
+                )
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -236,21 +244,25 @@ fun LiquidGlassChip(
     } else {
         modifier.liquidGlass(shape = shape)
     }
-    Row(
-        modifier = mod
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    CompositionLocalProvider(
+        LocalContentColor provides if (selected) Color.White else MaterialTheme.colorScheme.onSurface
     ) {
-        if (leadingIcon != null) {
-            leadingIcon()
-            Spacer(Modifier.width(6.dp))
+        Row(
+            modifier = mod
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onClick
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+                Spacer(Modifier.width(6.dp))
+            }
+            content()
         }
-        content()
     }
 }
 

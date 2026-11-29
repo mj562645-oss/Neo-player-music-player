@@ -79,7 +79,8 @@ fun NeoDrawerContent(
 
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
-        drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+        drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        drawerContentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier

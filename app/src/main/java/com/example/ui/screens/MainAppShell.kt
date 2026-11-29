@@ -307,6 +307,7 @@ fun MainAppShell(
                     if (isWideScreen) {
                         NavigationRail(
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxHeight().statusBarsPadding()
                         ) {
                             DockTab.entries.forEach { tab ->
@@ -328,6 +329,7 @@ fun MainAppShell(
 
                     Scaffold(
                         containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             if (!currentRouteName.contains("SearchRoute")) {
