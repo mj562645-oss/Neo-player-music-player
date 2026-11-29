@@ -261,7 +261,8 @@ fun NowPlayingScreen(
             // Cover Art or Spinning Vinyl with live swipe follow
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.84f)
+                    .fillMaxWidth(0.72f)
+                    .widthIn(max = 430.dp)
                     .aspectRatio(1f)
                     .graphicsLayer {
                         translationX = animatedSwipeX
@@ -320,7 +321,7 @@ fun NowPlayingScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track?.title ?: "No Track Selected",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
