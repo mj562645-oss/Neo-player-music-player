@@ -277,6 +277,12 @@ fun NowPlayingScreen(
                     .fillMaxWidth(0.90f)
                     .widthIn(max = 320.dp)
                     .aspectRatio(1f)
+                    .liquidGlass(
+                        shape = RoundedCornerShape(30.dp),
+                        style = GlassStyle.CLEAR,
+                        highlightBorder = true
+                    )
+                    .padding(5.dp)
                     .graphicsLayer {
                         translationX = animatedSwipeX
                         rotationZ = (animatedSwipeX / 28f).coerceIn(-7f, 7f)
@@ -328,7 +334,10 @@ fun NowPlayingScreen(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(24.dp), style = GlassStyle.FROSTED)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -390,6 +399,12 @@ fun NowPlayingScreen(
             Spacer(Modifier.height(14.dp))
 
             // Seek Slider & Tabular Timestamps
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(22.dp), style = GlassStyle.CLEAR)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
             Slider(
                 value = currentFraction,
                 onValueChange = {
@@ -428,17 +443,24 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             // Transport Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(28.dp), style = GlassStyle.FROSTED)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onToggleShuffle,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .liquidGlass(shape = CircleShape, style = if (playbackState.shuffleEnabled) GlassStyle.TINTED else GlassStyle.CLEAR)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
@@ -450,7 +472,9 @@ fun NowPlayingScreen(
 
                 IconButton(
                     onClick = onPrevious,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier
+                        .size(52.dp)
+                        .liquidGlass(shape = CircleShape, style = GlassStyle.CLEAR)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
@@ -487,7 +511,9 @@ fun NowPlayingScreen(
 
                 IconButton(
                     onClick = onNext,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier
+                        .size(52.dp)
+                        .liquidGlass(shape = CircleShape, style = GlassStyle.CLEAR)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
@@ -500,10 +526,9 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.25f)
-                            else Color.Transparent
+                        .liquidGlass(
+                            shape = CircleShape,
+                            style = if (playbackState.repeatMode > 0) GlassStyle.TINTED else GlassStyle.CLEAR
                         )
                         .clickable(onClick = onCycleRepeat),
                     contentAlignment = Alignment.Center
@@ -521,7 +546,10 @@ fun NowPlayingScreen(
 
             // Volume Control Row
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(20.dp), style = GlassStyle.CLEAR)
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -547,8 +575,11 @@ fun NowPlayingScreen(
 
             // Bottom Quick Utility Row: Lyrics | EQ | Queue | More
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(22.dp), style = GlassStyle.FROSTED)
+                    .padding(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 UtilityPill(
                     icon = Icons.Filled.Lyrics,
@@ -596,7 +627,10 @@ private fun UtilityPill(
 ) {
     Row(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .liquidGlass(
+                shape = RoundedCornerShape(16.dp),
+                style = GlassStyle.CLEAR
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
