@@ -277,12 +277,6 @@ fun NowPlayingScreen(
                     .fillMaxWidth(0.90f)
                     .widthIn(max = 320.dp)
                     .aspectRatio(1f)
-                    .liquidGlass(
-                        shape = RoundedCornerShape(30.dp),
-                        style = GlassStyle.CLEAR,
-                        highlightBorder = true
-                    )
-                    .padding(5.dp)
                     .graphicsLayer {
                         translationX = animatedSwipeX
                         rotationZ = (animatedSwipeX / 28f).coerceIn(-7f, 7f)
@@ -336,8 +330,7 @@ fun NowPlayingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(24.dp), style = GlassStyle.FROSTED)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -402,8 +395,7 @@ fun NowPlayingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(22.dp), style = GlassStyle.CLEAR)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 2.dp)
             ) {
             Slider(
                 value = currentFraction,
@@ -451,8 +443,7 @@ fun NowPlayingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(28.dp), style = GlassStyle.FROSTED)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -460,7 +451,7 @@ fun NowPlayingScreen(
                     onClick = onToggleShuffle,
                     modifier = Modifier
                         .size(48.dp)
-                        .liquidGlass(shape = CircleShape, style = if (playbackState.shuffleEnabled) GlassStyle.TINTED else GlassStyle.CLEAR)
+                        .then(if (playbackState.shuffleEnabled) Modifier.liquidGlass(shape = CircleShape, style = GlassStyle.TINTED) else Modifier)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
@@ -474,7 +465,6 @@ fun NowPlayingScreen(
                     onClick = onPrevious,
                     modifier = Modifier
                         .size(52.dp)
-                        .liquidGlass(shape = CircleShape, style = GlassStyle.CLEAR)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
@@ -513,7 +503,6 @@ fun NowPlayingScreen(
                     onClick = onNext,
                     modifier = Modifier
                         .size(52.dp)
-                        .liquidGlass(shape = CircleShape, style = GlassStyle.CLEAR)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
@@ -548,8 +537,7 @@ fun NowPlayingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(20.dp), style = GlassStyle.CLEAR)
-                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -577,8 +565,7 @@ fun NowPlayingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(22.dp), style = GlassStyle.FROSTED)
-                    .padding(7.dp),
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 UtilityPill(
@@ -627,10 +614,7 @@ private fun UtilityPill(
 ) {
     Row(
         modifier = modifier
-            .liquidGlass(
-                shape = RoundedCornerShape(16.dp),
-                style = GlassStyle.CLEAR
-            )
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
