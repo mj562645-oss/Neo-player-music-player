@@ -161,7 +161,7 @@ fun LyricsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color.White.copy(alpha = 0.085f))
+                        .liquidGlass(shape = RoundedCornerShape(22.dp))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -354,7 +354,7 @@ fun LyricsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White.copy(alpha = 0.09f))
+                        .liquidGlass(shape = RoundedCornerShape(24.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Slider(
