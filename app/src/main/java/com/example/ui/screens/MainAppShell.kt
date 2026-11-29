@@ -779,6 +779,7 @@ fun MainAppShell(
                         onTogglePlayPause = playerViewModel::togglePlayPause,
                         onPrevious = playerViewModel::skipPrevious,
                         onNext = playerViewModel::skipNext,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
                         isFetching = isFetchingLyrics,
                         searchResults = lrcSearchResults,
                         onDismiss = { showLyricsSheet = false },
