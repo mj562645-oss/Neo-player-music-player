@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,6 +163,7 @@ fun LyricsSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .liquidGlass(shape = RoundedCornerShape(22.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -202,6 +204,7 @@ fun LyricsSheet(
                         .weight(1f)
                         .clip(RoundedCornerShape(26.dp))
                         .liquidGlass(shape = RoundedCornerShape(26.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(26.dp))
                         .padding(16.dp)
                 ) {
                     if (showSearch) {
@@ -355,6 +358,7 @@ fun LyricsSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .liquidGlass(shape = RoundedCornerShape(24.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Slider(
@@ -441,6 +445,7 @@ private fun MiniAction(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.075f))
+            .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
