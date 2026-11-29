@@ -95,6 +95,7 @@ import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 
@@ -467,8 +468,11 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size((68 * playScale).dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            style = GlassStyle.TINTED,
+                            highlightBorder = true
+                        )
                         .clickable(onClick = onTogglePlayPause)
                         .testTag("now_playing_play_pause_button"),
                     contentAlignment = Alignment.Center
@@ -476,7 +480,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        tint = Color(0xFF0B0C10),
+                        tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
                 }
