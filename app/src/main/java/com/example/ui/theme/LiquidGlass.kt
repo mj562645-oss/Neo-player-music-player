@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -69,15 +70,15 @@ fun Modifier.liquidGlass(
             if (neo.isDark) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF1D202B).copy(alpha = 0.72f),
-                        Color(0xFF12141B).copy(alpha = 0.80f)
+                        Color(0xFF343B4B).copy(alpha = 0.58f),
+                        Color(0xFF10141E).copy(alpha = 0.68f)
                     )
                 )
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.78f),
-                        Color(0xFFF0F2F8).copy(alpha = 0.84f)
+                        Color.White.copy(alpha = 0.64f),
+                        Color(0xFFE8EDF7).copy(alpha = 0.72f)
                     )
                 )
             }
@@ -86,15 +87,15 @@ fun Modifier.liquidGlass(
             if (neo.isDark) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.03f)
+                        Color.White.copy(alpha = 0.13f),
+                        Color.White.copy(alpha = 0.055f)
                     )
                 )
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.45f),
-                        Color.White.copy(alpha = 0.25f)
+                        Color.White.copy(alpha = 0.52f),
+                        Color.White.copy(alpha = 0.30f)
                     )
                 )
             }
@@ -102,8 +103,8 @@ fun Modifier.liquidGlass(
         GlassStyle.TINTED -> {
             Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (neo.isDark) 0.20f else 0.14f),
-                    (if (neo.isDark) Color(0xFF12141B) else Color.White).copy(alpha = 0.82f)
+                    accent.copy(alpha = if (neo.isDark) 0.26f else 0.20f),
+                    (if (neo.isDark) Color(0xFF121722) else Color.White).copy(alpha = if (neo.isDark) 0.68f else 0.72f)
                 )
             )
         }
@@ -137,7 +138,15 @@ fun Modifier.liquidGlass(
     val phaserState = LocalGlassPhaserState.current
     val phaserMode = neo.glassPhaserMode
 
+    val elevation = when (resolvedStyle) {
+        GlassStyle.FROSTED -> 12.dp
+        GlassStyle.CLEAR -> 8.dp
+        GlassStyle.TINTED -> 10.dp
+        GlassStyle.SOLID -> 4.dp
+    }
+
     this
+        .shadow(elevation = elevation, shape = resolvedShape, clip = false)
         .clip(resolvedShape)
         .background(brush = surfaceBrush, shape = resolvedShape)
         .border(BorderStroke(borderWidth, rimBrush), shape = resolvedShape)
@@ -181,6 +190,22 @@ fun Modifier.liquidGlass(
                     end = Offset(size.width * 0.96f, 1f),
                     strokeWidth = if (phaserActive) 2f else 1.5f
                 )
+
+                // A restrained lower refraction rim gives the surface a second optical edge.
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            accent.copy(alpha = if (neo.isDark) 0.13f else 0.08f),
+                            Color.White.copy(alpha = if (neo.isDark) 0.10f else 0.24f),
+                            Color.Transparent
+                        )
+                    ),
+                    start = Offset(size.width * 0.10f, size.height - 1f),
+                    end = Offset(size.width * 0.90f, size.height - 1f),
+                    strokeWidth = 1f
+                )
+
             }
         }
 }
