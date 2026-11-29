@@ -67,9 +67,9 @@
                     android:paddingTop="3dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="3dp"
-                    android:text="PAUSED"
+                    android:text="@string/widget_status_paused"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -87,7 +87,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Neo Player"
+                android:text="@string/app_name"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -99,7 +99,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Tap to browse music"
+                android:text="@string/widget_default_subtitle"
                 android:textColor="#CCFFFFFF"
                 android:textSize="11sp" />
         </LinearLayout>

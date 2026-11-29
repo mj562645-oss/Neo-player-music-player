@@ -48,18 +48,29 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
-                <LinearLayout
+                <RelativeLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_height="wrap_content">
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_library"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:background="@drawable/widget_badge_pill"
+                        android:contentDescription="@string/action_open_library"
+                        android:padding="6dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_library" />
 
                     <TextView
                         android:id="@+id/widget_album"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
                         android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
+                        android:layout_toStartOf="@id/widget_btn_library"
                         android:background="@drawable/widget_badge_pill"
                         android:ellipsize="end"
                         android:maxLines="1"
@@ -67,21 +78,11 @@
                         android:paddingTop="3dp"
                         android:paddingEnd="9dp"
                         android:paddingBottom="3dp"
-                        android:text="Local Library"
+                        android:text="@string/widget_default_album"
                         android:textColor="#E6FFFFFF"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
-
-                    <ImageButton
-                        android:id="@+id/widget_btn_library"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:background="@drawable/widget_badge_pill"
-                        android:contentDescription="@string/action_open_library"
-                        android:padding="6dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_widget_library" />
-                </LinearLayout>
+                </RelativeLayout>
 
                 <TextView
                     android:id="@+id/widget_title"
@@ -90,7 +91,7 @@
                     android:layout_marginTop="6dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Neo Player"
+                    android:text="@string/app_name"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -102,7 +103,7 @@
                     android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Tap to browse music"
+                    android:text="@string/widget_default_subtitle"
                     android:textColor="#CCFFFFFF"
                     android:textSize="12sp" />
             </LinearLayout>

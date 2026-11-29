@@ -272,7 +272,12 @@ fun NowPlayingScreen(
             ) {
                 GlassmorphicPhaserHalo(
                     isPlaying = playbackState.isPlaying,
-                    modifier = Modifier.fillMaxSize(1.15f)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.15f
+                            scaleY = 1.15f
+                        }
                 )
                 if (artworkMode == ArtworkMode.SPINNING_VINYL) {
                     SpinningVinylView(

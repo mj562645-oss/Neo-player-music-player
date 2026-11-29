@@ -4,10 +4,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -156,7 +159,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val action = intent?.action
+        val isWidgetAction = action?.startsWith("com.example.playback.ACTION_WIDGET_") == true
+        if (isWidgetAction && !player.isPlaying) {
+            ensureTemporaryForeground()
+        }
+        when (action) {
             ACTION_WIDGET_TOGGLE_LIKE -> handleToggleLike()
             ACTION_WIDGET_CYCLE_REPEAT -> handleCycleRepeat()
             ACTION_WIDGET_TOGGLE_SHUFFLE -> {
@@ -178,6 +186,8 @@ class PlaybackService : MediaSessionService() {
                                 player.setMediaItems(tracks.map { it.toMediaItem() })
                                 player.prepare()
                                 player.play()
+                            } else {
+                                stopTemporaryForegroundIfIdle()
                             }
                         }
                     } else {
@@ -190,7 +200,31 @@ class PlaybackService : MediaSessionService() {
                 if (player.hasNextMediaItem()) player.seekToNextMediaItem()
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        val result = super.onStartCommand(intent, flags, startId)
+        if (isWidgetAction && action != ACTION_WIDGET_PLAY_PAUSE && !player.playWhenReady) {
+            stopTemporaryForegroundIfIdle()
+        }
+        return result
+    }
+
+    private fun ensureTemporaryForeground() {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_note)
+            .setContentTitle(currentTrackEntity?.title ?: getString(R.string.app_name))
+            .setContentText(currentTrackEntity?.artist ?: getString(R.string.widget_default_subtitle))
+            .setSilent(true)
+            .setOngoing(false)
+            .build()
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else 0
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+    }
+
+    private fun stopTemporaryForegroundIfIdle() {
+        if (!player.playWhenReady && !player.isPlaying) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {

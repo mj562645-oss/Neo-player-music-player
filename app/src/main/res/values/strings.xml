@@ -17,4 +17,7 @@
     <string name="action_play_pause">Play or Pause</string>
     <string name="action_next">Next Track</string>
     <string name="action_open_library">Open Library</string>
+    <string name="widget_default_subtitle">Tap to browse music</string>
+    <string name="widget_status_paused">PAUSED</string>
+    <string name="widget_default_album">Local Library</string>
 </resources>
