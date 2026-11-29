@@ -1,0 +1,251 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+data class QueueTrackRow(
+    val queueId: Long,
+    val position: Int,
+    val trackId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val contentUri: String,
+    val artworkUri: String?,
+    val isFavourite: Boolean,
+    val dominantColorArgb: Int,
+    val secondaryColorArgb: Int
+)
+
+@Dao
+interface TrackDao {
+    @Query("SELECT * FROM tracks ORDER BY dateAdded DESC")
+    fun observeAllTracks(): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks ORDER BY dateAdded DESC")
+    suspend fun getAllTracksOnce(): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks WHERE id = :id LIMIT 1")
+    suspend fun getTrackById(id: Long): TrackEntity?
+
+    @Query("SELECT * FROM tracks WHERE id = :id LIMIT 1")
+    fun observeTrackById(id: Long): Flow<TrackEntity?>
+
+    @Query("SELECT * FROM tracks WHERE contentUri = :uri LIMIT 1")
+    suspend fun getTrackByUri(uri: String): TrackEntity?
+
+    @Query("SELECT * FROM tracks WHERE isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
+    fun observeFavouriteTracks(): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    fun observeRecentTracks(limit: Int = 20): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
+    fun observeHeavyRotation(limit: Int = 20): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE album = :albumName ORDER BY trackNumber ASC, title ASC")
+    fun observeTracksByAlbum(albumName: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE artist = :artistName OR albumArtist = :artistName ORDER BY album ASC, trackNumber ASC")
+    fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
+
+    @Query(
+        "SELECT * FROM tracks WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' ORDER BY playCount DESC, title ASC"
+    )
+    fun searchTracks(query: String): Flow<List<TrackEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTracks(tracks: List<TrackEntity>): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrack(track: TrackEntity): Long
+
+    @Update
+    suspend fun updateTrack(track: TrackEntity)
+
+    @Query("UPDATE tracks SET isFavourite = :isFav WHERE id = :trackId")
+    suspend fun setFavourite(trackId: Long, isFav: Boolean)
+
+    @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :playedAt WHERE id = :trackId")
+    suspend fun recordPlay(trackId: Long, playedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM tracks WHERE id IN (:ids)")
+    suspend fun deleteTracksByIds(ids: List<Long>)
+
+    @Query("DELETE FROM tracks")
+    suspend fun deleteAllTracks()
+}
+
+@Dao
+interface AlbumDao {
+    @Query("SELECT * FROM albums ORDER BY title ASC")
+    fun observeAllAlbums(): Flow<List<AlbumEntity>>
+
+    @Query("SELECT * FROM albums WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY title ASC")
+    fun searchAlbums(query: String): Flow<List<AlbumEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAlbums(albums: List<AlbumEntity>)
+
+    @Query("DELETE FROM albums")
+    suspend fun deleteAllAlbums()
+}
+
+@Dao
+interface ArtistDao {
+    @Query("SELECT * FROM artists ORDER BY trackCount DESC, name ASC")
+    fun observeAllArtists(): Flow<List<ArtistEntity>>
+
+    @Query("SELECT * FROM artists WHERE isFollowed = 1 ORDER BY name ASC")
+    fun observeFollowedArtists(): Flow<List<ArtistEntity>>
+
+    @Query("SELECT * FROM artists WHERE name = :name LIMIT 1")
+    suspend fun getArtistByName(name: String): ArtistEntity?
+
+    @Query("SELECT * FROM artists WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
+    fun searchArtists(query: String): Flow<List<ArtistEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertArtists(artists: List<ArtistEntity>)
+
+    @Query("UPDATE artists SET isFollowed = :followed WHERE name = :artistName")
+    suspend fun setFollowed(artistName: String, followed: Boolean)
+
+    @Query("DELETE FROM artists")
+    suspend fun deleteAllArtists()
+}
+
+@Dao
+interface PlaylistDao {
+    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    fun observeAllPlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
+    fun observePlaylistById(playlistId: Long): Flow<PlaylistEntity?>
+
+    @Query(
+        "SELECT t.* FROM tracks t INNER JOIN playlist_track_cross_ref ref ON t.id = ref.trackId WHERE ref.playlistId = :playlistId ORDER BY ref.position ASC"
+    )
+    fun observeTracksForPlaylist(playlistId: Long): Flow<List<TrackEntity>>
+
+    @Query("SELECT COUNT(*) FROM playlist_track_cross_ref WHERE playlistId = :playlistId")
+    fun observePlaylistTrackCount(playlistId: Long): Flow<Int>
+
+    @Query("SELECT * FROM playlists WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
+    fun searchPlaylists(query: String): Flow<List<PlaylistEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Update
+    suspend fun updatePlaylist(playlist: PlaylistEntity)
+
+    @Delete
+    suspend fun deletePlaylist(playlist: PlaylistEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCrossRef(ref: PlaylistTrackCrossRef)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCrossRefs(refs: List<PlaylistTrackCrossRef>)
+
+    @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
+
+    @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId")
+    suspend fun clearPlaylistTracks(playlistId: Long)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_track_cross_ref WHERE playlistId = :playlistId")
+    suspend fun getMaxPosition(playlistId: Long): Int
+}
+
+@Dao
+interface QueueDao {
+    @Query(
+        "SELECT q.queueId, q.position, t.id AS trackId, t.title, t.artist, t.album, t.durationMs, t.contentUri, t.artworkUri, t.isFavourite, t.dominantColorArgb, t.secondaryColorArgb FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id ORDER BY q.position ASC"
+    )
+    fun observeQueue(): Flow<List<QueueTrackRow>>
+
+    @Query(
+        "SELECT t.* FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id ORDER BY q.position ASC"
+    )
+    suspend fun getQueueTracksOnce(): List<TrackEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQueueItems(items: List<QueueItemEntity>)
+
+    @Query("DELETE FROM queue_items")
+    suspend fun clearQueue()
+
+    @Query("DELETE FROM queue_items WHERE queueId = :queueId")
+    suspend fun deleteQueueItem(queueId: Long)
+
+    @Transaction
+    suspend fun replaceQueue(trackIds: List<Long>) {
+        clearQueue()
+        val now = System.currentTimeMillis()
+        insertQueueItems(
+            trackIds.mapIndexed { index, trackId ->
+                QueueItemEntity(trackId = trackId, position = index, addedAt = now)
+            }
+        )
+    }
+}
+
+@Dao
+interface LyricsDao {
+    @Query("SELECT * FROM lyrics WHERE trackId = :trackId LIMIT 1")
+    fun observeLyricsForTrack(trackId: Long): Flow<LyricsEntity?>
+
+    @Query("SELECT * FROM lyrics WHERE trackId = :trackId LIMIT 1")
+    suspend fun getLyricsForTrack(trackId: Long): LyricsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLyrics(lyrics: LyricsEntity)
+
+    @Query("DELETE FROM lyrics WHERE trackId = :trackId")
+    suspend fun deleteLyrics(trackId: Long)
+}
+
+@Dao
+interface ListeningHistoryDao {
+    @Query("SELECT * FROM listening_history ORDER BY playedAt DESC LIMIT 5000")
+    fun observeHistory(): Flow<List<ListeningHistoryEntity>>
+
+    @Query("SELECT * FROM listening_history WHERE playedAt >= :sinceMillis ORDER BY playedAt DESC")
+    fun observeHistorySince(sinceMillis: Long): Flow<List<ListeningHistoryEntity>>
+
+    @Insert
+    suspend fun insertEvent(event: ListeningHistoryEntity)
+
+    @Query("DELETE FROM listening_history")
+    suspend fun clearHistory()
+}
+
+@Dao
+interface ArtistRadarDao {
+    @Query("SELECT * FROM artist_radar ORDER BY isRead ASC, isTrending DESC, chartRank ASC, discoveredAt DESC")
+    fun observeAllRadarItems(): Flow<List<ArtistRadarEntity>>
+
+    @Query("SELECT COUNT(*) FROM artist_radar WHERE isRead = 0")
+    fun observeUnreadCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRadarItems(items: List<ArtistRadarEntity>)
+
+    @Query("UPDATE artist_radar SET isRead = 1 WHERE id = :id")
+    suspend fun markRead(id: Long)
+
+    @Query("UPDATE artist_radar SET isRead = 1")
+    suspend fun markAllRead()
+
+    @Query("DELETE FROM artist_radar")
+    suspend fun clearAll()
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Neo Player",
+  "description": "Native Android local music player with Liquid Glass design, Media3 playback, synced lyrics, equalizer, tag editor, and home-screen widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

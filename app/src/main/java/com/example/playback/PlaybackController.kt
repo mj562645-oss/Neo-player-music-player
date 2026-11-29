@@ -1,0 +1,385 @@
+package com.example.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
+import com.example.data.local.PreferencesRepository
+import com.example.data.local.QueueDao
+import com.example.data.local.TrackDao
+import com.example.data.local.TrackEntity
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SleepTimerOption(val label: String, val minutes: Int) {
+    OFF("Off", 0),
+    MIN_15("15m", 15),
+    MIN_30("30m", 30),
+    MIN_45("45m", 45),
+    MIN_60("60m", 60),
+    END_OF_TRACK("End of Track", -1)
+}
+
+data class PlaybackUiState(
+    val currentTrack: TrackEntity? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = 0, // 0=Off, 1=All, 2=One
+    val playbackSpeed: Float = 1.0f,
+    val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
+    val sleepRemainingSeconds: Int = 0,
+    val activeAudioOutput: String = "Phone Speaker",
+    val mediaVolumeRatio: Float = 0.75f
+)
+
+class PlaybackController(
+    private val context: Context,
+    private val trackDao: TrackDao,
+    private val queueDao: QueueDao,
+    private val preferencesRepository: PreferencesRepository
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var mediaController: MediaController? = null
+
+    private var tickerJob: Job? = null
+    private var sleepTimerJob: Job? = null
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private val _state = MutableStateFlow(PlaybackUiState(mediaVolumeRatio = readSystemMediaVolumeRatio()))
+    val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    fun connect() {
+        if (controllerFuture != null) return
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
+            mediaController = controller
+            controller.addListener(controllerListener)
+            syncFromController(controller)
+            startPositionTicker()
+        }, MoreExecutors.directExecutor())
+        refreshAudioOutputName()
+    }
+
+    private val controllerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying) }
+            refreshAudioOutputName()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val controller = mediaController ?: return
+            if (_state.value.sleepTimerOption == SleepTimerOption.END_OF_TRACK &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            ) {
+                controller.pause()
+                _state.update { it.copy(sleepTimerOption = SleepTimerOption.OFF, sleepRemainingSeconds = 0) }
+            }
+            syncFromController(controller)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            _state.update { it.copy(repeatMode = PlaybackService.fromExoRepeatMode(repeatMode)) }
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
+        }
+    }
+
+    private fun syncFromController(controller: MediaController) {
+        val trackId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        scope.launch {
+            val track = if (trackId != null) {
+                withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) }
+            } else null
+            _state.update {
+                it.copy(
+                    currentTrack = track,
+                    isPlaying = controller.isPlaying,
+                    positionMs = controller.currentPosition.coerceAtLeast(0L),
+                    durationMs = controller.duration.takeIf { d -> d > 0 } ?: (track?.durationMs ?: 0L),
+                    shuffleEnabled = controller.shuffleModeEnabled,
+                    repeatMode = PlaybackService.fromExoRepeatMode(controller.repeatMode),
+                    playbackSpeed = controller.playbackParameters.speed
+                )
+            }
+        }
+    }
+
+    fun refreshCurrentTrackMetadata() {
+        val controller = mediaController ?: return
+        syncFromController(controller)
+    }
+
+    private fun startPositionTicker() {
+        tickerJob?.cancel()
+        tickerJob = scope.launch {
+            while (isActive) {
+                val controller = mediaController
+                if (controller != null) {
+                    _state.update {
+                        it.copy(
+                            positionMs = controller.currentPosition.coerceAtLeast(0L),
+                            durationMs = controller.duration.takeIf { d -> d > 0 }
+                                ?: (it.currentTrack?.durationMs ?: it.durationMs),
+                            mediaVolumeRatio = readSystemMediaVolumeRatio()
+                        )
+                    }
+                }
+                delay(400L)
+            }
+        }
+    }
+
+    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) {
+        if (tracks.isEmpty()) return
+        val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                queueDao.replaceQueue(tracks.map { it.id })
+            }
+            val controller = mediaController ?: return@launch
+            controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIdx, 0L)
+            controller.prepare()
+            controller.play()
+        }
+    }
+
+    fun playSingleTrack(track: TrackEntity, allTracks: List<TrackEntity>) {
+        val idx = allTracks.indexOfFirst { it.id == track.id }
+        if (idx >= 0) {
+            playTracks(allTracks, idx)
+        } else {
+            playTracks(listOf(track), 0)
+        }
+    }
+
+    fun togglePlayPause() {
+        val controller = mediaController ?: return
+        if (controller.isPlaying) {
+            controller.pause()
+        } else {
+            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+            controller.play()
+        }
+    }
+
+    fun skipNext() {
+        val controller = mediaController ?: return
+        if (controller.hasNextMediaItem()) controller.seekToNextMediaItem()
+    }
+
+    fun skipPrevious() {
+        val controller = mediaController ?: return
+        if (controller.currentPosition > 3000L || !controller.hasPreviousMediaItem()) {
+            controller.seekTo(0L)
+        } else {
+            controller.seekToPreviousMediaItem()
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        mediaController?.seekTo(positionMs.coerceAtLeast(0L))
+        _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    fun seekRelative(deltaSeconds: Int) {
+        val controller = mediaController ?: return
+        val next = (controller.currentPosition + deltaSeconds * 1000L).coerceAtLeast(0L)
+        controller.seekTo(next)
+    }
+
+    fun toggleShuffle() {
+        val controller = mediaController ?: return
+        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+    }
+
+    fun cycleRepeat() {
+        val controller = mediaController ?: return
+        val current = PlaybackService.fromExoRepeatMode(controller.repeatMode)
+        val next = (current + 1) % 3
+        controller.repeatMode = PlaybackService.toExoRepeatMode(next)
+    }
+
+    fun toggleCurrentFavourite() {
+        val controller = mediaController
+        if (controller != null) {
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackService.COMMAND_TOGGLE_LIKE, Bundle.EMPTY),
+                Bundle.EMPTY
+            )
+        }
+        val current = _state.value.currentTrack ?: return
+        _state.update { it.copy(currentTrack = current.copy(isFavourite = !current.isFavourite)) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        mediaController?.setPlaybackSpeed(speed)
+        _state.update { it.copy(playbackSpeed = speed) }
+        scope.launch { preferencesRepository.setPlaybackSpeed(speed) }
+    }
+
+    fun setMediaVolumeRatio(ratio: Float) {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val target = (ratio.coerceIn(0f, 1f) * maxVol).toInt()
+        runCatching {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+        _state.update { it.copy(mediaVolumeRatio = ratio.coerceIn(0f, 1f)) }
+    }
+
+    fun setSleepTimer(option: SleepTimerOption) {
+        sleepTimerJob?.cancel()
+        _state.update {
+            it.copy(
+                sleepTimerOption = option,
+                sleepRemainingSeconds = if (option.minutes > 0) option.minutes * 60 else 0
+            )
+        }
+        if (option.minutes > 0) {
+            sleepTimerJob = scope.launch {
+                var remaining = option.minutes * 60
+                while (remaining > 0 && isActive) {
+                    delay(1000L)
+                    remaining--
+                    _state.update { it.copy(sleepRemainingSeconds = remaining) }
+                }
+                if (isActive) {
+                    mediaController?.pause()
+                    _state.update {
+                        it.copy(sleepTimerOption = SleepTimerOption.OFF, sleepRemainingSeconds = 0)
+                    }
+                }
+            }
+        }
+    }
+
+    fun enqueueNext(track: TrackEntity) {
+        scope.launch {
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+            val controller = mediaController
+            val currentIdx = controller?.currentMediaItemIndex ?: 0
+            val insertAt = (currentIdx + 1).coerceAtMost(currentTracks.size)
+            currentTracks.add(insertAt, track)
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
+            controller?.addMediaItem(insertAt, track.toMediaItem())
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        scope.launch {
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+            if (index !in currentTracks.indices) return@launch
+            currentTracks.removeAt(index)
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
+            mediaController?.removeMediaItem(index)
+        }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        scope.launch {
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+            if (fromIndex !in currentTracks.indices || toIndex !in currentTracks.indices) return@launch
+            val item = currentTracks.removeAt(fromIndex)
+            currentTracks.add(toIndex, item)
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
+            mediaController?.moveMediaItem(fromIndex, toIndex)
+        }
+    }
+
+    fun shuffleUpcomingQueue() {
+        scope.launch {
+            val controller = mediaController ?: return@launch
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }
+            if (currentTracks.size <= 1) return@launch
+            val currentIdx = controller.currentMediaItemIndex.coerceIn(0, currentTracks.lastIndex)
+            val head = currentTracks.subList(0, currentIdx + 1)
+            val tail = currentTracks.subList(currentIdx + 1, currentTracks.size).shuffled()
+            val updated = head + tail
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(updated.map { it.id }) }
+            val pos = controller.currentPosition
+            val wasPlaying = controller.isPlaying
+            controller.setMediaItems(updated.map { it.toMediaItem() }, currentIdx, pos)
+            if (wasPlaying) controller.play()
+        }
+    }
+
+    fun clearQueue() {
+        scope.launch {
+            withContext(Dispatchers.IO) { queueDao.clearQueue() }
+            mediaController?.clearMediaItems()
+            _state.update { it.copy(currentTrack = null, isPlaying = false, positionMs = 0L, durationMs = 0L) }
+        }
+    }
+
+    fun playQueueIndex(index: Int) {
+        val controller = mediaController ?: return
+        if (index in 0 until controller.mediaItemCount) {
+            controller.seekToDefaultPosition(index)
+            controller.play()
+        }
+    }
+
+    fun getAvailableAudioOutputs(): List<String> {
+        val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val labels = devices.mapNotNull { dev ->
+            when (dev.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET ->
+                    "Bluetooth · ${dev.productName}"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES ->
+                    "Wired Headphones"
+                AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE ->
+                    "USB Audio DAC"
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER ->
+                    "Phone Speaker"
+                else -> null
+            }
+        }.distinct()
+        return labels.ifEmpty { listOf("Phone Speaker") }
+    }
+
+    fun refreshAudioOutputName() {
+        val outputs = getAvailableAudioOutputs()
+        val preferred = outputs.firstOrNull { !it.contains("Speaker") } ?: outputs.first()
+        _state.update { it.copy(activeAudioOutput = preferred) }
+    }
+
+    private fun readSystemMediaVolumeRatio(): Float {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return (cur.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun release() {
+        tickerJob?.cancel()
+        sleepTimerJob?.cancel()
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        mediaController = null
+    }
+}

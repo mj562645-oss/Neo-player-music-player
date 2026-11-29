@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Neo Player</string>
+    <string name="widget_description">Frosted glass Neo Player controls and now playing art</string>
+    <string name="notification_channel_playback">Music Playback</string>
+    <string name="notification_channel_radar">Music Radar Alerts</string>
+    <string name="action_toggle_like">Toggle Favourite</string>
+    <string name="action_cycle_repeat">Cycle Repeat</string>
+    <string name="action_previous">Previous Track</string>
+    <string name="action_play_pause">Play or Pause</string>
+    <string name="action_next">Next Track</string>
+</resources>

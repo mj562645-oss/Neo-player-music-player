@@ -1,0 +1,56 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModelProvider
+import com.example.ui.screens.MainAppShell
+import com.example.ui.viewmodel.LibraryViewModel
+import com.example.ui.viewmodel.PlayerViewModel
+
+class MainActivity : ComponentActivity() {
+    private var openNowPlayingOnLaunch by mutableStateOf(false)
+
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        openNowPlayingOnLaunch = intent?.getBooleanExtra("open_now_playing", false) == true
+
+        val container = (application as NeoPlayerApplication).container
+        val playerViewModel = ViewModelProvider(
+            this,
+            PlayerViewModel.Factory(container)
+        )[PlayerViewModel::class.java]
+        val libraryViewModel = ViewModelProvider(
+            this,
+            LibraryViewModel.Factory(container)
+        )[LibraryViewModel::class.java]
+
+        setContent {
+            val windowSizeClass = calculateWindowSizeClass(this)
+            val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
+            MainAppShell(
+                playerViewModel = playerViewModel,
+                libraryViewModel = libraryViewModel,
+                isWideScreen = isWide,
+                initialOpenNowPlaying = openNowPlayingOnLaunch
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_now_playing", false)) {
+            openNowPlayingOnLaunch = true
+        }
+    }
+}
