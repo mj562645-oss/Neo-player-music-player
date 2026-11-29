@@ -168,6 +168,18 @@ fun NowPlayingScreen(
             artworkUri = track?.artworkUri,
             forceNowPlayingArtwork = true
         )
+        // Preserve adaptive artwork colours while keeping the reference's dark cinematic contrast.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF071018).copy(alpha = 0.24f),
+                        0.48f to Color.Transparent,
+                        1f to Color(0xFF031014).copy(alpha = 0.58f)
+                    )
+                )
+        )
 
         Column(
             modifier = Modifier
@@ -261,8 +273,8 @@ fun NowPlayingScreen(
             // Cover Art or Spinning Vinyl with live swipe follow
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.72f)
-                    .widthIn(max = 430.dp)
+                    .fillMaxWidth(0.90f)
+                    .widthIn(max = 320.dp)
                     .aspectRatio(1f)
                     .graphicsLayer {
                         translationX = animatedSwipeX
