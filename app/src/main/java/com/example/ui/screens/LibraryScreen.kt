@@ -107,7 +107,7 @@ fun LibraryScreen(
     onCreatePlaylist: () -> Unit
 ) {
     val neo = LocalNeoTheme.current
-    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val activeTab = initialTab
     var filterQuery by remember { mutableStateOf("") }
     var selectedGenre by remember { mutableStateOf("All Genres") }
     var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
@@ -222,10 +222,7 @@ fun LibraryScreen(
                     val active = tab == activeTab
                     LiquidGlassChip(
                         selected = active,
-                        onClick = {
-                            activeTab = tab
-                            onSelectTab(tab)
-                        }
+                        onClick = { onSelectTab(tab) }
                     ) {
                         Text(
                             text = tab.label,

@@ -9,6 +9,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
@@ -18,12 +19,13 @@ import com.example.ui.viewmodel.PlayerViewModel
 
 class MainActivity : ComponentActivity() {
     private var openNowPlayingOnLaunch by mutableStateOf(false)
+    private var widgetLaunchNonce by mutableIntStateOf(0)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openNowPlayingOnLaunch = intent?.getBooleanExtra("open_now_playing", false) == true
+        applyLaunchIntent(intent)
 
         val container = (application as NeoPlayerApplication).container
         val playerViewModel = ViewModelProvider(
@@ -42,15 +44,28 @@ class MainActivity : ComponentActivity() {
                 playerViewModel = playerViewModel,
                 libraryViewModel = libraryViewModel,
                 isWideScreen = isWide,
-                initialOpenNowPlaying = openNowPlayingOnLaunch
+                initialOpenNowPlaying = openNowPlayingOnLaunch,
+                launchSignal = widgetLaunchNonce
             )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("open_now_playing", false)) {
-            openNowPlayingOnLaunch = true
+        setIntent(intent)
+        applyLaunchIntent(intent)
+    }
+
+    private fun applyLaunchIntent(intent: Intent?) {
+        when {
+            intent?.getBooleanExtra("open_library", false) == true -> {
+                openNowPlayingOnLaunch = false
+                widgetLaunchNonce++
+            }
+            intent?.getBooleanExtra("open_now_playing", false) == true -> {
+                openNowPlayingOnLaunch = true
+                widgetLaunchNonce++
+            }
         }
     }
 }

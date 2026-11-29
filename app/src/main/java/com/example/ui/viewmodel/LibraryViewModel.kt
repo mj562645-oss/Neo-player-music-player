@@ -21,6 +21,7 @@ import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FontPreset
+import com.example.ui.theme.GlassPhaserMode
 import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -374,6 +375,7 @@ class LibraryViewModel(
     fun setPalette(id: String) { viewModelScope.launch { prefsRepo.setPalette(id) } }
     fun setCustomPalette(accent: Long, secondary: Long) { viewModelScope.launch { prefsRepo.setCustomPalette(accent, secondary) } }
     fun setGlassStyle(style: GlassStyle) { viewModelScope.launch { prefsRepo.setGlassStyle(style) } }
+    fun setGlassPhaserMode(mode: GlassPhaserMode) { viewModelScope.launch { prefsRepo.setGlassPhaserMode(mode) } }
     fun setGlassBlur(blur: Float) { viewModelScope.launch { prefsRepo.setGlassBlur(blur) } }
     fun setCornerStyle(corner: CornerStyle) { viewModelScope.launch { prefsRepo.setCornerStyle(corner) } }
     fun setFontPreset(preset: FontPreset) { viewModelScope.launch { prefsRepo.setFontPreset(preset) } }

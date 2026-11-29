@@ -37,12 +37,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 fun Modifier.liquidGlass(
     shape: Shape? = null,
@@ -126,6 +134,9 @@ fun Modifier.liquidGlass(
         )
     }
 
+    val phaserState = LocalGlassPhaserState.current
+    val phaserMode = neo.glassPhaserMode
+
     this
         .clip(resolvedShape)
         .background(brush = surfaceBrush, shape = resolvedShape)
@@ -133,17 +144,42 @@ fun Modifier.liquidGlass(
         .drawWithContent {
             drawContent()
             if (resolvedStyle != GlassStyle.SOLID) {
+                val phaserActive = phaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
+                val phase = if (phaserActive) phaserState.value else 0f
+                val sweepFrac = if (phaserActive) (sin(phase) * 0.5f + 0.5f) else 0.5f
+
+                // Traveling glassmorphic prism sheen across surface
+                if (phaserActive && (highlightBorder || phaserMode == GlassPhaserMode.PULSE || resolvedStyle == GlassStyle.TINTED)) {
+                    val beamCenterX = size.width * (-0.25f + sweepFrac * 1.5f)
+                    val beamSpan = size.width * 0.55f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                accent.copy(alpha = if (neo.isDark) 0.08f else 0.06f),
+                                Color.White.copy(alpha = if (neo.isDark) 0.09f else 0.16f),
+                                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.07f else 0.05f),
+                                Color.Transparent
+                            ),
+                            start = Offset(beamCenterX - beamSpan, 0f),
+                            end = Offset(beamCenterX + beamSpan, size.height)
+                        )
+                    )
+                }
+
+                // Optical specular top refraction line with phaser glinting highlight
+                val glintCenter = 0.18f + sweepFrac * 0.64f
                 drawLine(
                     brush = Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = if (neo.isDark) 0.18f else 0.55f),
-                            Color.Transparent
-                        )
+                        0.0f to Color.Transparent,
+                        (glintCenter - 0.16f).coerceIn(0.02f, 0.96f) to accent.copy(alpha = if (phaserActive) 0.28f else 0.05f),
+                        glintCenter to Color.White.copy(alpha = if (neo.isDark) (if (phaserActive) 0.42f else 0.18f) else 0.70f),
+                        (glintCenter + 0.16f).coerceIn(0.04f, 0.98f) to neo.palette.secondary.copy(alpha = if (phaserActive) 0.24f else 0.05f),
+                        1.0f to Color.Transparent
                     ),
-                    start = Offset(size.width * 0.08f, 1f),
-                    end = Offset(size.width * 0.92f, 1f),
-                    strokeWidth = 1.5f
+                    start = Offset(size.width * 0.04f, 1f),
+                    end = Offset(size.width * 0.96f, 1f),
+                    strokeWidth = if (phaserActive) 2f else 1.5f
                 )
             }
         }
@@ -333,34 +369,236 @@ fun AmbientChromaticCanvas(
             )
         }
 
+        val phaserState = LocalGlassPhaserState.current
+        val auroraPathA = remember { Path() }
+        val auroraPathB = remember { Path() }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
+                    val phaserActive = neo.glassPhaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
+                    val phase = if (phaserActive) phaserState.value else 0f
+                    val driftX = if (phaserActive) cos(phase) * 0.14f else 0f
+                    val driftY = if (phaserActive) sin(phase) * 0.11f else 0f
+
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(primaryColor, Color.Transparent),
-                            center = Offset(size.width * 0.2f, size.height * 0.18f),
-                            radius = size.maxDimension * 0.85f
+                            center = Offset(
+                                size.width * (0.22f + driftX),
+                                size.height * (0.18f + driftY)
+                            ),
+                            radius = size.maxDimension * 0.88f
                         )
                     )
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(secondaryColor, Color.Transparent),
-                            center = Offset(size.width * 0.85f, size.height * 0.72f),
-                            radius = size.maxDimension * 0.90f
+                            center = Offset(
+                                size.width * (0.82f - driftX),
+                                size.height * (0.72f - driftY)
+                            ),
+                            radius = size.maxDimension * 0.92f
                         )
                     )
+
+                    if (phaserActive) {
+                        val accentAlpha = if (neo.isDark) 0.14f else 0.10f
+                        val secondaryAlpha = if (neo.isDark) 0.12f else 0.08f
+                        when (neo.glassPhaserMode) {
+                            GlassPhaserMode.PRISM -> {
+                                val sweepA = sin(phase) * 0.25f + 0.5f
+                                val sweepB = cos(phase * 1.0f + 1.1f) * 0.25f + 0.5f
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            neo.palette.accent.copy(alpha = accentAlpha),
+                                            Color.White.copy(alpha = if (neo.isDark) 0.06f else 0.12f),
+                                            neo.palette.secondary.copy(alpha = secondaryAlpha),
+                                            Color.Transparent
+                                        ),
+                                        start = Offset(size.width * (sweepA - 0.55f), 0f),
+                                        end = Offset(size.width * (sweepA + 0.55f), size.height)
+                                    )
+                                )
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 0.85f),
+                                            neo.palette.accent.copy(alpha = accentAlpha * 0.7f),
+                                            Color.Transparent
+                                        ),
+                                        start = Offset(size.width * (1f - sweepB + 0.45f), 0f),
+                                        end = Offset(size.width * (1f - sweepB - 0.45f), size.height)
+                                    )
+                                )
+                            }
+                            GlassPhaserMode.AURORA -> {
+                                val w = size.width
+                                val h = size.height
+                                auroraPathA.reset()
+                                val yBaseA = h * 0.34f
+                                auroraPathA.moveTo(0f, yBaseA)
+                                val steps = 8
+                                for (i in 0..steps) {
+                                    val t = i.toFloat() / steps
+                                    val x = w * t
+                                    val y = yBaseA + sin(t * 2f * PI.toFloat() + phase) * (h * 0.065f)
+                                    auroraPathA.lineTo(x, y)
+                                }
+                                auroraPathA.lineTo(w, yBaseA + h * 0.28f)
+                                auroraPathA.lineTo(0f, yBaseA + h * 0.28f)
+                                auroraPathA.close()
+                                drawPath(
+                                    path = auroraPathA,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            neo.palette.accent.copy(alpha = accentAlpha * 1.25f),
+                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 0.6f),
+                                            Color.Transparent
+                                        ),
+                                        startY = yBaseA - h * 0.08f,
+                                        endY = yBaseA + h * 0.28f
+                                    )
+                                )
+
+                                auroraPathB.reset()
+                                val yBaseB = h * 0.60f
+                                auroraPathB.moveTo(0f, yBaseB)
+                                for (i in 0..steps) {
+                                    val t = i.toFloat() / steps
+                                    val x = w * t
+                                    val y = yBaseB + cos(t * 2f * PI.toFloat() - phase) * (h * 0.055f)
+                                    auroraPathB.lineTo(x, y)
+                                }
+                                auroraPathB.lineTo(w, yBaseB + h * 0.26f)
+                                auroraPathB.lineTo(0f, yBaseB + h * 0.26f)
+                                auroraPathB.close()
+                                drawPath(
+                                    path = auroraPathB,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 1.25f),
+                                            neo.palette.accent.copy(alpha = accentAlpha * 0.5f),
+                                            Color.Transparent
+                                        ),
+                                        startY = yBaseB - h * 0.07f,
+                                        endY = yBaseB + h * 0.26f
+                                    )
+                                )
+                            }
+                            GlassPhaserMode.PULSE -> {
+                                val center = Offset(size.width * 0.5f, size.height * 0.42f)
+                                val maxR = size.maxDimension * 0.65f
+                                val baseNorm = (phase / (2f * PI.toFloat())).coerceIn(0f, 1f)
+                                for (ring in 0 until 3) {
+                                    val progress = (baseNorm + ring / 3f) % 1f
+                                    val radius = (0.16f + progress * 0.84f) * maxR
+                                    val fade = (1f - progress) * (if (neo.isDark) 0.24f else 0.16f)
+                                    drawCircle(
+                                        brush = Brush.sweepGradient(
+                                            listOf(
+                                                neo.palette.accent.copy(alpha = fade),
+                                                Color.White.copy(alpha = fade * 0.7f),
+                                                neo.palette.secondary.copy(alpha = fade),
+                                                neo.palette.accent.copy(alpha = fade)
+                                            ),
+                                            center = center
+                                        ),
+                                        radius = radius,
+                                        center = center,
+                                        style = Stroke(width = 2.5f)
+                                    )
+                                }
+                            }
+                            GlassPhaserMode.OFF -> Unit
+                        }
+                    }
+
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                baseBg.copy(alpha = 0.25f),
-                                baseBg.copy(alpha = 0.65f),
-                                baseBg.copy(alpha = 0.92f)
+                                baseBg.copy(alpha = 0.22f),
+                                baseBg.copy(alpha = 0.58f),
+                                baseBg.copy(alpha = 0.90f)
                             )
                         )
                     )
                 }
         )
+    }
+}
+
+@Composable
+fun GlassmorphicPhaserHalo(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val neo = LocalNeoTheme.current
+    if (neo.glassPhaserMode == GlassPhaserMode.OFF || neo.reducedMotion) return
+    val phaserState = LocalGlassPhaserState.current
+
+    Canvas(modifier = modifier) {
+        val phase = phaserState.value
+        val activeBoost = if (isPlaying) 1f else 0.48f
+        val minDim = size.minDimension
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val deg = (phase * 180f / PI.toFloat())
+
+        // Ambient chromatic glass glow behind artwork
+        val pulseScale = 0.96f + 0.04f * sin(phase)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    neo.palette.accent.copy(alpha = 0.26f * activeBoost),
+                    neo.palette.secondary.copy(alpha = 0.16f * activeBoost),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = minDim * 0.62f * pulseScale
+            ),
+            radius = minDim * 0.62f * pulseScale,
+            center = center
+        )
+
+        // Concentric glassmorphic phaser refraction rings
+        val ringCount = if (neo.glassPhaserMode == GlassPhaserMode.PULSE) 3 else 2
+        for (i in 0 until ringCount) {
+            val offsetPhase = phase + i * 1.4f
+            val ringScale = 0.52f + i * 0.055f + 0.015f * sin(offsetPhase)
+            val r = minDim * ringScale
+            val topLeft = Offset(center.x - r, center.y - r)
+            val arcSize = Size(r * 2f, r * 2f)
+            val startAngle = (deg * (if (i % 2 == 0) 1f else -0.75f) + i * 95f) % 360f
+            val alpha = (0.34f - i * 0.07f) * activeBoost
+
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f * activeBoost),
+                radius = r,
+                center = center,
+                style = Stroke(width = 1.5f)
+            )
+            drawArc(
+                brush = Brush.sweepGradient(
+                    listOf(
+                        Color.Transparent,
+                        neo.palette.accent.copy(alpha = alpha),
+                        Color.White.copy(alpha = alpha * 1.15f),
+                        neo.palette.secondary.copy(alpha = alpha),
+                        Color.Transparent
+                    ),
+                    center = center
+                ),
+                startAngle = startAngle,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+            )
+        }
     }
 }

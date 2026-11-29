@@ -159,6 +159,9 @@ class PlaybackService : MediaSessionService() {
         when (intent?.action) {
             ACTION_WIDGET_TOGGLE_LIKE -> handleToggleLike()
             ACTION_WIDGET_CYCLE_REPEAT -> handleCycleRepeat()
+            ACTION_WIDGET_TOGGLE_SHUFFLE -> {
+                player.shuffleModeEnabled = !player.shuffleModeEnabled
+            }
             ACTION_WIDGET_PREV -> {
                 if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
                 else player.seekTo(0L)
@@ -275,6 +278,7 @@ class PlaybackService : MediaSessionService() {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             serviceScope.launch {
                 app.preferencesRepository.setShuffleEnabled(shuffleModeEnabled)
+                pushWidgetState()
             }
         }
     }
@@ -340,6 +344,7 @@ class PlaybackService : MediaSessionService() {
         val meta = player.currentMediaItem?.mediaMetadata
         val title = currentTrackEntity?.title ?: meta?.title?.toString() ?: "Neo Player"
         val artist = currentTrackEntity?.artist ?: meta?.artist?.toString() ?: "Tap to browse music"
+        val album = currentTrackEntity?.album ?: meta?.albumTitle?.toString() ?: "Local Library"
         val artUri = currentTrackEntity?.artworkUri ?: meta?.artworkUri?.toString()
         val isFav = currentTrackEntity?.isFavourite ?: false
         val repeatInt = fromExoRepeatMode(player.repeatMode)
@@ -348,10 +353,12 @@ class PlaybackService : MediaSessionService() {
             context = this,
             title = title,
             artist = artist,
+            album = album,
             artworkUri = artUri,
             isPlaying = player.isPlaying,
             isFavourite = isFav,
-            repeatMode = repeatInt
+            repeatMode = repeatInt,
+            shuffleEnabled = player.shuffleModeEnabled
         )
     }
 
@@ -414,6 +421,7 @@ class PlaybackService : MediaSessionService() {
 
         const val ACTION_WIDGET_TOGGLE_LIKE = "com.example.playback.ACTION_WIDGET_TOGGLE_LIKE"
         const val ACTION_WIDGET_CYCLE_REPEAT = "com.example.playback.ACTION_WIDGET_CYCLE_REPEAT"
+        const val ACTION_WIDGET_TOGGLE_SHUFFLE = "com.example.playback.ACTION_WIDGET_TOGGLE_SHUFFLE"
         const val ACTION_WIDGET_PREV = "com.example.playback.ACTION_WIDGET_PREV"
         const val ACTION_WIDGET_PLAY_PAUSE = "com.example.playback.ACTION_WIDGET_PLAY_PAUSE"
         const val ACTION_WIDGET_NEXT = "com.example.playback.ACTION_WIDGET_NEXT"

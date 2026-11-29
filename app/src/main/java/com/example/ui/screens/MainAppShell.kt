@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -53,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -89,7 +94,8 @@ fun MainAppShell(
     playerViewModel: PlayerViewModel,
     libraryViewModel: LibraryViewModel,
     isWideScreen: Boolean,
-    initialOpenNowPlaying: Boolean
+    initialOpenNowPlaying: Boolean,
+    launchSignal: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -120,7 +126,7 @@ fun MainAppShell(
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
 
-    var showNowPlaying by remember(initialOpenNowPlaying) { mutableStateOf(initialOpenNowPlaying) }
+    var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
@@ -231,6 +237,7 @@ fun MainAppShell(
         isDark = resolvedDark,
         palette = resolvedPalette,
         glassStyle = prefs.glassStyle,
+        glassPhaserMode = prefs.glassPhaserMode,
         glassBlurPx = prefs.glassBlurPx,
         cornerStyle = prefs.cornerStyle,
         fontPreset = prefs.fontPreset,
@@ -244,6 +251,11 @@ fun MainAppShell(
         ambientSecondary = Color(currentTrack?.secondaryColorArgb ?: 0xFF1A1E2E.toInt())
     )
 
+    val pagerDockTabs = remember {
+        listOf(DockTab.HOME, DockTab.ALBUMS, DockTab.SONGS, DockTab.PLAYLISTS, DockTab.ARTISTS)
+    }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pagerDockTabs.size })
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteName = navBackStackEntry?.destination?.route.orEmpty()
     val selectedDockTab = when {
@@ -251,18 +263,16 @@ fun MainAppShell(
         currentRouteName.contains("SongsRoute") -> DockTab.SONGS
         currentRouteName.contains("PlaylistsRoute") -> DockTab.PLAYLISTS
         currentRouteName.contains("ArtistsRoute") -> DockTab.ARTISTS
-        else -> DockTab.HOME
+        currentRouteName.contains("FavouritesRoute") || currentRouteName.contains("RecentRoute") -> DockTab.SONGS
+        else -> pagerDockTabs.getOrElse(pagerState.currentPage) { DockTab.HOME }
     }
 
     fun navigateToDockTab(tab: DockTab) {
-        when (tab) {
-            DockTab.HOME -> navController.navigate(NeoRoute.HomeRoute) { launchSingleTop = true }
-            DockTab.ALBUMS -> navController.navigate(NeoRoute.AlbumsRoute) { launchSingleTop = true }
-            DockTab.SONGS -> navController.navigate(NeoRoute.SongsRoute) { launchSingleTop = true }
-            DockTab.PLAYLISTS -> navController.navigate(NeoRoute.PlaylistsRoute) { launchSingleTop = true }
-            DockTab.ARTISTS -> navController.navigate(NeoRoute.ArtistsRoute) { launchSingleTop = true }
-            DockTab.SIDE -> scope.launch { drawerState.open() }
+        val targetPage = pagerDockTabs.indexOf(tab).coerceAtLeast(0)
+        if (!currentRouteName.contains("HomeRoute")) {
+            navController.popBackStack(NeoRoute.HomeRoute, inclusive = false)
         }
+        scope.launch { pagerState.animateScrollToPage(targetPage) }
     }
 
     NeoPlayerTheme(config = themeConfig) {
@@ -279,11 +289,13 @@ fun MainAppShell(
                         currentRouteName.contains("Settings") -> "settings"
                         currentRouteName.contains("Discover") -> "discover"
                         currentRouteName.contains("Stats") -> "stats"
-                        currentRouteName.contains("Songs") -> "library"
+                        currentRouteName.contains("FavouritesRoute") ||
+                            currentRouteName.contains("RecentRoute") ||
+                            (currentRouteName.contains("HomeRoute") && pagerState.currentPage > 0) -> "library"
                         else -> ""
                     },
                     onClose = { scope.launch { drawerState.close() } },
-                    onNavigateLibrary = { navController.navigate(NeoRoute.SongsRoute) { launchSingleTop = true } },
+                    onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
                     onImportFolders = { safImportLauncher.launch(arrayOf("audio/*")) },
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { showEqualizerSheet = true },
@@ -351,216 +363,130 @@ fun MainAppShell(
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
+                            val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
+                                when (newTab) {
+                                    LibraryTab.SONGS -> navigateToDockTab(DockTab.SONGS)
+                                    LibraryTab.ALBUMS -> navigateToDockTab(DockTab.ALBUMS)
+                                    LibraryTab.ARTISTS -> navigateToDockTab(DockTab.ARTISTS)
+                                    LibraryTab.PLAYLISTS -> navigateToDockTab(DockTab.PLAYLISTS)
+                                    LibraryTab.FAVOURITES -> navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true }
+                                    LibraryTab.RECENT -> navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true }
+                                }
+                            }
+
+                            @Composable
+                            fun RenderLibraryTabPage(tab: LibraryTab, modifier: Modifier = Modifier) {
+                                Box(modifier = modifier.fillMaxSize()) {
+                                    LibraryScreen(
+                                        initialTab = tab,
+                                        tracks = tracks,
+                                        albums = albums,
+                                        artists = artists,
+                                        playlists = playlists,
+                                        favourites = favourites,
+                                        currentTrackId = currentTrack?.id,
+                                        isScanning = isScanning,
+                                        onSelectTab = onLibraryTabSelect,
+                                        onScanDevice = { triggerAudioScanWithPermission() },
+                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                        onToggleFavourite = libraryViewModel::toggleFavourite,
+                                        onPlayNext = playerViewModel::enqueueNext,
+                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                        onEditMetadata = { editingTrack = it },
+                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
+                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
+                                        onDeleteTracks = libraryViewModel::deleteTracks,
+                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
+                                    )
+                                }
+                            }
+
                             NavHost(
                                 navController = navController,
                                 startDestination = NeoRoute.HomeRoute
                             ) {
                                 composable<NeoRoute.HomeRoute> {
-                                    HomeScreen(
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        recentTracks = recentTracks,
-                                        heavyRotation = heavyRotation,
-                                        history = history,
-                                        isScanning = isScanning,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onNavigateSongs = { navController.navigate(NeoRoute.SongsRoute) },
-                                        onNavigateAlbums = { navController.navigate(NeoRoute.AlbumsRoute) },
-                                        onNavigateArtists = { navController.navigate(NeoRoute.ArtistsRoute) },
-                                        onNavigatePlaylists = { navController.navigate(NeoRoute.PlaylistsRoute) },
-                                        onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) },
-                                        onOpenStats = { navController.navigate(NeoRoute.StatsRoute) }
-                                    )
-                                }
-
-                                val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
-                                    when (newTab) {
-                                        LibraryTab.SONGS -> navController.navigate(NeoRoute.SongsRoute) { launchSingleTop = true }
-                                        LibraryTab.ALBUMS -> navController.navigate(NeoRoute.AlbumsRoute) { launchSingleTop = true }
-                                        LibraryTab.ARTISTS -> navController.navigate(NeoRoute.ArtistsRoute) { launchSingleTop = true }
-                                        LibraryTab.PLAYLISTS -> navController.navigate(NeoRoute.PlaylistsRoute) { launchSingleTop = true }
-                                        LibraryTab.FAVOURITES -> navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true }
-                                        LibraryTab.RECENT -> navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true }
+                                    BackHandler(enabled = pagerState.currentPage != 0 && !showNowPlaying && !drawerState.isOpen) {
+                                        scope.launch { pagerState.animateScrollToPage(0) }
+                                    }
+                                    HorizontalPager(
+                                        state = pagerState,
+                                        beyondViewportPageCount = 1,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) { page ->
+                                        when (pagerDockTabs[page]) {
+                                            DockTab.HOME -> HomeScreen(
+                                                tracks = tracks,
+                                                albums = albums,
+                                                artists = artists,
+                                                playlists = playlists,
+                                                favourites = favourites,
+                                                recentTracks = recentTracks,
+                                                heavyRotation = heavyRotation,
+                                                history = history,
+                                                isScanning = isScanning,
+                                                onScanDevice = { triggerAudioScanWithPermission() },
+                                                onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                                onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                                onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                                onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                                onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                                onNavigateSongs = { navigateToDockTab(DockTab.SONGS) },
+                                                onNavigateAlbums = { navigateToDockTab(DockTab.ALBUMS) },
+                                                onNavigateArtists = { navigateToDockTab(DockTab.ARTISTS) },
+                                                onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
+                                                onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) },
+                                                onOpenStats = { navController.navigate(NeoRoute.StatsRoute) }
+                                            )
+                                            DockTab.ALBUMS -> RenderLibraryTabPage(LibraryTab.ALBUMS)
+                                            DockTab.SONGS -> RenderLibraryTabPage(LibraryTab.SONGS)
+                                            DockTab.PLAYLISTS -> RenderLibraryTabPage(LibraryTab.PLAYLISTS)
+                                            DockTab.ARTISTS -> RenderLibraryTabPage(LibraryTab.ARTISTS)
+                                        }
                                     }
                                 }
 
-                                val libraryRoutes = listOf(
-                                    NeoRoute.SongsRoute to LibraryTab.SONGS,
-                                    NeoRoute.AlbumsRoute to LibraryTab.ALBUMS,
-                                    NeoRoute.ArtistsRoute to LibraryTab.ARTISTS,
-                                    NeoRoute.PlaylistsRoute to LibraryTab.PLAYLISTS,
-                                    NeoRoute.FavouritesRoute to LibraryTab.FAVOURITES,
-                                    NeoRoute.RecentRoute to LibraryTab.RECENT
-                                )
+                                composable<NeoRoute.SongsRoute> { RenderLibraryTabPage(LibraryTab.SONGS) }
+                                composable<NeoRoute.AlbumsRoute> { RenderLibraryTabPage(LibraryTab.ALBUMS) }
+                                composable<NeoRoute.ArtistsRoute> { RenderLibraryTabPage(LibraryTab.ARTISTS) }
+                                composable<NeoRoute.PlaylistsRoute> { RenderLibraryTabPage(LibraryTab.PLAYLISTS) }
 
-                                composable<NeoRoute.SongsRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.SONGS,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
-                                    )
-                                }
-                                composable<NeoRoute.AlbumsRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.ALBUMS,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
-                                    )
-                                }
-                                composable<NeoRoute.ArtistsRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.ARTISTS,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
-                                    )
-                                }
-                                composable<NeoRoute.PlaylistsRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.PLAYLISTS,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
-                                    )
-                                }
                                 composable<NeoRoute.FavouritesRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.FAVOURITES,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
+                                    var swipeAccum = 0f
+                                    RenderLibraryTabPage(
+                                        tab = LibraryTab.FAVOURITES,
+                                        modifier = Modifier.pointerInput(Unit) {
+                                            detectHorizontalDragGestures(
+                                                onDragEnd = {
+                                                    if (swipeAccum < -95f) onLibraryTabSelect(LibraryTab.RECENT)
+                                                    else if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.ARTISTS)
+                                                    swipeAccum = 0f
+                                                },
+                                                onDragCancel = { swipeAccum = 0f },
+                                                onHorizontalDrag = { _, d -> swipeAccum += d }
+                                            )
+                                        }
                                     )
                                 }
+
                                 composable<NeoRoute.RecentRoute> {
-                                    LibraryScreen(
-                                        initialTab = LibraryTab.RECENT,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
+                                    var swipeAccum = 0f
+                                    RenderLibraryTabPage(
+                                        tab = LibraryTab.RECENT,
+                                        modifier = Modifier.pointerInput(Unit) {
+                                            detectHorizontalDragGestures(
+                                                onDragEnd = {
+                                                    if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.FAVOURITES)
+                                                    swipeAccum = 0f
+                                                },
+                                                onDragCancel = { swipeAccum = 0f },
+                                                onHorizontalDrag = { _, d -> swipeAccum += d }
+                                            )
+                                        }
                                     )
                                 }
 
@@ -756,6 +682,7 @@ fun MainAppShell(
                                         onSetBackgroundStyle = libraryViewModel::setBackgroundStyle,
                                         onSetCustomBackgroundUri = libraryViewModel::setCustomBackgroundUri,
                                         onSetGlassStyle = libraryViewModel::setGlassStyle,
+                                        onSetGlassPhaserMode = libraryViewModel::setGlassPhaserMode,
                                         onSetGlassBlur = libraryViewModel::setGlassBlur,
                                         onSetCornerStyle = libraryViewModel::setCornerStyle,
                                         onSetArtworkMode = libraryViewModel::setArtworkMode,

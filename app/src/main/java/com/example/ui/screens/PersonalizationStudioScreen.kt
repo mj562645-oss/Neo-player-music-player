@@ -56,6 +56,7 @@ import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FontPreset
+import com.example.ui.theme.GlassPhaserMode
 import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
@@ -78,6 +79,7 @@ fun PersonalizationStudioScreen(
     onSetBackgroundStyle: (BackgroundStyle) -> Unit,
     onSetCustomBackgroundUri: (String) -> Unit,
     onSetGlassStyle: (GlassStyle) -> Unit,
+    onSetGlassPhaserMode: (GlassPhaserMode) -> Unit,
     onSetGlassBlur: (Float) -> Unit,
     onSetCornerStyle: (CornerStyle) -> Unit,
     onSetArtworkMode: (ArtworkMode) -> Unit,
@@ -267,6 +269,16 @@ fun PersonalizationStudioScreen(
                             val selected = preferences.glassStyle == gs
                             LiquidGlassChip(selected = selected, onClick = { onSetGlassStyle(gs) }) {
                                 Text(gs.label, fontSize = 12.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+
+                    Text("Glassmorphic Phasers", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassPhaserMode.entries.forEach { pm ->
+                            val selected = preferences.glassPhaserMode == pm
+                            LiquidGlassChip(selected = selected, onClick = { onSetGlassPhaserMode(pm) }) {
+                                Text(pm.label, fontSize = 12.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }

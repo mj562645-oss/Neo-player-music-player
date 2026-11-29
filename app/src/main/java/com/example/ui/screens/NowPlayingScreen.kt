@@ -76,19 +76,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import com.example.data.local.TrackEntity
 import com.example.data.media.LrcParser
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
+import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -124,11 +129,40 @@ fun NowPlayingScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
+    val haptics = LocalHapticFeedback.current
+    var swipeDragX by remember(track?.id) { mutableFloatStateOf(0f) }
+    val animatedSwipeX by animateFloatAsState(
+        targetValue = swipeDragX,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+        label = "nowPlayingSwipeX"
+    )
+
     val duration = playbackState.durationMs.coerceAtLeast(1L)
     val currentFraction = if (isScrubbing) scrubFraction else (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val displayPositionMs = if (isScrubbing) (scrubFraction * duration).toLong() else playbackState.positionMs
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(track?.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        if (swipeDragX < -85f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNext()
+                        } else if (swipeDragX > 85f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPrevious()
+                        }
+                        swipeDragX = 0f
+                    },
+                    onDragCancel = { swipeDragX = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        swipeDragX = (swipeDragX + dragAmount * 0.7f).coerceIn(-220f, 220f)
+                    }
+                )
+            }
+    ) {
         AmbientChromaticCanvas(
             modifier = Modifier.fillMaxSize(),
             artworkUri = track?.artworkUri,
@@ -224,25 +258,22 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.weight(0.55f))
 
-            // Cover Art or Spinning Vinyl with swipe-to-skip
-            var dragAccum by remember { mutableFloatStateOf(0f) }
+            // Cover Art or Spinning Vinyl with live swipe follow
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
                     .aspectRatio(1f)
-                    .pointerInput(track?.id) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (dragAccum < -110f) onNext()
-                                else if (dragAccum > 110f) onPrevious()
-                                dragAccum = 0f
-                            },
-                            onDragCancel = { dragAccum = 0f },
-                            onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount }
-                        )
+                    .graphicsLayer {
+                        translationX = animatedSwipeX
+                        rotationZ = (animatedSwipeX / 28f).coerceIn(-7f, 7f)
+                        alpha = (1f - abs(animatedSwipeX) / 420f).coerceIn(0.65f, 1f)
                     },
                 contentAlignment = Alignment.Center
             ) {
+                GlassmorphicPhaserHalo(
+                    isPlaying = playbackState.isPlaying,
+                    modifier = Modifier.fillMaxSize(1.15f)
+                )
                 if (artworkMode == ArtworkMode.SPINNING_VINYL) {
                     SpinningVinylView(
                         artworkUri = track?.artworkUri,

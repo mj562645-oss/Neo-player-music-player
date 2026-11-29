@@ -17,6 +17,13 @@ enum class GlassStyle(val label: String) {
     SOLID("Solid")
 }
 
+enum class GlassPhaserMode(val label: String) {
+    OFF("Off"),
+    PRISM("Prism Sweep"),
+    AURORA("Aurora Waves"),
+    PULSE("Sonic Pulse")
+}
+
 enum class CornerStyle(val label: String, val cardRadius: Dp, val pillRadius: Dp) {
     SHARP("Sharp", 12.dp, 10.dp),
     BALANCED("Balanced", 24.dp, 16.dp),
@@ -88,6 +95,7 @@ data class NeoThemeConfig(
     val isDark: Boolean = true,
     val palette: NeoPalette = NeoPalettes.CrimsonGlass,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
+    val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
     val glassBlurPx: Float = 28f,
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
     val fontPreset: FontPreset = FontPreset.JAKARTA_SANS,

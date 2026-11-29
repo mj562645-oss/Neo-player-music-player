@@ -35,7 +35,10 @@ object ArtworkEffects {
     }
 
     fun roundedBitmap(source: Bitmap, cornerRadiusPx: Float, targetSize: Int = 144): Bitmap {
-        val scaled = Bitmap.createScaledBitmap(source, targetSize, targetSize, true)
+        val cropped = centerCropSquare(source)
+        val scaled = Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+        if (cropped != source && cropped != scaled) cropped.recycle()
+
         val output = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -47,6 +50,64 @@ object ArtworkEffects {
         canvas.drawBitmap(scaled, rect, rect, paint)
         if (scaled != source) scaled.recycle()
         return output
+    }
+
+    fun circularVinylBitmap(source: Bitmap, targetSize: Int = 180): Bitmap {
+        val cropped = centerCropSquare(source)
+        val scaled = Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+        if (cropped != source && cropped != scaled) cropped.recycle()
+
+        val output = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val center = targetSize / 2f
+        val radius = center - 2f
+
+        canvas.drawARGB(0, 0, 0, 0)
+        canvas.drawCircle(center, center, radius, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(scaled, 0f, 0f, paint)
+        if (scaled != source) scaled.recycle()
+
+        // Specular rim + subtle vinyl groove rings + spindle hole
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x55FFFFFF
+            strokeWidth = 2.5f
+        }
+        canvas.drawCircle(center, center, radius - 1f, ringPaint)
+
+        val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x26000000
+            strokeWidth = 1.5f
+        }
+        canvas.drawCircle(center, center, radius * 0.78f, groovePaint)
+        canvas.drawCircle(center, center, radius * 0.56f, groovePaint)
+
+        val labelRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x66FFFFFF
+            strokeWidth = 2f
+        }
+        canvas.drawCircle(center, center, radius * 0.23f, labelRimPaint)
+
+        val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xF00D0E14.toInt()
+        }
+        canvas.drawCircle(center, center, radius * 0.14f, holePaint)
+        return output
+    }
+
+    private fun centerCropSquare(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w == h) return source
+        val size = min(w, h)
+        val x = (w - size) / 2
+        val y = (h - size) / 2
+        return Bitmap.createBitmap(source, x, y, size, size)
     }
 
     fun frostedBackdropBitmap(

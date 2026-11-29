@@ -1,11 +1,20 @@
 <resources>
     <string name="app_name">Neo Player</string>
+    <string name="widget_label_bar">Neo Bar (4x1)</string>
+    <string name="widget_label_compact">Neo Mini Pill (2x1)</string>
+    <string name="widget_label_vinyl">Neo Vinyl Deck (2x2)</string>
+    <string name="widget_label_studio">Neo Glass Studio (4x2)</string>
     <string name="widget_description">Frosted glass Neo Player controls and now playing art</string>
+    <string name="widget_description_compact">Compact frosted glass mini player pill with instant playback</string>
+    <string name="widget_description_vinyl">Square turntable vinyl disc card with liquid glass playback controls</string>
+    <string name="widget_description_studio">Full studio glass player with shuffle, repeat, favourites, and library access</string>
     <string name="notification_channel_playback">Music Playback</string>
     <string name="notification_channel_radar">Music Radar Alerts</string>
     <string name="action_toggle_like">Toggle Favourite</string>
+    <string name="action_toggle_shuffle">Toggle Shuffle</string>
     <string name="action_cycle_repeat">Cycle Repeat</string>
     <string name="action_previous">Previous Track</string>
     <string name="action_play_pause">Play or Pause</string>
     <string name="action_next">Next Track</string>
+    <string name="action_open_library">Open Library</string>
 </resources>

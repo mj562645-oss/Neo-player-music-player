@@ -14,6 +14,7 @@ import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FontPreset
+import com.example.ui.theme.GlassPhaserMode
 import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ data class UserPreferences(
     val customAccentHex: Long = 0xFFFF2D55,
     val customSecondaryHex: Long = 0xFF5E5CE6,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
+    val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
     val glassBlurPx: Float = 28f,
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
     val fontPreset: FontPreset = FontPreset.JAKARTA_SANS,
@@ -72,6 +74,7 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_ACCENT = longPreferencesKey("custom_accent_hex")
         val CUSTOM_SECONDARY = longPreferencesKey("custom_secondary_hex")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val GLASS_PHASER = stringPreferencesKey("glass_phaser_mode")
         val GLASS_BLUR = floatPreferencesKey("glass_blur_px")
         val CORNER_STYLE = stringPreferencesKey("corner_style")
         val FONT_PRESET = stringPreferencesKey("font_preset")
@@ -116,6 +119,7 @@ class PreferencesRepository(private val context: Context) {
             customAccentHex = p[Keys.CUSTOM_ACCENT] ?: 0xFFFF2D55,
             customSecondaryHex = p[Keys.CUSTOM_SECONDARY] ?: 0xFF5E5CE6,
             glassStyle = runCatching { GlassStyle.valueOf(p[Keys.GLASS_STYLE] ?: "FROSTED") }.getOrDefault(GlassStyle.FROSTED),
+            glassPhaserMode = runCatching { GlassPhaserMode.valueOf(p[Keys.GLASS_PHASER] ?: "PRISM") }.getOrDefault(GlassPhaserMode.PRISM),
             glassBlurPx = p[Keys.GLASS_BLUR] ?: 28f,
             cornerStyle = runCatching { CornerStyle.valueOf(p[Keys.CORNER_STYLE] ?: "BALANCED") }.getOrDefault(CornerStyle.BALANCED),
             fontPreset = runCatching { FontPreset.valueOf(p[Keys.FONT_PRESET] ?: "JAKARTA_SANS") }.getOrDefault(FontPreset.JAKARTA_SANS),
@@ -169,6 +173,7 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.CUSTOM_SECONDARY] = secondary
     }
     suspend fun setGlassStyle(style: GlassStyle) = update { it[Keys.GLASS_STYLE] = style.name }
+    suspend fun setGlassPhaserMode(mode: GlassPhaserMode) = update { it[Keys.GLASS_PHASER] = mode.name }
     suspend fun setGlassBlur(blur: Float) = update { it[Keys.GLASS_BLUR] = blur.coerceIn(0f, 48f) }
     suspend fun setCornerStyle(corner: CornerStyle) = update { it[Keys.CORNER_STYLE] = corner.name }
     suspend fun setFontPreset(preset: FontPreset) = update { it[Keys.FONT_PRESET] = preset.name }
@@ -232,6 +237,7 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.THEME_MODE] = ThemeMode.DARK.name
         it[Keys.PALETTE_ID] = "crimson"
         it[Keys.GLASS_STYLE] = GlassStyle.FROSTED.name
+        it[Keys.GLASS_PHASER] = GlassPhaserMode.PRISM.name
         it[Keys.GLASS_BLUR] = 28f
         it[Keys.CORNER_STYLE] = CornerStyle.BALANCED.name
         it[Keys.FONT_PRESET] = FontPreset.JAKARTA_SANS.name

@@ -58,7 +58,7 @@
         <receiver
             android:name=".widget.NeoPlayerWidgetProvider"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/widget_label_bar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
@@ -66,6 +66,45 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/neo_player_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeoCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_compact">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/neo_player_widget_compact_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeoVinylWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_vinyl">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/neo_player_widget_vinyl_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeoStudioWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_studio">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/neo_player_widget_studio_info" />
         </receiver>
 
         <provider

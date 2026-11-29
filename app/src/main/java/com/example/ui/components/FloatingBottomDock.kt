@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,18 +39,25 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.QueueMusic
-import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.example.playback.PlaybackUiState
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
+import kotlin.math.abs
 
 enum class DockTab(
     val label: String,
@@ -66,8 +77,7 @@ enum class DockTab(
     ALBUMS("Albums", Icons.Filled.Album, Icons.Outlined.Album),
     SONGS("Songs", Icons.Filled.MusicNote, Icons.Outlined.MusicNote),
     PLAYLISTS("Playlists", Icons.AutoMirrored.Filled.QueueMusic, Icons.Outlined.QueueMusic),
-    ARTISTS("Artists", Icons.Filled.People, Icons.Outlined.People),
-    SIDE("Side", Icons.Outlined.ViewSidebar, Icons.Outlined.ViewSidebar)
+    ARTISTS("Artists", Icons.Filled.People, Icons.Outlined.People)
 }
 
 @Composable
@@ -99,10 +109,40 @@ fun UnifiedFloatingBottomDock(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (showMiniPlayer && track != null) {
+            val haptics = LocalHapticFeedback.current
+            var pillDragX by remember(track.id) { mutableFloatStateOf(0f) }
+            val animatedPillX by animateFloatAsState(
+                targetValue = pillDragX,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+                label = "pillDragOffset"
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        translationX = animatedPillX
+                        alpha = (1f - abs(animatedPillX) / 280f).coerceIn(0.68f, 1f)
+                    }
                     .liquidGlass(shape = RoundedCornerShape(20.dp))
+                    .pointerInput(track.id) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (pillDragX < -58f) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNext()
+                                } else if (pillDragX > 58f) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPrevious()
+                                }
+                                pillDragX = 0f
+                            },
+                            onDragCancel = { pillDragX = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                pillDragX = (pillDragX + dragAmount * 0.65f).coerceIn(-160f, 160f)
+                            }
+                        )
+                    }
                     .clickable(onClick = onOpenNowPlaying)
                     .testTag("mini_player_bar")
             ) {
