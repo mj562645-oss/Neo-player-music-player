@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.playback.PlaybackUiState
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.liquidGlass
 import kotlin.math.abs
 
@@ -218,8 +219,11 @@ fun UnifiedFloatingBottomDock(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                style = GlassStyle.TINTED,
+                                highlightBorder = true
+                            )
                             .clickable(onClick = onTogglePlayPause)
                             .testTag("mini_play_pause_button"),
                         contentAlignment = Alignment.Center
@@ -227,7 +231,7 @@ fun UnifiedFloatingBottomDock(
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.surface,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }

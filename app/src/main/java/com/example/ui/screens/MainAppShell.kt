@@ -84,6 +84,8 @@ import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoPlayerTheme
 import com.example.ui.theme.NeoThemeConfig
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.GlassStyle
+import com.example.ui.theme.liquidGlass
 import com.example.ui.viewmodel.LibraryUiEvent
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
@@ -318,9 +320,15 @@ fun MainAppShell(
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (isWideScreen) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            containerColor = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxHeight().statusBarsPadding()
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp),
+                                    style = GlassStyle.CLEAR
+                                )
                         ) {
                             DockTab.entries.forEach { tab ->
                                 val selected = tab == selectedDockTab
@@ -775,6 +783,15 @@ fun MainAppShell(
                         lyrics = lyrics,
                         parsedLines = parsedLrc,
                         positionMs = playbackState.positionMs,
+                        playbackState = playbackState,
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious,
+                        onNext = playerViewModel::skipNext,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeat = playerViewModel::cycleRepeat,
+                        onOpenEqualizer = { showEqualizerSheet = true },
+                        onOpenQueue = { showQueueSheet = true },
                         isFetching = isFetchingLyrics,
                         searchResults = lrcSearchResults,
                         onDismiss = { showLyricsSheet = false },

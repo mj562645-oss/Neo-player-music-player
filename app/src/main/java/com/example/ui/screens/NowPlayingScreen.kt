@@ -95,6 +95,7 @@ import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 
@@ -167,6 +168,18 @@ fun NowPlayingScreen(
             modifier = Modifier.fillMaxSize(),
             artworkUri = track?.artworkUri,
             forceNowPlayingArtwork = true
+        )
+        // Preserve adaptive artwork colours while keeping the reference's dark cinematic contrast.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF071018).copy(alpha = 0.24f),
+                        0.48f to Color.Transparent,
+                        1f to Color(0xFF031014).copy(alpha = 0.58f)
+                    )
+                )
         )
 
         Column(
@@ -261,7 +274,8 @@ fun NowPlayingScreen(
             // Cover Art or Spinning Vinyl with live swipe follow
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.84f)
+                    .fillMaxWidth(0.90f)
+                    .widthIn(max = 320.dp)
                     .aspectRatio(1f)
                     .graphicsLayer {
                         translationX = animatedSwipeX
@@ -314,13 +328,15 @@ fun NowPlayingScreen(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track?.title ?: "No Track Selected",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -376,6 +392,11 @@ fun NowPlayingScreen(
             Spacer(Modifier.height(14.dp))
 
             // Seek Slider & Tabular Timestamps
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+            ) {
             Slider(
                 value = currentFraction,
                 onValueChange = {
@@ -414,17 +435,23 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             // Transport Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onToggleShuffle,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .then(if (playbackState.shuffleEnabled) Modifier.liquidGlass(shape = CircleShape, style = GlassStyle.TINTED) else Modifier)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
@@ -436,7 +463,8 @@ fun NowPlayingScreen(
 
                 IconButton(
                     onClick = onPrevious,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier
+                        .size(52.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
@@ -454,8 +482,11 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size((68 * playScale).dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            style = GlassStyle.TINTED,
+                            highlightBorder = true
+                        )
                         .clickable(onClick = onTogglePlayPause)
                         .testTag("now_playing_play_pause_button"),
                     contentAlignment = Alignment.Center
@@ -463,14 +494,15 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        tint = Color(0xFF0B0C10),
+                        tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onNext,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier
+                        .size(52.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
@@ -483,10 +515,9 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.25f)
-                            else Color.Transparent
+                        .liquidGlass(
+                            shape = CircleShape,
+                            style = if (playbackState.repeatMode > 0) GlassStyle.TINTED else GlassStyle.CLEAR
                         )
                         .clickable(onClick = onCycleRepeat),
                     contentAlignment = Alignment.Center
@@ -504,7 +535,9 @@ fun NowPlayingScreen(
 
             // Volume Control Row
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -530,8 +563,10 @@ fun NowPlayingScreen(
 
             // Bottom Quick Utility Row: Lyrics | EQ | Queue | More
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 UtilityPill(
                     icon = Icons.Filled.Lyrics,
@@ -579,7 +614,7 @@ private fun UtilityPill(
 ) {
     Row(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
