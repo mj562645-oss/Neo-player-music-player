@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic as OutlinedQueueMusic
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -79,7 +79,7 @@ enum class DockTab(
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     ALBUMS("Albums", Icons.Filled.Album, Icons.Outlined.Album),
     SONGS("Songs", Icons.Filled.MusicNote, Icons.Outlined.MusicNote),
-    PLAYLISTS("Playlists", Icons.AutoMirrored.Filled.QueueMusic, OutlinedQueueMusic),
+    PLAYLISTS("Playlists", Icons.AutoMirrored.Filled.QueueMusic, Icons.AutoMirrored.Outlined.QueueMusic),
     ARTISTS("Artists", Icons.Filled.People, Icons.Outlined.People),
     SIDE("Side", NeoStudioIcons.SidebarFilled, NeoStudioIcons.SidebarOutline)
 }

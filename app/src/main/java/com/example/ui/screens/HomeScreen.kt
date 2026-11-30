@@ -104,6 +104,7 @@ fun HomeScreen(
 ) {
     val neo = LocalNeoTheme.current
     var selectedFilter by remember { mutableStateOf(HomeFilter.ALL) }
+    val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
 
     val (greeting, timeMixTitle) = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -637,32 +638,29 @@ fun HomeScreen(
                 }
 
                 // Recently Added Carousel
-                if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) {
-                    val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
-                    if (newlyAdded.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = "Recently Added", actionLabel = "See All", onAction = onNavigateRecent)
-                            Spacer(Modifier.height(12.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                items(newlyAdded, key = { "recent_${it.id}" }) { track ->
-                                    Column(
-                                        modifier = Modifier
-                                            .width(148.dp)
-                                            .clickable { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
-                                    ) {
-                                        NeoAlbumArtwork(
-                                            artworkUri = track.artworkUri,
-                                            seed = "${track.album}-${track.artist}",
-                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                            cornerRadius = 16.dp
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) && newlyAdded.isNotEmpty()) {
+                    item {
+                        SectionHeader(title = "Recently Added", actionLabel = "See All", onAction = onNavigateRecent)
+                        Spacer(Modifier.height(12.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(newlyAdded, key = { "recent_${it.id}" }) { track ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(148.dp)
+                                        .clickable { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
+                                ) {
+                                    NeoAlbumArtwork(
+                                        artworkUri = track.artworkUri,
+                                        seed = "${track.album}-${track.artist}",
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                        cornerRadius = 16.dp
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
