@@ -555,7 +555,7 @@ class EnrichmentRepository(
             suggestedTrackNumber = bestCandidate?.trackNumber?.takeIf { it > 0 } ?: track.trackNumber,
             suggestedArtworkUri = downloadedArtUri ?: track.artworkUri,
             suggestedPlainLyrics = lrcMatch?.plainLyrics,
-            suggestedSyncedLrc = lrcMatch?.syncedLyrics,
+            suggestedSyncedLrc = lrcMatch?.syncedLrc,
             sourceLabel = listOfNotNull(
                 bestCandidate?.provider,
                 if (lrcMatch != null) "LRCLIB" else null
