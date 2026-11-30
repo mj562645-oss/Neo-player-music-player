@@ -178,7 +178,8 @@ fun LyricsSheet(
         AmbientChromaticCanvas(
             modifier = Modifier.fillMaxSize(),
             artworkUri = track?.artworkUri,
-            forceNowPlayingArtwork = true
+            forceNowPlayingArtwork = true,
+            gentleArtBlur = false
         )
 
         Column(

@@ -29,10 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,23 +50,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
+import com.example.playback.PlaybackUiState
 import com.example.ui.components.MixCollageArtwork
 import com.example.ui.components.NeoAlbumArtwork
+import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
+import com.example.ui.theme.LiveEqualizerBars
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import java.util.Calendar
@@ -79,7 +91,7 @@ private data class QuickAccessItem(
     val subtitle: String,
     val artworkUri: String?,
     val isHeartTile: Boolean = false,
-    val isHighlighted: Boolean = false,
+    val isLivePlaying: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -94,9 +106,14 @@ fun HomeScreen(
     heavyRotation: List<TrackEntity>,
     history: List<ListeningHistoryEntity>,
     isScanning: Boolean,
+    playbackState: PlaybackUiState = PlaybackUiState(),
     onScanDevice: () -> Unit,
     onPickSafFiles: () -> Unit,
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
+    onTogglePlayPause: () -> Unit = {},
+    onNext: () -> Unit = {},
+    onToggleLike: () -> Unit = {},
+    onOpenNowPlaying: () -> Unit = {},
     onOpenAlbum: (AlbumEntity) -> Unit,
     onOpenArtist: (ArtistEntity) -> Unit,
     onOpenPlaylist: (PlaylistEntity) -> Unit,
@@ -122,6 +139,11 @@ fun HomeScreen(
         }
     }
 
+    val activeTrack = playbackState.currentTrack
+    val heroTrack = remember(activeTrack, heavyRotation, recentTracks, tracks) {
+        activeTrack ?: heavyRotation.firstOrNull() ?: recentTracks.firstOrNull() ?: tracks.firstOrNull()
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -130,29 +152,88 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 980.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 204.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            contentPadding = PaddingValues(top = 6.dp, bottom = 206.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            // Capsule-in-Capsule Liquid Glass Filter Bar (matching reference glassmorphism)
+            // 1. Living Greeting Header + Sonic Pulse Pill + Capsule Filter Bar
             item {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    val inlineHeader = maxWidth >= 600.dp
+                    val inlineHeader = maxWidth >= 660.dp
+
+                    @Composable
+                    fun GreetingAndLiveStatus() {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = greeting,
+                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = when {
+                                        activeTrack != null && playbackState.isPlaying ->
+                                            "Spinning ${activeTrack.artist} · Chameleon Glass Active"
+                                        tracks.isNotEmpty() ->
+                                            "${tracks.size} songs · ${albums.size} albums ready for $timeMixTitle"
+                                        else ->
+                                            "Scan or import music to ignite your studio"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (tracks.isNotEmpty()) {
+                                Spacer(Modifier.width(10.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .liquidGlass(
+                                            shape = RoundedCornerShape(50),
+                                            highlightBorder = playbackState.isPlaying
+                                        )
+                                        .clickable {
+                                            if (activeTrack != null) onOpenNowPlaying()
+                                            else onPlayTracks(tracks.shuffled(), 0)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LiveEqualizerBars(
+                                        isPlaying = playbackState.isPlaying,
+                                        color = neo.activeAccent,
+                                        barCount = 4,
+                                        barWidth = 2.5.dp,
+                                        modifier = Modifier.height(12.dp)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (playbackState.isPlaying) "LIVE" else "SHUFFLE",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     @Composable
                     fun GlassFilterCapsule() {
                         Row(
                             modifier = Modifier
                                 .horizontalScroll(rememberScrollState())
-                                .liquidGlass(
-                                    shape = RoundedCornerShape(50),
-                                    borderWidth = 1.15.dp,
-                                    elevated = true
-                                )
-                                .padding(5.dp),
+                                .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                                .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -174,20 +255,16 @@ fun HomeScreen(
                         }
                     }
 
-                    if (inlineHeader) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = greeting,
-                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                            )
-                            GlassFilterCapsule()
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        GreetingAndLiveStatus()
+                        if (inlineHeader) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                GlassFilterCapsule()
+                            }
+                        } else {
                             GlassFilterCapsule()
                         }
                     }
@@ -198,9 +275,11 @@ fun HomeScreen(
                 item {
                     LiquidGlassCard(
                         shape = RoundedCornerShape(28.dp),
+                        highlightBorder = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
+                            .glassmorphicPhaser(enabled = true, intensity = 1.0f)
                     ) {
                         Column(
                             modifier = Modifier
@@ -249,10 +328,57 @@ fun HomeScreen(
                     }
                 }
             } else {
-                // Unified 2x3 Convex Liquid Glass Bento Tray with Circular Artwork & Specular Rings
+                // 2. LIVE Album-Art Hero Stage Card with Glassmorphic Phasers
+                if (heroTrack != null && selectedFilter == HomeFilter.ALL) {
+                    item {
+                        HomeLiveHeroStageCard(
+                            track = heroTrack,
+                            isCurrentTrack = activeTrack?.id == heroTrack.id,
+                            isPlaying = activeTrack?.id == heroTrack.id && playbackState.isPlaying,
+                            progress = if (activeTrack?.id == heroTrack.id && playbackState.durationMs > 0L) {
+                                (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else 0f,
+                            timeMixTitle = timeMixTitle,
+                            onCardClick = {
+                                if (activeTrack?.id == heroTrack.id) {
+                                    onOpenNowPlaying()
+                                } else {
+                                    val idx = tracks.indexOfFirst { it.id == heroTrack.id }.coerceAtLeast(0)
+                                    onPlayTracks(tracks, idx)
+                                }
+                            },
+                            onTogglePlayPause = {
+                                if (activeTrack?.id == heroTrack.id) {
+                                    onTogglePlayPause()
+                                } else {
+                                    val idx = tracks.indexOfFirst { it.id == heroTrack.id }.coerceAtLeast(0)
+                                    onPlayTracks(tracks, idx)
+                                }
+                            },
+                            onNext = {
+                                if (activeTrack != null) onNext()
+                                else onPlayTracks(tracks.shuffled(), 0)
+                            },
+                            onToggleLike = {
+                                if (activeTrack?.id == heroTrack.id) onToggleLike()
+                            }
+                        )
+                    }
+                }
+
+                // 3. Vibrant 2x3 Living Quick-Pick Capsules (each tinted by its own cover art + phaser glow)
                 item {
                     val topArtist = artists.firstOrNull()
-                    val quickItems = remember(tracks, favourites, heavyRotation, recentTracks, artists, timeMixTitle) {
+                    val quickItems = remember(
+                        tracks,
+                        favourites,
+                        heavyRotation,
+                        recentTracks,
+                        artists,
+                        timeMixTitle,
+                        activeTrack?.id,
+                        playbackState.isPlaying
+                    ) {
                         buildList {
                             add(
                                 QuickAccessItem(
@@ -272,7 +398,7 @@ fun HomeScreen(
                                     title = repeatTop?.title ?: "On Repeat",
                                     subtitle = repeatTop?.artist ?: "Heavy Rotation",
                                     artworkUri = repeatTop?.artworkUri,
-                                    isHighlighted = true,
+                                    isLivePlaying = repeatTop != null && activeTrack?.id == repeatTop.id && playbackState.isPlaying,
                                     onClick = {
                                         val list = heavyRotation.ifEmpty { tracks }
                                         onPlayTracks(list, 0)
@@ -299,6 +425,7 @@ fun HomeScreen(
                                         title = topArtist.name,
                                         subtitle = "${topArtist.trackCount} tracks",
                                         artworkUri = topArtist.artworkUri,
+                                        isLivePlaying = activeTrack?.artist.equals(topArtist.name, ignoreCase = true) && playbackState.isPlaying,
                                         onClick = { onOpenArtist(topArtist) }
                                     )
                                 )
@@ -330,90 +457,131 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(28.dp),
-                                borderWidth = 1.15.dp,
-                                elevated = true
-                            )
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         quickItems.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 pair.forEach { item ->
-                                    Row(
+                                    val tileShape = RoundedCornerShape(20.dp)
+                                    Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .liquidGlass(
+                                                shape = tileShape,
+                                                highlightBorder = item.isLivePlaying
+                                            )
+                                            .glassmorphicPhaser(
+                                                enabled = item.isLivePlaying,
+                                                intensity = 0.9f
+                                            )
                                             .clickable(onClick = item.onClick)
-                                            .padding(vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        val ringColor = if (item.isHighlighted) {
-                                            neo.palette.accent
-                                        } else {
-                                            Color.White.copy(alpha = 0.24f)
-                                        }
-                                        val ringWidth = if (item.isHighlighted) 1.8.dp else 1.dp
-
-                                        Box(
-                                            modifier = Modifier
-                                                .size(50.dp)
-                                                .clip(CircleShape)
-                                                .border(ringWidth, ringColor, CircleShape)
-                                                .padding(2.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (item.isHeartTile) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            Brush.linearGradient(
-                                                                listOf(neo.palette.accent, neo.palette.secondary)
+                                        // Subtle live artwork color wash inside each tile so it feels colorful & alive!
+                                        if (!item.artworkUri.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = item.artworkUri,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .graphicsLayer { alpha = if (neo.isDark) 0.22f else 0.12f }
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(
+                                                                Color(0xAD0D1018),
+                                                                Color(0x660D1018)
                                                             )
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Favorite,
-                                                        contentDescription = null,
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(20.dp)
+                                                        )
+                                                    )
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val ringColor = if (item.isLivePlaying) {
+                                                neo.activeAccent
+                                            } else {
+                                                Color.White.copy(alpha = 0.28f)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(CircleShape)
+                                                    .border(if (item.isLivePlaying) 1.8.dp else 1.dp, ringColor, CircleShape)
+                                                    .padding(2.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (item.isHeartTile) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                Brush.linearGradient(
+                                                                    listOf(neo.palette.accent, neo.palette.secondary)
+                                                                )
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Favorite,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(19.dp)
+                                                        )
+                                                    }
+                                                } else {
+                                                    NeoAlbumArtwork(
+                                                        artworkUri = item.artworkUri,
+                                                        seed = item.title,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        isCircular = true
                                                     )
                                                 }
-                                            } else {
-                                                NeoAlbumArtwork(
-                                                    artworkUri = item.artworkUri,
-                                                    seed = item.title,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    isCircular = true
+                                            }
+
+                                            Spacer(Modifier.width(10.dp))
+
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (item.isLivePlaying) {
+                                                        LiveEqualizerBars(
+                                                            isPlaying = true,
+                                                            color = neo.activeAccent,
+                                                            barCount = 3,
+                                                            barWidth = 2.dp,
+                                                            modifier = Modifier.height(10.dp)
+                                                        )
+                                                        Spacer(Modifier.width(5.dp))
+                                                    }
+                                                    Text(
+                                                        text = item.title,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Spacer(Modifier.height(1.dp))
+                                                Text(
+                                                    text = item.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                        }
-
-                                        Spacer(Modifier.width(12.dp))
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(Modifier.height(1.dp))
-                                            Text(
-                                                text = item.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         }
                                     }
                                 }
@@ -423,7 +591,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Jump back in (placed prominently right below the Liquid Glass Bento card, matching reference)
+                // 4. Jump back in
                 if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) {
                     val jumpList = recentTracks.ifEmpty { tracks.take(12) }
                     item {
@@ -434,23 +602,46 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(jumpList, key = { it.id }) { track ->
+                                val isCurrent = activeTrack?.id == track.id
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
                                         .clickable { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
-                                    NeoAlbumArtwork(
-                                        artworkUri = track.artworkUri,
-                                        seed = "${track.album}-${track.artist}",
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(1f),
-                                        cornerRadius = 16.dp
-                                    )
+                                    Box {
+                                        NeoAlbumArtwork(
+                                            artworkUri = track.artworkUri,
+                                            seed = "${track.album}-${track.artist}",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f),
+                                            cornerRadius = 18.dp
+                                        )
+                                        if (isCurrent && playbackState.isPlaying) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.65f))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                            ) {
+                                                LiveEqualizerBars(
+                                                    isPlaying = true,
+                                                    color = neo.activeAccent,
+                                                    barCount = 3,
+                                                    barWidth = 2.5.dp,
+                                                    modifier = Modifier.height(11.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(9.dp))
                                     Text(
                                         text = track.title,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isCurrent) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -467,7 +658,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Albums featuring songs you like / Recommended Albums
+                // 5. Albums featuring songs you like
                 if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ALBUMS) && albums.isNotEmpty()) {
                     item {
                         SectionHeader(
@@ -492,7 +683,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text(
@@ -514,7 +705,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Made For You Smart Mixes
+                // 6. Made For You Smart Mixes
                 if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) {
                     item {
                         SectionHeader(title = "Made For You", actionLabel = "All Playlists", onAction = onNavigatePlaylists)
@@ -545,7 +736,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text(
@@ -568,7 +759,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Recommended Artists
+                // 7. Recommended Artists
                 if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ARTISTS) && artists.isNotEmpty()) {
                     item {
                         SectionHeader(title = "Recommended Artists", actionLabel = "All Artists", onAction = onNavigateArtists)
@@ -609,7 +800,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Rediscover Deep Cuts & Time Capsule
+                // 8. Rediscover Deep Cuts & Time Capsule
                 if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) && tracks.size >= 4) {
                     item {
                         val deepCuts = remember(tracks) {
@@ -634,7 +825,7 @@ fun HomeScreen(
                                         artworkUris = deepCuts.take(4).map { it.artworkUri },
                                         seed = "Rediscover Mix",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text("Rediscover Mix", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
@@ -657,7 +848,7 @@ fun HomeScreen(
                                         artworkUris = olderGems.take(4).map { it.artworkUri },
                                         seed = "Your Time Capsule",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text("Your Time Capsule", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
@@ -680,7 +871,7 @@ fun HomeScreen(
                                         artworkUri = gem.artworkUri,
                                         seed = "${gem.album}-${gem.artist}",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text(gem.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -691,7 +882,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Recently Added Carousel
+                // 9. Recently Added Carousel
                 if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) && newlyAdded.isNotEmpty()) {
                     item {
                         SectionHeader(title = "Recently Added", actionLabel = "See All", onAction = onNavigateRecent)
@@ -710,7 +901,7 @@ fun HomeScreen(
                                         artworkUri = track.artworkUri,
                                         seed = "${track.album}-${track.artist}",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 16.dp
+                                        cornerRadius = 18.dp
                                     )
                                     Spacer(Modifier.height(9.dp))
                                     Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -721,7 +912,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Listening Insights Card
+                // 10. Listening Insights Card
                 item {
                     val totalMin = remember(history) {
                         (history.sumOf { it.durationListenedMs } / 60_000L).toInt()
@@ -734,10 +925,11 @@ fun HomeScreen(
                     }
 
                     LiquidGlassCard(
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
+                            .glassmorphicPhaser(enabled = true, intensity = 0.7f)
                             .testTag("home_insights_card"),
                         onClick = onOpenStats
                     ) {
@@ -749,7 +941,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(neo.palette.accent.copy(alpha = 0.18f))
+                                    .background(neo.palette.accent.copy(alpha = 0.20f))
                                     .border(1.dp, neo.palette.accent.copy(alpha = 0.45f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -775,6 +967,232 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full-bleed Album-Art Live Hero Stage Card on Home:
+ * Paints the playing or featured track's actual album art vividly across the card background,
+ * layered with sweeping Glassmorphic Phasers, orbiting GlassmorphicPhaserHalo, live equalizer bars,
+ * and instant playback controls so Home feels genuinely alive.
+ */
+@Composable
+private fun HomeLiveHeroStageCard(
+    track: TrackEntity,
+    isCurrentTrack: Boolean,
+    isPlaying: Boolean,
+    progress: Float,
+    timeMixTitle: String,
+    onCardClick: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onToggleLike: () -> Unit
+) {
+    val neo = LocalNeoTheme.current
+    val shape = RoundedCornerShape(26.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(shape)
+            .border(
+                width = 1.1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.42f),
+                        neo.activeAccent.copy(alpha = 0.55f),
+                        neo.palette.secondary.copy(alpha = 0.38f)
+                    )
+                ),
+                shape = shape
+            )
+            .glassmorphicPhaser(enabled = true, intensity = 1.15f)
+            .clickable(onClick = onCardClick)
+    ) {
+        // Vivid full-bleed Album Art background (lightly toned for text clarity, NOT heavily blurred!)
+        NeoAlbumArtwork(
+            artworkUri = track.artworkUri,
+            seed = "${track.album}-${track.artist}",
+            modifier = Modifier.matchParentSize(),
+            cornerRadius = 0.dp
+        )
+        if (!track.artworkUri.isNullOrBlank()) {
+            AsyncImage(
+                model = track.artworkUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        scaleX = 1.03f
+                        scaleY = 1.03f
+                    }
+            )
+        }
+
+        // Cinema legibility scrim letting the right/center cover art shine vibrantly
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to Color(0xDA080A11),
+                        0.55f to Color(0x9E080A11),
+                        1.0f to Color(0x54080A11)
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Album Cover surrounded by orbiting Glassmorphic Phaser Halo
+                Box(
+                    modifier = Modifier.size(84.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    GlassmorphicPhaserHalo(
+                        isPlaying = isPlaying,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.26f
+                                scaleY = 1.26f
+                            }
+                    )
+                    NeoAlbumArtwork(
+                        artworkUri = track.artworkUri,
+                        seed = "${track.album}-${track.artist}",
+                        modifier = Modifier
+                            .size(72.dp)
+                            .border(1.2.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                        isCircular = true
+                    )
+                }
+
+                Spacer(Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LiveEqualizerBars(
+                            isPlaying = isPlaying,
+                            color = if (isPlaying) neo.activeAccent else Color.White.copy(alpha = 0.8f),
+                            barCount = 4,
+                            barWidth = 2.2.dp,
+                            modifier = Modifier.height(10.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isCurrentTrack && isPlaying -> "LIVE NOW PLAYING"
+                                isCurrentTrack -> "READY TO RESUME"
+                                else -> "SPOTLIGHT · ${timeMixTitle.uppercase()}"
+                            },
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            color = Color.White
+                        )
+                    }
+
+                    Spacer(Modifier.height(7.dp))
+
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Text(
+                        text = "${track.artist} · ${track.album}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(onClick = onTogglePlayPause),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color(0xFF0A0C12),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isCurrentTrack) {
+                            IconButton(onClick = onToggleLike, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = "Like",
+                                    tint = if (track.isFavourite) neo.palette.accent else Color.White.copy(alpha = 0.88f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onNext, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Next",
+                                tint = Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isCurrentTrack) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(neo.activeAccent)
+                    )
                 }
             }
         }

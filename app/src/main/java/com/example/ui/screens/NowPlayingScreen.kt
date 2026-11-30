@@ -88,6 +88,7 @@ import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import kotlin.math.abs
@@ -165,10 +166,30 @@ fun NowPlayingScreen(
                 )
             }
     ) {
+        if (track != null && track.artworkUri.isNullOrBlank()) {
+            NeoAlbumArtwork(
+                artworkUri = null,
+                seed = "${track.album}-${track.artist}",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = 0.72f
+                        scaleX = 1.05f
+                        scaleY = 1.05f
+                    },
+                cornerRadius = 0.dp
+            )
+        }
+
         AmbientChromaticCanvas(
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (track != null && track.artworkUri.isNullOrBlank()) {
+                Modifier.fillMaxSize().graphicsLayer { alpha = 0.72f }
+            } else {
+                Modifier.fillMaxSize()
+            },
             artworkUri = track?.artworkUri,
-            forceNowPlayingArtwork = true
+            forceNowPlayingArtwork = true,
+            gentleArtBlur = true
         )
 
         Column(
@@ -262,8 +283,8 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 1.18f
-                                    scaleY = 1.18f
+                                    scaleX = 1.24f
+                                    scaleY = 1.24f
                                 }
                         )
                         if (artworkMode == ArtworkMode.SPINNING_VINYL) {
@@ -287,6 +308,11 @@ fun NowPlayingScreen(
                                         shape = RoundedCornerShape(22.dp),
                                         ambientColor = Color.Black.copy(alpha = 0.65f),
                                         spotColor = Color.Black.copy(alpha = 0.65f)
+                                    )
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .glassmorphicPhaser(
+                                        enabled = playbackState.isPlaying,
+                                        intensity = 0.75f
                                     ),
                                 cornerRadius = 22.dp
                             )

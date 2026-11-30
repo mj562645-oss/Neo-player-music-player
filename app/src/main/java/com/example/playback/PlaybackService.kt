@@ -1,21 +1,29 @@
 package com.example.playback
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -30,16 +38,17 @@ import com.example.NeoPlayerApplication
 import com.example.R
 import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.TrackEntity
+import com.example.widget.ArtworkEffects
 import com.example.widget.NeoPlayerWidgetProvider
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,8 +62,10 @@ class PlaybackService : MediaSessionService() {
     private val audioEffectsManager = AudioEffectsManager()
 
     private var positionPersistJob: Job? = null
+    private var liveNotifJob: Job? = null
     private var currentTrackEntity: TrackEntity? = null
     private var lastLoggedTrackId: Long = -1L
+    private var livePillEnabled: Boolean = true
 
     private val app: NeoPlayerApplication
         get() = application as NeoPlayerApplication
@@ -99,6 +110,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityPending)
             .setCallback(sessionCallback)
+            .setBitmapLoader(sessionBitmapLoader)
             .build()
 
         setMediaNotificationProvider(
@@ -113,9 +125,64 @@ class PlaybackService : MediaSessionService() {
         observePreferencesAndRestore()
     }
 
+    /**
+     * Custom MediaSession BitmapLoader so Android's System Media Player notification & lockscreen
+     * ALWAYS paint the playing song's album art (MediaStore URI, embedded ID3 art, or Chameleon
+     * cover art fallback) as the full-bleed background image of the media notification.
+     */
+    private val sessionBitmapLoader = object : BitmapLoader {
+        override fun supportsMimeType(mimeType: String): Boolean {
+            return mimeType.startsWith("image/")
+        }
+
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
+            val future = SettableFuture.create<Bitmap>()
+            serviceScope.launch(Dispatchers.IO) {
+                val bmp = BitmapFactory.decodeByteArray(data, 0, data.size)
+                if (bmp != null) {
+                    future.set(bmp)
+                } else {
+                    future.setException(IllegalArgumentException("Unable to decode artwork bytes"))
+                }
+            }
+            return future
+        }
+
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+            val future = SettableFuture.create<Bitmap>()
+            serviceScope.launch(Dispatchers.IO) {
+                try {
+                    val track = if (uri.scheme == "neoart") {
+                        val tid = uri.lastPathSegment?.toLongOrNull()
+                        currentTrackEntity?.takeIf { it.id == tid }
+                            ?: tid?.let { app.database.trackDao().getTrackById(it) }
+                    } else {
+                        currentTrackEntity?.takeIf { it.artworkUri == uri.toString() }
+                    }
+
+                    val artUriStr = if (uri.scheme == "neoart") track?.artworkUri else uri.toString()
+                    val bmp = ArtworkEffects.resolveTrackAlbumArtBitmap(
+                        context = this@PlaybackService,
+                        artworkUri = artUriStr,
+                        contentUri = track?.contentUri,
+                        seed = "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
+                        primaryArgb = track?.dominantColorArgb ?: 0,
+                        secondaryArgb = track?.secondaryColorArgb ?: 0,
+                        targetSize = 640
+                    )
+                    future.set(bmp)
+                } catch (t: Throwable) {
+                    future.setException(t)
+                }
+            }
+            return future
+        }
+    }
+
     private fun observePreferencesAndRestore() {
         serviceScope.launch {
             val prefs = app.preferencesRepository.getSnapshot()
+            livePillEnabled = prefs.liveNotificationPill
             player.shuffleModeEnabled = prefs.shuffleEnabled
             player.repeatMode = toExoRepeatMode(prefs.repeatMode)
             player.setPlaybackSpeed(prefs.playbackSpeed)
@@ -134,12 +201,21 @@ class PlaybackService : MediaSessionService() {
 
         serviceScope.launch {
             app.preferencesRepository.preferencesFlow.collect { prefs ->
+                val prevLivePill = livePillEnabled
+                livePillEnabled = prefs.liveNotificationPill
                 audioEffectsManager.updateSettings(
                     eqEnabled = prefs.equalizerEnabled,
                     bandsMb = prefs.bandLevels,
                     normalizeVolume = prefs.volumeNormalization,
                     loudnessGainMb = prefs.loudnessGainMb
                 )
+                if (prevLivePill != livePillEnabled) {
+                    if (livePillEnabled) {
+                        pushLiveAlbumArtNotification()
+                    } else {
+                        cancelLiveAlbumArtNotification()
+                    }
+                }
             }
         }
     }
@@ -268,6 +344,17 @@ class PlaybackService : MediaSessionService() {
                 persistCheckpointNow()
             }
             pushWidgetState()
+            pushLiveAlbumArtNotification()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                pushLiveAlbumArtNotification()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -297,6 +384,7 @@ class PlaybackService : MediaSessionService() {
                 }
                 refreshCustomButtons()
                 pushWidgetState()
+                pushLiveAlbumArtNotification()
                 persistCheckpointNow()
             }
         }
@@ -330,6 +418,7 @@ class PlaybackService : MediaSessionService() {
                 currentTrackEntity = updated
                 refreshCustomButtons()
                 pushWidgetState()
+                pushLiveAlbumArtNotification()
             }
         }
     }
@@ -372,6 +461,160 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         session.setCustomLayout(listOf(likeButton, repeatButton))
+    }
+
+    private fun serviceActionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, PlaybackService::class.java).apply { this.action = action }
+        return PendingIntent.getService(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /**
+     * Posts & live-updates the full-bleed Album-Art Live Music Notification Card in the
+     * notification shade, featuring the playing song's cover art as its background image,
+     * a live ticking Chronometer, vinyl disc art, and instant Like / Prev / Play-Pause / Next controls.
+     */
+    private fun pushLiveAlbumArtNotification() {
+        if (!livePillEnabled) {
+            cancelLiveAlbumArtNotification()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val track = currentTrackEntity
+        val meta = player.currentMediaItem?.mediaMetadata
+        if (track == null && meta == null) {
+            cancelLiveAlbumArtNotification()
+            return
+        }
+
+        val title = track?.title ?: meta?.title?.toString() ?: getString(R.string.app_name)
+        val artist = track?.artist ?: meta?.artist?.toString() ?: getString(R.string.widget_default_subtitle)
+        val album = track?.album ?: meta?.albumTitle?.toString() ?: getString(R.string.widget_default_album)
+        val artUri = track?.artworkUri ?: meta?.artworkUri?.toString()
+        val contentUri = track?.contentUri
+        val isPlaying = player.isPlaying
+        val isFav = track?.isFavourite ?: false
+        val posMs = player.currentPosition.coerceAtLeast(0L)
+        val domArgb = track?.dominantColorArgb ?: 0
+        val secArgb = track?.secondaryColorArgb ?: 0
+
+        liveNotifJob?.cancel()
+        liveNotifJob = serviceScope.launch {
+            val (compactBg, bigBg, discArt) = withContext(Dispatchers.IO) {
+                val rawArt = ArtworkEffects.resolveTrackAlbumArtBitmap(
+                    context = this@PlaybackService,
+                    artworkUri = artUri,
+                    contentUri = contentUri,
+                    seed = "$album-$artist",
+                    primaryArgb = domArgb,
+                    secondaryArgb = secArgb,
+                    targetSize = 512
+                )
+                val cBg = ArtworkEffects.liveNotificationBackgroundBitmap(
+                    source = rawArt,
+                    width = 720,
+                    height = 190,
+                    cornerRadiusPx = 32f
+                )
+                val bBg = ArtworkEffects.liveNotificationBackgroundBitmap(
+                    source = rawArt,
+                    width = 720,
+                    height = 340,
+                    cornerRadiusPx = 36f
+                )
+                val disc = ArtworkEffects.circularVinylBitmap(rawArt, targetSize = 156)
+                Triple(cBg, bBg, disc)
+            }
+
+            val openIntent = Intent(this@PlaybackService, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_now_playing", true)
+            }
+            val openPending = PendingIntent.getActivity(
+                this@PlaybackService,
+                210,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val likePending = serviceActionPendingIntent(ACTION_WIDGET_TOGGLE_LIKE, 211)
+            val prevPending = serviceActionPendingIntent(ACTION_WIDGET_PREV, 212)
+            val playPending = serviceActionPendingIntent(ACTION_WIDGET_PLAY_PAUSE, 213)
+            val nextPending = serviceActionPendingIntent(ACTION_WIDGET_NEXT, 214)
+
+            val chronoBase = SystemClock.elapsedRealtime() - posMs
+            val badgeText = getString(if (isPlaying) R.string.notif_live_now_playing else R.string.notif_paused_badge)
+            val playIcon = if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+            val likeIcon = if (isFav) R.drawable.ic_media_heart_filled else R.drawable.ic_media_heart_outline
+
+            val compactViews = RemoteViews(packageName, R.layout.notification_live_music).apply {
+                setImageViewBitmap(R.id.notif_bg_art, compactBg)
+                setImageViewBitmap(R.id.notif_disc_art, discArt)
+                setTextViewText(R.id.notif_live_badge, badgeText)
+                setChronometer(R.id.notif_chronometer, chronoBase, null, isPlaying)
+                setTextViewText(R.id.notif_title, title)
+                setTextViewText(R.id.notif_artist, artist)
+                setImageViewResource(R.id.notif_btn_like, likeIcon)
+                setImageViewResource(R.id.notif_btn_play_pause, playIcon)
+                setOnClickPendingIntent(R.id.notif_live_root, openPending)
+                setOnClickPendingIntent(R.id.notif_btn_like, likePending)
+                setOnClickPendingIntent(R.id.notif_btn_prev, prevPending)
+                setOnClickPendingIntent(R.id.notif_btn_play_pause, playPending)
+                setOnClickPendingIntent(R.id.notif_btn_next, nextPending)
+            }
+
+            val bigViews = RemoteViews(packageName, R.layout.notification_live_music_big).apply {
+                setImageViewBitmap(R.id.notif_bg_art, bigBg)
+                setImageViewBitmap(R.id.notif_disc_art, discArt)
+                setTextViewText(R.id.notif_live_badge, badgeText)
+                setChronometer(R.id.notif_chronometer, chronoBase, null, isPlaying)
+                setTextViewText(R.id.notif_album, album)
+                setTextViewText(R.id.notif_title, title)
+                setTextViewText(R.id.notif_artist, artist)
+                setImageViewResource(R.id.notif_btn_like, likeIcon)
+                setImageViewResource(R.id.notif_btn_play_pause, playIcon)
+                setOnClickPendingIntent(R.id.notif_live_big_root, openPending)
+                setOnClickPendingIntent(R.id.notif_btn_like, likePending)
+                setOnClickPendingIntent(R.id.notif_btn_prev, prevPending)
+                setOnClickPendingIntent(R.id.notif_btn_play_pause, playPending)
+                setOnClickPendingIntent(R.id.notif_btn_next, nextPending)
+            }
+
+            val notification = NotificationCompat.Builder(this@PlaybackService, LIVE_PILL_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_note)
+                .setContentTitle(title)
+                .setContentText(artist)
+                .setSubText(if (isPlaying) "LIVE" else "Paused")
+                .setContentIntent(openPending)
+                .setCustomContentView(compactViews)
+                .setCustomBigContentView(bigViews)
+                .setCustomHeadsUpContentView(compactViews)
+                .setOngoing(isPlaying)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(LIVE_PILL_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun cancelLiveAlbumArtNotification() {
+        liveNotifJob?.cancel()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.cancel(LIVE_PILL_NOTIFICATION_ID)
     }
 
     private fun pushWidgetState() {
@@ -422,6 +665,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         persistCheckpointNow()
+        cancelLiveAlbumArtNotification()
         audioEffectsManager.release()
         mediaSession?.run {
             player.release()
@@ -435,20 +679,30 @@ class PlaybackService : MediaSessionService() {
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel(
+            val playbackChannel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.notification_channel_playback),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 setShowBadge(false)
             }
-            nm.createNotificationChannel(channel)
+            val livePillChannel = NotificationChannel(
+                LIVE_PILL_CHANNEL_ID,
+                getString(R.string.notification_channel_live_pill),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(playbackChannel)
+            nm.createNotificationChannel(livePillChannel)
         }
     }
 
     companion object {
         const val CHANNEL_ID = "neo_player_playback"
+        const val LIVE_PILL_CHANNEL_ID = "neo_player_live_pill"
         const val NOTIFICATION_ID = 4001
+        const val LIVE_PILL_NOTIFICATION_ID = 4002
 
         const val COMMAND_TOGGLE_LIKE = "com.example.playback.COMMAND_TOGGLE_LIKE"
         const val COMMAND_CYCLE_REPEAT = "com.example.playback.COMMAND_CYCLE_REPEAT"
@@ -475,11 +729,14 @@ class PlaybackService : MediaSessionService() {
 }
 
 fun TrackEntity.toMediaItem(): MediaItem {
+    val resolvedArtUri = artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        ?: Uri.parse("neoart://track/$id")
+
     val metadata = MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
-        .setArtworkUri(artworkUri?.let { Uri.parse(it) })
+        .setArtworkUri(resolvedArtUri)
         .build()
 
     return MediaItem.Builder()

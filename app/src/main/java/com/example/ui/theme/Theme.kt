@@ -32,10 +32,9 @@ import kotlin.math.PI
 val LocalNeoTheme = staticCompositionLocalOf { NeoThemeConfig() }
 val LocalGlassPhaserState = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
-// Deep obsidian studio canvas so smoked convex Liquid Glass capsules pop with crisp contrast
-private val DarkBg = Color(0xFF0A0B0E)
-private val DarkSurface = Color(0xFF17191F)
-private val DarkSurfaceVariant = Color(0xFF22252E)
+private val DarkBg = Color(0xFF0B0D13)
+private val DarkSurface = Color(0xFF171A23)
+private val DarkSurfaceVariant = Color(0xFF222734)
 
 private val LightBg = Color(0xFFF2F4F9)
 private val LightSurface = Color(0xFFFFFFFF)
@@ -46,7 +45,7 @@ fun NeoPlayerTheme(
     config: NeoThemeConfig,
     content: @Composable () -> Unit
 ) {
-    val animDuration = if (config.reducedMotion) 120 else 760
+    val animDuration = if (config.reducedMotion) 120 else 720
 
     val smoothPrimary by animateColorAsState(
         targetValue = config.ambientPrimary,
@@ -82,18 +81,17 @@ fun NeoPlayerTheme(
         chameleonAccent = smoothChameleonAccent
     )
 
-    // Keep the base background ultra-deep obsidian with only a whisper of ambient undertone,
-    // allowing convex frosted glass capsules & circular rims to stand out sharply.
+    // Infuse rich Chameleon musical atmosphere into the studio canvas when a track is loaded
     val darkTintedBg = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkBg, smoothBackdrop, 0.24f)
+        lerp(DarkBg, smoothBackdrop, 0.48f)
     } else DarkBg
 
     val darkTintedSurface = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkSurface, smoothPrimary, 0.10f)
+        lerp(DarkSurface, smoothPrimary, 0.16f)
     } else DarkSurface
 
     val darkTintedSurfaceVariant = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkSurfaceVariant, smoothSecondary, 0.14f)
+        lerp(DarkSurfaceVariant, smoothSecondary, 0.20f)
     } else DarkSurfaceVariant
 
     val colorScheme = if (animatedConfig.isDark) {
@@ -103,11 +101,11 @@ fun NeoPlayerTheme(
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
             background = darkTintedBg,
-            onBackground = Color(0xFFF7F8FB),
+            onBackground = Color(0xFFF7F8FC),
             surface = darkTintedSurface,
-            onSurface = Color(0xFFF7F8FB),
+            onSurface = Color(0xFFF7F8FC),
             surfaceVariant = darkTintedSurfaceVariant,
-            onSurfaceVariant = Color(0xFF9CA2B0),
+            onSurfaceVariant = Color(0xFFA6ADBD),
             outline = Color.White.copy(alpha = 0.14f)
         )
     } else {
@@ -146,9 +144,9 @@ fun NeoPlayerTheme(
     val phaserState: State<Float> = if (phasersActive) {
         val transition = rememberInfiniteTransition(label = "neoGlassPhaser")
         val durationMs = when (animatedConfig.glassPhaserMode) {
-            GlassPhaserMode.PULSE -> 7600
-            GlassPhaserMode.AURORA -> 11800
-            else -> 9800
+            GlassPhaserMode.PULSE -> 5400
+            GlassPhaserMode.AURORA -> 8600
+            else -> 6800
         }
         transition.animateFloat(
             initialValue = 0f,

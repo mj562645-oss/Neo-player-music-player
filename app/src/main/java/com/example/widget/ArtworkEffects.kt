@@ -4,12 +4,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.ui.theme.DominantColorExtractor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -129,6 +134,148 @@ object ArtworkEffects {
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.drawBitmap(blurred, 0f, 0f, paint)
         blurred.recycle()
+        return output
+    }
+
+    /**
+     * Resolves a guaranteed non-null Album Art Bitmap for MediaSession & Live Notifications:
+     * 1. Opens `artworkUri` via ContentResolver (MediaStore album art or cached file URI),
+     * 2. Falls back to embedded ID3 picture from `contentUri` via MediaMetadataRetriever,
+     * 3. Falls back to a vivid Chameleon studio cover art canvas when the file has no art.
+     */
+    fun resolveTrackAlbumArtBitmap(
+        context: Context,
+        artworkUri: String?,
+        contentUri: String?,
+        seed: String,
+        primaryArgb: Int = 0,
+        secondaryArgb: Int = 0,
+        targetSize: Int = 512
+    ): Bitmap {
+        loadBitmapFromUri(context, artworkUri, targetSize)?.let { return it }
+
+        if (!contentUri.isNullOrBlank()) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, Uri.parse(contentUri))
+                val pic = retriever.embeddedPicture
+                if (pic != null && pic.isNotEmpty()) {
+                    BitmapFactory.decodeByteArray(pic, 0, pic.size)?.let { return it }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+
+        val swatches = DominantColorExtractor.fallbackChameleonSwatches(
+            fallbackSeed = seed,
+            hintPrimaryArgb = primaryArgb,
+            hintSecondaryArgb = secondaryArgb
+        )
+        val bmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val diagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, targetSize.toFloat(), targetSize.toFloat(),
+                intArrayOf(swatches.primaryArgb, swatches.deepBackdropArgb, swatches.secondaryArgb),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, targetSize.toFloat(), targetSize.toFloat(), diagPaint)
+
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                targetSize * 0.72f,
+                targetSize * 0.28f,
+                targetSize * 0.65f,
+                swatches.vibrantAccentArgb,
+                0x00000000,
+                Shader.TileMode.CLAMP
+            )
+            alpha = 150
+        }
+        canvas.drawRect(0f, 0f, targetSize.toFloat(), targetSize.toFloat(), glowPaint)
+
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x38FFFFFF
+            strokeWidth = targetSize * 0.01f
+        }
+        canvas.drawCircle(targetSize / 2f, targetSize / 2f, targetSize * 0.30f, ringPaint)
+        canvas.drawCircle(targetSize / 2f, targetSize / 2f, targetSize * 0.18f, ringPaint)
+        return bmp
+    }
+
+    /**
+     * Builds a wide, vivid Album-Art background image for the Live Music Notification card:
+     * center-crops the song's cover art across the full notification width with only a delicate
+     * 3px micro-soften so the album art is clearly recognizable as the background image, paired
+     * with a sleek glass legibility gradient for crisp white text and controls.
+     */
+    fun liveNotificationBackgroundBitmap(
+        source: Bitmap,
+        width: Int = 720,
+        height: Int = 240,
+        cornerRadiusPx: Float = 36f
+    ): Bitmap {
+        val srcRatio = source.width.toFloat() / source.height.coerceAtLeast(1).toFloat()
+        val dstRatio = width.toFloat() / height.toFloat()
+        val srcRect = if (srcRatio > dstRatio) {
+            val cropW = (source.height * dstRatio).toInt().coerceAtLeast(1)
+            val left = (source.width - cropW) / 2
+            Rect(left, 0, left + cropW, source.height)
+        } else {
+            val cropH = (source.width / dstRatio).toInt().coerceAtLeast(1)
+            val top = (source.height - cropH) / 2
+            Rect(0, top, source.width, top + cropH)
+        }
+
+        val croppedScaled = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(croppedScaled).drawBitmap(
+            source,
+            srcRect,
+            Rect(0, 0, width, height),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+        val softened = stackBlur(croppedScaled, 3)
+        croppedScaled.recycle()
+
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rectF = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.drawRoundRect(rectF, cornerRadiusPx, cornerRadiusPx, maskPaint)
+        maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(softened, 0f, 0f, maskPaint)
+        softened.recycle()
+
+        // Left-to-right translucent glass gradient so white song title & controls pop cleanly
+        // while the right & center show the song's vivid album art clearly!
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), 0f,
+                intArrayOf(0xCC090B12.toInt(), 0x8A090B12.toInt(), 0x4D090B12),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        canvas.drawRoundRect(rectF, cornerRadiusPx, cornerRadiusPx, scrimPaint)
+
+        // Crisp silver-glass rim stroke around the notification card
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = 0x44FFFFFF
+        }
+        canvas.drawRoundRect(
+            RectF(1f, 1f, width - 1f, height - 1f),
+            cornerRadiusPx,
+            cornerRadiusPx,
+            rimPaint
+        )
         return output
     }
 

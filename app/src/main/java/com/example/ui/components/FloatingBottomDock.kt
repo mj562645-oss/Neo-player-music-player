@@ -64,14 +64,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.playback.PlaybackUiState
+import com.example.ui.theme.LiveEqualizerBars
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassLensBubble
 import kotlin.math.abs
@@ -117,13 +121,12 @@ fun UnifiedFloatingBottomDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // Progressive frosted atmosphere behind the floating Liquid Glass capsules
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.32f to bgScrimColor.copy(alpha = 0.62f),
-                        1.0f to bgScrimColor.copy(alpha = 0.94f)
+                        0.38f to bgScrimColor.copy(alpha = 0.55f),
+                        1.0f to bgScrimColor.copy(alpha = 0.90f)
                     )
                 )
             }
@@ -138,7 +141,7 @@ fun UnifiedFloatingBottomDock(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Separate Full-Capsule Convex Liquid Glass Mini-Player Pill
+            // 1. Live Album-Art & Glassmorphic Phaser Mini-Player Pill
             if (showMiniPlayer && track != null) {
                 val haptics = LocalHapticFeedback.current
                 var pillDragX by remember(track.id) { mutableFloatStateOf(0f) }
@@ -159,23 +162,13 @@ fun UnifiedFloatingBottomDock(
                         }
                         .liquidGlass(
                             shape = pillShape,
-                            borderWidth = 1.15.dp,
+                            highlightBorder = playbackState.isPlaying,
                             elevated = true
                         )
-                        // Subtle Chameleon radial light infusion on the right half of the glass pill
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        neo.chameleonSurfaceTint.copy(alpha = if (neo.isDark) 0.34f else 0.16f),
-                                        neo.activeAccent.copy(alpha = if (neo.isDark) 0.12f else 0.06f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width * 0.78f, size.height * 0.5f),
-                                    radius = size.width * 0.55f
-                                )
-                            )
-                        }
+                        .glassmorphicPhaser(
+                            enabled = playbackState.isPlaying,
+                            intensity = 0.95f
+                        )
                         .pointerInput(track.id) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -195,16 +188,46 @@ fun UnifiedFloatingBottomDock(
                             )
                         }
                         .clickable(onClick = onOpenNowPlaying)
-                        .padding(start = 9.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
                         .testTag("mini_player_bar")
                 ) {
                     val showExtendedControls = maxWidth >= 500.dp
 
+                    // Subtle live song album art wash inside the pill so it feels alive with the song
+                    if (!track.artworkUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = track.artworkUri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = if (neo.isDark) 0.24f else 0.14f }
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .drawBehind {
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            neo.chameleonSurfaceTint.copy(alpha = if (neo.isDark) 0.36f else 0.16f),
+                                            neo.activeAccent.copy(alpha = if (neo.isDark) 0.14f else 0.06f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.78f, size.height * 0.5f),
+                                        radius = size.width * 0.55f
+                                    )
+                                )
+                            }
+                    )
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 9.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Circular Album Art Disc with Specular Ring + Live Progress Arc
                         Box(
                             modifier = Modifier.size(48.dp),
                             contentAlignment = Alignment.Center
@@ -217,7 +240,7 @@ fun UnifiedFloatingBottomDock(
                             )
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawCircle(
-                                    color = Color.White.copy(alpha = 0.16f),
+                                    color = Color.White.copy(alpha = 0.18f),
                                     style = Stroke(width = 1.6.dp.toPx())
                                 )
                                 if (progress > 0.005f) {
@@ -235,12 +258,24 @@ fun UnifiedFloatingBottomDock(
                         Spacer(Modifier.width(12.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (playbackState.isPlaying) {
+                                    LiveEqualizerBars(
+                                        isPlaying = true,
+                                        color = neo.activeAccent,
+                                        barCount = 3,
+                                        barWidth = 2.dp,
+                                        modifier = Modifier.height(11.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(Modifier.height(1.dp))
                             Text(
                                 text = track.artist,
@@ -327,13 +362,12 @@ fun UnifiedFloatingBottomDock(
                 }
             }
 
-            // 2. Separate Full-Capsule Convex Liquid Glass Bottom Navigation Dock
+            // 2. Full-Capsule Liquid Glass Bottom Navigation Dock
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
                         shape = RoundedCornerShape(50),
-                        borderWidth = 1.15.dp,
                         elevated = true
                     )
                     .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -381,7 +415,6 @@ fun UnifiedFloatingBottomDock(
                                 )
                             }
                         } else {
-                            // Tactile circular Liquid Glass lens bubble around active icon (matching reference screenshot)
                             val bubbleMod = if (active) {
                                 Modifier
                                     .size(46.dp)

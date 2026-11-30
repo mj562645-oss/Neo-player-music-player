@@ -217,25 +217,37 @@ fun MainAppShell(
         }
     }
 
-    // Dynamic Chameleon Fluid Glass extraction from the active track's artwork
+    var notifPromptedThisSession by remember { mutableStateOf(false) }
+    LaunchedEffect(playbackState.isPlaying) {
+        if (playbackState.isPlaying && !notifPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPromptedThisSession = true
+            val notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!notifGranted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Dynamic Chameleon Fluid Glass extraction from the active or featured track's artwork
     val currentTrack = playbackState.currentTrack
-    var liveChameleon by remember(currentTrack?.id, currentTrack?.artworkUri) {
+    val visualSeedTrack = currentTrack ?: heavyRotation.firstOrNull() ?: recentTracks.firstOrNull() ?: tracks.firstOrNull()
+    var liveChameleon by remember(visualSeedTrack?.id, visualSeedTrack?.artworkUri) {
         mutableStateOf(
             DominantColorExtractor.fallbackChameleonSwatches(
-                fallbackSeed = "${currentTrack?.album}-${currentTrack?.artist}",
-                hintPrimaryArgb = currentTrack?.dominantColorArgb,
-                hintSecondaryArgb = currentTrack?.secondaryColorArgb
+                fallbackSeed = "${visualSeedTrack?.album}-${visualSeedTrack?.artist}",
+                hintPrimaryArgb = visualSeedTrack?.dominantColorArgb,
+                hintSecondaryArgb = visualSeedTrack?.secondaryColorArgb
             )
         )
     }
-    LaunchedEffect(currentTrack?.id, currentTrack?.artworkUri) {
-        if (currentTrack != null) {
+    LaunchedEffect(visualSeedTrack?.id, visualSeedTrack?.artworkUri) {
+        if (visualSeedTrack != null) {
             liveChameleon = DominantColorExtractor.extractChameleonFromUri(
                 context = context,
-                artworkUri = currentTrack.artworkUri,
-                fallbackSeed = "${currentTrack.album}-${currentTrack.artist}",
-                hintPrimaryArgb = currentTrack.dominantColorArgb,
-                hintSecondaryArgb = currentTrack.secondaryColorArgb
+                artworkUri = visualSeedTrack.artworkUri,
+                fallbackSeed = "${visualSeedTrack.album}-${visualSeedTrack.artist}",
+                hintPrimaryArgb = visualSeedTrack.dominantColorArgb,
+                hintSecondaryArgb = visualSeedTrack.secondaryColorArgb
             )
         }
     }
@@ -265,7 +277,7 @@ fun MainAppShell(
         ambientSecondary = Color(liveChameleon.secondaryArgb),
         ambientBackdrop = Color(liveChameleon.deepBackdropArgb),
         chameleonAccent = Color(liveChameleon.vibrantAccentArgb),
-        hasActiveTrackArt = currentTrack != null
+        hasActiveTrackArt = visualSeedTrack != null
     )
 
     val pagerDockTabs = remember {
@@ -344,7 +356,7 @@ fun MainAppShell(
             Box(modifier = Modifier.fillMaxSize()) {
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize(),
-                    artworkUri = currentTrack?.artworkUri
+                    artworkUri = visualSeedTrack?.artworkUri
                 )
 
                 Scaffold(
@@ -355,6 +367,7 @@ fun MainAppShell(
                         if (!currentRouteName.contains("SearchRoute")) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
+                                isMusicPlaying = playbackState.isPlaying,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onOpenSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                                 onOpenAudioOutput = {
@@ -437,9 +450,14 @@ fun MainAppShell(
                                             heavyRotation = heavyRotation,
                                             history = history,
                                             isScanning = isScanning,
+                                            playbackState = playbackState,
                                             onScanDevice = { triggerAudioScanWithPermission() },
                                             onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
                                             onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                            onTogglePlayPause = playerViewModel::togglePlayPause,
+                                            onNext = playerViewModel::skipNext,
+                                            onToggleLike = playerViewModel::toggleCurrentFavourite,
+                                            onOpenNowPlaying = { showNowPlaying = true },
                                             onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
                                             onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
                                             onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
@@ -938,9 +956,15 @@ fun MainAppShell(
                     RadarNotificationsDialog(
                         items = radarItems,
                         tracks = tracks,
+                        playbackState = playbackState,
                         onDismiss = { showRadarDialog = false },
                         onMarkAllRead = libraryViewModel::markAllRadarRead,
                         onOpenRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious,
+                        onNext = playerViewModel::skipNext,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onOpenNowPlaying = { showNowPlaying = true },
                         onTuneIn = { item, matchingTracks ->
                             libraryViewModel.markRadarItemRead(item.id)
                             if (matchingTracks.isNotEmpty()) {
