@@ -398,10 +398,14 @@ class PlaybackService : MediaSessionService() {
             val trackId = mediaItem?.mediaId?.toLongOrNull()
             serviceScope.launch {
                 currentTrackEntity = if (trackId != null) {
-                    withContext(Dispatchers.IO) { app.database.trackDao().getTrackById(trackId) }
+                    if (trackId > 0L) {
+                        withContext(Dispatchers.IO) { app.database.trackDao().getTrackById(trackId) }
+                    } else {
+                        mediaItem.toTransientTrackEntity(trackId)
+                    }
                 } else null
                 currentTrackEntity?.let { track ->
-                    if (track.id != lastLoggedTrackId) {
+                    if (track.id > 0L && track.id != lastLoggedTrackId) {
                         lastLoggedTrackId = track.id
                         withContext(Dispatchers.IO) {
                             app.database.trackDao().recordPlay(track.id)
@@ -820,4 +824,16 @@ fun TrackEntity.toMediaItem(): MediaItem {
         .setUri(Uri.parse(contentUri))
         .setMediaMetadata(metadata)
         .build()
+}
+
+fun MediaItem.toTransientTrackEntity(trackId: Long): TrackEntity {
+    val meta = mediaMetadata
+    return TrackEntity(
+        id = trackId,
+        title = meta.title?.toString()?.ifBlank { "Online Stream" } ?: "Online Stream",
+        artist = meta.artist?.toString()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist",
+        album = meta.albumTitle?.toString()?.ifBlank { "YouTube / Online" } ?: "YouTube / Online",
+        contentUri = localConfiguration?.uri?.toString() ?: "",
+        artworkUri = meta.artworkUri?.toString()?.takeIf { !it.startsWith("neoart://") }
+    )
 }

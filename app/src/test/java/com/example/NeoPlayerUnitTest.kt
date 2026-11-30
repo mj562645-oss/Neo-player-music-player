@@ -6,6 +6,7 @@ import com.example.data.local.TrackEntity
 import com.example.data.media.LrcParser
 import com.example.data.media.NeoSonicCurator
 import com.example.data.media.NeoVibeProfile
+import com.example.data.media.YouTubeAudioRepository
 import com.example.playback.EqPresets
 import com.example.playback.SleepTimerOption
 import com.example.ui.theme.BackgroundStyle
@@ -169,5 +170,35 @@ class NeoPlayerUnitTest {
             extension = ".FLAC"
         )
         assertEquals("AC DC Live - What Thunder Remix.flac", clean)
+    }
+
+    @Test
+    fun `youtube sign-in-free url extractor and title cleaner parse cleanly`() {
+        assertEquals(
+            "dQw4w9WgXcQ",
+            YouTubeAudioRepository.extractYouTubeVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=ygU")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            YouTubeAudioRepository.extractYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=test")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            YouTubeAudioRepository.extractYouTubeVideoId("https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+        )
+
+        val (artist, title) = YouTubeAudioRepository.cleanSongTitleAndArtist(
+            rawTitle = "Burna Boy - City Boys (Official Music Video)",
+            fallbackChannel = "BurnaBoyVEVO"
+        )
+        assertEquals("Burna Boy", artist)
+        assertEquals("City Boys", title)
+
+        val (topicArtist, topicTitle) = YouTubeAudioRepository.cleanSongTitleAndArtist(
+            rawTitle = "Nights [Official Audio]",
+            fallbackChannel = "Frank Ocean - Topic"
+        )
+        assertEquals("Frank Ocean", topicArtist)
+        assertEquals("Nights", topicTitle)
     }
 }

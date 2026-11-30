@@ -122,6 +122,16 @@ fun MainAppShell(
     val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
     val artistProfileDetails by libraryViewModel.artistProfileDetails.collectAsStateWithLifecycle()
     val isLoadingArtistProfile by libraryViewModel.isLoadingArtistProfile.collectAsStateWithLifecycle()
+    val autoFixBatchState by libraryViewModel.autoFixBatchState.collectAsStateWithLifecycle()
+    val selectedDiscographyRelease by libraryViewModel.selectedDiscographyRelease.collectAsStateWithLifecycle()
+    val discographyReleaseTracks by libraryViewModel.discographyReleaseTracks.collectAsStateWithLifecycle()
+    val isLoadingDiscographyTracks by libraryViewModel.isLoadingDiscographyTracks.collectAsStateWithLifecycle()
+    val isResolvingOnlineStream by libraryViewModel.isResolvingOnlineStream.collectAsStateWithLifecycle()
+    val youtubeSearchResults by libraryViewModel.youtubeSearchResults.collectAsStateWithLifecycle()
+    val isSearchingYouTube by libraryViewModel.isSearchingYouTube.collectAsStateWithLifecycle()
+    val artistYouTubeResults by libraryViewModel.artistYouTubeResults.collectAsStateWithLifecycle()
+    val isSearchingArtistYouTube by libraryViewModel.isSearchingArtistYouTube.collectAsStateWithLifecycle()
+    val activeDownloads by libraryViewModel.activeDownloads.collectAsStateWithLifecycle()
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
@@ -191,6 +201,18 @@ fun MainAppShell(
         }
     }
 
+    val batchWriteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            libraryViewModel.resumePendingBatchAutoFix()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("File write permission cancelled — Auto-Fix skipped")
+            }
+        }
+    }
+
     fun triggerAudioScanWithPermission() {
         val granted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (granted) {
@@ -231,6 +253,9 @@ fun MainAppShell(
                 is LibraryUiEvent.WritePermissionNeeded -> {
                     pendingWriteTagRequest = event.pendingRequest
                     writeRequestLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
+                is LibraryUiEvent.BatchWritePermissionNeeded -> {
+                    batchWriteRequestLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
             }
         }
@@ -425,6 +450,7 @@ fun MainAppShell(
                                     playlists = playlists,
                                     favourites = favourites,
                                     madeForYouMixes = madeForYouMixes,
+                                    autoFixBatchState = autoFixBatchState,
                                     currentTrackId = currentTrack?.id,
                                     isScanning = isScanning,
                                     onSelectTab = onLibraryTabSelect,
@@ -446,6 +472,8 @@ fun MainAppShell(
                                         libraryViewModel.requestEnrichmentDiff(it)
                                     },
                                     onEnrichBatch = libraryViewModel::enrichSelectedTracks,
+                                    onAutoFixAllSongs = { libraryViewModel.autoFixAllSongs() },
+                                    onCancelAutoFixAll = libraryViewModel::cancelAutoFixAll,
                                     onDeleteTracks = libraryViewModel::deleteTracks,
                                     onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
                                     onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
@@ -611,6 +639,15 @@ fun MainAppShell(
                                     },
                                     isLoadingArtistProfile = isLoadingArtistProfile,
                                     artistRadarReleases = artistRadarReleases,
+                                    selectedDiscographyRelease = selectedDiscographyRelease?.takeIf {
+                                        it.artistName.equals(route.artistName, ignoreCase = true)
+                                    },
+                                    discographyReleaseTracks = discographyReleaseTracks,
+                                    isLoadingDiscographyTracks = isLoadingDiscographyTracks,
+                                    isResolvingOnlineStream = isResolvingOnlineStream,
+                                    artistYouTubeResults = artistYouTubeResults,
+                                    isSearchingArtistYouTube = isSearchingArtistYouTube,
+                                    activeDownloads = activeDownloads,
                                     onBack = { navController.popBackStack() },
                                     onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
                                     onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
@@ -623,6 +660,29 @@ fun MainAppShell(
                                     onOpenAlbumFromDiscography = { albTitle, artName ->
                                         navController.navigate(NeoRoute.AlbumDetailRoute(albTitle, artName))
                                     },
+                                    onOpenDiscographyRelease = libraryViewModel::openDiscographyRelease,
+                                    onCloseDiscographyRelease = libraryViewModel::closeDiscographyRelease,
+                                    onPlayDiscographyTrack = { remoteTrack ->
+                                        libraryViewModel.playDiscographyRemoteTrack(remoteTrack) { list, idx ->
+                                            playerViewModel.playTracks(list, idx)
+                                        }
+                                    },
+                                    onPlayEntireDiscographyRelease = { releaseTracks ->
+                                        libraryViewModel.playEntireDiscographyRelease(releaseTracks) { playable, idx ->
+                                            playerViewModel.playTracks(playable, idx)
+                                        }
+                                    },
+                                    onDownloadDiscographyTrack = libraryViewModel::downloadDiscographyTrackToLocalFiles,
+                                    onDownloadEntireDiscographyRelease = libraryViewModel::downloadEntireDiscographyReleaseToLocalFiles,
+                                    onSearchArtistYouTube = { q ->
+                                        libraryViewModel.searchArtistYouTube(route.artistName, q)
+                                    },
+                                    onPlayYouTubeItem = { ytItem ->
+                                        libraryViewModel.playYouTubeItem(ytItem) { streamTrack ->
+                                            playerViewModel.playTracks(listOf(streamTrack), 0)
+                                        }
+                                    },
+                                    onDownloadYouTubeItem = libraryViewModel::downloadYouTubeItemToLocalFiles,
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
@@ -703,6 +763,9 @@ fun MainAppShell(
                                     playlists = playlists,
                                     recentSearches = prefs.recentSearches,
                                     currentTrackId = currentTrack?.id,
+                                    youtubeResults = youtubeSearchResults,
+                                    isSearchingYouTube = isSearchingYouTube,
+                                    activeDownloads = activeDownloads,
                                     onBack = { navController.popBackStack() },
                                     onRecordSearch = libraryViewModel::addRecentSearch,
                                     onClearHistory = libraryViewModel::clearRecentSearches,
@@ -713,12 +776,25 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                    onEditMetadata = { editingTrack = it },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                    },
                                     onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
                                         editingTrack = it
                                         libraryViewModel.requestEnrichmentDiff(it)
                                     },
-                                    onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) }
+                                    onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) },
+                                    onSearchYouTube = libraryViewModel::searchYouTube,
+                                    onPlayYouTubeItem = { ytItem ->
+                                        libraryViewModel.playYouTubeItem(ytItem) { streamTrack ->
+                                            playerViewModel.playTracks(listOf(streamTrack), 0)
+                                        }
+                                    },
+                                    onDownloadYouTubeItem = libraryViewModel::downloadYouTubeItemToLocalFiles
                                 )
                             }
 

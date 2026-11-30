@@ -21,11 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,14 +37,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,11 +55,15 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
+import com.example.data.media.DownloadProgressItem
+import com.example.data.media.YouTubeAudioItem
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
+import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import kotlinx.coroutines.delay
 
@@ -65,6 +76,9 @@ fun SearchScreen(
     playlists: List<PlaylistEntity>,
     recentSearches: List<String>,
     currentTrackId: Long?,
+    youtubeResults: List<YouTubeAudioItem> = emptyList(),
+    isSearchingYouTube: Boolean = false,
+    activeDownloads: Map<String, DownloadProgressItem> = emptyMap(),
     onBack: () -> Unit,
     onRecordSearch: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -77,15 +91,23 @@ fun SearchScreen(
     onAddToPlaylist: (List<Long>) -> Unit,
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
-    onDeleteTrack: (Long) -> Unit
+    onDeleteTrack: (Long) -> Unit,
+    onSearchYouTube: (String) -> Unit = {},
+    onPlayYouTubeItem: (YouTubeAudioItem) -> Unit = {},
+    onDownloadYouTubeItem: (YouTubeAudioItem) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var rawQuery by remember { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
+    var searchScopeTab by remember { mutableIntStateOf(0) } // 0 = All (Local + YouTube), 1 = YouTube No Sign-In, 2 = Local Only
 
     LaunchedEffect(rawQuery) {
         delay(150L)
         debouncedQuery = rawQuery.trim()
+        if (debouncedQuery.length >= 2) {
+            delay(320L)
+            onSearchYouTube(debouncedQuery)
+        }
     }
 
     val matchedTracks = remember(debouncedQuery, tracks) {
@@ -152,7 +174,7 @@ fun SearchScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (rawQuery.isEmpty()) {
                             Text(
-                                "Search songs, albums, artists, playlists...",
+                                "Search local library, new YouTube songs or paste link...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -167,9 +189,27 @@ fun SearchScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             cursorBrush = SolidColor(neo.palette.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (rawQuery.isNotBlank()) {
+                                        onRecordSearch(rawQuery.trim())
+                                        onSearchYouTube(rawQuery.trim())
+                                    }
+                                }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("search_input_field")
+                        )
+                    }
+                    if (isSearchingYouTube) {
+                        CircularProgressIndicator(
+                            color = neo.activeAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(15.dp)
                         )
                     }
                     if (rawQuery.isNotEmpty()) {
@@ -180,6 +220,30 @@ fun SearchScreen(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clickable { rawQuery = "" }
+                        )
+                    }
+                }
+            }
+
+            // Scope Capsule: All + YouTube | YouTube · No Sign-In | Local Files
+            Row(
+                modifier = Modifier
+                    .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("All + YouTube", "YouTube · No Sign-In", "Local Files").forEachIndexed { index, label ->
+                    val active = searchScopeTab == index
+                    LiquidGlassChip(
+                        selected = active,
+                        insideCapsuleTrack = true,
+                        onClick = { searchScopeTab = index }
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -218,111 +282,207 @@ fun SearchScreen(
                                 }
                             }
                         }
-                    } else {
-                        item {
-                            LiquidGlassCard {
+                    }
+
+                    item {
+                        LiquidGlassCard(
+                            modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.55f)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Filled.CloudDownload,
+                                        contentDescription = null,
+                                        tint = neo.activeAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "Local Search + Sign-In-Free YouTube Downloader",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
                                 Text(
-                                    "Type to instantly search across your local tracks, albums, artists, and playlists.",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    "Search your local library OR find any new song / paste a YouTube URL to stream immediately or download straight to local Music/NeoPlayer files with 600px artwork & embedded lyrics.",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
                 } else {
-                    if (matchedArtists.isNotEmpty()) {
-                        item { Text("Artists", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
-                        items(matchedArtists.take(5), key = { "art-${it.name}" }) { artist ->
-                            LiquidGlassCard(onClick = {
-                                onRecordSearch(debouncedQuery)
-                                onOpenArtist(artist)
-                            }) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    NeoAlbumArtwork(artist.artworkUri, artist.name, Modifier.size(44.dp), isCircular = true)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(artist.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                                        Text("${artist.trackCount} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val showLocal = searchScopeTab == 0 || searchScopeTab == 2
+                    val showYouTube = searchScopeTab == 0 || searchScopeTab == 1
+
+                    if (showLocal) {
+                        if (matchedArtists.isNotEmpty()) {
+                            item { Text("Artists", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                            items(matchedArtists.take(5), key = { "art-${it.name}" }) { artist ->
+                                LiquidGlassCard(onClick = {
+                                    onRecordSearch(debouncedQuery)
+                                    onOpenArtist(artist)
+                                }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        NeoAlbumArtwork(artist.artworkUri, artist.name, Modifier.size(44.dp), isCircular = true)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text(artist.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                            Text("${artist.trackCount} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (matchedAlbums.isNotEmpty()) {
+                            item { Text("Albums", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                            items(matchedAlbums.take(5), key = { "alb-${it.title}-${it.artist}" }) { album ->
+                                LiquidGlassCard(onClick = {
+                                    onRecordSearch(debouncedQuery)
+                                    onOpenAlbum(album)
+                                }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        NeoAlbumArtwork(album.artworkUri, "${album.title}-${album.artist}", Modifier.size(44.dp), cornerRadius = 10.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text(album.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                            Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (matchedPlaylists.isNotEmpty()) {
+                            item { Text("Playlists", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                            items(matchedPlaylists.take(5), key = { "pl-${it.id}" }) { pl ->
+                                LiquidGlassCard(onClick = {
+                                    onRecordSearch(debouncedQuery)
+                                    onOpenPlaylist(pl)
+                                }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        NeoAlbumArtwork(pl.artworkUri, pl.name, Modifier.size(44.dp), cornerRadius = 10.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text(pl.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                            Text("Playlist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (matchedTracks.isNotEmpty()) {
+                            item { Text("Local Songs (${matchedTracks.size})", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .liquidGlass(shape = RoundedCornerShape(22.dp))
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    matchedTracks.take(80).forEachIndexed { idx, track ->
+                                        TrackListRow(
+                                            track = track,
+                                            indexNumber = idx + 1,
+                                            isActive = track.id == currentTrackId,
+                                            onClick = {
+                                                onRecordSearch(debouncedQuery)
+                                                onPlayTracks(matchedTracks, idx)
+                                            },
+                                            onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
+                                            onPlayNext = { onPlayNext(track) },
+                                            onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
+                                            onEditMetadata = { onEditMetadata(track) },
+                                            onEnrich = { onEnrichTrack(track) },
+                                            onDelete = { onDeleteTrack(track.id) }
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    if (matchedAlbums.isNotEmpty()) {
-                        item { Text("Albums", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
-                        items(matchedAlbums.take(5), key = { "alb-${it.title}-${it.artist}" }) { album ->
-                            LiquidGlassCard(onClick = {
-                                onRecordSearch(debouncedQuery)
-                                onOpenAlbum(album)
-                            }) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    NeoAlbumArtwork(album.artworkUri, "${album.title}-${album.artist}", Modifier.size(44.dp), cornerRadius = 10.dp)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(album.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                                        Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (matchedPlaylists.isNotEmpty()) {
-                        item { Text("Playlists", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
-                        items(matchedPlaylists.take(5), key = { "pl-${it.id}" }) { pl ->
-                            LiquidGlassCard(onClick = {
-                                onRecordSearch(debouncedQuery)
-                                onOpenPlaylist(pl)
-                            }) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    NeoAlbumArtwork(pl.artworkUri, pl.name, Modifier.size(44.dp), cornerRadius = 10.dp)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(pl.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                                        Text("Playlist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (matchedTracks.isNotEmpty()) {
-                        item { Text("Songs (${matchedTracks.size})", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                    if (showYouTube) {
                         item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .liquidGlass(shape = RoundedCornerShape(22.dp))
-                                    .padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                matchedTracks.take(80).forEachIndexed { idx, track ->
-                                    TrackListRow(
-                                        track = track,
-                                        indexNumber = idx + 1,
-                                        isActive = track.id == currentTrackId,
-                                        onClick = {
-                                            onRecordSearch(debouncedQuery)
-                                            onPlayTracks(matchedTracks, idx)
-                                        },
-                                        onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
-                                        onPlayNext = { onPlayNext(track) },
-                                        onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
-                                        onEditMetadata = { onEditMetadata(track) },
-                                        onEnrich = { onEnrichTrack(track) },
-                                        onDelete = { onDeleteTrack(track.id) }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "YouTube Audio · No Sign-In (${youtubeResults.size})",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "Tap any song to stream or press Download to save to Local Files",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                LiquidGlassButton(
+                                    onClick = {
+                                        onRecordSearch(debouncedQuery)
+                                        onSearchYouTube(debouncedQuery)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text("Refresh", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+
+                        if (isSearchingYouTube && youtubeResults.isEmpty()) {
+                            item {
+                                LiquidGlassCard {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            color = neo.activeAccent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            "Searching YouTube without sign-in for \"$debouncedQuery\"...",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (youtubeResults.isNotEmpty()) {
+                            items(youtubeResults, key = { "yt-${it.videoId}" }) { ytItem ->
+                                val dlState = activeDownloads["yt_${ytItem.videoId}"]
+                                val alreadyLocal = tracks.any {
+                                    it.title.equals(ytItem.title, ignoreCase = true) &&
+                                        it.artist.equals(ytItem.artist, ignoreCase = true)
+                                }
+                                YouTubeSongActionRow(
+                                    item = ytItem,
+                                    downloadState = dlState,
+                                    alreadyInLocalLibrary = alreadyLocal,
+                                    onPlay = {
+                                        onRecordSearch(debouncedQuery)
+                                        onPlayYouTubeItem(ytItem)
+                                    },
+                                    onDownload = {
+                                        onRecordSearch(debouncedQuery)
+                                        onDownloadYouTubeItem(ytItem)
+                                    }
+                                )
                             }
                         }
                     }
 
-                    if (matchedTracks.isEmpty() && matchedAlbums.isEmpty() && matchedArtists.isEmpty() && matchedPlaylists.isEmpty()) {
+                    if (showLocal && !showYouTube &&
+                        matchedTracks.isEmpty() && matchedAlbums.isEmpty() &&
+                        matchedArtists.isEmpty() && matchedPlaylists.isEmpty()
+                    ) {
                         item {
                             LiquidGlassCard {
                                 Text(
-                                    "No matches found for \"$debouncedQuery\".",
+                                    "No local matches found for \"$debouncedQuery\" — switch to 'All + YouTube' to find and download it!",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

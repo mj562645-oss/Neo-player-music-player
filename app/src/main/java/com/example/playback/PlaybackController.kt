@@ -16,6 +16,7 @@ import com.example.data.local.TrackDao
 import com.example.data.local.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +65,7 @@ class PlaybackController(
 
     private var tickerJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private val transientTracks = ConcurrentHashMap<Long, TrackEntity>()
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -112,10 +114,15 @@ class PlaybackController(
     }
 
     private fun syncFromController(controller: MediaController) {
-        val trackId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        val activeItem = controller.currentMediaItem
+        val trackId = activeItem?.mediaId?.toLongOrNull()
         scope.launch {
             val track = if (trackId != null) {
-                withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) }
+                if (trackId > 0L) {
+                    withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) } ?: transientTracks[trackId]
+                } else {
+                    transientTracks[trackId] ?: activeItem.toTransientTrackEntity(trackId)
+                }
             } else null
             _state.update {
                 it.copy(
@@ -159,9 +166,15 @@ class PlaybackController(
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
         val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
+        tracks.forEach { t ->
+            if (t.id < 0L) transientTracks[t.id] = t
+        }
         scope.launch {
-            withContext(Dispatchers.IO) {
-                queueDao.replaceQueue(tracks.map { it.id })
+            val localIds = tracks.mapNotNull { it.id.takeIf { id -> id > 0L } }
+            if (localIds.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    queueDao.replaceQueue(localIds)
+                }
             }
             val controller = mediaController ?: return@launch
             controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIdx, 0L)

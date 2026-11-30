@@ -69,7 +69,8 @@ data class ITunesTrackItem(
     val trackNumber: Int? = null,
     val trackCount: Int? = null,
     val trackTimeMillis: Long? = null,
-    val artworkUrl100: String? = null
+    val artworkUrl100: String? = null,
+    val previewUrl: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -84,6 +85,7 @@ data class DeezerTrackItem(
     val duration: Int = 0,
     val bpm: Float? = null,
     val preview: String? = null,
+    @Json(name = "track_position") val trackPosition: Int? = null,
     val artist: DeezerArtist? = null,
     val album: DeezerAlbum? = null,
     @Json(name = "release_date") val releaseDate: String? = null
@@ -167,6 +169,12 @@ interface DeezerApi {
         @Query("limit") limit: Int = 35
     ): DeezerAlbumsResponse
 
+    @GET("album/{id}/tracks")
+    suspend fun getAlbumTracks(
+        @Path("id") albumId: Long,
+        @Query("limit") limit: Int = 50
+    ): DeezerTracksResponse
+
     @GET("artist/{id}/top")
     suspend fun getArtistTop(
         @Path("id") artistId: Long,
@@ -202,6 +210,19 @@ data class ArtistDiscographyRelease(
     val artworkUrl: String?,
     val inLibrary: Boolean,
     val isRecentRelease: Boolean
+)
+
+data class DiscographyRemoteTrack(
+    val id: String,
+    val trackNumber: Int,
+    val title: String,
+    val artistName: String,
+    val albumTitle: String,
+    val year: Int,
+    val durationMs: Long,
+    val artworkUrl: String?,
+    val previewUrl: String? = null,
+    val localTrack: TrackEntity? = null
 )
 
 data class ArtistProfileDetails(
@@ -496,12 +517,13 @@ class EnrichmentRepository(
         entity
     }
 
-    private suspend fun fetchLyricsByMetadata(
+    suspend fun fetchLyricsByMetadata(
         trackId: Long,
         title: String,
         artist: String,
-        album: String?
-    ): LyricsEntity? {
+        album: String?,
+        persistToDb: Boolean = true
+    ): LyricsEntity? = withContext(Dispatchers.IO) {
         val cleanArtist = artist.takeIf { !it.equals("Unknown Artist", ignoreCase = true) }.orEmpty()
         val cleanTitle = cleanMessyTag(title)
         val result = runCatching {
@@ -512,11 +534,11 @@ class EnrichmentRepository(
             }
         }.getOrNull() ?: runCatching {
             lrcLib.searchLyrics("$cleanTitle $cleanArtist".trim()).firstOrNull()
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return@withContext null
 
         val plain = result.plainLyrics.orEmpty()
         val synced = result.syncedLyrics.orEmpty()
-        if (plain.isBlank() && synced.isBlank()) return null
+        if (plain.isBlank() && synced.isBlank()) return@withContext null
 
         val entity = LyricsEntity(
             trackId = trackId,
@@ -524,8 +546,10 @@ class EnrichmentRepository(
             syncedLrc = synced,
             source = "LRCLIB"
         )
-        lyricsDao.upsertLyrics(entity)
-        return entity
+        if (persistToDb && trackId > 0L) {
+            lyricsDao.upsertLyrics(entity)
+        }
+        entity
     }
 
     suspend fun searchLrcLibCandidates(query: String): List<LrcLibResponse> = withContext(Dispatchers.IO) {
@@ -854,6 +878,151 @@ class EnrichmentRepository(
             fanCount = fanCount,
             releases = sorted
         )
+    }
+
+    /**
+     * Fetches the full playable/downloadable tracklist for any Artist Discography release
+     * (Albums, EPs, Singles) from Deezer + Apple Music/iTunes, automatically linking any songs
+     * already present in local device files!
+     */
+    suspend fun fetchDiscographyReleaseTracks(
+        release: ArtistDiscographyRelease
+    ): List<DiscographyRemoteTrack> = withContext(Dispatchers.IO) {
+        val allLocal = trackDao.getAllTracksOnce()
+        val artistLocal = allLocal.filter {
+            it.artist.equals(release.artistName, ignoreCase = true) ||
+                it.album.equals(release.title, ignoreCase = true)
+        }
+
+        fun findMatchingLocal(trackTitle: String): TrackEntity? {
+            val normTarget = trackTitle.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            return artistLocal.firstOrNull { local ->
+                val normLocal = local.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+                normLocal == normTarget ||
+                    (normLocal.length >= 4 && normTarget.length >= 4 &&
+                        (normLocal.contains(normTarget) || normTarget.contains(normLocal)))
+            }
+        }
+
+        val results = mutableListOf<DiscographyRemoteTrack>()
+        val seenTitles = hashSetOf<String>()
+
+        // 1. Exact Deezer Album Tracklist if release id comes from Deezer
+        val dzAlbumId = release.id.removePrefix("dz_").toLongOrNull()
+        if (dzAlbumId != null && dzAlbumId > 0L) {
+            val dzTracks = runCatching {
+                deezer.getAlbumTracks(albumId = dzAlbumId, limit = 50).data
+            }.getOrDefault(emptyList())
+
+            dzTracks.forEachIndexed { idx, item ->
+                val title = item.title?.trim().orEmpty()
+                val key = title.lowercase(Locale.ROOT)
+                if (key.isNotBlank() && seenTitles.add(key)) {
+                    results.add(
+                        DiscographyRemoteTrack(
+                            id = "dz_trk_${item.id}",
+                            trackNumber = item.trackPosition ?: (idx + 1),
+                            title = title,
+                            artistName = item.artist?.name?.ifBlank { release.artistName } ?: release.artistName,
+                            albumTitle = release.title,
+                            year = release.year,
+                            durationMs = item.duration.coerceAtLeast(0) * 1000L,
+                            artworkUrl = release.artworkUrl,
+                            previewUrl = item.preview,
+                            localTrack = findMatchingLocal(title)
+                        )
+                    )
+                }
+            }
+        }
+
+        // 2. Fallback / supplement from iTunes song search scoped to release
+        if (results.isEmpty()) {
+            val itunesSongs = runCatching {
+                iTunes.searchTrack(
+                    term = "${release.artistName} ${release.title}",
+                    entity = "song",
+                    limit = 50
+                ).results
+            }.getOrDefault(emptyList())
+
+            val normRelease = release.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            val matchingAlbumSongs = itunesSongs.filter {
+                val colNorm = it.collectionName.orEmpty().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+                colNorm.isNotBlank() && (colNorm.contains(normRelease) || normRelease.contains(colNorm))
+            }.ifEmpty {
+                // Single-track fallback
+                itunesSongs.filter {
+                    it.artistName.equals(release.artistName, ignoreCase = true) &&
+                        it.trackName?.contains(release.title, ignoreCase = true) == true
+                }
+            }
+
+            matchingAlbumSongs
+                .sortedBy { it.trackNumber ?: 999 }
+                .forEachIndexed { idx, item ->
+                    val title = item.trackName?.trim().orEmpty()
+                    val key = title.lowercase(Locale.ROOT)
+                    if (key.isNotBlank() && seenTitles.add(key)) {
+                        results.add(
+                            DiscographyRemoteTrack(
+                                id = "it_trk_${idx}_${key.hashCode()}",
+                                trackNumber = item.trackNumber ?: (idx + 1),
+                                title = title,
+                                artistName = item.artistName?.ifBlank { release.artistName } ?: release.artistName,
+                                albumTitle = release.title,
+                                year = release.year,
+                                durationMs = item.trackTimeMillis ?: 0L,
+                                artworkUrl = release.artworkUrl
+                                    ?: item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://"),
+                                previewUrl = item.previewUrl,
+                                localTrack = findMatchingLocal(title)
+                            )
+                        )
+                    }
+                }
+        }
+
+        // 3. Also include any local tracks in this album that weren't listed remotely
+        artistLocal
+            .filter { it.album.equals(release.title, ignoreCase = true) }
+            .forEach { local ->
+                val key = local.title.lowercase(Locale.ROOT)
+                if (seenTitles.add(key)) {
+                    results.add(
+                        DiscographyRemoteTrack(
+                            id = "loc_${local.id}",
+                            trackNumber = local.trackNumber.takeIf { it > 0 } ?: (results.size + 1),
+                            title = local.title,
+                            artistName = local.artist,
+                            albumTitle = local.album,
+                            year = local.year.takeIf { it > 0 } ?: release.year,
+                            durationMs = local.durationMs,
+                            artworkUrl = local.artworkUri ?: release.artworkUrl,
+                            localTrack = local
+                        )
+                    )
+                }
+            }
+
+        // If a single still returned 0 items, expose the single title itself so it can always be played/downloaded via YouTube
+        if (results.isEmpty()) {
+            results.add(
+                DiscographyRemoteTrack(
+                    id = "single_${release.id}",
+                    trackNumber = 1,
+                    title = release.title,
+                    artistName = release.artistName,
+                    albumTitle = release.title,
+                    year = release.year,
+                    durationMs = 0L,
+                    artworkUrl = release.artworkUrl,
+                    localTrack = findMatchingLocal(release.title)
+                )
+            )
+        }
+
+        results.sortedBy { it.trackNumber }
     }
 
     /**

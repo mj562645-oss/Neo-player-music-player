@@ -3,10 +3,13 @@ package com.example.data.media
 import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -67,6 +70,36 @@ class TagEditorRepository(
     private val artDir = File(context.filesDir, "custom_covers").apply { mkdirs() }
 
     fun hasUndoSnapshot(trackId: Long): Boolean = undoSnapshots.containsKey(trackId)
+
+    /**
+     * On Android 11+ (API 30+), builds a single batch MediaStore.createWriteRequest IntentSender
+     * for all MediaStore audio URIs in `tracks` that do not yet have write permission, so
+     * One-Tap "Auto-Fix All Songs" can write tags, artwork, lyrics, and rename ALL files cleanly.
+     */
+    fun createBatchWriteConsentIfNeeded(tracks: List<TrackEntity>): IntentSender? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val pid = Process.myPid()
+        val uid = Process.myUid()
+        val ungrantedUris = tracks.mapNotNull { track ->
+            val uri = runCatching { Uri.parse(track.contentUri) }.getOrNull() ?: return@mapNotNull null
+            if (uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY) {
+                val granted = context.checkUriPermission(
+                    uri,
+                    pid,
+                    uid,
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) uri else null
+            } else {
+                null
+            }
+        }.distinct()
+
+        if (ungrantedUris.isEmpty()) return null
+        return runCatching {
+            MediaStore.createWriteRequest(context.contentResolver, ungrantedUris).intentSender
+        }.getOrNull()
+    }
 
     suspend fun saveSnapshotForUndo(track: TrackEntity) {
         val prevLyrics = lyricsDao.getLyricsForTrack(track.id)

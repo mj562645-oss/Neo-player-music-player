@@ -6,6 +6,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.media.EnrichmentRepository
 import com.example.data.media.MediaStoreScanner
 import com.example.data.media.TagEditorRepository
+import com.example.data.media.YouTubeAudioRepository
 import com.example.playback.PlaybackController
 import com.example.playback.QueueManager
 
@@ -36,6 +37,13 @@ class AppContainer(application: Application) {
         historyDao = database.listeningHistoryDao(),
         tagEditor = tagEditorRepository,
         scanner = scanner
+    )
+    val youTubeAudioRepository: YouTubeAudioRepository = YouTubeAudioRepository(
+        context = application,
+        trackDao = database.trackDao(),
+        lyricsDao = database.lyricsDao(),
+        mediaStoreScanner = scanner,
+        enrichmentRepository = enrichmentRepository
     )
     val queueManager: QueueManager = QueueManager(database.queueDao())
     val playbackController: PlaybackController = PlaybackController(

@@ -16,6 +16,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.example.ui.theme.DominantColorExtractor
 import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.max
 import kotlin.math.min
 
@@ -23,6 +25,27 @@ object ArtworkEffects {
     fun loadBitmapFromUri(context: Context, uriString: String?, targetSize: Int = 256): Bitmap? {
         if (uriString.isNullOrBlank()) return null
         return runCatching {
+            if (uriString.startsWith("http://", ignoreCase = true) ||
+                uriString.startsWith("https://", ignoreCase = true)
+            ) {
+                val bytes = (URL(uriString).openConnection() as HttpURLConnection).run {
+                    connectTimeout = 6_000
+                    readTimeout = 6_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "NeoPlayer/2.0")
+                    inputStream.use { it.readBytes() }
+                }
+                if (bytes.isEmpty()) return@runCatching null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                val maxDim = max(bounds.outWidth, bounds.outHeight)
+                while (maxDim / sample > targetSize * 2) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                return@runCatching BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            }
             val uri = Uri.parse(uriString)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use {

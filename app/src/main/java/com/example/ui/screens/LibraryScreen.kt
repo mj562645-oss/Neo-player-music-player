@@ -42,10 +42,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +78,9 @@ import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
+import com.example.ui.viewmodel.AutoFixBatchState
 import com.example.ui.viewmodel.SortField
 
 enum class LibraryTab(val label: String) {
@@ -97,6 +101,7 @@ fun LibraryScreen(
     playlists: List<PlaylistEntity>,
     favourites: List<TrackEntity>,
     madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
+    autoFixBatchState: AutoFixBatchState = AutoFixBatchState(),
     currentTrackId: Long?,
     isScanning: Boolean,
     onSelectTab: (LibraryTab) -> Unit,
@@ -109,6 +114,8 @@ fun LibraryScreen(
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
     onEnrichBatch: (List<TrackEntity>) -> Unit,
+    onAutoFixAllSongs: () -> Unit = {},
+    onCancelAutoFixAll: () -> Unit = {},
     onDeleteTracks: (List<Long>) -> Unit,
     onOpenAlbum: (AlbumEntity) -> Unit,
     onOpenArtist: (ArtistEntity) -> Unit,
@@ -196,6 +203,49 @@ fun LibraryScreen(
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            item {
+                                LiquidGlassButton(
+                                    onClick = {
+                                        if (isSelectionMode && selectedIds.isNotEmpty()) {
+                                            val targets = tracks.filter { it.id in selectedIds }
+                                            onEnrichBatch(targets)
+                                            isSelectionMode = false
+                                            selectedIds = emptySet()
+                                        } else {
+                                            onAutoFixAllSongs()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                                    modifier = Modifier
+                                        .glassmorphicPhaser(enabled = true, intensity = 0.65f)
+                                        .testTag("library_autofix_all_button")
+                                ) {
+                                    if (autoFixBatchState.isRunning) {
+                                        CircularProgressIndicator(
+                                            color = neo.activeAccent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.AutoFixHigh,
+                                            contentDescription = "Auto-Fix All Songs",
+                                            tint = neo.activeAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (autoFixBatchState.isRunning) {
+                                            "Fixing ${autoFixBatchState.completed}/${autoFixBatchState.total}"
+                                        } else {
+                                            "Fix All Songs"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -474,6 +524,93 @@ fun LibraryScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
+                        }
+
+                        // Quick One-Tap Fix Icon right in the Songs toolbar too!
+                        LiquidGlassButton(
+                            onClick = {
+                                if (isSelectionMode && selectedIds.isNotEmpty()) {
+                                    val targets = tracks.filter { it.id in selectedIds }
+                                    onEnrichBatch(targets)
+                                    isSelectionMode = false
+                                    selectedIds = emptySet()
+                                } else {
+                                    onAutoFixAllSongs()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.AutoFixHigh,
+                                contentDescription = "Auto-Fix All Songs",
+                                tint = neo.activeAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live Auto-Fix All Songs Progress Banner
+                if (autoFixBatchState.isRunning) {
+                    val progressFraction = if (autoFixBatchState.total > 0) {
+                        (autoFixBatchState.completed.toFloat() / autoFixBatchState.total.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    LiquidGlassCard(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassmorphicPhaser(enabled = true, intensity = 0.7f)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = neo.activeAccent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Auto-Fixing Library · ${autoFixBatchState.completed} / ${autoFixBatchState.total} (${autoFixBatchState.fixedCount} fixed)",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        if (autoFixBatchState.currentSongTitle.isNotBlank()) {
+                                            Text(
+                                                text = autoFixBatchState.currentSongTitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                LiquidGlassButton(
+                                    onClick = onCancelAutoFixAll,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Stop", modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Stop", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                color = neo.activeAccent,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                            )
                         }
                     }
                 }
