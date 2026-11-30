@@ -221,8 +221,7 @@ fun MainAppShell(
     val currentTrack = playbackState.currentTrack
     var liveChameleon by remember(currentTrack?.id, currentTrack?.artworkUri) {
         mutableStateOf(
-            DominantColorExtractor.extractChameleonSync(
-                bitmap = null,
+            DominantColorExtractor.fallbackChameleonSwatches(
                 fallbackSeed = "${currentTrack?.album}-${currentTrack?.artist}",
                 hintPrimaryArgb = currentTrack?.dominantColorArgb,
                 hintSecondaryArgb = currentTrack?.secondaryColorArgb
@@ -761,6 +760,7 @@ fun MainAppShell(
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
                         onOpenTrackOptions = { showTrackOptionsModal = true },
+                        onOpenEditMetadata = { editingTrack = it },
                         onOpenAudioOutput = {
                             playerViewModel.refreshAudioOutputName()
                             showAudioOutputDialog = true
@@ -823,12 +823,12 @@ fun MainAppShell(
                                 libraryViewModel.toggleArtistFollow(tr.artist, artistFollowed)
                             }
                         },
-                        onPlayNext = {
-                            currentTrack?.let { playerViewModel.enqueueNext(it) }
+                        onPlayNext = { tr ->
+                            playerViewModel.enqueueNext(tr)
                             scope.launch { snackbarHostState.showSnackbar("Queued to play next") }
                         },
-                        onAddToQueue = {
-                            currentTrack?.let { playerViewModel.enqueueEnd(it) }
+                        onAddToQueue = { tr ->
+                            playerViewModel.enqueueEnd(tr)
                             scope.launch { snackbarHostState.showSnackbar("Added to end of queue") }
                         },
                         onFetchLyrics = {
@@ -838,17 +838,12 @@ fun MainAppShell(
                         onSelectSpeed = playerViewModel::setPlaybackSpeed,
                         onSetCrossfadeSeconds = playerViewModel::setCrossfadeSeconds,
                         onSelectSleepTimer = playerViewModel::setSleepTimer,
-                        onAddTrackToPlaylist = { pl ->
-                            currentTrack?.let { tr ->
-                                libraryViewModel.addTracksToPlaylist(pl.id, listOf(tr.id))
-                            }
+                        onAddTrackToPlaylist = { playlistId, trackId ->
+                            libraryViewModel.addTracksToPlaylist(playlistId, listOf(trackId))
                         },
-                        onCreatePlaylistForTrack = {
-                            currentTrack?.let { tr ->
-                                pendingPlaylistTrackIds = listOf(tr.id)
-                                showTrackOptionsModal = false
-                                showCreatePlaylistDialog = true
-                            }
+                        onCreatePlaylistForTrack = { trackId ->
+                            pendingPlaylistTrackIds = listOf(trackId)
+                            showCreatePlaylistDialog = true
                         },
                         onSetNowPlayingArtBg = libraryViewModel::setNowPlayingArtBackground,
                         onToggleArtworkMode = {
@@ -863,14 +858,12 @@ fun MainAppShell(
                             playerViewModel.refreshAudioOutputName()
                             showAudioOutputDialog = true
                         },
-                        onAutoFixTags = {
-                            currentTrack?.let { tr ->
-                                editingTrack = tr
-                                libraryViewModel.requestEnrichmentDiff(tr)
-                            }
+                        onAutoFixTags = { tr ->
+                            editingTrack = tr
+                            libraryViewModel.requestEnrichmentDiff(tr)
                         },
-                        onEditTrackInfo = {
-                            currentTrack?.let { editingTrack = it }
+                        onEditTrackInfo = { tr ->
+                            editingTrack = tr
                         }
                     )
                 }

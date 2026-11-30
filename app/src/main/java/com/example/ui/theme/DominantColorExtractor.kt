@@ -149,6 +149,20 @@ object DominantColorExtractor {
         return extracted
     }
 
+    fun fallbackChameleonSwatches(
+        fallbackSeed: String,
+        hintPrimaryArgb: Int? = null,
+        hintSecondaryArgb: Int? = null
+    ): ChameleonSwatches {
+        return if (hintPrimaryArgb != null && hintPrimaryArgb != 0xFF2B1B24.toInt()) {
+            val sec = hintSecondaryArgb ?: hintPrimaryArgb
+            normalizeSwatches(hintPrimaryArgb, sec, sec)
+        } else {
+            val (f1, f2) = fallbackColors(fallbackSeed)
+            normalizeSwatches(f1, f2, f2)
+        }
+    }
+
     fun fallbackColors(seed: String): Pair<Int, Int> {
         val palettes = listOf(
             0xFF284952.toInt() to 0xFF192838.toInt(),
