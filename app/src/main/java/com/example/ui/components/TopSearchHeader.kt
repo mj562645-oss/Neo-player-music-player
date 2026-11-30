@@ -59,10 +59,11 @@ fun TopSearchHeader(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Circular Convex Liquid Glass Menu Button
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .liquidGlass(shape = CircleShape)
+                    .size(44.dp)
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
                     .clickable(onClick = onOpenDrawer)
                     .testTag("open_drawer_button"),
                 contentAlignment = Alignment.Center
@@ -77,12 +78,14 @@ fun TopSearchHeader(
 
             Spacer(Modifier.width(10.dp))
 
+            // Full-Capsule Convex Liquid Glass Search Pill
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .liquidGlass(shape = RoundedCornerShape(50))
+                    .height(44.dp)
+                    .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.15.dp, elevated = true)
                     .clickable(onClick = onOpenSearch)
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .padding(horizontal = 16.dp)
                     .testTag("top_search_bar"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -121,10 +124,11 @@ fun TopSearchHeader(
 
             Spacer(Modifier.width(10.dp))
 
+            // Circular Convex Liquid Glass Radar Bell Button
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .liquidGlass(shape = CircleShape)
+                    .size(44.dp)
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
                     .clickable(onClick = onOpenRadarAlerts)
                     .testTag("radar_bell_button"),
                 contentAlignment = Alignment.Center

@@ -582,16 +582,14 @@ internal fun GlassCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White.copy(alpha = 0.90f),
-    size: Dp = 40.dp,
+    tint: Color = Color.White.copy(alpha = 0.94f),
+    size: Dp = 42.dp,
     iconSize: Dp = 19.dp
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -613,9 +611,7 @@ private fun UtilityPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.30f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -624,7 +620,7 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = Color.White.copy(alpha = 0.88f),
+            tint = Color.White.copy(alpha = 0.92f),
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(5.dp))
@@ -632,7 +628,7 @@ private fun UtilityPill(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = 0.95f),
             maxLines = 1
         )
     }

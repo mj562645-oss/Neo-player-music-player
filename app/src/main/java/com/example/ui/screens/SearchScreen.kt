@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -126,14 +126,25 @@ fun SearchScreen(
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
+                Spacer(Modifier.width(10.dp))
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(50), highlightBorder = true)
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                        .liquidGlass(shape = RoundedCornerShape(50), highlightBorder = true, elevated = true)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Filled.Search, null, tint = neo.palette.accent, modifier = Modifier.size(18.dp))

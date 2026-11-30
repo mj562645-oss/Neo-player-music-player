@@ -55,6 +55,7 @@ import com.example.data.local.TrackEntity
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -223,10 +224,8 @@ fun StatsScreen(
                         Spacer(Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .size(36.dp)
+                                .liquidGlass(shape = CircleShape, borderWidth = 1.1.dp, elevated = true)
                                 .clickable(onClick = onBack),
                             contentAlignment = Alignment.Center
                         ) {
@@ -241,25 +240,21 @@ fun StatsScreen(
                 }
             }
 
-            // Segmented Range Switcher Capsule
+            // Segmented Range Switcher Capsule-in-Capsule
             item {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.26f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.15.dp, elevated = true)
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     StatsRange.entries.forEach { r ->
                         val active = range == r
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) neo.palette.accent else Color.Transparent)
-                                .clickable { range = r }
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center
+                        LiquidGlassChip(
+                            selected = active,
+                            insideCapsuleTrack = true,
+                            onClick = { range = r }
                         ) {
                             Text(
                                 text = r.label,

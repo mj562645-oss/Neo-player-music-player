@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -258,19 +260,27 @@ fun LibraryScreen(
                     }
                 }
 
-                // Category Sub-Tabs (White active pill matching Screenshot 8)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(LibraryTab.entries) { tab ->
+                // Category Sub-Tabs inside Unified Convex Liquid Glass Capsule
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.15.dp, elevated = true)
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LibraryTab.entries.forEach { tab ->
                         val active = tab == activeTab
                         LiquidGlassChip(
                             selected = active,
-                            useWhiteSelectedStyle = true,
+                            insideCapsuleTrack = true,
                             onClick = { onSelectTab(tab) }
                         ) {
                             Text(
                                 text = tab.label,
                                 fontSize = 12.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                             )
                         }
                     }
@@ -286,8 +296,8 @@ fun LibraryScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .liquidGlass(shape = RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(

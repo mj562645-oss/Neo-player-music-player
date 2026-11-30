@@ -32,20 +32,21 @@ import kotlin.math.PI
 val LocalNeoTheme = staticCompositionLocalOf { NeoThemeConfig() }
 val LocalGlassPhaserState = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
-private val DarkBg = Color(0xFF090B10)
-private val DarkSurface = Color(0xFF141720)
-private val DarkSurfaceVariant = Color(0xFF1E222E)
+// Deep obsidian studio canvas so smoked convex Liquid Glass capsules pop with crisp contrast
+private val DarkBg = Color(0xFF0A0B0E)
+private val DarkSurface = Color(0xFF17191F)
+private val DarkSurfaceVariant = Color(0xFF22252E)
 
-private val LightBg = Color(0xFFF3F5FA)
+private val LightBg = Color(0xFFF2F4F9)
 private val LightSurface = Color(0xFFFFFFFF)
-private val LightSurfaceVariant = Color(0xFFE7EAF2)
+private val LightSurfaceVariant = Color(0xFFE5E9F2)
 
 @Composable
 fun NeoPlayerTheme(
     config: NeoThemeConfig,
     content: @Composable () -> Unit
 ) {
-    val animDuration = if (config.reducedMotion) 120 else 780
+    val animDuration = if (config.reducedMotion) 120 else 760
 
     val smoothPrimary by animateColorAsState(
         targetValue = config.ambientPrimary,
@@ -81,16 +82,18 @@ fun NeoPlayerTheme(
         chameleonAccent = smoothChameleonAccent
     )
 
+    // Keep the base background ultra-deep obsidian with only a whisper of ambient undertone,
+    // allowing convex frosted glass capsules & circular rims to stand out sharply.
     val darkTintedBg = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkBg, smoothBackdrop, 0.55f)
+        lerp(DarkBg, smoothBackdrop, 0.24f)
     } else DarkBg
 
     val darkTintedSurface = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkSurface, smoothPrimary, 0.14f)
+        lerp(DarkSurface, smoothPrimary, 0.10f)
     } else DarkSurface
 
     val darkTintedSurfaceVariant = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkSurfaceVariant, smoothSecondary, 0.18f)
+        lerp(DarkSurfaceVariant, smoothSecondary, 0.14f)
     } else DarkSurfaceVariant
 
     val colorScheme = if (animatedConfig.isDark) {
@@ -100,12 +103,12 @@ fun NeoPlayerTheme(
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
             background = darkTintedBg,
-            onBackground = Color(0xFFF6F7FB),
+            onBackground = Color(0xFFF7F8FB),
             surface = darkTintedSurface,
-            onSurface = Color(0xFFF6F7FB),
+            onSurface = Color(0xFFF7F8FB),
             surfaceVariant = darkTintedSurfaceVariant,
-            onSurfaceVariant = Color(0xFFA0A7B8),
-            outline = Color.White.copy(alpha = 0.12f)
+            onSurfaceVariant = Color(0xFF9CA2B0),
+            outline = Color.White.copy(alpha = 0.14f)
         )
     } else {
         lightColorScheme(
@@ -114,9 +117,9 @@ fun NeoPlayerTheme(
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
             background = LightBg,
-            onBackground = Color(0xFF11131A),
+            onBackground = Color(0xFF101218),
             surface = LightSurface,
-            onSurface = Color(0xFF11131A),
+            onSurface = Color(0xFF101218),
             surfaceVariant = LightSurfaceVariant,
             onSurfaceVariant = Color(0xFF565C6B),
             outline = Color.Black.copy(alpha = 0.10f)
