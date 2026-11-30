@@ -3,39 +3,188 @@ package com.example.data.media
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.example.data.local.AlbumDao
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistDao
 import com.example.data.local.ArtistEntity
+import com.example.data.local.LyricsDao
+import com.example.data.local.LyricsEntity
+import com.example.data.local.PlaylistDao
+import com.example.data.local.PlaylistEntity
+import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.TrackDao
 import com.example.data.local.TrackEntity
 import com.example.ui.theme.DominantColorExtractor
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.coroutines.resume
 
 data class ScanSummary(
     val totalScanned: Int,
     val newlyImportedIds: List<Long>
 )
 
+data class M3uImportResult(
+    val playlistId: Long,
+    val playlistName: String,
+    val matchedCount: Int,
+    val totalEntries: Int
+)
+
 class MediaStoreScanner(
     private val context: Context,
     private val trackDao: TrackDao,
     private val albumDao: AlbumDao,
-    private val artistDao: ArtistDao
+    private val artistDao: ArtistDao,
+    private val lyricsDao: LyricsDao? = null,
+    private val playlistDao: PlaylistDao? = null
 ) {
     private val artCacheDir = File(context.filesDir, "artwork_cache").apply { mkdirs() }
+    private val watcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var mediaObserver: ContentObserver? = null
+    private var debounceScanJob: Job? = null
+    private val audioExtensions = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "mp4")
+
+    /**
+     * Watches device music directories & MediaStore in real time so any newly added audio file
+     * is automatically indexed and added to the Neo library without manual scanning.
+     */
+    fun startWatchingDirectories(onNewSongsDetected: ((ScanSummary) -> Unit)? = null) {
+        if (mediaObserver != null) return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                debounceScanJob?.cancel()
+                debounceScanJob = watcherScope.launch {
+                    delay(1_400L)
+                    val summary = runCatching { scanDirectoriesAndMediaStore() }.getOrNull()
+                    if (summary != null && summary.newlyImportedIds.isNotEmpty()) {
+                        onNewSongsDetected?.invoke(summary)
+                    }
+                }
+            }
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer
+            )
+            mediaObserver = observer
+        }
+    }
+
+    fun stopWatchingDirectories() {
+        mediaObserver?.let { obs ->
+            runCatching { context.contentResolver.unregisterContentObserver(obs) }
+        }
+        mediaObserver = null
+        debounceScanJob?.cancel()
+    }
+
+    /**
+     * Inspects parent directories of existing tracks plus standard Music/Download/Podcasts folders
+     * for newly placed audio files, asks MediaScannerConnection to index unindexed files,
+     * and then syncs MediaStore into Room.
+     */
+    suspend fun scanDirectoriesAndMediaStore(): ScanSummary = withContext(Dispatchers.IO) {
+        val existingTracks = trackDao.getAllTracksOnce()
+        val knownPaths = existingTracks.mapNotNull { it.filePath.takeIf(String::isNotBlank) }.toHashSet()
+
+        val watchDirs = linkedSetOf<File>()
+        existingTracks.forEach { tr ->
+            if (tr.filePath.isNotBlank()) {
+                File(tr.filePath).parentFile?.takeIf { it.exists() && it.isDirectory }?.let(watchDirs::add)
+            }
+        }
+        listOf(
+            Environment.DIRECTORY_MUSIC,
+            Environment.DIRECTORY_DOWNLOADS,
+            Environment.DIRECTORY_PODCASTS
+        ).forEach { pubType ->
+            runCatching {
+                Environment.getExternalStoragePublicDirectory(pubType)
+                    ?.takeIf { it.exists() && it.isDirectory }
+                    ?.let(watchDirs::add)
+            }
+        }
+
+        val unindexedFiles = mutableListOf<String>()
+        for (dir in watchDirs) {
+            collectNewAudioFiles(dir, maxDepth = 2, knownPaths = knownPaths, out = unindexedFiles)
+        }
+        if (unindexedFiles.isNotEmpty()) {
+            triggerMediaScannerForFiles(unindexedFiles.take(120))
+        }
+        scanDeviceMediaStore()
+    }
+
+    private fun collectNewAudioFiles(
+        dir: File,
+        maxDepth: Int,
+        knownPaths: Set<String>,
+        out: MutableList<String>
+    ) {
+        if (maxDepth < 0 || out.size >= 120) return
+        val children = runCatching { dir.listFiles() }.getOrNull() ?: return
+        for (child in children) {
+            if (child.name.startsWith(".")) continue
+            if (child.isDirectory) {
+                collectNewAudioFiles(child, maxDepth - 1, knownPaths, out)
+            } else if (child.isFile && child.length() > 24_000L) {
+                val ext = child.extension.lowercase()
+                if (ext in audioExtensions && child.absolutePath !in knownPaths) {
+                    out.add(child.absolutePath)
+                }
+            }
+        }
+    }
+
+    private suspend fun triggerMediaScannerForFiles(paths: List<String>) {
+        if (paths.isEmpty()) return
+        suspendCancellableCoroutine { cont ->
+            var remaining = paths.size
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    context,
+                    paths.toTypedArray(),
+                    null
+                ) { _, _ ->
+                    synchronized(paths) {
+                        remaining--
+                        if (remaining <= 0 && cont.isActive) {
+                            cont.resume(Unit)
+                        }
+                    }
+                }
+            }.onFailure {
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
+    }
 
     suspend fun scanDeviceMediaStore(): ScanSummary = withContext(Dispatchers.IO) {
         val existingByUri = trackDao.getAllTracksOnce().associateBy { it.contentUri }
@@ -50,6 +199,7 @@ class MediaStoreScanner(
 
         val projection = mutableListOf(
             MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
@@ -79,6 +229,7 @@ class MediaStoreScanner(
                 sortOrder
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val dispNameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
@@ -119,6 +270,10 @@ class MediaStoreScanner(
                     val trackNum = cursor.getInt(trackCol) % 1000
                     val year = cursor.getInt(yearCol)
                     val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                    val displayName = (if (dispNameCol >= 0) cursor.getString(dispNameCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: filePath.replace('\\', '/').substringAfterLast('/')
+                            .ifBlank { "$title.mp3" }
                     val genre = if (genreCol >= 0) {
                         cursor.getString(genreCol)?.takeIf { it.isNotBlank() } ?: "Other"
                     } else "Other"
@@ -131,42 +286,56 @@ class MediaStoreScanner(
 
                     val verifiedArtUri = verifyOrExtractArtUri(contentUri, albumArtUri, mediaId)
                     val existing = existingByUri[contentUri]
-                    val (dom, sec) = if (existing != null && existing.dominantColorArgb != 0) {
+                    val resolvedArt = existing?.artworkUri ?: verifiedArtUri
+                    val (dom, sec) = if (existing != null && existing.dominantColorArgb != 0 && existing.artworkUri == resolvedArt) {
                         existing.dominantColorArgb to existing.secondaryColorArgb
                     } else {
-                        DominantColorExtractor.extractFromUri(context, verifiedArtUri, "$album-$artist")
+                        DominantColorExtractor.extractFromUri(context, resolvedArt, "$album-$artist")
                     }
 
                     if (existing == null) newlyAddedUris.add(contentUri)
 
-                    discovered.add(
-                        TrackEntity(
-                            id = existing?.id ?: 0L,
-                            mediaStoreId = mediaId,
-                            title = existing?.title ?: title,
-                            artist = existing?.artist ?: artist,
-                            album = existing?.album ?: album,
-                            albumArtist = existing?.albumArtist ?: artist,
-                            genre = existing?.genre?.takeIf { it.isNotBlank() } ?: genre,
-                            year = existing?.year?.takeIf { it > 0 } ?: year,
-                            trackNumber = existing?.trackNumber?.takeIf { it > 0 } ?: trackNum,
-                            durationMs = durationMs,
-                            contentUri = contentUri,
-                            filePath = filePath,
-                            artworkUri = existing?.artworkUri ?: verifiedArtUri,
-                            mimeType = mime,
-                            bitrate = bitrate,
-                            sampleRate = existing?.sampleRate ?: 44100,
-                            sizeBytes = size,
-                            dateAdded = existing?.dateAdded ?: dateAdded,
-                            playCount = existing?.playCount ?: 0,
-                            lastPlayedAt = existing?.lastPlayedAt ?: 0L,
-                            isFavourite = existing?.isFavourite ?: false,
-                            moodTag = existing?.moodTag ?: "",
-                            dominantColorArgb = dom,
-                            secondaryColorArgb = sec
-                        )
+                    var candidate = TrackEntity(
+                        id = existing?.id ?: 0L,
+                        mediaStoreId = mediaId,
+                        title = existing?.title ?: title,
+                        artist = existing?.artist ?: artist,
+                        album = existing?.album ?: album,
+                        albumArtist = existing?.albumArtist ?: artist,
+                        genre = existing?.genre?.takeIf { it.isNotBlank() && it != "Other" } ?: genre,
+                        year = existing?.year?.takeIf { it > 0 } ?: year,
+                        trackNumber = existing?.trackNumber?.takeIf { it > 0 } ?: trackNum,
+                        durationMs = durationMs,
+                        contentUri = contentUri,
+                        filePath = filePath.ifBlank { existing?.filePath.orEmpty() },
+                        originalFileName = existing?.originalFileName?.ifBlank { displayName } ?: displayName,
+                        currentFileName = existing?.currentFileName?.takeIf {
+                            it.isNotBlank() && existing.originalFileName.isNotBlank() && it != existing.originalFileName
+                        } ?: displayName,
+                        artworkUri = resolvedArt,
+                        mimeType = mime,
+                        bitrate = bitrate,
+                        sampleRate = existing?.sampleRate ?: 44100,
+                        sizeBytes = size,
+                        dateAdded = existing?.dateAdded ?: dateAdded,
+                        playCount = existing?.playCount ?: 0,
+                        lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                        isFavourite = existing?.isFavourite ?: false,
+                        moodTag = existing?.moodTag ?: "",
+                        situationTag = existing?.situationTag ?: "",
+                        dominantColorArgb = dom,
+                        secondaryColorArgb = sec
                     )
+
+                    if (candidate.moodTag.isBlank() || candidate.situationTag.isBlank()) {
+                        val vibe = NeoSonicCurator.classifyTrack(candidate)
+                        candidate = candidate.copy(
+                            moodTag = candidate.moodTag.ifBlank { vibe.moodTag },
+                            situationTag = candidate.situationTag.ifBlank { vibe.situationTag }
+                        )
+                    }
+
+                    discovered.add(candidate)
                 }
             }
         }
@@ -184,6 +353,7 @@ class MediaStoreScanner(
     suspend fun importAudioUris(uris: List<Uri>): ScanSummary = withContext(Dispatchers.IO) {
         val imported = mutableListOf<TrackEntity>()
         val importedUris = mutableListOf<String>()
+        val embeddedLyricsByUri = mutableMapOf<String, String>()
 
         uris.forEach { uri ->
             runCatching {
@@ -204,7 +374,8 @@ class MediaStoreScanner(
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
-                val fallbackName = queryDisplayName(uri).substringBeforeLast(".")
+                val rawDisplayName = queryDisplayName(uri)
+                val fallbackName = rawDisplayName.substringBeforeLast(".")
                 val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     ?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { "Imported Track" }
                 val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
@@ -232,33 +403,51 @@ class MediaStoreScanner(
                     Uri.fromFile(file).toString()
                 } else null
 
-                val (dom, sec) = DominantColorExtractor.extractFromUri(context, cachedArtUri, "$album-$artist")
+                val embeddedLyrics = extractEmbeddedLyricsTag(uri, rawDisplayName)
+                if (!embeddedLyrics.isNullOrBlank()) {
+                    embeddedLyricsByUri[uri.toString()] = embeddedLyrics
+                }
+
+                val resolvedArt = existing?.artworkUri ?: cachedArtUri
+                val (dom, sec) = DominantColorExtractor.extractFromUri(context, resolvedArt, "$album-$artist")
                 if (existing == null) importedUris.add(uri.toString())
 
-                imported.add(
-                    TrackEntity(
-                        id = existing?.id ?: 0L,
-                        title = existing?.title ?: title,
-                        artist = existing?.artist ?: artist,
-                        album = existing?.album ?: album,
-                        albumArtist = existing?.albumArtist ?: albumArtist,
-                        genre = existing?.genre ?: genre,
-                        year = existing?.year?.takeIf { it > 0 } ?: year,
-                        trackNumber = existing?.trackNumber?.takeIf { it > 0 } ?: trackNum,
-                        durationMs = durationMs,
-                        contentUri = uri.toString(),
-                        artworkUri = existing?.artworkUri ?: cachedArtUri,
-                        mimeType = mime,
-                        bitrate = bitrate,
-                        dateAdded = existing?.dateAdded ?: System.currentTimeMillis(),
-                        playCount = existing?.playCount ?: 0,
-                        lastPlayedAt = existing?.lastPlayedAt ?: 0L,
-                        isFavourite = existing?.isFavourite ?: false,
-                        moodTag = existing?.moodTag ?: "",
-                        dominantColorArgb = dom,
-                        secondaryColorArgb = sec
-                    )
+                var candidate = TrackEntity(
+                    id = existing?.id ?: 0L,
+                    title = existing?.title ?: title,
+                    artist = existing?.artist ?: artist,
+                    album = existing?.album ?: album,
+                    albumArtist = existing?.albumArtist ?: albumArtist,
+                    genre = existing?.genre?.takeIf { it.isNotBlank() && it != "Other" } ?: genre,
+                    year = existing?.year?.takeIf { it > 0 } ?: year,
+                    trackNumber = existing?.trackNumber?.takeIf { it > 0 } ?: trackNum,
+                    durationMs = durationMs,
+                    contentUri = uri.toString(),
+                    originalFileName = existing?.originalFileName?.ifBlank { rawDisplayName } ?: rawDisplayName,
+                    currentFileName = existing?.currentFileName?.ifBlank { rawDisplayName } ?: rawDisplayName,
+                    artworkUri = resolvedArt,
+                    mimeType = mime,
+                    bitrate = bitrate,
+                    dateAdded = existing?.dateAdded ?: System.currentTimeMillis(),
+                    playCount = existing?.playCount ?: 0,
+                    lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                    isFavourite = existing?.isFavourite ?: false,
+                    moodTag = existing?.moodTag ?: "",
+                    situationTag = existing?.situationTag ?: "",
+                    dominantColorArgb = dom,
+                    secondaryColorArgb = sec
                 )
+
+                if (candidate.moodTag.isBlank() || candidate.situationTag.isBlank()) {
+                    val lrcStub = embeddedLyrics?.let { LyricsEntity(trackId = candidate.id, plainLyrics = it) }
+                    val vibe = NeoSonicCurator.classifyTrack(candidate, lyrics = lrcStub)
+                    candidate = candidate.copy(
+                        moodTag = candidate.moodTag.ifBlank { vibe.moodTag },
+                        situationTag = candidate.situationTag.ifBlank { vibe.situationTag }
+                    )
+                }
+
+                imported.add(candidate)
             } finally {
                 runCatching { retriever.release() }
             }
@@ -266,11 +455,88 @@ class MediaStoreScanner(
 
         if (imported.isNotEmpty()) {
             trackDao.insertTracks(imported)
+            if (embeddedLyricsByUri.isNotEmpty() && lyricsDao != null) {
+                val allAfter = trackDao.getAllTracksOnce().associateBy { it.contentUri }
+                for ((uriStr, lrcText) in embeddedLyricsByUri) {
+                    val tr = allAfter[uriStr] ?: continue
+                    val isSynced = lrcText.contains(Regex("\\[\\d{1,2}:\\d{2}"))
+                    lyricsDao.upsertLyrics(
+                        LyricsEntity(
+                            trackId = tr.id,
+                            plainLyrics = lrcText.replace(Regex("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?]"), "").trim(),
+                            syncedLrc = if (isSynced) lrcText else "",
+                            source = "Embedded File"
+                        )
+                    )
+                }
+            }
             rebuildAlbumsAndArtists()
         }
         val allTracks = trackDao.getAllTracksOnce()
         val newIds = allTracks.filter { it.contentUri in importedUris }.map { it.id }
         ScanSummary(totalScanned = imported.size, newlyImportedIds = newIds)
+    }
+
+    /**
+     * Imports a `.m3u` or `.m3u8` playlist file and matches tracks by path, current/original filename,
+     * `#EXTINF` metadata, or normalized stem.
+     */
+    suspend fun importM3uPlaylist(uri: Uri): M3uImportResult = withContext(Dispatchers.IO) {
+        val dao = playlistDao ?: error("PlaylistDao required for .m3u import")
+        val rawName = queryDisplayName(uri).substringBeforeLast('.').trim().ifBlank { "Imported M3U Playlist" }
+        val text = context.contentResolver.openInputStream(uri)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+            ?: ""
+
+        val parsed = NeoSonicCurator.parseM3uContent(text, fallbackPlaylistName = rawName)
+        val playlistName = parsed.playlistTitle?.takeIf { it.isNotBlank() } ?: rawName
+        val libraryTracks = trackDao.getAllTracksOnce()
+        val matched = NeoSonicCurator.matchM3uEntriesToLibrary(parsed.entries, libraryTracks).distinctBy { it.id }
+
+        val existing = dao.getPlaylistByName(playlistName)
+        val cover = matched.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
+        val pid = existing?.id ?: dao.insertPlaylist(
+            PlaylistEntity(
+                name = playlistName,
+                description = "Imported from .m3u (${matched.size}/${parsed.entries.size} songs matched)",
+                artworkUri = cover,
+                isSmart = false,
+                moodCategory = "Imported M3U"
+            )
+        )
+
+        dao.clearPlaylistTracks(pid)
+        if (matched.isNotEmpty()) {
+            dao.insertCrossRefs(
+                matched.mapIndexed { idx, track ->
+                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
+                }
+            )
+        }
+
+        M3uImportResult(
+            playlistId = pid,
+            playlistName = playlistName,
+            matchedCount = matched.size,
+            totalEntries = parsed.entries.size
+        )
+    }
+
+    private fun extractEmbeddedLyricsTag(uri: Uri, rawDisplayName: String): String? {
+        val ext = rawDisplayName.substringAfterLast('.', "mp3").lowercase()
+        val temp = File(context.cacheDir, "probe_lrc_${uri.toString().hashCode()}.$ext")
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(temp).use { out -> input.copyTo(out) }
+            } ?: return null
+            val audio = AudioFileIO.read(temp)
+            audio.tag?.getFirst(FieldKey.LYRICS)?.trim()?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            temp.delete()
+        }
     }
 
     suspend fun rebuildAlbumsAndArtists() = withContext(Dispatchers.IO) {
@@ -286,17 +552,21 @@ class MediaStoreScanner(
                 dominantColorArgb = first.dominantColorArgb
             )
         }
-        val existingArtists = mutableMapOf<String, Boolean>()
-        tracks.map { it.artist }.distinct().forEach { name ->
-            existingArtists[name] = artistDao.getArtistByName(name)?.isFollowed ?: false
-        }
+        val prevArtistsByName = artistDao.getAllArtistsOnce().associateBy { it.name }
         val artists = tracks.groupBy { it.artist }.map { (name, list) ->
+            val prev = prevArtistsByName[name]
+            // Preserve downloaded real artist portrait photos across library rebuilds!
+            val preservedArtistPortrait = prev?.artworkUri?.takeIf {
+                it.contains("artist_photos") || it.startsWith("http")
+            }
             ArtistEntity(
                 name = name,
                 trackCount = list.size,
                 albumCount = list.map { it.album }.distinct().size,
-                artworkUri = list.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
-                isFollowed = existingArtists[name] ?: false
+                artworkUri = preservedArtistPortrait ?: list.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
+                isFollowed = prev?.isFollowed ?: false,
+                bio = prev?.bio.orEmpty(),
+                deezerArtistId = prev?.deezerArtistId ?: 0L
             )
         }
         albumDao.deleteAllAlbums()

@@ -202,9 +202,28 @@ fun TrackOptionsModal(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "$codec  ·  ${LrcParser.formatTimestamp(track.durationMs)}",
-                                    style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f))
+                                    text = "$codec  ·  ${LrcParser.formatTimestamp(track.durationMs)}" +
+                                        if (track.moodTag.isNotBlank()) "  ·  ${track.moodTag}" else "",
+                                    style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                val prevFile = track.originalFileName
+                                    .ifBlank { track.currentFileName }
+                                    .ifBlank { track.filePath.replace('\\', '/').substringAfterLast('/') }
+                                if (prevFile.isNotBlank()) {
+                                    Text(
+                                        text = if (track.currentFileName.isNotBlank() && track.currentFileName != prevFile) {
+                                            "Prev file: $prevFile  →  ${track.currentFileName}"
+                                        } else {
+                                            "File: $prevFile"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = neo.activeAccent.copy(alpha = 0.90f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

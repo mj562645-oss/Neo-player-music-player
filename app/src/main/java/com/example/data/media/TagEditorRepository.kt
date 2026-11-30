@@ -1,11 +1,15 @@
 package com.example.data.media
 
 import android.app.RecoverableSecurityException
+import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import com.example.data.local.LyricsDao
 import com.example.data.local.LyricsEntity
 import com.example.data.local.TrackDao
@@ -29,7 +33,12 @@ data class TagEditRequest(
     val year: Int,
     val trackNumber: Int,
     val moodTag: String,
-    val newArtworkUri: String? = null
+    val situationTag: String = "",
+    val newArtworkUri: String? = null,
+    val plainLyrics: String? = null,
+    val syncedLrc: String? = null,
+    val lyricsSource: String = "Embedded",
+    val renameFile: Boolean = true
 )
 
 data class TagUndoSnapshot(
@@ -38,7 +47,12 @@ data class TagUndoSnapshot(
 )
 
 sealed interface TagWriteResult {
-    data class Success(val updatedTrack: TrackEntity, val embeddedInFile: Boolean) : TagWriteResult
+    data class Success(
+        val updatedTrack: TrackEntity,
+        val embeddedInFile: Boolean,
+        val renamedFile: Boolean = false
+    ) : TagWriteResult
+
     data class PermissionRequired(val intentSender: IntentSender) : TagWriteResult
     data class Error(val message: String) : TagWriteResult
 }
@@ -61,13 +75,50 @@ class TagEditorRepository(
 
     suspend fun undoLastEdit(trackId: Long): TrackEntity? = withContext(Dispatchers.IO) {
         val snap = undoSnapshots.remove(trackId) ?: return@withContext null
-        trackDao.updateTrack(snap.previousTrack)
+        val prev = snap.previousTrack
+        val cur = trackDao.getTrackById(trackId)
+        if (cur != null && prev.currentFileName.isNotBlank() && prev.currentFileName != cur.currentFileName) {
+            runCatching {
+                renameUnderlyingAudioFile(
+                    uri = Uri.parse(cur.contentUri),
+                    currentFilePath = cur.filePath,
+                    targetFileName = prev.currentFileName,
+                    title = prev.title,
+                    artist = prev.artist,
+                    album = prev.album
+                )
+            }
+        }
+        trackDao.updateTrack(prev)
         if (snap.previousLyrics != null) {
             lyricsDao.upsertLyrics(snap.previousLyrics)
         }
         scanner.rebuildAlbumsAndArtists()
-        snap.previousTrack
+        prev
     }
+
+    suspend fun embedLyricsIntoTrackFile(trackId: Long, plain: String, syncedLrc: String, source: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val track = trackDao.getTrackById(trackId) ?: return@withContext false
+            val lyricsEntity = LyricsEntity(
+                trackId = trackId,
+                plainLyrics = plain,
+                syncedLrc = syncedLrc,
+                source = source
+            )
+            lyricsDao.upsertLyrics(lyricsEntity)
+            val classified = NeoSonicCurator.classifyTrack(track, lyrics = lyricsEntity)
+            trackDao.updateMoodAndSituation(trackId, classified.moodTag, classified.situationTag)
+            val lyricsText = syncedLrc.ifBlank { plain }.takeIf { it.isNotBlank() } ?: return@withContext false
+            runCatching {
+                writeEmbeddedTagsWithJAudioTagger(
+                    uri = Uri.parse(track.contentUri),
+                    track = track.copy(moodTag = classified.moodTag, situationTag = classified.situationTag),
+                    artworkUri = track.artworkUri,
+                    lyricsToEmbed = lyricsText
+                )
+            }.getOrDefault(false)
+        }
 
     suspend fun applyTagEdit(request: TagEditRequest, writeToAudioFile: Boolean = true): TagWriteResult =
         withContext(Dispatchers.IO) {
@@ -76,38 +127,109 @@ class TagEditorRepository(
 
             saveSnapshotForUndo(current)
 
+            val existingLyrics = lyricsDao.getLyricsForTrack(current.id)
+            val resolvedPlain = request.plainLyrics?.takeIf { it.isNotBlank() } ?: existingLyrics?.plainLyrics.orEmpty()
+            val resolvedSynced = request.syncedLrc?.takeIf { it.isNotBlank() } ?: existingLyrics?.syncedLrc.orEmpty()
+
+            if (!request.plainLyrics.isNullOrBlank() || !request.syncedLrc.isNullOrBlank()) {
+                lyricsDao.upsertLyrics(
+                    LyricsEntity(
+                        trackId = current.id,
+                        plainLyrics = resolvedPlain,
+                        syncedLrc = resolvedSynced,
+                        source = request.lyricsSource
+                    )
+                )
+            }
+
+            val lyricsToEmbed = resolvedSynced.ifBlank { resolvedPlain }.takeIf { it.isNotBlank() }
+
             val resolvedArtworkUri = if (!request.newArtworkUri.isNullOrBlank() && request.newArtworkUri != current.artworkUri) {
                 persistCoverToAppStorage(request.trackId, request.newArtworkUri) ?: request.newArtworkUri
             } else {
                 current.artworkUri
             }
 
+            val finalTitle = request.title.trim().ifBlank { current.title }
+            val finalArtist = request.artist.trim().ifBlank { current.artist }
+            val finalAlbum = request.album.trim().ifBlank { current.album }
+
             val (dom, sec) = DominantColorExtractor.extractFromUri(
                 context,
                 resolvedArtworkUri,
-                "${request.album}-${request.artist}"
+                "$finalAlbum-$finalArtist"
             )
 
-            val updatedTrack = current.copy(
-                title = request.title.trim().ifBlank { current.title },
-                artist = request.artist.trim().ifBlank { current.artist },
-                album = request.album.trim().ifBlank { current.album },
-                albumArtist = request.albumArtist.trim(),
-                genre = request.genre.trim().ifBlank { "Other" },
+            val uri = Uri.parse(current.contentUri)
+            val ext = resolveExtension(current)
+            val priorFileName = current.currentFileName
+                .ifBlank { current.filePath.replace('\\', '/').substringAfterLast('/') }
+                .ifBlank { queryDisplayName(uri) }
+                .ifBlank { "${current.title}.$ext" }
+
+            val preservedOriginalFileName = current.originalFileName.ifBlank { priorFileName }
+            val targetFileName = NeoSonicCurator.sanitizeAudioFileName(finalArtist, finalTitle, ext)
+
+            var updatedTrack = current.copy(
+                title = finalTitle,
+                artist = finalArtist,
+                album = finalAlbum,
+                albumArtist = request.albumArtist.trim().ifBlank { finalArtist },
+                genre = request.genre.trim().ifBlank { current.genre.ifBlank { "Other" } },
                 year = request.year,
                 trackNumber = request.trackNumber,
                 moodTag = request.moodTag.trim(),
+                situationTag = request.situationTag.trim().ifBlank { current.situationTag },
+                originalFileName = preservedOriginalFileName,
+                currentFileName = priorFileName,
                 artworkUri = resolvedArtworkUri,
                 dominantColorArgb = dom,
                 secondaryColorArgb = sec
             )
 
+            if (updatedTrack.moodTag.isBlank() || updatedTrack.situationTag.isBlank()) {
+                val lrcRef = if (!lyricsToEmbed.isNullOrBlank()) {
+                    LyricsEntity(trackId = current.id, plainLyrics = resolvedPlain, syncedLrc = resolvedSynced)
+                } else existingLyrics
+                val vibe = NeoSonicCurator.classifyTrack(updatedTrack, lyrics = lrcRef)
+                updatedTrack = updatedTrack.copy(
+                    moodTag = updatedTrack.moodTag.ifBlank { vibe.moodTag },
+                    situationTag = updatedTrack.situationTag.ifBlank { vibe.situationTag }
+                )
+            }
+
             var embeddedOk = false
+            var renamedOk = false
+
             if (writeToAudioFile) {
-                val uri = Uri.parse(current.contentUri)
                 try {
-                    embeddedOk = writeEmbeddedTagsWithJAudioTagger(uri, updatedTrack, resolvedArtworkUri)
+                    embeddedOk = writeEmbeddedTagsWithJAudioTagger(
+                        uri = uri,
+                        track = updatedTrack,
+                        artworkUri = resolvedArtworkUri,
+                        lyricsToEmbed = lyricsToEmbed
+                    )
+                    if (request.renameFile && targetFileName != priorFileName) {
+                        val renameOutcome = renameUnderlyingAudioFile(
+                            uri = uri,
+                            currentFilePath = updatedTrack.filePath,
+                            targetFileName = targetFileName,
+                            title = finalTitle,
+                            artist = finalArtist,
+                            album = finalAlbum
+                        )
+                        if (renameOutcome != null) {
+                            renamedOk = true
+                            updatedTrack = updatedTrack.copy(
+                                contentUri = renameOutcome.first,
+                                filePath = renameOutcome.second,
+                                currentFileName = targetFileName
+                            )
+                        }
+                    }
                 } catch (secEx: SecurityException) {
+                    trackDao.updateTrack(updatedTrack)
+                    scanner.rebuildAlbumsAndArtists()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val pendingIntent = MediaStore.createWriteRequest(context.contentResolver, listOf(uri))
                         return@withContext TagWriteResult.PermissionRequired(pendingIntent.intentSender)
@@ -121,22 +243,96 @@ class TagEditorRepository(
 
             trackDao.updateTrack(updatedTrack)
             scanner.rebuildAlbumsAndArtists()
-            TagWriteResult.Success(updatedTrack = updatedTrack, embeddedInFile = embeddedOk)
+            TagWriteResult.Success(
+                updatedTrack = updatedTrack,
+                embeddedInFile = embeddedOk,
+                renamedFile = renamedOk
+            )
         }
 
-    private fun writeEmbeddedTagsWithJAudioTagger(
-        uri: Uri,
-        track: TrackEntity,
-        artworkUri: String?
-    ): Boolean {
-        val ext = when {
+    private fun resolveExtension(track: TrackEntity): String {
+        val fromName = track.currentFileName.substringAfterLast('.', "")
+            .ifBlank { track.filePath.substringAfterLast('.', "") }
+            .lowercase()
+        if (fromName in setOf("mp3", "flac", "m4a", "mp4", "ogg", "opus", "wav", "aac")) {
+            return fromName
+        }
+        return when {
             track.mimeType.contains("flac", ignoreCase = true) -> "flac"
             track.mimeType.contains("mp4", ignoreCase = true) || track.mimeType.contains("m4a", ignoreCase = true) -> "m4a"
             track.mimeType.contains("ogg", ignoreCase = true) -> "ogg"
             track.mimeType.contains("wav", ignoreCase = true) -> "wav"
             else -> "mp3"
         }
+    }
 
+    private fun renameUnderlyingAudioFile(
+        uri: Uri,
+        currentFilePath: String,
+        targetFileName: String,
+        title: String,
+        artist: String,
+        album: String
+    ): Pair<String, String>? {
+        val uriStr = uri.toString()
+
+        // 1. MediaStore content://media/... rename + metadata sync
+        if (uriStr.startsWith("content://media/")) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, targetFileName)
+                put(MediaStore.Audio.Media.TITLE, title)
+                put(MediaStore.Audio.Media.ARTIST, artist)
+                put(MediaStore.Audio.Media.ALBUM, album)
+            }
+            val updatedRows = context.contentResolver.update(uri, values, null, null)
+            if (updatedRows > 0) {
+                val newPath = if (currentFilePath.isNotBlank()) {
+                    val parent = File(currentFilePath).parent
+                    if (parent != null) File(parent, targetFileName).absolutePath else currentFilePath
+                } else currentFilePath
+                return uriStr to newPath
+            }
+        }
+
+        // 2. SAF Document URI rename
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            val renamedUri = runCatching {
+                DocumentsContract.renameDocument(context.contentResolver, uri, targetFileName)
+            }.getOrNull()
+            if (renamedUri != null) {
+                return renamedUri.toString() to currentFilePath
+            }
+        }
+
+        // 3. Direct File path rename fallback
+        if (currentFilePath.isNotBlank()) {
+            val oldFile = File(currentFilePath)
+            val parent = oldFile.parentFile
+            if (oldFile.exists() && parent != null) {
+                val destFile = File(parent, targetFileName)
+                if (!destFile.exists() && oldFile.renameTo(destFile)) {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(destFile.absolutePath, oldFile.absolutePath),
+                        null,
+                        null
+                    )
+                    val nextUri = if (uri.scheme == "file") Uri.fromFile(destFile).toString() else uriStr
+                    return nextUri to destFile.absolutePath
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun writeEmbeddedTagsWithJAudioTagger(
+        uri: Uri,
+        track: TrackEntity,
+        artworkUri: String?,
+        lyricsToEmbed: String?
+    ): Boolean {
+        val ext = resolveExtension(track)
         val tempFile = File(context.cacheDir, "tag_edit_${track.id}.$ext")
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(tempFile).use { output -> input.copyTo(output) }
@@ -153,6 +349,9 @@ class TagEditorRepository(
             if (track.year > 0) tag.setField(FieldKey.YEAR, track.year.toString())
             if (track.trackNumber > 0) tag.setField(FieldKey.TRACK, track.trackNumber.toString())
             if (track.moodTag.isNotBlank()) tag.setField(FieldKey.MOOD, track.moodTag)
+            if (!lyricsToEmbed.isNullOrBlank()) {
+                runCatching { tag.setField(FieldKey.LYRICS, lyricsToEmbed) }
+            }
 
             if (!artworkUri.isNullOrBlank()) {
                 val artBytes = context.contentResolver.openInputStream(Uri.parse(artworkUri))?.use { it.readBytes() }
@@ -173,6 +372,18 @@ class TagEditorRepository(
         } finally {
             tempFile.delete()
         }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) return@use c.getString(idx).orEmpty()
+                }
+                ""
+            }.orEmpty()
+        }.getOrDefault("")
     }
 
     private fun persistCoverToAppStorage(trackId: Long, sourceUriString: String): String? {

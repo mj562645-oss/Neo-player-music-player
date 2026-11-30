@@ -64,6 +64,7 @@ import com.example.data.local.ArtistEntity
 import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
+import com.example.data.media.NeoGeneratedMix
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.MixCollageArtwork
 import com.example.ui.components.NeoAlbumArtwork
@@ -105,6 +106,7 @@ fun HomeScreen(
     recentTracks: List<TrackEntity>,
     heavyRotation: List<TrackEntity>,
     history: List<ListeningHistoryEntity>,
+    madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
     isScanning: Boolean,
     playbackState: PlaybackUiState = PlaybackUiState(),
     onScanDevice: () -> Unit,
@@ -586,6 +588,76 @@ fun HomeScreen(
                                     }
                                 }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // 3b. Spotify-Style "Made For You · By Neo" Mood & Situation Mixes
+                if (madeForYouMixes.isNotEmpty() &&
+                    (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS || selectedFilter == HomeFilter.MUSIC)
+                ) {
+                    item {
+                        SectionHeader(
+                            title = "Made For You · By Neo",
+                            actionLabel = "All Mixes",
+                            onAction = onNavigatePlaylists
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(madeForYouMixes, key = { it.id }) { mix ->
+                                LiquidGlassCard(
+                                    shape = RoundedCornerShape(22.dp),
+                                    onClick = { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) },
+                                    contentPadding = PaddingValues(11.dp),
+                                    modifier = Modifier
+                                        .width(184.dp)
+                                        .glassmorphicPhaser(enabled = true, intensity = 0.6f)
+                                ) {
+                                    Column {
+                                        Box {
+                                            MixCollageArtwork(
+                                                artworkUris = mix.tracks.take(4).map { it.artworkUri },
+                                                seed = mix.title,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f),
+                                                cornerRadius = 15.dp
+                                            )
+                                            Text(
+                                                text = "BY NEO",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.7.sp,
+                                                color = Color.White,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(7.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(neo.activeAccent.copy(alpha = 0.90f))
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(9.dp))
+                                        Text(
+                                            text = mix.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = mix.description,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

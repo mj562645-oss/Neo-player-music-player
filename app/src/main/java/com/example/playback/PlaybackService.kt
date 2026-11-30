@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -40,6 +41,7 @@ import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.TrackEntity
 import com.example.widget.ArtworkEffects
 import com.example.widget.NeoPlayerWidgetProvider
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -66,6 +68,10 @@ class PlaybackService : MediaSessionService() {
     private var currentTrackEntity: TrackEntity? = null
     private var lastLoggedTrackId: Long = -1L
     private var livePillEnabled: Boolean = true
+    @Volatile
+    private var cachedCompactRemoteViews: RemoteViews? = null
+    @Volatile
+    private var cachedBigRemoteViews: RemoteViews? = null
 
     private val app: NeoPlayerApplication
         get() = application as NeoPlayerApplication
@@ -113,14 +119,43 @@ class PlaybackService : MediaSessionService() {
             .setBitmapLoader(sessionBitmapLoader)
             .build()
 
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId(CHANNEL_ID)
-                .setNotificationId(NOTIFICATION_ID)
-                .build().apply {
-                    setSmallIcon(R.drawable.ic_notification_note)
+        val defaultProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(CHANNEL_ID)
+            .setNotificationId(NOTIFICATION_ID)
+            .build().apply {
+                setSmallIcon(R.drawable.ic_notification_note)
+            }
+
+        setMediaNotificationProvider(object : MediaNotification.Provider {
+            override fun createNotification(
+                mediaSession: MediaSession,
+                customLayout: ImmutableList<CommandButton>,
+                actionFactory: MediaNotification.ActionFactory,
+                onNotificationChangedCallback: MediaNotification.Provider.Callback
+            ): MediaNotification {
+                val base = defaultProvider.createNotification(
+                    mediaSession,
+                    customLayout,
+                    actionFactory,
+                    onNotificationChangedCallback
+                )
+                // On Android < 13 (where OS does not auto-paint MediaStyle cards with full-bleed album art),
+                // attach our full-bleed Album Art RemoteViews directly to the primary media notification too!
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    cachedCompactRemoteViews?.let { base.notification.contentView = it }
+                    cachedBigRemoteViews?.let { base.notification.bigContentView = it }
                 }
-        )
+                return base
+            }
+
+            override fun handleCustomCommand(
+                session: MediaSession,
+                action: String,
+                extras: Bundle
+            ): Boolean {
+                return defaultProvider.handleCustomCommand(session, action, extras)
+            }
+        })
 
         observePreferencesAndRestore()
     }
@@ -158,6 +193,7 @@ class PlaybackService : MediaSessionService() {
                             ?: tid?.let { app.database.trackDao().getTrackById(it) }
                     } else {
                         currentTrackEntity?.takeIf { it.artworkUri == uri.toString() }
+                            ?: app.database.trackDao().getTrackByArtworkUri(uri.toString())
                     }
 
                     val artUriStr = if (uri.scheme == "neoart") track?.artworkUri else uri.toString()
@@ -231,6 +267,7 @@ class PlaybackService : MediaSessionService() {
         player.prepare()
         player.playWhenReady = false
         currentTrackEntity = tracks.getOrNull(safeIndex)
+        ensureActiveMediaItemHasArtworkBytes(currentTrackEntity)
         pushWidgetState()
     }
 
@@ -382,6 +419,7 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
                 }
+                ensureActiveMediaItemHasArtworkBytes(currentTrackEntity)
                 refreshCustomButtons()
                 pushWidgetState()
                 pushLiveAlbumArtNotification()
@@ -589,6 +627,9 @@ class PlaybackService : MediaSessionService() {
                 setOnClickPendingIntent(R.id.notif_btn_next, nextPending)
             }
 
+            cachedCompactRemoteViews = compactViews
+            cachedBigRemoteViews = bigViews
+
             val notification = NotificationCompat.Builder(this@PlaybackService, LIVE_PILL_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_note)
                 .setContentTitle(title)
@@ -608,6 +649,41 @@ class PlaybackService : MediaSessionService() {
 
             val nm = getSystemService(NotificationManager::class.java)
             nm?.notify(LIVE_PILL_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun ensureActiveMediaItemHasArtworkBytes(track: TrackEntity?) {
+        val curIdx = player.currentMediaItemIndex
+        val curItem = player.currentMediaItem ?: return
+        if (curIdx < 0 || curItem.mediaMetadata.artworkData != null) return
+        val artUri = track?.artworkUri ?: curItem.mediaMetadata.artworkUri?.toString()
+        val contentUri = track?.contentUri
+        val seed = "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}"
+        val domArgb = track?.dominantColorArgb ?: 0
+        val secArgb = track?.secondaryColorArgb ?: 0
+
+        serviceScope.launch {
+            val jpegBytes = withContext(Dispatchers.IO) {
+                val raw = ArtworkEffects.resolveTrackAlbumArtBitmap(
+                    context = this@PlaybackService,
+                    artworkUri = artUri,
+                    contentUri = contentUri,
+                    seed = seed,
+                    primaryArgb = domArgb,
+                    secondaryArgb = secArgb,
+                    targetSize = 600
+                )
+                ArtworkEffects.encodeBitmapJpegBytes(raw, quality = 86)
+            }
+            if (player.currentMediaItemIndex == curIdx && player.currentMediaItem?.mediaId == curItem.mediaId) {
+                val enrichedMeta = curItem.mediaMetadata.buildUpon()
+                    .setArtworkData(jpegBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+                player.replaceMediaItem(
+                    curIdx,
+                    curItem.buildUpon().setMediaMetadata(enrichedMeta).build()
+                )
+            }
         }
     }
 

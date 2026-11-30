@@ -239,13 +239,29 @@ fun TrackListRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
+            val moodSnippet = track.moodTag.substringBefore(" ·").takeIf { it.isNotBlank() }
             Text(
-                text = "${track.artist} · ${track.album} · $codec",
+                text = buildString {
+                    append("${track.artist} · ${track.album} · $codec")
+                    if (moodSnippet != null) append(" · $moodSnippet")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (track.originalFileName.isNotBlank() &&
+                track.currentFileName.isNotBlank() &&
+                track.originalFileName != track.currentFileName
+            ) {
+                Text(
+                    text = "Prev file: ${track.originalFileName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = neo.activeAccent.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (track.isFavourite) {

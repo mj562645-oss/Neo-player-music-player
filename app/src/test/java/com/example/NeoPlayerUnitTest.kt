@@ -1,7 +1,11 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
+import com.example.data.local.LyricsEntity
+import com.example.data.local.TrackEntity
 import com.example.data.media.LrcParser
+import com.example.data.media.NeoSonicCurator
+import com.example.data.media.NeoVibeProfile
 import com.example.playback.EqPresets
 import com.example.playback.SleepTimerOption
 import com.example.ui.theme.BackgroundStyle
@@ -10,6 +14,7 @@ import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoThemeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NeoPlayerUnitTest {
@@ -69,5 +74,100 @@ class NeoPlayerUnitTest {
 
         assertEquals("15 min", SleepTimerOption.MIN_15.label)
         assertEquals("End of Track", SleepTimerOption.END_OF_TRACK.label)
+    }
+
+    @Test
+    fun `m3u parser and matcher resolve paths extinf and renamed originalFileName`() {
+        val m3u = """
+            #EXTM3U
+            #PLAYLIST:Midnight Sad & Drive
+            #EXTINF:214,Frank Ocean - Nights
+            C:\Music\09_raw_download_rip.mp3
+            #EXTINF:198,Burna Boy - Last Last
+            /storage/emulated/0/Music/Burna%20Boy%20-%20Last%20Last.flac
+        """.trimIndent()
+
+        val parsed = NeoSonicCurator.parseM3uContent(m3u, fallbackPlaylistName = "Fallback")
+        assertEquals("Midnight Sad & Drive", parsed.playlistTitle)
+        assertEquals(2, parsed.entries.size)
+
+        val library = listOf(
+            TrackEntity(
+                id = 1L,
+                title = "Nights",
+                artist = "Frank Ocean",
+                album = "Blonde",
+                contentUri = "content://media/external/audio/media/1",
+                originalFileName = "09_raw_download_rip.mp3",
+                currentFileName = "Frank Ocean - Nights.mp3"
+            ),
+            TrackEntity(
+                id = 2L,
+                title = "Last Last",
+                artist = "Burna Boy",
+                album = "Love, Damini",
+                contentUri = "content://media/external/audio/media/2",
+                originalFileName = "Burna Boy - Last Last.flac",
+                currentFileName = "Burna Boy - Last Last.flac"
+            )
+        )
+
+        val matched = NeoSonicCurator.matchM3uEntriesToLibrary(parsed.entries, library)
+        assertEquals(2, matched.size)
+        assertEquals(1L, matched[0].id)
+        assertEquals(2L, matched[1].id)
+    }
+
+    @Test
+    fun `mood and situation classifier detects sad vibes workout and builds made for you by neo mixes`() {
+        val sadSong = TrackEntity(
+            id = 10L,
+            title = "Someone Like You (Acoustic)",
+            artist = "Adele",
+            album = "21",
+            genre = "Indie Ballad",
+            contentUri = "content://media/external/audio/media/10"
+        )
+        val sadLyrics = LyricsEntity(
+            trackId = 10L,
+            plainLyrics = "Never mind I'll find someone like you, crying tears in the cold heartbreak goodbye alone"
+        )
+        val sadResult = NeoSonicCurator.classifyTrack(sadSong, lyrics = sadLyrics, deezerBpm = 68f)
+        assertEquals(NeoVibeProfile.SAD_VIBES, sadResult.primaryVibe)
+        assertTrue(sadResult.moodTag.contains("Sad Vibes"))
+        assertTrue(sadResult.situationTag.isNotBlank())
+
+        val hypeSong = TrackEntity(
+            id = 11L,
+            title = "Power Grind",
+            artist = "Travis Scott",
+            album = "Utopia",
+            genre = "Hip-Hop/Trap",
+            contentUri = "content://media/external/audio/media/11"
+        )
+        val hypeResult = NeoSonicCurator.classifyTrack(hypeSong, deezerBpm = 142f)
+        assertEquals(NeoVibeProfile.WORKOUT_HYPE, hypeResult.primaryVibe)
+
+        val mixes = NeoSonicCurator.buildMadeForYouByNeoMixes(
+            tracks = listOf(
+                sadSong.copy(moodTag = sadResult.moodTag, situationTag = sadResult.situationTag),
+                hypeSong.copy(moodTag = hypeResult.moodTag, situationTag = hypeResult.situationTag)
+            ),
+            lyricsMap = mapOf(10L to sadLyrics),
+            hourOfDay = 23
+        )
+        assertTrue(mixes.isNotEmpty())
+        assertTrue(mixes.any { it.description.contains("Made for you by Neo") })
+        assertTrue(mixes.any { it.title == "Sad Vibes Mix" })
+    }
+
+    @Test
+    fun `filename sanitizer strips illegal filesystem characters cleanly`() {
+        val clean = NeoSonicCurator.sanitizeAudioFileName(
+            artist = "AC/DC: Live*",
+            title = "What? \"Thunder\" <Remix>",
+            extension = ".FLAC"
+        )
+        assertEquals("AC DC Live - What Thunder Remix.flac", clean)
     }
 }

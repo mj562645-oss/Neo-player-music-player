@@ -27,6 +27,8 @@ data class TrackEntity(
     val durationMs: Long = 0L,
     val contentUri: String,
     val filePath: String = "",
+    val originalFileName: String = "",
+    val currentFileName: String = "",
     val artworkUri: String? = null,
     val mimeType: String = "audio/mpeg",
     val bitrate: Int = 0,
@@ -37,6 +39,7 @@ data class TrackEntity(
     val lastPlayedAt: Long = 0L,
     val isFavourite: Boolean = false,
     val moodTag: String = "",
+    val situationTag: String = "",
     val dominantColorArgb: Int = 0xFF2B1B24.toInt(),
     val secondaryColorArgb: Int = 0xFF1A1E2E.toInt()
 )
@@ -67,7 +70,9 @@ data class ArtistEntity(
     val trackCount: Int = 0,
     val albumCount: Int = 0,
     val artworkUri: String? = null,
-    val isFollowed: Boolean = false
+    val isFollowed: Boolean = false,
+    val bio: String = "",
+    val deezerArtistId: Long = 0L
 )
 
 @Serializable

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -67,6 +68,7 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
+import com.example.data.media.NeoGeneratedMix
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.components.TrackListRow
@@ -94,6 +96,7 @@ fun LibraryScreen(
     artists: List<ArtistEntity>,
     playlists: List<PlaylistEntity>,
     favourites: List<TrackEntity>,
+    madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
     currentTrackId: Long?,
     isScanning: Boolean,
     onSelectTab: (LibraryTab) -> Unit,
@@ -110,7 +113,11 @@ fun LibraryScreen(
     onOpenAlbum: (AlbumEntity) -> Unit,
     onOpenArtist: (ArtistEntity) -> Unit,
     onOpenPlaylist: (PlaylistEntity) -> Unit,
-    onCreatePlaylist: () -> Unit
+    onCreatePlaylist: () -> Unit,
+    onImportM3uPlaylist: () -> Unit = {},
+    onCurateByNeo: () -> Unit = {},
+    onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
+    onSyncArtistPortraits: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     val activeTab = initialTab
@@ -618,11 +625,29 @@ fun LibraryScreen(
 
                 LibraryTab.ARTISTS -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(132.dp),
+                        columns = GridCells.Adaptive(136.dp),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Artists & Discographies",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                                LiquidGlassButton(onClick = onSyncArtistPortraits) {
+                                    Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Download Artist Photos", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
                         items(artists, key = { it.name }) { artist ->
                             LiquidGlassCard(
                                 shape = RoundedCornerShape(20.dp),
@@ -636,7 +661,7 @@ fun LibraryScreen(
                                     NeoAlbumArtwork(
                                         artworkUri = artist.artworkUri,
                                         seed = artist.name,
-                                        modifier = Modifier.size(92.dp),
+                                        modifier = Modifier.size(94.dp),
                                         isCircular = true
                                     )
                                     Spacer(Modifier.height(9.dp))
@@ -648,10 +673,11 @@ fun LibraryScreen(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        "${artist.trackCount} songs · ${artist.albumCount} albums",
+                                        text = artist.bio.ifBlank { "${artist.trackCount} songs · ${artist.albumCount} albums" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -665,7 +691,11 @@ fun LibraryScreen(
                         playlists = playlists,
                         tracks = tracks,
                         favourites = favourites,
+                        madeForYouMixes = madeForYouMixes,
                         onCreatePlaylist = onCreatePlaylist,
+                        onImportM3uPlaylist = onImportM3uPlaylist,
+                        onCurateByNeo = onCurateByNeo,
+                        onSaveNeoMix = onSaveNeoMix,
                         onOpenPlaylist = onOpenPlaylist,
                         onPlaySmartTracks = { list -> onPlayTracks(list, 0) }
                     )

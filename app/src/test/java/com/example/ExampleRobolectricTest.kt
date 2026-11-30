@@ -49,6 +49,9 @@ class ExampleRobolectricTest {
     assertEquals(360, liveBg.width)
     assertEquals(120, liveBg.height)
 
+    val jpegBytes = ArtworkEffects.encodeBitmapJpegBytes(art)
+    assertEquals(true, jpegBytes.size > 100)
+
     val track = TrackEntity(
       id = 42L,
       title = "If Looks Could Kill",

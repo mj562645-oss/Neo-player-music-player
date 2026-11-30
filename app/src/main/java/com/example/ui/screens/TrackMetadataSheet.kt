@@ -3,22 +3,37 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,23 +45,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.LyricsEntity
 import com.example.data.local.TrackEntity
 import com.example.data.media.EnrichmentDiff
+import com.example.data.media.NeoSonicCurator
+import com.example.data.media.SongMatchCandidate
 import com.example.data.media.TagEditRequest
 import com.example.ui.components.NeoAlbumArtwork
+import com.example.ui.components.NeoFluidSwitch
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
+import com.example.ui.theme.liquidGlass
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,15 +83,25 @@ fun TrackMetadataSheet(
     isEnriching: Boolean,
     enrichmentDiff: EnrichmentDiff?,
     canUndo: Boolean,
+    candidateMatches: List<SongMatchCandidate> = emptyList(),
+    isSearchingCandidates: Boolean = false,
+    existingLyrics: LyricsEntity? = null,
+    initialTabIndex: Int = 0,
     onDismiss: () -> Unit,
     onSave: (TagEditRequest) -> Unit,
     onRequestEnrich: (TrackEntity) -> Unit,
     onApplyEnrichDiff: (EnrichmentDiff) -> Unit,
     onDismissDiff: () -> Unit,
-    onUndo: (Long) -> Unit
+    onUndo: (Long) -> Unit,
+    onSearchCandidates: (TrackEntity, String?) -> Unit = { _, _ -> },
+    onApplyCandidateFix: (TrackEntity, SongMatchCandidate) -> Unit = { _, _ -> },
+    onFetchLyricsOnline: (TrackEntity) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 0 = Online Song Matcher (20+ options + search), 1 = Manual Tags, Lyrics & File Rename
+    var activeTab by remember(track.id, initialTabIndex) { mutableIntStateOf(initialTabIndex) }
 
     var title by remember(track.id, track.title) { mutableStateOf(track.title) }
     var artist by remember(track.id, track.artist) { mutableStateOf(track.artist) }
@@ -75,7 +113,56 @@ fun TrackMetadataSheet(
         mutableStateOf(if (track.trackNumber > 0) track.trackNumber.toString() else "")
     }
     var moodTag by remember(track.id, track.moodTag) { mutableStateOf(track.moodTag) }
+    var situationTag by remember(track.id, track.situationTag) { mutableStateOf(track.situationTag) }
     var artworkUri by remember(track.id, track.artworkUri) { mutableStateOf(track.artworkUri) }
+    var renameFileOnSave by remember(track.id) { mutableStateOf(true) }
+
+    val initialLyricsText = remember(track.id, existingLyrics?.syncedLrc, existingLyrics?.plainLyrics) {
+        existingLyrics?.syncedLrc?.takeIf { it.isNotBlank() }
+            ?: existingLyrics?.plainLyrics.orEmpty()
+    }
+    var editableLyrics by remember(track.id, initialLyricsText) { mutableStateOf(initialLyricsText) }
+
+    val defaultQuery = remember(track.id) {
+        val cleanArtist = track.artist.takeUnless { it.equals("Unknown Artist", ignoreCase = true) }.orEmpty()
+        val cleanTitle = if (track.title.startsWith("Unknown", ignoreCase = true)) {
+            track.originalFileName.ifBlank { track.currentFileName }.substringBeforeLast('.')
+        } else track.title
+        "$cleanArtist $cleanTitle".trim()
+    }
+    var manualSearchQuery by remember(track.id) { mutableStateOf(defaultQuery) }
+
+    // Auto-load all candidate matches as soon as Matcher tab opens
+    LaunchedEffect(track.id, activeTab) {
+        if (activeTab == 0 && candidateMatches.isEmpty() && !isSearchingCandidates) {
+            onSearchCandidates(track, null)
+        }
+    }
+
+    val fileExtension = remember(track.currentFileName, track.filePath, track.mimeType) {
+        track.currentFileName.substringAfterLast('.', "")
+            .ifBlank { track.filePath.substringAfterLast('.', "") }
+            .ifBlank {
+                when {
+                    track.mimeType.contains("flac", true) -> "flac"
+                    track.mimeType.contains("m4a", true) || track.mimeType.contains("mp4", true) -> "m4a"
+                    track.mimeType.contains("wav", true) -> "wav"
+                    track.mimeType.contains("ogg", true) -> "ogg"
+                    else -> "mp3"
+                }
+            }
+    }
+    val currentDisplayFileName = remember(track.currentFileName, track.filePath, track.title, fileExtension) {
+        track.currentFileName
+            .ifBlank { track.filePath.replace('\\', '/').substringAfterLast('/') }
+            .ifBlank { "${track.title}.$fileExtension" }
+    }
+    val previousOriginalFileName = remember(track.originalFileName, currentDisplayFileName) {
+        track.originalFileName.ifBlank { currentDisplayFileName }
+    }
+    val previewTargetFileName = remember(artist, title, fileExtension) {
+        NeoSonicCurator.sanitizeAudioFileName(artist, title, fileExtension)
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -97,136 +184,448 @@ fun TrackMetadataSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 680.dp)
+                    .widthIn(max = 700.dp)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
+                    .fillMaxHeight(0.91f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Top Header + Undo
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Track Tag Editor",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (canUndo) {
-                            LiquidGlassButton(onClick = { onUndo(track.id) }) {
-                                Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Undo", fontSize = 12.sp)
-                            }
-                        }
-                        LiquidGlassButton(isPrimary = true, onClick = { onRequestEnrich(track) }) {
-                            if (isEnriching) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp))
-                            } else {
-                                Icon(Icons.Filled.AutoFixHigh, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            Text("Auto-Enrich", color = Color.White, fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                if (enrichmentDiff != null && enrichmentDiff.trackId == track.id) {
-                    LiquidGlassCard(highlightBorder = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Side-by-Side Enrichment Review (${enrichmentDiff.sourceLabel})",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = neo.palette.accent
-                            )
-                            DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
-                            DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
-                            DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
-                            DiffRow("Genre", track.genre, enrichmentDiff.suggestedGenre)
-                            if (!enrichmentDiff.suggestedSyncedLrc.isNullOrBlank()) {
-                                Text("• Synced LRC Lyrics included", style = MaterialTheme.typography.bodySmall, color = neo.palette.secondary)
-                            }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = onDismissDiff) { Text("Discard") }
-                                Spacer(Modifier.width(8.dp))
-                                LiquidGlassButton(isPrimary = true, onClick = { onApplyEnrichDiff(enrichmentDiff) }) {
-                                    Text("Apply All", color = Color.White, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NeoAlbumArtwork(
-                        artworkUri = artworkUri,
-                        seed = "$album-$artist",
-                        modifier = Modifier.size(84.dp),
-                        cornerRadius = 16.dp
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LiquidGlassButton(onClick = {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) {
-                            Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Pick Custom Cover Art", fontSize = 12.sp)
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Writes ID3/Vorbis/MP4 tags via JAudioTagger",
+                            text = "Neo Song Fixer & Tag Studio",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "Embeds ID3/FLAC/M4A tags, cover art, lyrics & renames file",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (canUndo) {
+                        LiquidGlassButton(onClick = { onUndo(track.id) }) {
+                            Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Undo", fontSize = 12.sp)
+                        }
+                    }
                 }
 
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, modifier = Modifier.fillMaxWidth())
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") }, modifier = Modifier.weight(0.6f))
-                    OutlinedTextField(value = trackNum, onValueChange = { trackNum = it }, label = { Text("Track #") }, modifier = Modifier.weight(0.6f))
-                }
-
-                OutlinedTextField(
-                    value = moodTag,
-                    onValueChange = { moodTag = it },
-                    label = { Text("Mood Tag (e.g. Late Night, Focus, Gym)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
-                    horizontalArrangement = Arrangement.End
+                // File Identity Card: Previous File Name + Current/Target File Name!
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.45f)
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Spacer(Modifier.width(10.dp))
-                    LiquidGlassButton(
-                        isPrimary = true,
-                        onClick = {
-                            onSave(
-                                TagEditRequest(
-                                    trackId = track.id,
-                                    title = title,
-                                    artist = artist,
-                                    album = album,
-                                    albumArtist = albumArtist,
-                                    genre = genre,
-                                    year = year.toIntOrNull() ?: 0,
-                                    trackNumber = trackNum.toIntOrNull() ?: 0,
-                                    moodTag = moodTag,
-                                    newArtworkUri = artworkUri
-                                )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.FolderOpen,
+                                contentDescription = null,
+                                tint = neo.activeAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "FILE IDENTITY & AUTO-RENAME",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp
+                                ),
+                                color = neo.activeAccent
                             )
                         }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Previous file name:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = previousOriginalFileName,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Current file name:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = currentDisplayFileName,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = if (currentDisplayFileName != previousOriginalFileName) neo.palette.secondary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (renameFileOnSave && previewTargetFileName != currentDisplayFileName) {
+                            Text(
+                                text = "Will rename on save -> $previewTargetFileName",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = neo.activeAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Segmented Liquid Glass Mode Capsule: [Online Song Matcher (20+ Options)] | [Manual Tags & Lyrics]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    LiquidGlassChip(
+                        selected = activeTab == 0,
+                        insideCapsuleTrack = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeTab = 0 }
                     ) {
-                        Text("Save Embedded Tags", color = Color.White)
+                        Icon(
+                            Icons.Filled.AutoFixHigh,
+                            null,
+                            tint = if (activeTab == 0) Color.White else neo.activeAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (candidateMatches.isNotEmpty()) {
+                                "Match Online (${candidateMatches.size})"
+                            } else {
+                                "Find All Matches"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (activeTab == 0) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    LiquidGlassChip(
+                        selected = activeTab == 1,
+                        insideCapsuleTrack = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeTab = 1 }
+                    ) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            null,
+                            tint = if (activeTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Edit Tags & Lyrics",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (activeTab == 1) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                if (activeTab == 0) {
+                    // ---- TAB 0: MULTI-OPTION INTERACTIVE SONG MATCHER (20+ CANDIDATES + MANUAL SEARCH) ----
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = manualSearchQuery,
+                            onValueChange = { manualSearchQuery = it },
+                            label = { Text("Search any song, artist, remix or album") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { onSearchCandidates(track, manualSearchQuery) }
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassButton(
+                            isPrimary = true,
+                            onClick = { onSearchCandidates(track, manualSearchQuery) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                        ) {
+                            if (isSearchingCandidates || isEnriching) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Search, contentDescription = "Search Matches", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text("Search", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Text(
+                        text = when {
+                            isSearchingCandidates -> "Searching Apple Music & Deezer catalogs for all matching editions..."
+                            candidateMatches.isNotEmpty() ->
+                                "${candidateMatches.size} candidate songs found — pick the exact match to embed tags, cover art, synced lyrics & rename the file:"
+                            else -> "Type the song or artist name above and tap Search to browse all matches."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (enrichmentDiff != null && enrichmentDiff.trackId == track.id && candidateMatches.isEmpty()) {
+                        LiquidGlassCard(highlightBorder = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Quick Suggested Fix (${enrichmentDiff.sourceLabel})",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = neo.palette.accent
+                                )
+                                DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
+                                DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
+                                DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = onDismissDiff) { Text("Discard") }
+                                    Spacer(Modifier.width(8.dp))
+                                    LiquidGlassButton(isPrimary = true, onClick = { onApplyEnrichDiff(enrichmentDiff) }) {
+                                        Text("Fix File & Embed Lyrics", color = Color.White, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (candidateMatches.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 260.dp, max = 430.dp)
+                                .liquidGlass(shape = RoundedCornerShape(20.dp))
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(candidateMatches, key = { it.id }) { cand ->
+                                val durText = if (cand.durationMs > 0L) {
+                                    val totalSec = (cand.durationMs / 1000L).toInt()
+                                    String.format(Locale.US, "%d:%02d", totalSec / 60, totalSec % 60)
+                                } else ""
+                                val isCloseLength = cand.durationDeltaSec <= 5
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(
+                                            if (isCloseLength) neo.activeAccent.copy(alpha = 0.11f)
+                                            else Color.White.copy(alpha = 0.04f)
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isCloseLength) neo.activeAccent.copy(alpha = 0.42f)
+                                            else Color.White.copy(alpha = 0.09f),
+                                            shape = RoundedCornerShape(15.dp)
+                                        )
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    NeoAlbumArtwork(
+                                        artworkUri = cand.artworkUrl,
+                                        seed = "${cand.album}-${cand.artist}",
+                                        modifier = Modifier.size(54.dp),
+                                        cornerRadius = 12.dp
+                                    )
+                                    Spacer(Modifier.width(11.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cand.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${cand.artist} · ${cand.album}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val metaBits = buildList {
+                                            add(cand.provider)
+                                            if (cand.year > 0) add(cand.year.toString())
+                                            if (cand.genre.isNotBlank()) add(cand.genre)
+                                            if (durText.isNotBlank()) add(durText)
+                                            if (isCloseLength) add("Exact length")
+                                        }.joinToString(" · ")
+                                        Text(
+                                            text = metaBits,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isCloseLength) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    LiquidGlassButton(
+                                        isPrimary = true,
+                                        onClick = {
+                                            if (!isEnriching) {
+                                                onApplyCandidateFix(track, cand)
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Fix File", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // ---- TAB 1: MANUAL TAGS, EMBEDDED LYRICS & FILE RENAME ----
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NeoAlbumArtwork(
+                            artworkUri = artworkUri,
+                            seed = "$album-$artist",
+                            modifier = Modifier.size(84.dp),
+                            cornerRadius = 16.dp
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LiquidGlassButton(onClick = {
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }) {
+                                    Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Pick Cover", fontSize = 12.sp)
+                                }
+                                LiquidGlassButton(onClick = { onFetchLyricsOnline(track) }) {
+                                    Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Fetch Lyrics", fontSize = 12.sp)
+                                }
+                            }
+                            Text(
+                                text = "Writes ID3/FLAC/M4A tags, front cover & LYRICS into the file",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Rename audio file when saving tags",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = "Target: $previewTargetFileName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        NeoFluidSwitch(
+                            checked = renameFileOnSave,
+                            onCheckedChange = { renameFileOnSave = it }
+                        )
+                    }
+
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, modifier = Modifier.fillMaxWidth())
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") }, modifier = Modifier.weight(0.6f))
+                        OutlinedTextField(value = trackNum, onValueChange = { trackNum = it }, label = { Text("Track #") }, modifier = Modifier.weight(0.6f))
+                    }
+
+                    OutlinedTextField(
+                        value = moodTag,
+                        onValueChange = { moodTag = it },
+                        label = { Text("Mood / Vibe (e.g. Sad Vibes, Late Night Drive, Workout & Hype)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = situationTag,
+                        onValueChange = { situationTag = it },
+                        label = { Text("Situation (e.g. Rainy window, heartbreak & 2 AM thoughts)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = editableLyrics,
+                        onValueChange = { editableLyrics = it },
+                        label = { Text("Embedded Lyrics (Plain or [mm:ss.xx] Synced LRC — saved inside audio file)") },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 18.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                        Spacer(Modifier.width(10.dp))
+                        LiquidGlassButton(
+                            isPrimary = true,
+                            onClick = {
+                                val isSynced = editableLyrics.contains(Regex("\\[\\d{1,2}:\\d{2}"))
+                                val plainOut = editableLyrics
+                                    .replace(Regex("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?]"), "")
+                                    .trim()
+                                    .takeIf { it.isNotBlank() }
+                                onSave(
+                                    TagEditRequest(
+                                        trackId = track.id,
+                                        title = title,
+                                        artist = artist,
+                                        album = album,
+                                        albumArtist = albumArtist,
+                                        genre = genre,
+                                        year = year.toIntOrNull() ?: 0,
+                                        trackNumber = trackNum.toIntOrNull() ?: 0,
+                                        moodTag = moodTag,
+                                        situationTag = situationTag,
+                                        newArtworkUri = artworkUri,
+                                        plainLyrics = plainOut,
+                                        syncedLrc = if (isSynced) editableLyrics else null,
+                                        lyricsSource = if (editableLyrics.isNotBlank()) "Embedded" else "Local",
+                                        renameFile = renameFileOnSave
+                                    )
+                                )
+                            }
+                        ) {
+                            Text(
+                                text = if (renameFileOnSave) "Save, Embed Lyrics & Rename" else "Save & Embed Tags",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

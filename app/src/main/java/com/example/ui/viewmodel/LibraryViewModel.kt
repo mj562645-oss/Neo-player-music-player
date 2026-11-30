@@ -10,11 +10,16 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.ArtistRadarEntity
 import com.example.data.local.ListeningHistoryEntity
+import com.example.data.local.LyricsEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.TrackEntity
 import com.example.data.local.UserPreferences
+import com.example.data.media.ArtistProfileDetails
 import com.example.data.media.EnrichmentDiff
+import com.example.data.media.NeoGeneratedMix
+import com.example.data.media.NeoSonicCurator
+import com.example.data.media.SongMatchCandidate
 import com.example.data.media.TagEditRequest
 import com.example.data.media.TagWriteResult
 import com.example.ui.theme.ArtworkMode
@@ -33,9 +38,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class SortField(val label: String) {
@@ -62,6 +67,7 @@ class LibraryViewModel(
     private val albumDao = db.albumDao()
     private val artistDao = db.artistDao()
     private val playlistDao = db.playlistDao()
+    private val lyricsDao = db.lyricsDao()
     private val historyDao = db.listeningHistoryDao()
     private val radarDao = db.artistRadarDao()
     private val prefsRepo = container.preferencesRepository
@@ -105,6 +111,19 @@ class LibraryViewModel(
     val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
+    /**
+     * Spotify-style "Made for you by Neo" personalized mood & real-life situation mixes!
+     */
+    val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
+        allTracks,
+        listeningHistory
+    ) { tracks, history ->
+        NeoSonicCurator.buildMadeForYouByNeoMixes(
+            tracks = tracks,
+            history = history
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -116,6 +135,20 @@ class LibraryViewModel(
 
     private val _enrichmentDiff = MutableStateFlow<EnrichmentDiff?>(null)
     val enrichmentDiff: StateFlow<EnrichmentDiff?> = _enrichmentDiff.asStateFlow()
+
+    // Multi-candidate interactive song search (20–45+ options)
+    private val _candidateMatches = MutableStateFlow<List<SongMatchCandidate>>(emptyList())
+    val candidateMatches: StateFlow<List<SongMatchCandidate>> = _candidateMatches.asStateFlow()
+
+    private val _isSearchingCandidates = MutableStateFlow(false)
+    val isSearchingCandidates: StateFlow<Boolean> = _isSearchingCandidates.asStateFlow()
+
+    // Real artist portrait + full discography state
+    private val _artistProfileDetails = MutableStateFlow<ArtistProfileDetails?>(null)
+    val artistProfileDetails: StateFlow<ArtistProfileDetails?> = _artistProfileDetails.asStateFlow()
+
+    private val _isLoadingArtistProfile = MutableStateFlow(false)
+    val isLoadingArtistProfile: StateFlow<Boolean> = _isLoadingArtistProfile.asStateFlow()
 
     private val _events = MutableSharedFlow<LibraryUiEvent>()
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
@@ -132,15 +165,73 @@ class LibraryViewModel(
     fun observeTracksForPlaylist(playlistId: Long): Flow<List<TrackEntity>> =
         playlistDao.observeTracksForPlaylist(playlistId)
 
+    fun observeLyricsForTrack(trackId: Long): Flow<LyricsEntity?> =
+        lyricsDao.observeLyricsForTrack(trackId)
+
+    fun observeRadarForArtist(artistName: String): Flow<List<ArtistRadarEntity>> =
+        radarDao.observeRadarForArtist(artistName)
+
+    /**
+     * Watches device music directories & MediaStore in real time so new songs dropped into folders
+     * are automatically added to the library, enriched, and curated!
+     */
+    fun enableAutoDirectoryWatching() {
+        scanner.startWatchingDirectories { summary ->
+            viewModelScope.launch {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Auto-added ${summary.newlyImportedIds.size} new song(s) from music folder"
+                    )
+                )
+                if (preferences.value.autoEnrichOnImport) {
+                    autoEnrichMissing()
+                } else {
+                    runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion) }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (trackDao.getAllTracksOnce().isNotEmpty()) {
+                val summary = runCatching { scanner.scanDirectoriesAndMediaStore() }.getOrNull()
+                if (summary != null && summary.newlyImportedIds.isNotEmpty()) {
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "Auto-detected ${summary.newlyImportedIds.size} new song(s) in your folders"
+                        )
+                    )
+                }
+                runCatching {
+                    enrichment.syncArtistPortraitsAndReleases(
+                        region = preferences.value.radarRegion,
+                        postDeviceNotification = preferences.value.radarDeviceNotifications
+                    )
+                }
+                runCatching { enrichment.curateMadeForYouPlaylists() }
+            }
+        }
+    }
+
     fun scanMediaStore() {
         if (_isScanning.value) return
         viewModelScope.launch {
             _isScanning.value = true
-            val summary = scanner.scanDeviceMediaStore()
+            val summary = scanner.scanDirectoriesAndMediaStore()
             _isScanning.value = false
-            _events.emit(LibraryUiEvent.Message("Scanned ${summary.totalScanned} audio tracks"))
+            _events.emit(LibraryUiEvent.Message("Scanned ${summary.totalScanned} audio tracks from device & folders"))
+            enableAutoDirectoryWatching()
             if (preferences.value.autoEnrichOnImport && summary.newlyImportedIds.isNotEmpty()) {
                 autoEnrichMissing()
+            } else {
+                launch(Dispatchers.IO) {
+                    runCatching {
+                        enrichment.syncArtistPortraitsAndReleases(
+                            region = preferences.value.radarRegion,
+                            postDeviceNotification = preferences.value.radarDeviceNotifications
+                        )
+                    }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
             }
         }
     }
@@ -154,6 +245,26 @@ class LibraryViewModel(
             _events.emit(LibraryUiEvent.Message("Imported ${summary.totalScanned} audio files"))
             if (preferences.value.autoEnrichOnImport && summary.newlyImportedIds.isNotEmpty()) {
                 autoEnrichMissing()
+            } else {
+                launch(Dispatchers.IO) {
+                    runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion) }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
+            }
+        }
+    }
+
+    fun importM3uPlaylist(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching { scanner.importM3uPlaylist(uri) }.getOrNull()
+            if (result != null) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Imported .m3u playlist \"${result.playlistName}\" (${result.matchedCount}/${result.totalEntries} songs matched)"
+                    )
+                )
+            } else {
+                _events.emit(LibraryUiEvent.Message("Failed to import .m3u playlist file"))
             }
         }
     }
@@ -184,6 +295,37 @@ class LibraryViewModel(
                 )
             }
             _events.emit(LibraryUiEvent.Message("Playlist \"$name\" created"))
+        }
+    }
+
+    fun saveNeoMixAsPlaylist(mix: NeoGeneratedMix) {
+        if (mix.tracks.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = playlistDao.getPlaylistByName(mix.title)
+            val cover = mix.tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
+            val pid = existing?.id ?: playlistDao.insertPlaylist(
+                PlaylistEntity(
+                    name = mix.title,
+                    description = mix.description,
+                    artworkUri = cover,
+                    isSmart = true,
+                    moodCategory = mix.moodCategory
+                )
+            )
+            playlistDao.clearPlaylistTracks(pid)
+            playlistDao.insertCrossRefs(
+                mix.tracks.mapIndexed { idx, track ->
+                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
+                }
+            )
+            _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" to your Playlists"))
+        }
+    }
+
+    fun curateMadeForYouByNeo() {
+        viewModelScope.launch {
+            val mixes = runCatching { enrichment.curateMadeForYouPlaylists() }.getOrDefault(emptyList())
+            _events.emit(LibraryUiEvent.Message("Curated ${mixes.size} \"Made for you by Neo\" mood & situation mixes"))
         }
     }
 
@@ -233,7 +375,12 @@ class LibraryViewModel(
             when (val res = tagEditor.applyTagEdit(request, writeToFile)) {
                 is TagWriteResult.Success -> {
                     onDone(res.updatedTrack)
-                    val note = if (res.embeddedInFile) "Saved embedded tags to audio file" else "Updated library metadata"
+                    val renamePart = if (res.renamedFile) " & renamed -> ${res.updatedTrack.currentFileName}" else ""
+                    val note = if (res.embeddedInFile) {
+                        "Embedded tags & lyrics into file$renamePart"
+                    } else {
+                        "Updated library metadata$renamePart"
+                    }
                     _events.emit(LibraryUiEvent.Message(note))
                 }
                 is TagWriteResult.PermissionRequired -> {
@@ -254,7 +401,90 @@ class LibraryViewModel(
             val restored = tagEditor.undoLastEdit(trackId)
             onRestored(restored)
             if (restored != null) {
-                _events.emit(LibraryUiEvent.Message("Reverted metadata to previous snapshot"))
+                _events.emit(LibraryUiEvent.Message("Reverted metadata & filename to previous snapshot"))
+            }
+        }
+    }
+
+    /**
+     * Searches Apple Music/iTunes + Deezer for ALL candidate song matches (20–45+ options)
+     * so the user can browse or manually search to pick the exact song!
+     */
+    fun searchSongCandidates(track: TrackEntity, customQuery: String? = null) {
+        viewModelScope.launch {
+            _isSearchingCandidates.value = true
+            val list = runCatching {
+                enrichment.searchTrackCandidates(track = track, customQuery = customQuery)
+            }.getOrDefault(emptyList())
+            _candidateMatches.value = list
+            _isSearchingCandidates.value = false
+            if (list.isEmpty() && !customQuery.isNullOrBlank()) {
+                _events.emit(LibraryUiEvent.Message("No songs matched \"$customQuery\""))
+            }
+        }
+    }
+
+    fun clearSongCandidates() {
+        _candidateMatches.value = emptyList()
+    }
+
+    /**
+     * Applies the chosen candidate as a complete real-file fix:
+     * downloads 600x600 cover art, fetches LRCLIB synced/plain lyrics, embeds tags + lyrics + cover
+     * into the audio file, classifies mood/situation, preserves `originalFileName`, and renames the file!
+     */
+    fun applySelectedCandidateFix(
+        track: TrackEntity,
+        candidate: SongMatchCandidate,
+        onUpdated: (TrackEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isEnriching.value = true
+            val res = enrichment.applyCandidateFixToTrack(track, candidate)
+            _isEnriching.value = false
+            when (res) {
+                is TagWriteResult.Success -> {
+                    onUpdated(res.updatedTrack)
+                    val renamePart = if (res.renamedFile) " · renamed to ${res.updatedTrack.currentFileName}" else ""
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "Fixed tags, embedded lyrics & cover (${candidate.provider})$renamePart"
+                        )
+                    )
+                }
+                is TagWriteResult.PermissionRequired -> {
+                    val fallbackReq = TagEditRequest(
+                        trackId = track.id,
+                        title = candidate.title,
+                        artist = candidate.artist,
+                        album = candidate.album,
+                        albumArtist = candidate.albumArtist.ifBlank { candidate.artist },
+                        genre = candidate.genre.ifBlank { track.genre },
+                        year = if (candidate.year > 0) candidate.year else track.year,
+                        trackNumber = if (candidate.trackNumber > 0) candidate.trackNumber else track.trackNumber,
+                        moodTag = track.moodTag,
+                        renameFile = true
+                    )
+                    _events.emit(LibraryUiEvent.WritePermissionNeeded(res.intentSender, fallbackReq))
+                }
+                is TagWriteResult.Error -> {
+                    _events.emit(LibraryUiEvent.Message(res.message))
+                    onUpdated(null)
+                }
+            }
+        }
+    }
+
+    fun fetchAndEmbedLyrics(track: TrackEntity, onResult: ((LyricsEntity?) -> Unit)? = null) {
+        viewModelScope.launch {
+            _isEnriching.value = true
+            val entity = enrichment.fetchLyricsFromLrcLib(track)
+            _isEnriching.value = false
+            onResult?.invoke(entity)
+            if (entity != null) {
+                _events.emit(LibraryUiEvent.Message("Fetched LRCLIB lyrics & embedded into audio file"))
+            } else {
+                _events.emit(LibraryUiEvent.Message("No online lyrics found for \"${track.title}\""))
             }
         }
     }
@@ -262,10 +492,14 @@ class LibraryViewModel(
     fun requestEnrichmentDiff(track: TrackEntity) {
         viewModelScope.launch {
             _isEnriching.value = true
+            _isSearchingCandidates.value = true
+            val allMatches = runCatching { enrichment.searchTrackCandidates(track) }.getOrDefault(emptyList())
+            _candidateMatches.value = allMatches
+            _isSearchingCandidates.value = false
             val diff = enrichment.fetchEnrichmentSuggestion(track)
             _isEnriching.value = false
-            if (diff == null) {
-                _events.emit(LibraryUiEvent.Message("No online match found for \"${track.title}\""))
+            if (diff == null && allMatches.isEmpty()) {
+                _events.emit(LibraryUiEvent.Message("No online match found — search manually above"))
             } else {
                 _enrichmentDiff.value = diff
             }
@@ -279,11 +513,38 @@ class LibraryViewModel(
     fun applyEnrichmentDiff(diff: EnrichmentDiff, onUpdated: (TrackEntity?) -> Unit = {}) {
         viewModelScope.launch {
             _isEnriching.value = true
-            val updated = enrichment.applyEnrichmentDiff(diff)
+            val res = enrichment.applyEnrichmentDiff(diff)
             _isEnriching.value = false
             _enrichmentDiff.value = null
-            onUpdated(updated)
-            _events.emit(LibraryUiEvent.Message("Enriched metadata & lyrics from ${diff.sourceLabel}"))
+            when (res) {
+                is TagWriteResult.Success -> {
+                    onUpdated(res.updatedTrack)
+                    val renamePart = if (res.renamedFile) " & renamed -> ${res.updatedTrack.currentFileName}" else ""
+                    _events.emit(LibraryUiEvent.Message("Fixed file tags, artwork & lyrics (${diff.sourceLabel})$renamePart"))
+                }
+                is TagWriteResult.PermissionRequired -> {
+                    val req = TagEditRequest(
+                        trackId = diff.trackId,
+                        title = diff.suggestedTitle,
+                        artist = diff.suggestedArtist,
+                        album = diff.suggestedAlbum,
+                        albumArtist = diff.suggestedArtist,
+                        genre = diff.suggestedGenre,
+                        year = diff.suggestedYear,
+                        trackNumber = diff.suggestedTrackNumber,
+                        moodTag = "",
+                        newArtworkUri = diff.suggestedArtworkUri,
+                        plainLyrics = diff.suggestedPlainLyrics,
+                        syncedLrc = diff.suggestedSyncedLrc,
+                        renameFile = true
+                    )
+                    _events.emit(LibraryUiEvent.WritePermissionNeeded(res.intentSender, req))
+                }
+                is TagWriteResult.Error -> {
+                    onUpdated(null)
+                    _events.emit(LibraryUiEvent.Message(res.message))
+                }
+            }
         }
     }
 
@@ -293,7 +554,7 @@ class LibraryViewModel(
             _isEnriching.value = true
             val count = enrichment.autoEnrichMissingTracks()
             _isEnriching.value = false
-            _events.emit(LibraryUiEvent.Message("Auto-enriched $count track(s)"))
+            _events.emit(LibraryUiEvent.Message("Fixed & embedded tags, lyrics & artwork on $count track(s)"))
         }
     }
 
@@ -303,13 +564,38 @@ class LibraryViewModel(
             _isEnriching.value = true
             var count = 0
             tracks.take(15).forEach { track ->
-                val diff = enrichment.fetchEnrichmentSuggestion(track)
-                if (diff != null && enrichment.applyEnrichmentDiff(diff) != null) {
+                val best = enrichment.searchTrackCandidates(track).firstOrNull()
+                if (best != null && enrichment.applyCandidateFixToTrack(track, best) is TagWriteResult.Success) {
                     count++
                 }
             }
             _isEnriching.value = false
-            _events.emit(LibraryUiEvent.Message("Enriched $count of ${tracks.size} selected track(s)"))
+            _events.emit(LibraryUiEvent.Message("Fixed & embedded metadata on $count of ${tracks.size} selected track(s)"))
+        }
+    }
+
+    fun loadArtistProfileAndDiscography(artistName: String) {
+        viewModelScope.launch {
+            _isLoadingArtistProfile.value = true
+            _artistProfileDetails.value = null
+            val profile = runCatching { enrichment.fetchArtistDiscography(artistName) }.getOrNull()
+            _artistProfileDetails.value = profile
+            _isLoadingArtistProfile.value = false
+        }
+    }
+
+    fun syncArtistPortraitsNow() {
+        if (_isRadarSyncing.value) return
+        viewModelScope.launch {
+            _isRadarSyncing.value = true
+            val count = runCatching {
+                enrichment.syncArtistPortraitsAndReleases(
+                    region = preferences.value.radarRegion,
+                    postDeviceNotification = preferences.value.radarDeviceNotifications
+                )
+            }.getOrDefault(0)
+            _isRadarSyncing.value = false
+            _events.emit(LibraryUiEvent.Message("Downloaded $count artist portrait(s) & checked new releases"))
         }
     }
 
@@ -317,9 +603,12 @@ class LibraryViewModel(
         if (_isRadarSyncing.value) return
         viewModelScope.launch {
             _isRadarSyncing.value = true
-            val count = enrichment.syncMusicRadar(preferences.value.radarRegion)
+            val count = enrichment.syncMusicRadar(
+                region = preferences.value.radarRegion,
+                postNotifications = preferences.value.radarDeviceNotifications
+            )
             _isRadarSyncing.value = false
-            _events.emit(LibraryUiEvent.Message("Music Radar synced ($count updates)"))
+            _events.emit(LibraryUiEvent.Message("Music Radar & Artist Releases synced ($count updates)"))
         }
     }
 

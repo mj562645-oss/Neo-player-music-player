@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -17,7 +19,7 @@ import androidx.room.RoomDatabase
         ListeningHistoryEntity::class,
         ArtistRadarEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -34,6 +36,16 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: NeoPlayerDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN originalFileName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN currentFileName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN situationTag TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE artists ADD COLUMN bio TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE artists ADD COLUMN deezerArtistId INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -41,6 +53,7 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
                     NeoPlayerDatabase::class.java,
                     "neo_player.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }

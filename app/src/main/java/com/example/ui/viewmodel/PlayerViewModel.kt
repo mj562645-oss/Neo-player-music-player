@@ -115,13 +115,11 @@ class PlayerViewModel(
     fun applyLrcCandidate(candidate: LrcLibResponse) {
         val trackId = playbackState.value.currentTrack?.id ?: return
         viewModelScope.launch {
-            lyricsDao.upsertLyrics(
-                LyricsEntity(
-                    trackId = trackId,
-                    plainLyrics = candidate.plainLyrics.orEmpty(),
-                    syncedLrc = candidate.syncedLyrics.orEmpty(),
-                    source = "LRCLIB"
-                )
+            container.tagEditorRepository.embedLyricsIntoTrackFile(
+                trackId = trackId,
+                plain = candidate.plainLyrics.orEmpty(),
+                syncedLrc = candidate.syncedLyrics.orEmpty(),
+                source = "LRCLIB"
             )
             _lrcSearchResults.value = emptyList()
         }
@@ -130,13 +128,11 @@ class PlayerViewModel(
     fun saveManualLyrics(plain: String, syncedLrc: String) {
         val trackId = playbackState.value.currentTrack?.id ?: return
         viewModelScope.launch {
-            lyricsDao.upsertLyrics(
-                LyricsEntity(
-                    trackId = trackId,
-                    plainLyrics = plain,
-                    syncedLrc = syncedLrc,
-                    source = "Manual"
-                )
+            container.tagEditorRepository.embedLyricsIntoTrackFile(
+                trackId = trackId,
+                plain = plain,
+                syncedLrc = syncedLrc,
+                source = "Manual"
             )
         }
     }

@@ -16,7 +16,9 @@ class AppContainer(application: Application) {
         context = application,
         trackDao = database.trackDao(),
         albumDao = database.albumDao(),
-        artistDao = database.artistDao()
+        artistDao = database.artistDao(),
+        lyricsDao = database.lyricsDao(),
+        playlistDao = database.playlistDao()
     )
     val tagEditorRepository: TagEditorRepository = TagEditorRepository(
         context = application,
@@ -30,7 +32,10 @@ class AppContainer(application: Application) {
         lyricsDao = database.lyricsDao(),
         artistDao = database.artistDao(),
         radarDao = database.artistRadarDao(),
-        tagEditor = tagEditorRepository
+        playlistDao = database.playlistDao(),
+        historyDao = database.listeningHistoryDao(),
+        tagEditor = tagEditorRepository,
+        scanner = scanner
     )
     val queueManager: QueueManager = QueueManager(database.queueDao())
     val playbackController: PlaybackController = PlaybackController(

@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -18,9 +23,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,24 +50,39 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
+import com.example.data.media.NeoGeneratedMix
 import com.example.ui.components.MixCollageArtwork
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.glassmorphicPhaser
 
 @Composable
 fun PlaylistsContent(
     playlists: List<PlaylistEntity>,
     tracks: List<TrackEntity>,
     favourites: List<TrackEntity>,
+    madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
     onCreatePlaylist: () -> Unit,
+    onImportM3uPlaylist: () -> Unit = {},
+    onCurateByNeo: () -> Unit = {},
+    onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
     onOpenPlaylist: (PlaylistEntity) -> Unit,
     onPlaySmartTracks: (List<TrackEntity>) -> Unit
 ) {
+    val neo = LocalNeoTheme.current
     val heavyRotation = remember(tracks) { tracks.sortedByDescending { it.playCount }.take(25) }
     val freshAdditions = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(25) }
     val moodGroups = remember(tracks) {
         tracks.filter { it.moodTag.isNotBlank() }.groupBy { it.moodTag }.entries.toList()
+    }
+    val smartPlaylists = remember(favourites, heavyRotation, freshAdditions) {
+        listOf(
+            Triple("Liked Songs", "Smart Mix · ${favourites.size} tracks", favourites),
+            Triple("Heavy Rotation", "Your most played songs", heavyRotation),
+            Triple("Fresh Additions", "Recently imported audio", freshAdditions)
+        )
     }
 
     LazyVerticalGrid(
@@ -65,29 +91,173 @@ fun PlaylistsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Top Header + Import .M3U + Curate by Neo + New Playlist
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Your Playlists & Smart Mixes",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-                LiquidGlassButton(isPrimary = true, onClick = onCreatePlaylist) {
-                    Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New Playlist", color = Color.White, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Playlists & Made For You",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    LiquidGlassButton(isPrimary = true, onClick = onCreatePlaylist) {
+                        Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Playlist", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiquidGlassButton(onClick = onImportM3uPlaylist) {
+                        Icon(Icons.Filled.FolderOpen, null, tint = neo.activeAccent, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Import .M3U", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    LiquidGlassButton(onClick = onCurateByNeo) {
+                        Icon(Icons.Filled.AutoAwesome, null, tint = neo.palette.secondary, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Refresh Neo Vibes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
 
-        val smartPlaylists = listOf(
-            Triple("Liked Songs", "Smart Mix · ${favourites.size} tracks", favourites),
-            Triple("Heavy Rotation", "Your most played songs", heavyRotation),
-            Triple("Fresh Additions", "Recently imported audio", freshAdditions)
-        )
+        // Spotify-Style "Made For You by Neo" Mood & Situation Mixes Carousel!
+        if (madeForYouMixes.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = neo.activeAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text(
+                                text = "Made For You · By Neo",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "Curated from your lyrics, moods, genres & real-life situations",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        items(madeForYouMixes, key = { it.id }) { mix ->
+                            LiquidGlassCard(
+                                shape = RoundedCornerShape(22.dp),
+                                onClick = { if (mix.tracks.isNotEmpty()) onPlaySmartTracks(mix.tracks) },
+                                contentPadding = PaddingValues(12.dp),
+                                modifier = Modifier
+                                    .width(196.dp)
+                                    .glassmorphicPhaser(enabled = true, intensity = 0.65f)
+                            ) {
+                                Column {
+                                    Box {
+                                        MixCollageArtwork(
+                                            artworkUris = mix.tracks.take(4).map { it.artworkUri },
+                                            seed = mix.title,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f),
+                                            cornerRadius = 15.dp
+                                        )
+                                        Text(
+                                            text = "BY NEO",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.7.sp,
+                                            color = Color.White,
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(7.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(neo.activeAccent.copy(alpha = 0.90f))
+                                                .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                                .padding(horizontal = 8.dp, vertical = 2.5.dp)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(7.dp)
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(neo.activeAccent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PlayArrow,
+                                                contentDescription = "Play ${mix.title}",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = mix.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { onSaveNeoMix(mix) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                                contentDescription = "Save Mix to Playlists",
+                                                tint = neo.activeAccent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = mix.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = "${mix.tracks.size} songs · ${mix.moodCategory}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = neo.activeAccent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                text = "Your Library Playlists & Imported .M3Us",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
         items(smartPlaylists, key = { "smart_${it.first}" }) { (title, sub, list) ->
             LiquidGlassCard(
                 shape = RoundedCornerShape(20.dp),
@@ -98,7 +268,9 @@ fun PlaylistsContent(
                     MixCollageArtwork(
                         artworkUris = list.take(4).map { it.artworkUri },
                         seed = title,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
                         cornerRadius = 14.dp
                     )
                     Spacer(Modifier.height(9.dp))
@@ -118,7 +290,9 @@ fun PlaylistsContent(
                     NeoAlbumArtwork(
                         artworkUri = pl.artworkUri,
                         seed = pl.name,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
                         cornerRadius = 14.dp
                     )
                     Spacer(Modifier.height(9.dp))
@@ -131,7 +305,7 @@ fun PlaylistsContent(
                         text = sub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -148,12 +322,14 @@ fun PlaylistsContent(
                     MixCollageArtwork(
                         artworkUris = list.take(4).map { it.artworkUri },
                         seed = mood,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
                         cornerRadius = 14.dp
                     )
                     Spacer(Modifier.height(9.dp))
-                    Text("$mood Mood", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${list.size} tagged tracks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(mood, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${list.size} vibe-matched songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
@@ -176,7 +352,7 @@ fun CreatePlaylistDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Playlist Name") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description (optional)") })
-                OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Mood Category (e.g. Chill, Gym)") }, singleLine = true)
+                OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
             }
         },
         confirmButton = {

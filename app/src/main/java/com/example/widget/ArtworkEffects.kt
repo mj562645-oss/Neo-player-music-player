@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.example.ui.theme.DominantColorExtractor
+import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.min
 
@@ -239,7 +240,7 @@ object ArtworkEffects {
             Rect(0, 0, width, height),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         )
-        val softened = stackBlur(croppedScaled, 3)
+        val softened = stackBlur(croppedScaled, 1)
         croppedScaled.recycle()
 
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -251,13 +252,13 @@ object ArtworkEffects {
         canvas.drawBitmap(softened, 0f, 0f, maskPaint)
         softened.recycle()
 
-        // Left-to-right translucent glass gradient so white song title & controls pop cleanly
-        // while the right & center show the song's vivid album art clearly!
+        // Light translucent glass gradient so the playing song's album art shines vividly
+        // across the entire notification card while keeping white text & buttons crisp!
         val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, width.toFloat(), 0f,
-                intArrayOf(0xCC090B12.toInt(), 0x8A090B12.toInt(), 0x4D090B12),
-                floatArrayOf(0f, 0.55f, 1f),
+                intArrayOf(0xAD080A11.toInt(), 0x6E080A11, 0x2B080A11),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
@@ -268,7 +269,7 @@ object ArtworkEffects {
         val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
-            color = 0x44FFFFFF
+            color = 0x52FFFFFF
         }
         canvas.drawRoundRect(
             RectF(1f, 1f, width - 1f, height - 1f),
@@ -277,6 +278,12 @@ object ArtworkEffects {
             rimPaint
         )
         return output
+    }
+
+    fun encodeBitmapJpegBytes(bitmap: Bitmap, quality: Int = 86): ByteArray {
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        return out.toByteArray()
     }
 
     private fun stackBlur(sentBitmap: Bitmap, radius: Int): Bitmap {

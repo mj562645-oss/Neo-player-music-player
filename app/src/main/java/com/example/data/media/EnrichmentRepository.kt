@@ -1,12 +1,27 @@
 package com.example.data.media
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
 import com.example.data.local.ArtistDao
 import com.example.data.local.ArtistRadarDao
 import com.example.data.local.ArtistRadarEntity
+import com.example.data.local.ListeningHistoryDao
 import com.example.data.local.LyricsDao
 import com.example.data.local.LyricsEntity
+import com.example.data.local.PlaylistDao
+import com.example.data.local.PlaylistEntity
+import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.TrackDao
 import com.example.data.local.TrackEntity
 import com.squareup.moshi.Json
@@ -23,7 +38,9 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 @JsonClass(generateAdapter = true)
 data class LrcLibResponse(
@@ -42,12 +59,16 @@ data class ITunesSearchResponse(
 
 @JsonClass(generateAdapter = true)
 data class ITunesTrackItem(
+    val wrapperType: String? = null,
+    val collectionType: String? = null,
     val trackName: String? = null,
     val artistName: String? = null,
     val collectionName: String? = null,
     val primaryGenreName: String? = null,
     val releaseDate: String? = null,
     val trackNumber: Int? = null,
+    val trackCount: Int? = null,
+    val trackTimeMillis: Long? = null,
     val artworkUrl100: String? = null
 )
 
@@ -60,6 +81,8 @@ data class DeezerTracksResponse(
 data class DeezerTrackItem(
     val id: Long = 0,
     val title: String? = null,
+    val duration: Int = 0,
+    val bpm: Float? = null,
     val preview: String? = null,
     val artist: DeezerArtist? = null,
     val album: DeezerAlbum? = null,
@@ -67,10 +90,24 @@ data class DeezerTrackItem(
 )
 
 @JsonClass(generateAdapter = true)
+data class DeezerArtistSearchResponse(
+    val data: List<DeezerArtist> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
 data class DeezerArtist(
     val id: Long = 0,
     val name: String? = null,
-    @Json(name = "picture_medium") val pictureMedium: String? = null
+    @Json(name = "picture_medium") val pictureMedium: String? = null,
+    @Json(name = "picture_big") val pictureBig: String? = null,
+    @Json(name = "picture_xl") val pictureXl: String? = null,
+    @Json(name = "nb_album") val albumCount: Int? = null,
+    @Json(name = "nb_fan") val fanCount: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class DeezerAlbumsResponse(
+    val data: List<DeezerAlbum> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -78,7 +115,10 @@ data class DeezerAlbum(
     val id: Long = 0,
     val title: String? = null,
     @Json(name = "cover_medium") val coverMedium: String? = null,
-    @Json(name = "cover_big") val coverBig: String? = null
+    @Json(name = "cover_big") val coverBig: String? = null,
+    @Json(name = "cover_xl") val coverXl: String? = null,
+    @Json(name = "release_date") val releaseDate: String? = null,
+    @Json(name = "record_type") val recordType: String? = null
 )
 
 interface LrcLibApi {
@@ -98,7 +138,7 @@ interface ITunesApi {
     suspend fun searchTrack(
         @Query("term") term: String,
         @Query("entity") entity: String = "song",
-        @Query("limit") limit: Int = 5
+        @Query("limit") limit: Int = 25
     ): ITunesSearchResponse
 }
 
@@ -109,8 +149,23 @@ interface DeezerApi {
     @GET("search")
     suspend fun searchTracks(
         @Query("q") query: String,
-        @Query("limit") limit: Int = 10
+        @Query("limit") limit: Int = 25
     ): DeezerTracksResponse
+
+    @GET("track/{id}")
+    suspend fun getTrackDetails(@Path("id") trackId: Long): DeezerTrackItem
+
+    @GET("search/artist")
+    suspend fun searchArtists(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 5
+    ): DeezerArtistSearchResponse
+
+    @GET("artist/{id}/albums")
+    suspend fun getArtistAlbums(
+        @Path("id") artistId: Long,
+        @Query("limit") limit: Int = 35
+    ): DeezerAlbumsResponse
 
     @GET("artist/{id}/top")
     suspend fun getArtistTop(
@@ -118,6 +173,44 @@ interface DeezerApi {
         @Query("limit") limit: Int = 5
     ): DeezerTracksResponse
 }
+
+data class SongMatchCandidate(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumArtist: String,
+    val genre: String,
+    val year: Int,
+    val trackNumber: Int,
+    val durationMs: Long,
+    val artworkUrl: String?,
+    val provider: String,
+    val durationDeltaSec: Int,
+    val deezerTrackId: Long? = null,
+    val deezerArtistId: Long? = null,
+    val artistPictureUrl: String? = null
+)
+
+data class ArtistDiscographyRelease(
+    val id: String,
+    val title: String,
+    val artistName: String,
+    val releaseDate: String,
+    val year: Int,
+    val recordType: String,
+    val artworkUrl: String?,
+    val inLibrary: Boolean,
+    val isRecentRelease: Boolean
+)
+
+data class ArtistProfileDetails(
+    val artistName: String,
+    val portraitUri: String?,
+    val bioSummary: String,
+    val fanCount: Int,
+    val releases: List<ArtistDiscographyRelease>
+)
 
 data class EnrichmentDiff(
     val trackId: Long,
@@ -139,15 +232,23 @@ class EnrichmentRepository(
     private val lyricsDao: LyricsDao,
     private val artistDao: ArtistDao,
     private val radarDao: ArtistRadarDao,
-    private val tagEditor: TagEditorRepository
+    private val playlistDao: PlaylistDao,
+    private val historyDao: ListeningHistoryDao,
+    private val tagEditor: TagEditorRepository,
+    private val scanner: MediaStoreScanner
 ) {
+    companion object {
+        const val CHANNEL_ARTIST_RADAR = "neo_artist_radar_alerts"
+        private const val RADAR_NOTIF_ID = 7400
+    }
+
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val req = chain.request().newBuilder()
-                .header("User-Agent", "NeoPlayerAndroid/1.0")
+                .header("User-Agent", "NeoPlayerAndroid/2.0")
                 .build()
             chain.proceed(req)
         }
@@ -175,31 +276,256 @@ class EnrichmentRepository(
         .create(DeezerApi::class.java)
 
     private val enrichedCoverDir = File(context.filesDir, "enriched_covers").apply { mkdirs() }
+    private val artistPhotoDir = File(context.filesDir, "artist_photos").apply { mkdirs() }
+
+    /**
+     * Multi-candidate searchable song matcher: queries both Apple Music/iTunes (up to 25 songs)
+     * and Deezer (up to 25 songs) so ALL 20–45+ matching songs, singles, remixes, and editions
+     * are presented to the user, with full manual search support via `customQuery`.
+     */
+    suspend fun searchTrackCandidates(
+        track: TrackEntity,
+        customQuery: String? = null
+    ): List<SongMatchCandidate> = withContext(Dispatchers.IO) {
+        val query = customQuery?.trim()?.takeIf { it.isNotBlank() }
+            ?: buildSmartDefaultQuery(track)
+        if (query.isBlank()) return@withContext emptyList()
+
+        val results = mutableListOf<SongMatchCandidate>()
+        val seenKeys = hashSetOf<String>()
+        val localSec = (track.durationMs / 1000L).toInt()
+
+        // 1. Apple Music / iTunes Catalog (up to 25 songs)
+        val itunesItems = runCatching {
+            iTunes.searchTrack(term = query, entity = "song", limit = 25).results
+        }.getOrDefault(emptyList())
+
+        for ((idx, item) in itunesItems.withIndex()) {
+            val title = item.trackName?.trim().orEmpty()
+            val artist = item.artistName?.trim().orEmpty()
+            if (title.isBlank() || artist.isBlank()) continue
+            val album = item.collectionName?.trim().orEmpty().ifBlank { "Single" }
+            val year = item.releaseDate?.take(4)?.toIntOrNull() ?: 0
+            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+            if (!seenKeys.add(key)) continue
+
+            val candMs = item.trackTimeMillis ?: 0L
+            val delta = if (localSec > 0 && candMs > 0L) abs(localSec - (candMs / 1000L).toInt()) else 999
+            val artUrl = item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://")
+
+            results.add(
+                SongMatchCandidate(
+                    id = "it_${idx}_${key.hashCode()}",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    albumArtist = artist,
+                    genre = item.primaryGenreName?.trim().orEmpty(),
+                    year = year,
+                    trackNumber = item.trackNumber ?: 0,
+                    durationMs = candMs,
+                    artworkUrl = artUrl,
+                    provider = "Apple Music",
+                    durationDeltaSec = delta
+                )
+            )
+        }
+
+        // 2. Deezer Catalog (up to 25 songs + real artist portraits + BPM IDs)
+        val deezerItems = runCatching {
+            deezer.searchTracks(query = query, limit = 25).data
+        }.getOrDefault(emptyList())
+
+        for (dz in deezerItems) {
+            val title = dz.title?.trim().orEmpty()
+            val artist = dz.artist?.name?.trim().orEmpty()
+            if (title.isBlank() || artist.isBlank()) continue
+            val album = dz.album?.title?.trim().orEmpty().ifBlank { "Single" }
+            val year = (dz.releaseDate ?: dz.album?.releaseDate)?.take(4)?.toIntOrNull() ?: 0
+            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+            if (!seenKeys.add(key)) continue
+
+            val candMs = dz.duration * 1000L
+            val delta = if (localSec > 0 && dz.duration > 0) abs(localSec - dz.duration) else 999
+            val artUrl = (dz.album?.coverXl ?: dz.album?.coverBig ?: dz.album?.coverMedium)?.replace("http://", "https://")
+            val artistPic = (dz.artist?.pictureXl ?: dz.artist?.pictureBig ?: dz.artist?.pictureMedium)?.replace("http://", "https://")
+
+            results.add(
+                SongMatchCandidate(
+                    id = "dz_${dz.id}",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    albumArtist = artist,
+                    genre = "",
+                    year = year,
+                    trackNumber = 0,
+                    durationMs = candMs,
+                    artworkUrl = artUrl,
+                    provider = "Deezer",
+                    durationDeltaSec = delta,
+                    deezerTrackId = dz.id,
+                    deezerArtistId = dz.artist?.id,
+                    artistPictureUrl = artistPic
+                )
+            )
+        }
+
+        results.sortedWith(
+            compareBy<SongMatchCandidate> { if (it.durationDeltaSec <= 6) 0 else if (it.durationDeltaSec <= 20) 1 else 2 }
+                .thenBy { it.durationDeltaSec }
+        )
+    }
+
+    private fun buildSmartDefaultQuery(track: TrackEntity): String {
+        val rawTitle = if (track.title.startsWith("Unknown", ignoreCase = true) || track.title.isBlank()) {
+            track.originalFileName.ifBlank { track.currentFileName }
+        } else track.title
+        val cleanTitle = cleanMessyTag(rawTitle)
+        val cleanArtist = track.artist.takeUnless {
+            it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) || it.equals("<unknown>", ignoreCase = true)
+        }?.trim().orEmpty()
+        return "$cleanArtist $cleanTitle".trim()
+    }
+
+    private fun cleanMessyTag(raw: String): String {
+        return raw
+            .substringBeforeLast('.')
+            .replace("SongsLover.com", "", ignoreCase = true)
+            .replace(Regex("^\\d{1,3}[\\s._-]+"), "")
+            .replace(Regex("\\((?:official|audio|video|lyrics?|lyric video|visualizer|hd|hq|mp3|320kbps)[^)]*\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\[(?:official|audio|video|lyrics?|hd|hq|www\\.[^]]+)[^]]*]", RegexOption.IGNORE_CASE), "")
+            .replace('_', ' ')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    /**
+     * Applies any selected `SongMatchCandidate` as a COMPLETE real file fix:
+     * downloads 600x600 cover art, fetches LRCLIB synced/plain lyrics, classifies Mood & Situation,
+     * embeds tags + cover art + LYRICS directly into the audio file, preserves `originalFileName`,
+     * and renames the audio file (`Artist - Title.ext`)!
+     */
+    suspend fun applyCandidateFixToTrack(
+        track: TrackEntity,
+        candidate: SongMatchCandidate
+    ): TagWriteResult = withContext(Dispatchers.IO) {
+        val freshTrack = trackDao.getTrackById(track.id) ?: track
+
+        val downloadedCoverUri = candidate.artworkUrl?.let { url ->
+            downloadImageToFile(url, File(enrichedCoverDir, "enrich_${freshTrack.id}_${System.currentTimeMillis()}.jpg"))
+        } ?: freshTrack.artworkUri
+
+        val lrcEntity = fetchLyricsByMetadata(
+            trackId = freshTrack.id,
+            title = candidate.title,
+            artist = candidate.artist,
+            album = candidate.album
+        ) ?: lyricsDao.getLyricsForTrack(freshTrack.id)
+
+        val bpm = candidate.deezerTrackId?.let { dzId ->
+            runCatching { deezer.getTrackDetails(dzId).bpm }.getOrNull()
+        }
+
+        val trackHistory = runCatching {
+            historyDao.getAllHistoryOnce().filter { it.trackId == freshTrack.id }
+        }.getOrDefault(emptyList())
+
+        val probe = freshTrack.copy(
+            title = candidate.title,
+            artist = candidate.artist,
+            album = candidate.album,
+            genre = candidate.genre.ifBlank { freshTrack.genre }
+        )
+        val classified = NeoSonicCurator.classifyTrack(
+            track = probe,
+            lyrics = lrcEntity,
+            deezerBpm = bpm,
+            extraGenreHint = candidate.genre,
+            trackHistory = trackHistory
+        )
+
+        if (!candidate.artistPictureUrl.isNullOrBlank()) {
+            cacheArtistPortrait(
+                artistName = candidate.artist,
+                portraitUrl = candidate.artistPictureUrl,
+                deezerArtistId = candidate.deezerArtistId ?: 0L
+            )
+        }
+
+        val req = TagEditRequest(
+            trackId = freshTrack.id,
+            title = candidate.title,
+            artist = candidate.artist,
+            album = candidate.album,
+            albumArtist = candidate.albumArtist.ifBlank { candidate.artist },
+            genre = candidate.genre.ifBlank { freshTrack.genre.ifBlank { "Pop" } },
+            year = if (candidate.year > 0) candidate.year else freshTrack.year,
+            trackNumber = if (candidate.trackNumber > 0) candidate.trackNumber else freshTrack.trackNumber,
+            moodTag = classified.moodTag,
+            situationTag = classified.situationTag,
+            newArtworkUri = downloadedCoverUri,
+            plainLyrics = lrcEntity?.plainLyrics,
+            syncedLrc = lrcEntity?.syncedLrc,
+            lyricsSource = lrcEntity?.source ?: "LRCLIB",
+            renameFile = true
+        )
+
+        val writeRes = tagEditor.applyTagEdit(req, writeToAudioFile = true)
+        if (writeRes is TagWriteResult.Success) {
+            runCatching { ensureSingleArtistPortrait(writeRes.updatedTrack.artist) }
+        }
+        writeRes
+    }
 
     suspend fun fetchLyricsFromLrcLib(track: TrackEntity): LyricsEntity? = withContext(Dispatchers.IO) {
-        val cleanArtist = track.artist.takeIf { it != "Unknown Artist" } ?: ""
+        val entity = fetchLyricsByMetadata(
+            trackId = track.id,
+            title = track.title,
+            artist = track.artist,
+            album = track.album.takeIf { it != "Single" }
+        ) ?: return@withContext null
+
+        // Embed fetched lyrics directly into the audio file & update Mood/Situation!
+        tagEditor.embedLyricsIntoTrackFile(
+            trackId = track.id,
+            plain = entity.plainLyrics,
+            syncedLrc = entity.syncedLrc,
+            source = entity.source
+        )
+        entity
+    }
+
+    private suspend fun fetchLyricsByMetadata(
+        trackId: Long,
+        title: String,
+        artist: String,
+        album: String?
+    ): LyricsEntity? {
+        val cleanArtist = artist.takeIf { !it.equals("Unknown Artist", ignoreCase = true) }.orEmpty()
+        val cleanTitle = cleanMessyTag(title)
         val result = runCatching {
             if (cleanArtist.isNotBlank()) {
-                lrcLib.getLyrics(track.title, cleanArtist, track.album.takeIf { it != "Single" })
+                lrcLib.getLyrics(cleanTitle, cleanArtist, album?.takeIf { it != "Single" })
             } else {
-                lrcLib.searchLyrics(track.title).firstOrNull()
+                lrcLib.searchLyrics(cleanTitle).firstOrNull()
             }
         }.getOrNull() ?: runCatching {
-            lrcLib.searchLyrics("${track.title} $cleanArtist".trim()).firstOrNull()
-        }.getOrNull() ?: return@withContext null
+            lrcLib.searchLyrics("$cleanTitle $cleanArtist".trim()).firstOrNull()
+        }.getOrNull() ?: return null
 
         val plain = result.plainLyrics.orEmpty()
         val synced = result.syncedLyrics.orEmpty()
-        if (plain.isBlank() && synced.isBlank()) return@withContext null
+        if (plain.isBlank() && synced.isBlank()) return null
 
         val entity = LyricsEntity(
-            trackId = track.id,
+            trackId = trackId,
             plainLyrics = plain,
             syncedLrc = synced,
             source = "LRCLIB"
         )
         lyricsDao.upsertLyrics(entity)
-        entity
+        return entity
     }
 
     suspend fun searchLrcLibCandidates(query: String): List<LrcLibResponse> = withContext(Dispatchers.IO) {
@@ -207,63 +533,63 @@ class EnrichmentRepository(
     }
 
     suspend fun fetchEnrichmentSuggestion(track: TrackEntity): EnrichmentDiff? = withContext(Dispatchers.IO) {
-        val query = buildString {
-            append(track.title.replace("SongsLover.com", "", ignoreCase = true).trim())
-            if (track.artist != "Unknown Artist") {
-                append(" ")
-                append(track.artist)
-            }
-        }
-        val itunesMatch = runCatching {
-            iTunes.searchTrack(query).results.firstOrNull()
-        }.getOrNull()
+        val bestCandidate = searchTrackCandidates(track).firstOrNull()
+        val lrcMatch = fetchLyricsByMetadata(
+            trackId = track.id,
+            title = bestCandidate?.title ?: track.title,
+            artist = bestCandidate?.artist ?: track.artist,
+            album = bestCandidate?.album ?: track.album
+        )
 
-        val lrcMatch = runCatching {
-            val artist = itunesMatch?.artistName ?: track.artist.takeIf { it != "Unknown Artist" } ?: ""
-            val title = itunesMatch?.trackName ?: track.title
-            if (artist.isNotBlank()) lrcLib.getLyrics(title, artist, itunesMatch?.collectionName)
-            else lrcLib.searchLyrics(title).firstOrNull()
-        }.getOrNull()
+        if (bestCandidate == null && lrcMatch == null) return@withContext null
 
-        if (itunesMatch == null && lrcMatch == null) return@withContext null
-
-        val highResArtUrl = itunesMatch?.artworkUrl100?.replace("100x100bb", "600x600bb")
-        val downloadedArtUri = highResArtUrl?.let { downloadImageToCache(track.id, it) }
-
-        val year = itunesMatch?.releaseDate?.take(4)?.toIntOrNull() ?: track.year
+        val downloadedArtUri = bestCandidate?.artworkUrl?.let { downloadImageToCache(track.id, it) }
 
         EnrichmentDiff(
             trackId = track.id,
-            suggestedTitle = itunesMatch?.trackName ?: track.title,
-            suggestedArtist = itunesMatch?.artistName ?: track.artist,
-            suggestedAlbum = itunesMatch?.collectionName ?: track.album,
-            suggestedGenre = itunesMatch?.primaryGenreName ?: track.genre,
-            suggestedYear = year,
-            suggestedTrackNumber = itunesMatch?.trackNumber ?: track.trackNumber,
+            suggestedTitle = bestCandidate?.title ?: track.title,
+            suggestedArtist = bestCandidate?.artist ?: track.artist,
+            suggestedAlbum = bestCandidate?.album ?: track.album,
+            suggestedGenre = bestCandidate?.genre?.ifBlank { track.genre } ?: track.genre,
+            suggestedYear = bestCandidate?.year?.takeIf { it > 0 } ?: track.year,
+            suggestedTrackNumber = bestCandidate?.trackNumber?.takeIf { it > 0 } ?: track.trackNumber,
             suggestedArtworkUri = downloadedArtUri ?: track.artworkUri,
             suggestedPlainLyrics = lrcMatch?.plainLyrics,
             suggestedSyncedLrc = lrcMatch?.syncedLyrics,
             sourceLabel = listOfNotNull(
-                if (itunesMatch != null) "iTunes/MusicBrainz" else null,
+                bestCandidate?.provider,
                 if (lrcMatch != null) "LRCLIB" else null
-            ).joinToString(" + ")
+            ).joinToString(" + ").ifBlank { "Online Catalog" }
         )
     }
 
-    suspend fun applyEnrichmentDiff(diff: EnrichmentDiff): TrackEntity? = withContext(Dispatchers.IO) {
-        val track = trackDao.getTrackById(diff.trackId) ?: return@withContext null
-        tagEditor.saveSnapshotForUndo(track)
-        if (!diff.suggestedPlainLyrics.isNullOrBlank() || !diff.suggestedSyncedLrc.isNullOrBlank()) {
-            lyricsDao.upsertLyrics(
-                LyricsEntity(
-                    trackId = track.id,
-                    plainLyrics = diff.suggestedPlainLyrics.orEmpty(),
-                    syncedLrc = diff.suggestedSyncedLrc.orEmpty(),
-                    source = "LRCLIB"
-                )
+    /**
+     * Real file fix on diff apply: writes tags + artwork + embedded lyrics to the audio file AND renames the file!
+     */
+    suspend fun applyEnrichmentDiff(diff: EnrichmentDiff): TagWriteResult = withContext(Dispatchers.IO) {
+        val track = trackDao.getTrackById(diff.trackId)
+            ?: return@withContext TagWriteResult.Error("Track not found")
+        val lrcStub = if (!diff.suggestedPlainLyrics.isNullOrBlank() || !diff.suggestedSyncedLrc.isNullOrBlank()) {
+            LyricsEntity(
+                trackId = track.id,
+                plainLyrics = diff.suggestedPlainLyrics.orEmpty(),
+                syncedLrc = diff.suggestedSyncedLrc.orEmpty(),
+                source = "LRCLIB"
             )
-        }
-        val result = tagEditor.applyTagEdit(
+        } else lyricsDao.getLyricsForTrack(track.id)
+
+        val classified = NeoSonicCurator.classifyTrack(
+            track = track.copy(
+                title = diff.suggestedTitle,
+                artist = diff.suggestedArtist,
+                album = diff.suggestedAlbum,
+                genre = diff.suggestedGenre
+            ),
+            lyrics = lrcStub,
+            extraGenreHint = diff.suggestedGenre
+        )
+
+        val res = tagEditor.applyTagEdit(
             TagEditRequest(
                 trackId = track.id,
                 title = diff.suggestedTitle,
@@ -273,29 +599,319 @@ class EnrichmentRepository(
                 genre = diff.suggestedGenre,
                 year = diff.suggestedYear,
                 trackNumber = diff.suggestedTrackNumber,
-                moodTag = track.moodTag,
-                newArtworkUri = diff.suggestedArtworkUri
+                moodTag = classified.moodTag,
+                situationTag = classified.situationTag,
+                newArtworkUri = diff.suggestedArtworkUri,
+                plainLyrics = diff.suggestedPlainLyrics,
+                syncedLrc = diff.suggestedSyncedLrc,
+                lyricsSource = "LRCLIB",
+                renameFile = true
             ),
-            writeToAudioFile = false
+            writeToAudioFile = true
         )
-        (result as? TagWriteResult.Success)?.updatedTrack
+        if (res is TagWriteResult.Success) {
+            runCatching { ensureSingleArtistPortrait(res.updatedTrack.artist) }
+        }
+        res
     }
 
-    suspend fun autoEnrichMissingTracks(limit: Int = 15): Int = withContext(Dispatchers.IO) {
+    suspend fun autoEnrichMissingTracks(limit: Int = 20): Int = withContext(Dispatchers.IO) {
+        val existingLyrics = lyricsDao.getAllLyricsOnce().associateBy { it.trackId }
         val candidates = trackDao.getAllTracksOnce()
-            .filter { it.artworkUri.isNullOrBlank() || it.artist == "Unknown Artist" || it.album == "Single" }
+            .filter {
+                it.artworkUri.isNullOrBlank() ||
+                    it.artist == "Unknown Artist" ||
+                    it.album == "Single" ||
+                    existingLyrics[it.id] == null
+            }
             .take(limit)
         var enrichedCount = 0
         candidates.forEach { track ->
-            val diff = fetchEnrichmentSuggestion(track)
-            if (diff != null) {
-                if (applyEnrichmentDiff(diff) != null) enrichedCount++
+            val best = searchTrackCandidates(track).firstOrNull()
+            if (best != null) {
+                val res = applyCandidateFixToTrack(track, best)
+                if (res is TagWriteResult.Success) enrichedCount++
+            } else {
+                fetchLyricsFromLrcLib(track)
             }
         }
+        syncArtistPortraitsAndReleases()
+        curateMadeForYouPlaylists()
         enrichedCount
     }
 
-    suspend fun syncMusicRadar(region: String): Int = withContext(Dispatchers.IO) {
+    /**
+     * Downloads real artist portrait photos (`picture_xl` / `picture_big`) from Deezer,
+     * checks artist discographies (`artist/{id}/albums`) for recent/missing releases,
+     * inserts unread `ArtistRadarEntity` items, and sends a device notification alert!
+     */
+    suspend fun syncArtistPortraitsAndReleases(
+        region: String = "US",
+        postDeviceNotification: Boolean = true
+    ): Int = withContext(Dispatchers.IO) {
+        val artists = artistDao.getAllArtistsOnce()
+            .filter { !it.name.equals("Unknown Artist", ignoreCase = true) && it.name.isNotBlank() }
+        if (artists.isEmpty()) return@withContext 0
+
+        val allTracks = trackDao.getAllTracksOnce()
+        val knownAlbumsLower = allTracks.map { it.album.lowercase(Locale.ROOT).trim() }.toHashSet()
+        var updatedPortraits = 0
+        val freshReleaseAlerts = mutableListOf<ArtistRadarEntity>()
+
+        for (artist in artists.take(25)) {
+            val dzArtist = runCatching {
+                deezer.searchArtists(query = artist.name, limit = 3).data.firstOrNull {
+                    it.name.equals(artist.name, ignoreCase = true)
+                } ?: deezer.searchArtists(query = artist.name, limit = 1).data.firstOrNull()
+            }.getOrNull() ?: continue
+
+            val portraitUrl = (dzArtist.pictureXl ?: dzArtist.pictureBig ?: dzArtist.pictureMedium)
+                ?.replace("http://", "https://")
+            val needsPhoto = artist.artworkUri.isNullOrBlank() || !artist.artworkUri.contains("artist_photos")
+
+            var finalPhotoUri = artist.artworkUri
+            if (!portraitUrl.isNullOrBlank() && needsPhoto) {
+                val slug = artist.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").take(40)
+                val saved = downloadImageToFile(portraitUrl, File(artistPhotoDir, "artist_${slug}_${dzArtist.id}.jpg"))
+                if (saved != null) {
+                    finalPhotoUri = saved
+                    updatedPortraits++
+                }
+            }
+
+            val bio = listOfNotNull(
+                dzArtist.fanCount?.takeIf { it > 0 }?.let { "${formatCompactCount(it)} fans" },
+                dzArtist.albumCount?.takeIf { it > 0 }?.let { "$it releases" }
+            ).joinToString(" · ").ifBlank { artist.bio }
+
+            artistDao.updateArtistProfile(
+                artistName = artist.name,
+                artworkUri = finalPhotoUri,
+                deezerId = dzArtist.id,
+                bio = bio
+            )
+
+            if (dzArtist.id > 0L) {
+                val albums = runCatching {
+                    deezer.getArtistAlbums(artistId = dzArtist.id, limit = 12).data
+                }.getOrDefault(emptyList())
+
+                albums
+                    .filter { !it.title.isNullOrBlank() }
+                    .sortedByDescending { it.releaseDate.orEmpty() }
+                    .take(3)
+                    .forEach { rel ->
+                        val relTitle = rel.title?.trim().orEmpty()
+                        if (relTitle.lowercase(Locale.ROOT) !in knownAlbumsLower) {
+                            val rType = rel.recordType?.replaceFirstChar { it.uppercase() } ?: "Album"
+                            val radarEntity = ArtistRadarEntity(
+                                artistName = artist.name,
+                                title = relTitle,
+                                releaseType = rType,
+                                releaseDate = rel.releaseDate.orEmpty().ifBlank { "Latest" },
+                                artworkUri = (rel.coverBig ?: rel.coverMedium)?.replace("http://", "https://"),
+                                previewUrl = null,
+                                region = region,
+                                isTrending = false,
+                                chartRank = 0,
+                                isRead = false
+                            )
+                            freshReleaseAlerts.add(radarEntity)
+                        }
+                    }
+            }
+        }
+
+        if (freshReleaseAlerts.isNotEmpty()) {
+            radarDao.insertRadarItems(freshReleaseAlerts)
+            if (postDeviceNotification) {
+                postArtistReleaseNotification(freshReleaseAlerts.first(), freshReleaseAlerts.size)
+            }
+        }
+        updatedPortraits
+    }
+
+    /**
+     * Fetches an artist's HD portrait photo, fan summary, and full sorted Discography
+     * (Albums, EPs, Singles) from Deezer + iTunes for the Artist Detail Screen!
+     */
+    suspend fun fetchArtistDiscography(artistName: String): ArtistProfileDetails = withContext(Dispatchers.IO) {
+        val localTracks = trackDao.getAllTracksOnce().filter { it.artist.equals(artistName, ignoreCase = true) }
+        val localAlbumsLower = localTracks.map { it.album.lowercase(Locale.ROOT).trim() }.toHashSet()
+        val artistEntity = artistDao.getArtistByName(artistName)
+
+        var portraitUri = artistEntity?.artworkUri
+        var dzArtistId = artistEntity?.deezerArtistId ?: 0L
+        var fanCount = 0
+
+        val dzArtist = runCatching {
+            deezer.searchArtists(query = artistName, limit = 3).data.firstOrNull {
+                it.name.equals(artistName, ignoreCase = true)
+            } ?: deezer.searchArtists(query = artistName, limit = 1).data.firstOrNull()
+        }.getOrNull()
+
+        if (dzArtist != null) {
+            dzArtistId = dzArtist.id
+            fanCount = dzArtist.fanCount ?: 0
+            val picUrl = (dzArtist.pictureXl ?: dzArtist.pictureBig ?: dzArtist.pictureMedium)?.replace("http://", "https://")
+            if (!picUrl.isNullOrBlank() && (portraitUri.isNullOrBlank() || !portraitUri.contains("artist_photos"))) {
+                val slug = artistName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").take(40)
+                val saved = downloadImageToFile(picUrl, File(artistPhotoDir, "artist_${slug}_${dzArtist.id}.jpg"))
+                if (saved != null) {
+                    portraitUri = saved
+                    val bio = listOfNotNull(
+                        fanCount.takeIf { it > 0 }?.let { "${formatCompactCount(it)} fans" },
+                        dzArtist.albumCount?.takeIf { it > 0 }?.let { "$it releases" }
+                    ).joinToString(" · ")
+                    artistDao.updateArtistProfile(artistName, saved, dzArtist.id, bio)
+                }
+            }
+        }
+
+        val releases = mutableListOf<ArtistDiscographyRelease>()
+        val seenTitles = hashSetOf<String>()
+
+        if (dzArtistId > 0L) {
+            val dzAlbums = runCatching {
+                deezer.getArtistAlbums(artistId = dzArtistId, limit = 35).data
+            }.getOrDefault(emptyList())
+
+            for (alb in dzAlbums) {
+                val title = alb.title?.trim().orEmpty()
+                val key = title.lowercase(Locale.ROOT)
+                if (key.isBlank() || !seenTitles.add(key)) continue
+                val dateStr = alb.releaseDate.orEmpty()
+                val yr = dateStr.take(4).toIntOrNull() ?: 0
+                val recType = when (alb.recordType?.lowercase(Locale.ROOT)) {
+                    "ep" -> "EP"
+                    "single" -> "Single"
+                    "compile", "compilation" -> "Compilation"
+                    else -> "Album"
+                }
+                releases.add(
+                    ArtistDiscographyRelease(
+                        id = "dz_${alb.id}",
+                        title = title,
+                        artistName = artistName,
+                        releaseDate = dateStr,
+                        year = yr,
+                        recordType = recType,
+                        artworkUrl = (alb.coverXl ?: alb.coverBig ?: alb.coverMedium)?.replace("http://", "https://"),
+                        inLibrary = key in localAlbumsLower,
+                        isRecentRelease = yr >= 2025
+                    )
+                )
+            }
+        }
+
+        if (releases.size < 8) {
+            val itAlbums = runCatching {
+                iTunes.searchTrack(term = artistName, entity = "album", limit = 20).results
+            }.getOrDefault(emptyList())
+
+            for ((idx, item) in itAlbums.withIndex()) {
+                if (!item.artistName.equals(artistName, ignoreCase = true)) continue
+                val title = item.collectionName?.trim().orEmpty()
+                val key = title.lowercase(Locale.ROOT)
+                if (key.isBlank() || !seenTitles.add(key)) continue
+                val dateStr = item.releaseDate?.take(10).orEmpty()
+                val yr = dateStr.take(4).toIntOrNull() ?: 0
+                val recType = when {
+                    (item.trackCount ?: 10) <= 3 -> "Single"
+                    (item.trackCount ?: 10) <= 6 -> "EP"
+                    else -> "Album"
+                }
+                releases.add(
+                    ArtistDiscographyRelease(
+                        id = "it_${idx}_${key.hashCode()}",
+                        title = title,
+                        artistName = artistName,
+                        releaseDate = dateStr,
+                        year = yr,
+                        recordType = recType,
+                        artworkUrl = item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://"),
+                        inLibrary = key in localAlbumsLower,
+                        isRecentRelease = yr >= 2025
+                    )
+                )
+            }
+        }
+
+        val sorted = releases.sortedWith(
+            compareByDescending<ArtistDiscographyRelease> { it.releaseDate.ifBlank { "${it.year}-01-01" } }
+                .thenBy { it.title }
+        )
+
+        val summary = buildString {
+            if (fanCount > 0) append("${formatCompactCount(fanCount)} fans · ")
+            append("${sorted.size} releases · ${localTracks.size} in library")
+        }
+
+        ArtistProfileDetails(
+            artistName = artistName,
+            portraitUri = portraitUri,
+            bioSummary = summary,
+            fanCount = fanCount,
+            releases = sorted
+        )
+    }
+
+    /**
+     * Classifies every song using lyrics + online metadata + listening habits and materializes
+     * Spotify-style "Made for you by Neo" smart playlists into Room!
+     */
+    suspend fun curateMadeForYouPlaylists(): List<NeoGeneratedMix> = withContext(Dispatchers.IO) {
+        val tracks = trackDao.getAllTracksOnce()
+        if (tracks.isEmpty()) return@withContext emptyList()
+
+        val lyricsMap = lyricsDao.getAllLyricsOnce().associateBy { it.trackId }
+        val history = historyDao.getAllHistoryOnce()
+        val historyByTrack = history.groupBy { it.trackId }
+
+        for (tr in tracks) {
+            val classified = NeoSonicCurator.classifyTrack(
+                track = tr,
+                lyrics = lyricsMap[tr.id],
+                trackHistory = historyByTrack[tr.id].orEmpty()
+            )
+            if (tr.moodTag.isBlank() || tr.situationTag.isBlank()) {
+                trackDao.updateMoodAndSituation(tr.id, classified.moodTag, classified.situationTag)
+            }
+        }
+
+        val refreshedTracks = trackDao.getAllTracksOnce()
+        val mixes = NeoSonicCurator.buildMadeForYouByNeoMixes(
+            tracks = refreshedTracks,
+            lyricsMap = lyricsMap,
+            history = history
+        )
+
+        for (mix in mixes) {
+            if (mix.tracks.isEmpty()) continue
+            val existing = playlistDao.getPlaylistByName(mix.title)
+            val cover = mix.tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
+            val pid = existing?.id ?: playlistDao.insertPlaylist(
+                PlaylistEntity(
+                    name = mix.title,
+                    description = mix.description,
+                    artworkUri = cover,
+                    isSmart = true,
+                    moodCategory = mix.moodCategory
+                )
+            )
+            playlistDao.clearPlaylistTracks(pid)
+            playlistDao.insertCrossRefs(
+                mix.tracks.mapIndexed { idx, track ->
+                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
+                }
+            )
+        }
+        mixes
+    }
+
+    suspend fun syncMusicRadar(region: String, postNotifications: Boolean = true): Int = withContext(Dispatchers.IO) {
+        syncArtistPortraitsAndReleases(region = region, postDeviceNotification = postNotifications)
+
         val items = mutableListOf<ArtistRadarEntity>()
         val countryKeyword = when (region) {
             "ZW" -> "Zimbabwe"
@@ -336,7 +952,7 @@ class EnrichmentRepository(
             .groupBy { it.artist }
             .entries
             .sortedByDescending { it.value.sumOf { t -> t.playCount + 1 } }
-            .take(5)
+            .take(8)
             .map { it.key }
 
         artists.forEach { artistName ->
@@ -366,16 +982,100 @@ class EnrichmentRepository(
         items.size
     }
 
-    private fun downloadImageToCache(trackId: Long, url: String): String? {
+    private suspend fun ensureSingleArtistPortrait(artistName: String) {
+        if (artistName.isBlank() || artistName.equals("Unknown Artist", ignoreCase = true)) return
+        val existing = artistDao.getArtistByName(artistName)
+        if (existing?.artworkUri?.contains("artist_photos") == true) return
+        val dzArtist = runCatching {
+            deezer.searchArtists(query = artistName, limit = 2).data.firstOrNull()
+        }.getOrNull() ?: return
+        val url = (dzArtist.pictureXl ?: dzArtist.pictureBig ?: dzArtist.pictureMedium)?.replace("http://", "https://")
+        if (!url.isNullOrBlank()) {
+            cacheArtistPortrait(artistName, url, dzArtist.id, dzArtist.fanCount, dzArtist.albumCount)
+        }
+    }
+
+    private suspend fun cacheArtistPortrait(
+        artistName: String,
+        portraitUrl: String,
+        deezerArtistId: Long = 0L,
+        fanCount: Int? = null,
+        albumCount: Int? = null
+    ) {
+        val slug = artistName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").take(40)
+        val saved = downloadImageToFile(portraitUrl, File(artistPhotoDir, "artist_${slug}_${deezerArtistId}.jpg")) ?: return
+        val bio = listOfNotNull(
+            fanCount?.takeIf { it > 0 }?.let { "${formatCompactCount(it)} fans" },
+            albumCount?.takeIf { it > 0 }?.let { "$it releases" }
+        ).joinToString(" · ")
+        artistDao.updateArtistProfile(artistName, saved, deezerArtistId, bio)
+    }
+
+    private fun postArtistReleaseNotification(sample: ArtistRadarEntity, count: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ARTIST_RADAR,
+                "Artist Release Alerts",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Alerts when artists in your Neo library release new albums, EPs, or singles"
+            }
+        )
+        val tapIntent = PendingIntent.getActivity(
+            context,
+            410,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = if (count == 1) {
+            "New Release from ${sample.artistName}"
+        } else {
+            "$count Artist Releases on Your Neo Radar"
+        }
+        val body = if (count == 1) {
+            "${sample.title} (${sample.releaseType} · ${sample.releaseDate})"
+        } else {
+            "${sample.artistName} — ${sample.title} + ${count - 1} more"
+        }
+        val notif = NotificationCompat.Builder(context, CHANNEL_ARTIST_RADAR)
+            .setSmallIcon(R.drawable.ic_notification_note)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(tapIntent)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(RADAR_NOTIF_ID, notif) }
+    }
+
+    private fun downloadImageToCache(trackId: Long, url: String): String? =
+        downloadImageToFile(url, File(enrichedCoverDir, "enrich_${trackId}.jpg"))
+
+    private fun downloadImageToFile(url: String, outFile: File): String? {
         return runCatching {
             val req = okhttp3.Request.Builder().url(url).build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val bytes = resp.body?.bytes() ?: return null
-                val outFile = File(enrichedCoverDir, "enrich_${trackId}.jpg")
+                if (bytes.size < 256) return null
                 FileOutputStream(outFile).use { it.write(bytes) }
                 Uri.fromFile(outFile).toString()
             }
         }.getOrNull()
+    }
+
+    private fun formatCompactCount(n: Int): String {
+        return when {
+            n >= 1_000_000 -> String.format(Locale.US, "%.1fM", n / 1_000_000f)
+            n >= 1_000 -> String.format(Locale.US, "%.1fK", n / 1_000f)
+            else -> n.toString()
+        }
     }
 }

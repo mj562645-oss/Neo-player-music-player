@@ -41,6 +41,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,12 +111,17 @@ fun MainAppShell(
     val recentTracks by libraryViewModel.recentTracks.collectAsStateWithLifecycle()
     val heavyRotation by libraryViewModel.heavyRotationTracks.collectAsStateWithLifecycle()
     val history by libraryViewModel.listeningHistory.collectAsStateWithLifecycle()
+    val madeForYouMixes by libraryViewModel.madeForYouMixes.collectAsStateWithLifecycle()
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
     val unreadRadarCount by libraryViewModel.unreadRadarCount.collectAsStateWithLifecycle()
     val isScanning by libraryViewModel.isScanning.collectAsStateWithLifecycle()
     val isEnriching by libraryViewModel.isEnriching.collectAsStateWithLifecycle()
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
+    val candidateMatches by libraryViewModel.candidateMatches.collectAsStateWithLifecycle()
+    val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
+    val artistProfileDetails by libraryViewModel.artistProfileDetails.collectAsStateWithLifecycle()
+    val isLoadingArtistProfile by libraryViewModel.isLoadingArtistProfile.collectAsStateWithLifecycle()
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
@@ -128,6 +134,7 @@ fun MainAppShell(
     var showAboutDialog by remember { mutableStateOf(false) }
     var pendingPlaylistTrackIds by remember { mutableStateOf<List<Long>?>(null) }
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var editingSheetInitialTab by remember { mutableIntStateOf(0) }
     var pendingWriteTagRequest by remember { mutableStateOf<TagEditRequest?>(null) }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -140,6 +147,7 @@ fun MainAppShell(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            libraryViewModel.enableAutoDirectoryWatching()
             libraryViewModel.scanMediaStore()
         } else {
             scope.launch {
@@ -157,6 +165,14 @@ fun MainAppShell(
     ) { uris ->
         if (uris.isNotEmpty()) {
             libraryViewModel.importAudioUris(uris)
+        }
+    }
+
+    val m3uImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            libraryViewModel.importM3uPlaylist(uri)
         }
     }
 
@@ -191,8 +207,11 @@ fun MainAppShell(
     }
 
     LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED && tracks.isEmpty()) {
-            libraryViewModel.scanMediaStore()
+        if (ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) {
+            libraryViewModel.enableAutoDirectoryWatching()
+            if (tracks.isEmpty()) {
+                libraryViewModel.scanMediaStore()
+            }
         }
     }
 
@@ -405,6 +424,7 @@ fun MainAppShell(
                                     artists = artists,
                                     playlists = playlists,
                                     favourites = favourites,
+                                    madeForYouMixes = madeForYouMixes,
                                     currentTrackId = currentTrack?.id,
                                     isScanning = isScanning,
                                     onSelectTab = onLibraryTabSelect,
@@ -414,14 +434,38 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                    onEditMetadata = { editingTrack = it },
-                                    onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                    },
+                                    onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
                                     onEnrichBatch = libraryViewModel::enrichSelectedTracks,
                                     onDeleteTracks = libraryViewModel::deleteTracks,
                                     onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
                                     onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
                                     onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                    onCreatePlaylist = { showCreatePlaylistDialog = true }
+                                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                    onImportM3uPlaylist = {
+                                        m3uImportLauncher.launch(
+                                            arrayOf(
+                                                "audio/x-mpegurl",
+                                                "audio/mpegurl",
+                                                "application/vnd.apple.mpegurl",
+                                                "application/x-mpegurl",
+                                                "text/plain",
+                                                "*/*"
+                                            )
+                                        )
+                                    },
+                                    onCurateByNeo = libraryViewModel::curateMadeForYouByNeo,
+                                    onSaveNeoMix = libraryViewModel::saveNeoMixAsPlaylist,
+                                    onSyncArtistPortraits = libraryViewModel::syncArtistPortraitsNow
                                 )
                             }
                         }
@@ -449,6 +493,7 @@ fun MainAppShell(
                                             recentTracks = recentTracks,
                                             heavyRotation = heavyRotation,
                                             history = history,
+                                            madeForYouMixes = madeForYouMixes,
                                             isScanning = isScanning,
                                             playbackState = playbackState,
                                             onScanDevice = { triggerAudioScanWithPermission() },
@@ -547,7 +592,12 @@ fun MainAppShell(
                                 val route = entry.toRoute<NeoRoute.ArtistDetailRoute>()
                                 val artistTracks by libraryViewModel.observeTracksForArtist(route.artistName)
                                     .collectAsStateWithLifecycle(initialValue = emptyList())
+                                val artistRadarReleases by libraryViewModel.observeRadarForArtist(route.artistName)
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
                                 val artistEntity = artists.firstOrNull { it.name == route.artistName }
+                                LaunchedEffect(route.artistName) {
+                                    libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                }
                                 CollectionDetailScreen(
                                     title = route.artistName,
                                     subtitle = "Artist",
@@ -556,17 +606,34 @@ fun MainAppShell(
                                     tracks = artistTracks,
                                     currentTrackId = currentTrack?.id,
                                     isArtistFollowed = artistEntity?.isFollowed ?: false,
+                                    artistProfileDetails = artistProfileDetails?.takeIf {
+                                        it.artistName.equals(route.artistName, ignoreCase = true)
+                                    },
+                                    isLoadingArtistProfile = isLoadingArtistProfile,
+                                    artistRadarReleases = artistRadarReleases,
                                     onBack = { navController.popBackStack() },
                                     onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
                                     onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
                                     onToggleFollowArtist = {
                                         libraryViewModel.toggleArtistFollow(route.artistName, artistEntity?.isFollowed ?: false)
                                     },
+                                    onRefreshArtistProfile = {
+                                        libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                    },
+                                    onOpenAlbumFromDiscography = { albTitle, artName ->
+                                        navController.navigate(NeoRoute.AlbumDetailRoute(albTitle, artName))
+                                    },
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                    onEditMetadata = { editingTrack = it },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                    },
                                     onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
                                         editingTrack = it
                                         libraryViewModel.requestEnrichmentDiff(it)
                                     },
@@ -877,10 +944,14 @@ fun MainAppShell(
                             showAudioOutputDialog = true
                         },
                         onAutoFixTags = { tr ->
+                            editingSheetInitialTab = 0
+                            libraryViewModel.clearSongCandidates()
                             editingTrack = tr
                             libraryViewModel.requestEnrichmentDiff(tr)
                         },
                         onEditTrackInfo = { tr ->
+                            editingSheetInitialTab = 1
+                            libraryViewModel.clearSongCandidates()
                             editingTrack = tr
                         }
                     )
@@ -917,16 +988,26 @@ fun MainAppShell(
 
                 val targetTrack = editingTrack
                 if (targetTrack != null) {
+                    val editingTrackLyrics by libraryViewModel.observeLyricsForTrack(targetTrack.id)
+                        .collectAsStateWithLifecycle(initialValue = null)
                     TrackMetadataSheet(
                         track = targetTrack,
                         isEnriching = isEnriching,
                         enrichmentDiff = enrichmentDiff,
                         canUndo = libraryViewModel.hasUndoSnapshot(targetTrack.id),
-                        onDismiss = { editingTrack = null },
+                        candidateMatches = candidateMatches,
+                        isSearchingCandidates = isSearchingCandidates,
+                        existingLyrics = editingTrackLyrics,
+                        initialTabIndex = editingSheetInitialTab,
+                        onDismiss = {
+                            editingTrack = null
+                            libraryViewModel.clearSongCandidates()
+                        },
                         onSave = { req ->
                             libraryViewModel.saveTagEdit(req) { updated ->
                                 if (updated != null) {
                                     editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
@@ -935,7 +1016,8 @@ fun MainAppShell(
                         onApplyEnrichDiff = { diff ->
                             libraryViewModel.applyEnrichmentDiff(diff) { updated ->
                                 if (updated != null) {
-                                    editingTrack = updated
+                                    editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
@@ -948,6 +1030,19 @@ fun MainAppShell(
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
+                        },
+                        onSearchCandidates = libraryViewModel::searchSongCandidates,
+                        onApplyCandidateFix = { tr, cand ->
+                            libraryViewModel.applySelectedCandidateFix(tr, cand) { updated ->
+                                if (updated != null) {
+                                    editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
+                                    playerViewModel.refreshCurrentTrackMetadata()
+                                }
+                            }
+                        },
+                        onFetchLyricsOnline = { tr ->
+                            libraryViewModel.fetchAndEmbedLyrics(tr)
                         }
                     )
                 }
