@@ -66,13 +66,34 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Run unit & Robolectric tests
-        run: gradle :app:testDebugUnitTest --stacktrace
+        run: |
+          set +e
+          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            grep -E "^e: |FAILED|FAILURE:|Caused by:|What went wrong:" -A 2 /tmp/gradle-test.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
+            exit $rc
+          fi
 
       - name: Run Android Lint
-        run: gradle :app:lintDebug --stacktrace
+        run: |
+          set +e
+          gradle :app:lintDebug --stacktrace 2>&1 | tee /tmp/gradle-lint.log
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            grep -E "Error:|FAILURE:|What went wrong:" -A 2 /tmp/gradle-lint.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
+            exit $rc
+          fi
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: |
+          set +e
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/gradle-apk.log
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            grep -E "^e: |FAILURE:|What went wrong:" -A 2 /tmp/gradle-apk.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
+            exit $rc
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
