@@ -27,6 +27,7 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
@@ -85,7 +86,11 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(NeoHybridDataSourceFactory(this))
+
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -356,6 +361,26 @@ class PlaybackService : MediaSessionService() {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
                 .build()
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val resolved = mediaItems.map { item ->
+                if (item.localConfiguration != null) {
+                    item
+                } else {
+                    val reqUri = item.requestMetadata.mediaUri
+                    if (reqUri != null) {
+                        item.buildUpon().setUri(reqUri).build()
+                    } else {
+                        item
+                    }
+                }
+            }.toMutableList()
+            return Futures.immediateFuture(resolved)
         }
 
         override fun onCustomCommand(
@@ -809,6 +834,7 @@ class PlaybackService : MediaSessionService() {
 }
 
 fun TrackEntity.toMediaItem(): MediaItem {
+    val streamUri = Uri.parse(contentUri)
     val resolvedArtUri = artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
         ?: Uri.parse("neoart://track/$id")
 
@@ -819,11 +845,26 @@ fun TrackEntity.toMediaItem(): MediaItem {
         .setArtworkUri(resolvedArtUri)
         .build()
 
-    return MediaItem.Builder()
-        .setMediaId(id.toString())
-        .setUri(Uri.parse(contentUri))
-        .setMediaMetadata(metadata)
+    val requestMetadata = MediaItem.RequestMetadata.Builder()
+        .setMediaUri(streamUri)
         .build()
+
+    val builder = MediaItem.Builder()
+        .setMediaId(id.toString())
+        .setUri(streamUri)
+        .setRequestMetadata(requestMetadata)
+        .setMediaMetadata(metadata)
+
+    if (mimeType.isNotBlank() && (contentUri.startsWith("http://") || contentUri.startsWith("https://"))) {
+        // Only set explicit MIME type for unambiguous progressive containers; let ExoPlayer sniff others
+        when {
+            mimeType.startsWith("audio/mp4") -> builder.setMimeType("audio/mp4")
+            mimeType.startsWith("audio/webm") -> builder.setMimeType("audio/webm")
+            mimeType.startsWith("audio/mpeg") -> builder.setMimeType("audio/mpeg")
+        }
+    }
+
+    return builder.build()
 }
 
 fun MediaItem.toTransientTrackEntity(trackId: Long): TrackEntity {
@@ -833,7 +874,9 @@ fun MediaItem.toTransientTrackEntity(trackId: Long): TrackEntity {
         title = meta.title?.toString()?.ifBlank { "Online Stream" } ?: "Online Stream",
         artist = meta.artist?.toString()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist",
         album = meta.albumTitle?.toString()?.ifBlank { "YouTube / Online" } ?: "YouTube / Online",
-        contentUri = localConfiguration?.uri?.toString() ?: "",
+        contentUri = localConfiguration?.uri?.toString()
+            ?: requestMetadata.mediaUri?.toString()
+            ?: "",
         artworkUri = meta.artworkUri?.toString()?.takeIf { !it.startsWith("neoart://") }
     )
 }

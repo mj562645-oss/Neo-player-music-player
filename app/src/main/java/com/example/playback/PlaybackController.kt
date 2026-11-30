@@ -163,11 +163,29 @@ class PlaybackController(
         }
     }
 
+    private suspend fun awaitController(): MediaController? {
+        mediaController?.let { return it }
+        connect()
+        repeat(40) {
+            mediaController?.let { return it }
+            delay(100L)
+        }
+        return mediaController
+    }
+
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
         val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
         tracks.forEach { t ->
             if (t.id < 0L) transientTracks[t.id] = t
+        }
+        val activeTrack = tracks[safeIdx]
+        _state.update {
+            it.copy(
+                currentTrack = activeTrack,
+                positionMs = 0L,
+                durationMs = activeTrack.durationMs
+            )
         }
         scope.launch {
             val localIds = tracks.mapNotNull { it.id.takeIf { id -> id > 0L } }
@@ -176,7 +194,7 @@ class PlaybackController(
                     queueDao.replaceQueue(localIds)
                 }
             }
-            val controller = mediaController ?: return@launch
+            val controller = awaitController() ?: return@launch
             controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIdx, 0L)
             controller.prepare()
             controller.play()

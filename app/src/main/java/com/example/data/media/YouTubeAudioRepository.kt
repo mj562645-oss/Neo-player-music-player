@@ -8,15 +8,22 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import com.example.data.local.LyricsDao
 import com.example.data.local.LyricsEntity
 import com.example.data.local.TrackDao
 import com.example.data.local.TrackEntity
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URLDecoder
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -41,7 +48,6 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.TagOptionSingleton
 import org.jaudiotagger.tag.images.ArtworkFactory
-import kotlin.coroutines.resume
 
 data class YouTubeAudioItem(
     val videoId: String,
@@ -52,7 +58,8 @@ data class YouTubeAudioItem(
     val thumbnailUrl: String,
     val channelTitle: String = "",
     val viewCountLabel: String = "",
-    val sourceLabel: String = "YouTube · No Sign-In"
+    val sourceLabel: String = "YouTube · No Sign-In",
+    val directStreamUrl: String? = null
 ) {
     fun transientTrackId(): Long = -(abs(videoId.hashCode().toLong()) + 10_000L)
 }
@@ -99,39 +106,70 @@ class YouTubeAudioRepository(
         .readTimeout(25, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .retryOnConnectionFailure(true)
         .build()
+
+    private val probeClient = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    @Volatile
+    private var cachedVisitorData: String? = null
+    @Volatile
+    private var visitorDataFetchedAtMs: Long = 0L
 
     init {
         runCatching { TagOptionSingleton.getInstance().isAndroid = true }
     }
 
     companion object {
-        private const val CHUNK_SIZE_BYTES = 9_437_184L // 9 MB bypasses googlevideo un-ranged throttle
+        // Always download googlevideo in 2 MB ranged chunks — even 3 MB songs get throttled if un-ranged!
+        private const val GOOGLEVIDEO_DL_CHUNK_BYTES = 2_097_152L
         private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+        private const val SAAVN_DES_KEY = "38346591"
 
-        private const val UA_WEB =
+        const val UA_WEB =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
-        private const val UA_ANDROID_VR =
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
-        private const val UA_IOS =
+        const val UA_ANDROID_VR =
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        const val UA_ANDROID =
+            "com.google.android.youtube/19.44.38 (Linux; U; Android 14; en_US) gzip"
+        const val UA_IOS =
             "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-        private const val UA_ANDROID_TESTSUITE =
-            "com.google.android.youtube/1.9 (Linux; U; Android 11; US) gzip"
 
         private val PIPED_INSTANCES = listOf(
-            "https://pipedapi.kavin.rocks",
             "https://api.piped.private.coffee",
-            "https://pipedapi.tokhmi.xyz"
+            "https://pipedapi.kavin.rocks",
+            "https://pipedapi.adminforge.de",
+            "https://pipedapi.drgns.space"
         )
 
         private val INVIDIOUS_INSTANCES = listOf(
             "https://inv.nadeko.net",
-            "https://invidious.nerdvpn.de"
+            "https://invidious.nerdvpn.de",
+            "https://invidious.jing.rocks"
         )
+
+        private val SAAVN_MIRRORS = listOf(
+            "https://saavn.dev",
+            "https://saavn.sumit.co"
+        )
+
+        fun selectUserAgentForStreamUrl(url: String): String {
+            return when {
+                url.contains("c=ANDROID_VR", ignoreCase = true) -> UA_ANDROID_VR
+                url.contains("c=IOS", ignoreCase = true) -> UA_IOS
+                url.contains("c=ANDROID", ignoreCase = true) -> UA_ANDROID
+                else -> UA_WEB
+            }
+        }
 
         fun extractYouTubeVideoId(raw: String): String? {
             val trimmed = raw.trim()
-            if (trimmed.isBlank()) return null
+            if (trimmed.isBlank() || trimmed.startsWith("saavn:")) return null
             val patterns = listOf(
                 Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?.*v=|shorts/|embed/|live/)|music\.youtube\.com/watch\?.*v=)([A-Za-z0-9_-]{11})"""),
                 Regex("""^([A-Za-z0-9_-]{11})$""")
@@ -144,16 +182,16 @@ class YouTubeAudioRepository(
         }
 
         fun cleanSongTitleAndArtist(rawTitle: String, fallbackChannel: String): Pair<String, String> {
-            val cleanedChannel = fallbackChannel
+            val cleanedChannel = decodeHtmlEntities(fallbackChannel)
                 .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""VEVO$""", RegexOption.IGNORE_CASE), "")
                 .trim()
                 .ifBlank { "Unknown Artist" }
 
-            val strippedTitle = rawTitle
+            val strippedTitle = decodeHtmlEntities(rawTitle)
                 .replace(
                     Regex(
-                        """\s*[\(\[](?:Official\s*(?:Music\s*)?(?:Video|Audio|Visualizer|Lyric\s*Video)|Lyrics?|Audio|HD|4K| HQ)[\)\]]""",
+                        """\s*[\(\[](?:Official\s*(?:Music\s*)?(?:Video|Audio|Visualizer|Lyric\s*Video)|Lyrics?|Audio|HD|4K|HQ)[\)\]]""",
                         RegexOption.IGNORE_CASE
                     ),
                     ""
@@ -169,10 +207,102 @@ class YouTubeAudioRepository(
                 cleanedChannel to strippedTitle.ifBlank { rawTitle }
             }
         }
+
+        private fun decodeHtmlEntities(input: String): String {
+            return input
+                .replace("&quot;", "\"")
+                .replace("&#039;", "'")
+                .replace("&apos;", "'")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+        }
     }
 
     /**
-     * Sign-in-free YouTube & YouTube Music search. Supports direct YouTube links OR text queries.
+     * Fetches a fresh anonymous YouTube visitorData token (zero sign-in, zero cookies)
+     * so mobile InnerTube `/player` calls are not rejected with LOGIN_REQUIRED.
+     */
+    private fun ensureFreshVisitorData(): String? {
+        val now = System.currentTimeMillis()
+        cachedVisitorData?.let { existing ->
+            if (now - visitorDataFetchedAtMs < 25 * 60 * 1000L) return existing
+        }
+        val fetched = runCatching {
+            val req = Request.Builder()
+                .url("https://www.youtube.com/sw.js_data")
+                .header("User-Agent", UA_WEB)
+                .header("Accept", "*/*")
+                .build()
+            probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val raw = resp.body?.string().orEmpty()
+                val m = Regex("""(Cgt[A-Za-z0-9_%-]{12,})""").find(raw)
+                m?.groupValues?.getOrNull(1)?.let { token ->
+                    runCatching { URLDecoder.decode(token, "UTF-8") }.getOrDefault(token)
+                }
+            }
+        }.getOrNull()
+
+        if (!fetched.isNullOrBlank()) {
+            cachedVisitorData = fetched
+            visitorDataFetchedAtMs = now
+        }
+        return cachedVisitorData
+    }
+
+    /**
+     * Verifies that a resolved stream URL actually returns HTTP 200 or 206 audio bytes
+     * rather than a 403/410 CDN rejection.
+     */
+    private fun verifyStreamPlayable(stream: ResolvedAudioStream): ResolvedAudioStream? {
+        return runCatching {
+            val isGv = stream.streamUrl.contains("googlevideo.com", ignoreCase = true)
+            val probeUrl = if (isGv) {
+                val clean = stream.streamUrl.replace(Regex("""([?&])range=[0-9-]+(&?)""")) { m ->
+                    if (m.groupValues[1] == "?" && m.groupValues[2] == "&") "?"
+                    else if (m.groupValues[2] == "&") "&"
+                    else ""
+                }
+                val sep = if (clean.contains("?")) "&" else "?"
+                "${clean}${sep}range=0-2047"
+            } else {
+                stream.streamUrl
+            }
+
+            val reqBuilder = Request.Builder()
+                .url(probeUrl)
+                .header("User-Agent", stream.userAgent)
+                .header("Accept", "*/*")
+            if (!isGv) {
+                reqBuilder.header("Range", "bytes=0-2047")
+            }
+
+            probeClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code != 200 && resp.code != 206) return@use null
+                val body = resp.body ?: return@use null
+                val sample = ByteArray(128)
+                val read = body.byteStream().read(sample)
+                if (read <= 0) return@use null
+
+                // Also capture exact total contentLength from Content-Range if missing!
+                var discoveredTotal = stream.contentLength
+                val cr = resp.header("Content-Range")
+                if (cr != null && cr.contains("/")) {
+                    val afterSlash = cr.substringAfterLast('/').trim().toLongOrNull()
+                    if (afterSlash != null && afterSlash > 0L) {
+                        discoveredTotal = afterSlash
+                    }
+                } else if (resp.code == 200 && body.contentLength() > 2048L) {
+                    discoveredTotal = body.contentLength()
+                }
+                stream.copy(contentLength = discoveredTotal)
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Sign-in-free YouTube + Studio Audio search. Supports direct YouTube links OR text queries.
      */
     suspend fun searchYouTubeNoSignIn(query: String, limit: Int = 25): List<YouTubeAudioItem> =
         withContext(Dispatchers.IO) {
@@ -183,25 +313,23 @@ class YouTubeAudioRepository(
             val directVideoId = extractYouTubeVideoId(trimmed)
             if (directVideoId != null) {
                 val stream = resolveYouTubeAudioStream(directVideoId)
-                if (stream != null) {
-                    val (artist, cleanTitle) = cleanSongTitleAndArtist(
-                        stream.title.ifBlank { "YouTube Track ($directVideoId)" },
-                        stream.author
+                val (artist, cleanTitle) = cleanSongTitleAndArtist(
+                    stream?.title?.takeIf { it.isNotBlank() } ?: "YouTube Audio ($directVideoId)",
+                    stream?.author.orEmpty()
+                )
+                return@withContext listOf(
+                    YouTubeAudioItem(
+                        videoId = directVideoId,
+                        title = cleanTitle,
+                        artist = artist,
+                        durationMs = stream?.durationMs ?: 0L,
+                        thumbnailUrl = stream?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                            ?: "https://i.ytimg.com/vi/$directVideoId/hqdefault.jpg",
+                        channelTitle = stream?.author.orEmpty(),
+                        sourceLabel = "Direct YouTube Link · No Sign-In",
+                        directStreamUrl = stream?.streamUrl
                     )
-                    return@withContext listOf(
-                        YouTubeAudioItem(
-                            videoId = directVideoId,
-                            title = cleanTitle,
-                            artist = artist,
-                            durationMs = stream.durationMs,
-                            thumbnailUrl = stream.thumbnailUrl.ifBlank {
-                                "https://i.ytimg.com/vi/$directVideoId/hqdefault.jpg"
-                            },
-                            channelTitle = stream.author,
-                            sourceLabel = "Direct YouTube Link · No Sign-In"
-                        )
-                    )
-                }
+                )
             }
 
             val results = LinkedHashMap<String, YouTubeAudioItem>()
@@ -213,7 +341,7 @@ class YouTubeAudioRepository(
                 }
             }
 
-            // 2. Direct YouTube Web InnerTube Search (WEB — catches leaks, live cuts, remixes, videos)
+            // 2. Direct YouTube Web InnerTube Search (WEB — catches remixes, leaks, live sets, videos)
             if (results.size < limit) {
                 runCatching {
                     searchInnerTubeWeb(trimmed).forEach { item ->
@@ -222,7 +350,16 @@ class YouTubeAudioRepository(
                 }
             }
 
-            // 3. Public Piped fallback if InnerTube returned nothing
+            // 3. Supplement / Fallback from JioSaavn 320kbps Studio Audio (zero sign-in, instant .m4a)
+            if (results.size < 8) {
+                runCatching {
+                    searchJioSaavnCatalog(trimmed, maxItems = 12).forEach { item ->
+                        if (results.size < limit) results.putIfAbsent(item.videoId, item)
+                    }
+                }
+            }
+
+            // 4. Public Piped / Invidious fallback if still empty
             if (results.isEmpty()) {
                 for (base in PIPED_INSTANCES) {
                     val piped = runCatching { searchPiped(base, trimmed) }.getOrDefault(emptyList())
@@ -232,8 +369,6 @@ class YouTubeAudioRepository(
                     if (results.isNotEmpty()) break
                 }
             }
-
-            // 4. Public Invidious fallback
             if (results.isEmpty()) {
                 for (base in INVIDIOUS_INSTANCES) {
                     val inv = runCatching { searchInvidious(base, trimmed) }.getOrDefault(emptyList())
@@ -246,6 +381,450 @@ class YouTubeAudioRepository(
 
             results.values.take(limit)
         }
+
+    /**
+     * Resolves a VERIFIED (HTTP 200/206 probed) sign-in-free audio stream!
+     * Tries fixed multi-client YouTube InnerTube (with visitorData & no Origin header) ->
+     * Piped/Invidious mirrors -> JioSaavn 320kbps .m4a studio audio failover!
+     */
+    suspend fun resolveYouTubeAudioStream(
+        videoId: String,
+        titleHint: String = "",
+        artistHint: String = ""
+    ): ResolvedAudioStream? = withContext(Dispatchers.IO) {
+        // If item came directly from JioSaavn 320kbps catalog (`saavn:...`)
+        if (videoId.startsWith("saavn:")) {
+            searchJioSaavnBestStream("$artistHint $titleHint".trim())?.let { return@withContext it }
+        }
+
+        val cleanVid = extractYouTubeVideoId(videoId) ?: videoId.takeIf { it.length == 11 }
+        var discoveredTitle = titleHint
+        var discoveredAuthor = artistHint
+
+        if (cleanVid != null) {
+            val visitorData = ensureFreshVisitorData()
+
+            // Tier 1A: ANDROID_VR against youtubei.googleapis.com (NO Origin header!)
+            runCatching {
+                fetchInnerTubePlayerStream(
+                    endpointUrl = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
+                    videoId = cleanVid,
+                    clientName = "ANDROID_VR",
+                    clientVersion = "1.61.48",
+                    userAgent = UA_ANDROID_VR,
+                    clientIdHeader = "28",
+                    visitorData = visitorData,
+                    extraClientFields = mapOf(
+                        "deviceMake" to "Oculus",
+                        "deviceModel" to "Quest 3",
+                        "osName" to "Android",
+                        "osVersion" to "12L",
+                        "androidSdkVersion" to 32
+                    )
+                )
+            }.getOrNull()?.let { candidate ->
+                if (candidate.title.isNotBlank()) discoveredTitle = candidate.title
+                if (candidate.author.isNotBlank()) discoveredAuthor = candidate.author
+                verifyStreamPlayable(candidate)?.let { return@withContext it }
+            }
+
+            // Tier 1B: ANDROID with player params "CgIQBg==" against youtubei.googleapis.com
+            runCatching {
+                fetchInnerTubePlayerStream(
+                    endpointUrl = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
+                    videoId = cleanVid,
+                    clientName = "ANDROID",
+                    clientVersion = "19.44.38",
+                    userAgent = UA_ANDROID,
+                    clientIdHeader = "3",
+                    visitorData = visitorData,
+                    playerParams = "CgIQBg==",
+                    extraClientFields = mapOf(
+                        "osName" to "Android",
+                        "osVersion" to "14",
+                        "androidSdkVersion" to 34
+                    )
+                )
+            }.getOrNull()?.let { candidate ->
+                if (candidate.title.isNotBlank()) discoveredTitle = candidate.title
+                if (candidate.author.isNotBlank()) discoveredAuthor = candidate.author
+                verifyStreamPlayable(candidate)?.let { return@withContext it }
+            }
+
+            // Tier 1C: IOS against youtubei.googleapis.com
+            runCatching {
+                fetchInnerTubePlayerStream(
+                    endpointUrl = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
+                    videoId = cleanVid,
+                    clientName = "IOS",
+                    clientVersion = "20.10.4",
+                    userAgent = UA_IOS,
+                    clientIdHeader = "5",
+                    visitorData = visitorData,
+                    extraClientFields = mapOf(
+                        "deviceMake" to "Apple",
+                        "deviceModel" to "iPhone16,2",
+                        "osName" to "iPhone",
+                        "osVersion" to "18.3.2.22D82"
+                    )
+                )
+            }.getOrNull()?.let { candidate ->
+                if (candidate.title.isNotBlank()) discoveredTitle = candidate.title
+                if (candidate.author.isNotBlank()) discoveredAuthor = candidate.author
+                verifyStreamPlayable(candidate)?.let { return@withContext it }
+            }
+
+            // Tier 1D: TVHTML5_SIMPLY_EMBEDDED_PLAYER
+            runCatching {
+                fetchInnerTubePlayerStream(
+                    endpointUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                    videoId = cleanVid,
+                    clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                    clientVersion = "2.0",
+                    userAgent = UA_WEB,
+                    clientIdHeader = "85",
+                    visitorData = visitorData,
+                    isEmbeddedPlayer = true,
+                    extraClientFields = emptyMap()
+                )
+            }.getOrNull()?.let { candidate ->
+                if (candidate.title.isNotBlank()) discoveredTitle = candidate.title
+                if (candidate.author.isNotBlank()) discoveredAuthor = candidate.author
+                verifyStreamPlayable(candidate)?.let { return@withContext it }
+            }
+
+            // Tier 2: Public Piped /streams/{videoId} (probed!)
+            for (base in PIPED_INSTANCES) {
+                val piped = runCatching { fetchPipedStream(base, cleanVid) }.getOrNull()
+                if (piped != null) {
+                    if (piped.title.isNotBlank() && discoveredTitle.isBlank()) discoveredTitle = piped.title
+                    if (piped.author.isNotBlank() && discoveredAuthor.isBlank()) discoveredAuthor = piped.author
+                    verifyStreamPlayable(piped)?.let { return@withContext it }
+                }
+            }
+
+            // Tier 3: Public Invidious /api/v1/videos/{videoId} (probed!)
+            for (base in INVIDIOUS_INSTANCES) {
+                val inv = runCatching { fetchInvidiousStream(base, cleanVid) }.getOrNull()
+                if (inv != null) {
+                    if (inv.title.isNotBlank() && discoveredTitle.isBlank()) discoveredTitle = inv.title
+                    if (inv.author.isNotBlank() && discoveredAuthor.isBlank()) discoveredAuthor = inv.author
+                    verifyStreamPlayable(inv)?.let { return@withContext it }
+                }
+            }
+
+            // Fetch oEmbed title/author if YouTube blocked /player so JioSaavn failover knows the exact song!
+            if (discoveredTitle.isBlank()) {
+                fetchYouTubeOEmbedMetadata(cleanVid)?.let { (oTitle, oAuthor) ->
+                    val (cleanArt, cleanT) = cleanSongTitleAndArtist(oTitle, oAuthor)
+                    discoveredTitle = cleanT
+                    discoveredAuthor = cleanArt
+                }
+            }
+        }
+
+        // Tier 4: Automatic Studio 320kbps .m4a Failover (JioSaavn Direct DES-decrypted Akamai CDN!)
+        val lookupQuery = listOf(discoveredAuthor, discoveredTitle)
+            .filter { it.isNotBlank() && !it.equals("Unknown Artist", ignoreCase = true) }
+            .joinToString(" ")
+            .trim()
+        if (lookupQuery.isNotBlank()) {
+            searchJioSaavnBestStream(lookupQuery)?.let { return@withContext it }
+        }
+
+        null
+    }
+
+    private fun fetchYouTubeOEmbedMetadata(videoId: String): Pair<String, String>? {
+        return runCatching {
+            val req = Request.Builder()
+                .url("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=$videoId&format=json")
+                .header("User-Agent", UA_WEB)
+                .build()
+            probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val t = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val a = obj["author_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (t.isNotBlank()) t to a else null
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchInnerTubePlayerStream(
+        endpointUrl: String,
+        videoId: String,
+        clientName: String,
+        clientVersion: String,
+        userAgent: String,
+        clientIdHeader: String,
+        visitorData: String?,
+        playerParams: String? = null,
+        isEmbeddedPlayer: Boolean = false,
+        extraClientFields: Map<String, Any>
+    ): ResolvedAudioStream? {
+        val payload = buildJsonObject {
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            if (!playerParams.isNullOrBlank()) {
+                put("params", playerParams)
+            }
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", clientName)
+                    put("clientVersion", clientVersion)
+                    put("hl", "en")
+                    put("gl", "US")
+                    if (!visitorData.isNullOrBlank()) {
+                        put("visitorData", visitorData)
+                    }
+                    extraClientFields.forEach { (k, v) ->
+                        when (v) {
+                            is Int -> put(k, v)
+                            is String -> put(k, v)
+                        }
+                    }
+                }
+                if (isEmbeddedPlayer) {
+                    putJsonObject("thirdParty") {
+                        put("embedUrl", "https://www.youtube.com/")
+                    }
+                }
+            }
+        }.toString()
+
+        val reqBuilder = Request.Builder()
+            .url(endpointUrl)
+            .header("User-Agent", userAgent)
+            .header("X-YouTube-Client-Name", clientIdHeader)
+            .header("X-YouTube-Client-Version", clientVersion)
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+
+        if (!visitorData.isNullOrBlank()) {
+            reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+        }
+        // IMPORTANT: NEVER send Origin: https://www.youtube.com on mobile clients (ANDROID_VR / ANDROID / IOS)!
+        if (isEmbeddedPlayer) {
+            reqBuilder.header("Origin", "https://www.youtube.com")
+            reqBuilder.header("Referer", "https://www.youtube.com/embed/$videoId")
+        }
+
+        val bodyStr = httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            resp.body?.string() ?: return null
+        }
+
+        val root = json.parseToJsonElement(bodyStr).jsonObject
+        val videoDetails = root["videoDetails"]?.jsonObject
+        val title = videoDetails?.get("title")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val author = videoDetails?.get("author")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val lengthSeconds = videoDetails?.get("lengthSeconds")?.jsonPrimitive?.longOrNull ?: 0L
+
+        val playability = root["playabilityStatus"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull
+        if (playability != null && playability != "OK") return null
+
+        val streamingData = root["streamingData"]?.jsonObject ?: return null
+        val adaptive = streamingData["adaptiveFormats"] as? JsonArray
+        val regular = streamingData["formats"] as? JsonArray
+        val allFormats = buildList {
+            adaptive?.forEach { add(it.jsonObject) }
+            regular?.forEach { add(it.jsonObject) }
+        }
+
+        val audioCandidates = allFormats.mapNotNull { fmt ->
+            val url = fmt["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val mime = fmt["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val itag = fmt["itag"]?.jsonPrimitive?.intOrNull ?: 0
+            val isAudioOnly = mime.startsWith("audio/")
+            val isMuxedMp4Fallback = itag == 18 && mime.startsWith("video/mp4")
+            if (!isAudioOnly && !isMuxedMp4Fallback) return@mapNotNull null
+
+            val bitrate = fmt["averageBitrate"]?.jsonPrimitive?.intOrNull
+                ?: fmt["bitrate"]?.jsonPrimitive?.intOrNull ?: 128_000
+            val contentLength = fmt["contentLength"]?.jsonPrimitive?.longOrNull ?: 0L
+            val approxDur = fmt["approxDurationMs"]?.jsonPrimitive?.longOrNull ?: (lengthSeconds * 1000L)
+            val isMp4 = mime.startsWith("audio/mp4") || itag == 140 || itag == 141 || itag == 139 || isMuxedMp4Fallback
+            val priority = when {
+                mime.startsWith("audio/mp4") || itag == 140 -> 3
+                mime.startsWith("audio/webm") -> 2
+                else -> 1
+            }
+            Triple(
+                priority,
+                bitrate,
+                ResolvedAudioStream(
+                    videoId = videoId,
+                    streamUrl = url,
+                    mimeType = if (isMp4) "audio/mp4" else "audio/webm",
+                    extension = if (isMp4) "m4a" else "webm",
+                    bitrate = bitrate,
+                    contentLength = contentLength,
+                    durationMs = approxDur,
+                    userAgent = userAgent,
+                    title = title,
+                    author = author,
+                    thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                )
+            )
+        }
+
+        return audioCandidates
+            .sortedWith(compareByDescending<Triple<Int, Int, ResolvedAudioStream>> { it.first }.thenByDescending { it.second })
+            .firstOrNull()
+            ?.third
+    }
+
+    /**
+     * Direct Sign-In-Free JioSaavn 320kbps .m4a Search & DES Stream Resolver
+     * (Global Akamai CDN `aac.saavncdn.com` — zero bot blocks, fast progressive .m4a!)
+     */
+    private fun searchJioSaavnCatalog(query: String, maxItems: Int = 12): List<YouTubeAudioItem> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val req = Request.Builder()
+            .url("https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&n=$maxItems&q=$encoded")
+            .header("User-Agent", UA_WEB)
+            .header("Accept", "application/json, text/plain, */*")
+            .build()
+
+        val bodyStr = runCatching {
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.string()
+            }
+        }.getOrNull()
+
+        if (!bodyStr.isNullOrBlank()) {
+            val parsed = runCatching {
+                val root = json.parseToJsonElement(bodyStr).jsonObject
+                val results = root["results"] as? JsonArray ?: JsonArray(emptyList())
+                results.mapNotNull { el ->
+                    val obj = el as? JsonObject ?: return@mapNotNull null
+                    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val rawTitle = decodeHtmlEntities(obj["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null)
+                    val more = obj["more_info"] as? JsonObject
+                    val primaryArtists = ((more?.get("artistMap") as? JsonObject)?.get("primary_artists") as? JsonArray)
+                        ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+                        ?.joinToString(", ")
+                        ?.let { decodeHtmlEntities(it) }
+                        .orEmpty()
+                        .ifBlank { decodeHtmlEntities(obj["subtitle"]?.jsonPrimitive?.contentOrNull.orEmpty()) }
+                        .ifBlank { "Unknown Artist" }
+                    val album = decodeHtmlEntities(more?.get("album")?.jsonPrimitive?.contentOrNull.orEmpty()).ifBlank { "Single" }
+                    val durationSec = more?.get("duration")?.jsonPrimitive?.longOrNull ?: 0L
+                    val encryptedUrl = more?.get("encrypted_media_url")?.jsonPrimitive?.contentOrNull
+                    val decrypted320 = encryptedUrl?.let { decryptJioSaavnMediaUrl(it) }
+                    val image = obj["image"]?.jsonPrimitive?.contentOrNull
+                        ?.replace("150x150", "500x500")
+                        ?.replace("http://", "https://")
+                        .orEmpty()
+
+                    YouTubeAudioItem(
+                        videoId = "saavn:$id",
+                        title = rawTitle,
+                        artist = primaryArtists,
+                        album = album,
+                        durationMs = durationSec * 1000L,
+                        thumbnailUrl = image,
+                        channelTitle = primaryArtists,
+                        sourceLabel = "HQ 320k Audio · No Sign-In",
+                        directStreamUrl = decrypted320
+                    )
+                }
+            }.getOrDefault(emptyList())
+
+            if (parsed.isNotEmpty()) return parsed
+        }
+
+        // Mirror fallback (`saavn.dev` / `saavn.sumit.co`)
+        for (mirror in SAAVN_MIRRORS) {
+            val mirrorItems = runCatching {
+                val mReq = Request.Builder()
+                    .url("$mirror/api/search/songs?query=$encoded&limit=$maxItems")
+                    .header("User-Agent", UA_WEB)
+                    .build()
+                httpClient.newCall(mReq).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use emptyList()
+                    val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                    val arr = root["data"]?.jsonObject?.get("results") as? JsonArray ?: return@use emptyList()
+                    arr.mapNotNull { el ->
+                        val obj = el as? JsonObject ?: return@mapNotNull null
+                        val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val name = decodeHtmlEntities(obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null)
+                        val artistName = ((obj["artists"] as? JsonObject)?.get("primary") as? JsonArray)
+                            ?.firstOrNull()?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+                            ?.let { decodeHtmlEntities(it) }
+                            ?: "Unknown Artist"
+                        val albumName = obj["album"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+                            ?.let { decodeHtmlEntities(it) } ?: "Single"
+                        val durSec = obj["duration"]?.jsonPrimitive?.longOrNull ?: 0L
+                        val imgArr = obj["image"] as? JsonArray
+                        val bestImg = imgArr?.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val dlArr = obj["downloadUrl"] as? JsonArray
+                        val bestDl = dlArr?.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+                        YouTubeAudioItem(
+                            videoId = "saavn:$id",
+                            title = name,
+                            artist = artistName,
+                            album = albumName,
+                            durationMs = durSec * 1000L,
+                            thumbnailUrl = bestImg,
+                            channelTitle = artistName,
+                            sourceLabel = "HQ 320k Audio · No Sign-In",
+                            directStreamUrl = bestDl
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (mirrorItems.isNotEmpty()) return mirrorItems
+        }
+
+        return emptyList()
+    }
+
+    private fun searchJioSaavnBestStream(query: String): ResolvedAudioStream? {
+        val items = searchJioSaavnCatalog(query, maxItems = 5)
+        for (item in items) {
+            val baseUrl = item.directStreamUrl?.takeIf { it.isNotBlank() } ?: continue
+            // Try 320kbps first, then 160kbps, then original bitrate
+            val urlVariants = listOf(
+                baseUrl.replace("_96.mp4", "_320.mp4").replace("_160.mp4", "_320.mp4"),
+                baseUrl.replace("_96.mp4", "_160.mp4").replace("_320.mp4", "_160.mp4"),
+                baseUrl
+            ).distinct()
+
+            for (variant in urlVariants) {
+                val candidate = ResolvedAudioStream(
+                    videoId = item.videoId,
+                    streamUrl = variant,
+                    mimeType = "audio/mp4",
+                    extension = "m4a",
+                    bitrate = if (variant.contains("_320")) 320_000 else 160_000,
+                    contentLength = 0L,
+                    durationMs = item.durationMs,
+                    userAgent = UA_WEB,
+                    title = item.title,
+                    author = item.artist,
+                    thumbnailUrl = item.thumbnailUrl
+                )
+                verifyStreamPlayable(candidate)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun decryptJioSaavnMediaUrl(encryptedBase64: String): String? {
+        return runCatching {
+            val cipherBytes = Base64.decode(encryptedBase64.trim(), Base64.DEFAULT)
+            val cipher = Cipher.getInstance("DES/ECB/PKCS5Padding")
+            val secretKey = SecretKeySpec(SAAVN_DES_KEY.toByteArray(Charsets.UTF_8), "DES")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey)
+            val decrypted = String(cipher.doFinal(cipherBytes), Charsets.UTF_8).trim()
+            decrypted
+                .replace("http://", "https://")
+                .replace("_96.mp4", "_320.mp4")
+                .takeIf { it.startsWith("https://") }
+        }.getOrNull()
+    }
 
     private fun searchInnerTubeMusic(query: String): List<YouTubeAudioItem> {
         val payload = buildJsonObject {
@@ -459,173 +1038,6 @@ class YouTubeAudioRepository(
         }
     }
 
-    /**
-     * Resolves a direct, sign-in-free playable & downloadable audio stream for a YouTube videoId
-     * using multi-client InnerTube (ANDROID_VR, IOS, ANDROID_TESTSUITE) + Piped/Invidious fallback.
-     */
-    suspend fun resolveYouTubeAudioStream(videoId: String): ResolvedAudioStream? =
-        withContext(Dispatchers.IO) {
-            // Tier 1A: ANDROID_VR InnerTube client (direct non-ciphered audio/mp4 & audio/webm)
-            runCatching {
-                fetchInnerTubePlayerStream(
-                    videoId = videoId,
-                    clientName = "ANDROID_VR",
-                    clientVersion = "1.60.19",
-                    userAgent = UA_ANDROID_VR,
-                    clientIdHeader = "28",
-                    extraClientFields = mapOf(
-                        "deviceMake" to "Oculus",
-                        "deviceModel" to "Quest 3",
-                        "osName" to "Android",
-                        "osVersion" to "12L",
-                        "androidSdkVersion" to 32
-                    )
-                )
-            }.getOrNull()?.let { return@withContext it }
-
-            // Tier 1B: IOS InnerTube client
-            runCatching {
-                fetchInnerTubePlayerStream(
-                    videoId = videoId,
-                    clientName = "IOS",
-                    clientVersion = "20.10.4",
-                    userAgent = UA_IOS,
-                    clientIdHeader = "5",
-                    extraClientFields = mapOf(
-                        "deviceMake" to "Apple",
-                        "deviceModel" to "iPhone16,2",
-                        "osName" to "iPhone",
-                        "osVersion" to "18.3.2.22D82"
-                    )
-                )
-            }.getOrNull()?.let { return@withContext it }
-
-            // Tier 1C: ANDROID_TESTSUITE InnerTube client
-            runCatching {
-                fetchInnerTubePlayerStream(
-                    videoId = videoId,
-                    clientName = "ANDROID_TESTSUITE",
-                    clientVersion = "1.9",
-                    userAgent = UA_ANDROID_TESTSUITE,
-                    clientIdHeader = "30",
-                    extraClientFields = mapOf(
-                        "osName" to "Android",
-                        "osVersion" to "11",
-                        "androidSdkVersion" to 30
-                    )
-                )
-            }.getOrNull()?.let { return@withContext it }
-
-            // Tier 2: Public Piped /streams/{videoId}
-            for (base in PIPED_INSTANCES) {
-                val piped = runCatching { fetchPipedStream(base, videoId) }.getOrNull()
-                if (piped != null) return@withContext piped
-            }
-
-            // Tier 3: Public Invidious /api/v1/videos/{videoId}
-            for (base in INVIDIOUS_INSTANCES) {
-                val inv = runCatching { fetchInvidiousStream(base, videoId) }.getOrNull()
-                if (inv != null) return@withContext inv
-            }
-
-            null
-        }
-
-    private fun fetchInnerTubePlayerStream(
-        videoId: String,
-        clientName: String,
-        clientVersion: String,
-        userAgent: String,
-        clientIdHeader: String,
-        extraClientFields: Map<String, Any>
-    ): ResolvedAudioStream? {
-        val payload = buildJsonObject {
-            put("videoId", videoId)
-            put("contentCheckOk", true)
-            put("racyCheckOk", true)
-            putJsonObject("context") {
-                putJsonObject("client") {
-                    put("clientName", clientName)
-                    put("clientVersion", clientVersion)
-                    put("hl", "en")
-                    put("gl", "US")
-                    extraClientFields.forEach { (k, v) ->
-                        when (v) {
-                            is Int -> put(k, v)
-                            is String -> put(k, v)
-                        }
-                    }
-                }
-            }
-        }.toString()
-
-        val req = Request.Builder()
-            .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-            .header("User-Agent", userAgent)
-            .header("X-YouTube-Client-Name", clientIdHeader)
-            .header("X-YouTube-Client-Version", clientVersion)
-            .header("Origin", "https://www.youtube.com")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
-            .build()
-
-        val bodyStr = httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            resp.body?.string() ?: return null
-        }
-
-        val root = json.parseToJsonElement(bodyStr).jsonObject
-        val playability = root["playabilityStatus"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull
-        if (playability != null && playability != "OK") return null
-
-        val videoDetails = root["videoDetails"]?.jsonObject
-        val title = videoDetails?.get("title")?.jsonPrimitive?.contentOrNull.orEmpty()
-        val author = videoDetails?.get("author")?.jsonPrimitive?.contentOrNull.orEmpty()
-        val lengthSeconds = videoDetails?.get("lengthSeconds")?.jsonPrimitive?.longOrNull ?: 0L
-
-        val streamingData = root["streamingData"]?.jsonObject ?: return null
-        val adaptive = streamingData["adaptiveFormats"] as? JsonArray
-        val regular = streamingData["formats"] as? JsonArray
-        val allFormats = buildList {
-            adaptive?.forEach { add(it.jsonObject) }
-            regular?.forEach { add(it.jsonObject) }
-        }
-
-        val audioCandidates = allFormats.mapNotNull { fmt ->
-            val url = fmt["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val mime = fmt["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            if (!mime.startsWith("audio/")) return@mapNotNull null
-            val itag = fmt["itag"]?.jsonPrimitive?.intOrNull ?: 0
-            val bitrate = fmt["averageBitrate"]?.jsonPrimitive?.intOrNull
-                ?: fmt["bitrate"]?.jsonPrimitive?.intOrNull ?: 128_000
-            val contentLength = fmt["contentLength"]?.jsonPrimitive?.longOrNull ?: 0L
-            val approxDur = fmt["approxDurationMs"]?.jsonPrimitive?.longOrNull ?: (lengthSeconds * 1000L)
-            val isMp4 = mime.startsWith("audio/mp4") || itag == 140 || itag == 141 || itag == 139
-            Triple(
-                isMp4,
-                bitrate,
-                ResolvedAudioStream(
-                    videoId = videoId,
-                    streamUrl = url,
-                    mimeType = if (isMp4) "audio/mp4" else "audio/webm",
-                    extension = if (isMp4) "m4a" else "webm",
-                    bitrate = bitrate,
-                    contentLength = contentLength,
-                    durationMs = approxDur,
-                    userAgent = userAgent,
-                    title = title,
-                    author = author,
-                    thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
-                )
-            )
-        }
-
-        // Prefer audio/mp4 (.m4a) for full JAudioTagger cover+lyrics tag compatibility & universal Android MediaStore support
-        return audioCandidates
-            .sortedWith(compareByDescending<Triple<Boolean, Int, ResolvedAudioStream>> { it.first }.thenByDescending { it.second })
-            .firstOrNull()
-            ?.third
-    }
-
     private fun fetchPipedStream(baseUrl: String, videoId: String): ResolvedAudioStream? {
         val req = Request.Builder()
             .url("$baseUrl/streams/$videoId")
@@ -721,8 +1133,8 @@ class YouTubeAudioRepository(
     }
 
     /**
-     * Resolves a song query ("Artist - Title") on YouTube without sign-in and returns a playable
-     * TrackEntity (or falls back to previewUrl if YouTube is unreachable on the current network).
+     * Resolves a song query ("Artist - Title") without sign-in and returns a verified playable
+     * TrackEntity for ExoPlayer!
      */
     suspend fun resolveStreamableTrackForSong(
         title: String,
@@ -732,11 +1144,37 @@ class YouTubeAudioRepository(
         durationMs: Long = 0L,
         fallbackPreviewUrl: String? = null
     ): TrackEntity? = withContext(Dispatchers.IO) {
-        val searchHits = searchYouTubeNoSignIn("$artist - $title audio", limit = 5)
+        // 1. Try YouTube search + verified stream extraction (with automatic JioSaavn 320k failover inside!)
+        val searchHits = searchYouTubeNoSignIn("$artist $title official audio", limit = 4)
         val bestHit = searchHits.firstOrNull()
-        val stream = bestHit?.let { resolveYouTubeAudioStream(it.videoId) }
+        val verifiedStream = if (bestHit != null) {
+            if (!bestHit.directStreamUrl.isNullOrBlank()) {
+                verifyStreamPlayable(
+                    ResolvedAudioStream(
+                        videoId = bestHit.videoId,
+                        streamUrl = bestHit.directStreamUrl,
+                        mimeType = "audio/mp4",
+                        extension = "m4a",
+                        bitrate = 320_000,
+                        contentLength = 0L,
+                        durationMs = bestHit.durationMs,
+                        userAgent = UA_WEB,
+                        title = bestHit.title,
+                        author = bestHit.artist,
+                        thumbnailUrl = bestHit.thumbnailUrl
+                    )
+                ) ?: resolveYouTubeAudioStream(bestHit.videoId, title, artist)
+            } else {
+                resolveYouTubeAudioStream(bestHit.videoId, title, artist)
+            }
+        } else {
+            searchJioSaavnBestStream("$artist $title")
+        }
 
-        val finalUrl = stream?.streamUrl ?: fallbackPreviewUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val finalUrl = verifiedStream?.streamUrl
+            ?: fallbackPreviewUrl?.takeIf { it.isNotBlank() }
+            ?: return@withContext null
+
         val transientId = bestHit?.transientTrackId() ?: -(abs("$artist|$title".hashCode().toLong()) + 50_000L)
 
         TrackEntity(
@@ -744,16 +1182,55 @@ class YouTubeAudioRepository(
             title = title,
             artist = artist,
             album = album.ifBlank { "Online Release" },
-            durationMs = stream?.durationMs?.takeIf { it > 0L } ?: durationMs,
+            durationMs = verifiedStream?.durationMs?.takeIf { it > 0L } ?: durationMs,
             contentUri = finalUrl,
-            artworkUri = artworkUri?.takeIf { it.isNotBlank() } ?: bestHit?.thumbnailUrl,
-            mimeType = stream?.mimeType ?: "audio/mpeg"
+            artworkUri = artworkUri?.takeIf { it.isNotBlank() } ?: bestHit?.thumbnailUrl ?: verifiedStream?.thumbnailUrl,
+            mimeType = verifiedStream?.mimeType ?: "audio/mpeg"
         )
     }
 
     /**
-     * Downloads a YouTube item (or resolved song) directly into public local storage
-     * (`Music/NeoPlayer/Artist - Title.m4a`), embeds metadata + cover art + LRCLIB lyrics,
+     * Resolves a YouTubeAudioItem into a verified playable TrackEntity for ExoPlayer!
+     */
+    suspend fun resolvePlayableTrackForItem(item: YouTubeAudioItem): TrackEntity? = withContext(Dispatchers.IO) {
+        val directVerified = item.directStreamUrl?.takeIf { it.isNotBlank() }?.let { directUrl ->
+            verifyStreamPlayable(
+                ResolvedAudioStream(
+                    videoId = item.videoId,
+                    streamUrl = directUrl,
+                    mimeType = "audio/mp4",
+                    extension = "m4a",
+                    bitrate = 320_000,
+                    contentLength = 0L,
+                    durationMs = item.durationMs,
+                    userAgent = UA_WEB,
+                    title = item.title,
+                    author = item.artist,
+                    thumbnailUrl = item.thumbnailUrl
+                )
+            )
+        }
+        val stream = directVerified ?: resolveYouTubeAudioStream(
+            videoId = item.videoId,
+            titleHint = item.title,
+            artistHint = item.artist
+        ) ?: return@withContext null
+
+        TrackEntity(
+            id = item.transientTrackId(),
+            title = item.title,
+            artist = item.artist,
+            album = item.album,
+            durationMs = stream.durationMs.takeIf { it > 0L } ?: item.durationMs,
+            contentUri = stream.streamUrl,
+            artworkUri = item.thumbnailUrl.ifBlank { stream.thumbnailUrl },
+            mimeType = stream.mimeType
+        )
+    }
+
+    /**
+     * Downloads a YouTube item (or Artist Discography track) directly into local device storage
+     * (`Music/NeoPlayer/Artist - Title.m4a`), embeds metadata + 600px cover art + LRCLIB lyrics,
      * and indexes it into Neo's local Room library!
      */
     suspend fun downloadToLocalMusicFiles(
@@ -764,221 +1241,283 @@ class YouTubeAudioRepository(
         artworkHintUrl: String? = null,
         trackNumberHint: Int = 0,
         yearHint: Int = 0,
+        directStreamHintUrl: String? = null,
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): Result<TrackEntity> = withContext(Dispatchers.IO) {
         runCatching {
-            onProgress(3, "Resolving sign-in-free YouTube stream...")
-            val resolvedVideoId = videoIdOrNull?.takeIf { it.isNotBlank() }
-                ?: searchYouTubeNoSignIn("$artist - $title official audio", limit = 4)
-                    .firstOrNull()?.videoId
-                ?: error("Could not find a matching YouTube audio stream for $artist - $title")
-
-            val stream = resolveYouTubeAudioStream(resolvedVideoId)
-                ?: error("Unable to extract direct audio stream for video $resolvedVideoId")
-
-            onProgress(10, "Downloading audio to device...")
-            val tempDir = File(context.cacheDir, "yt_downloads").apply { mkdirs() }
-            val tempAudio = File(tempDir, "dl_${resolvedVideoId}.${stream.extension}")
-            downloadStreamChunked(stream, tempAudio) { pct ->
-                val mapped = 10 + ((pct * 62) / 100)
-                onProgress(mapped.coerceIn(10, 72), "Downloading audio ($pct%)...")
-            }
-
-            if (!tempAudio.exists() || tempAudio.length() < 4096L) {
-                tempAudio.delete()
-                error("Downloaded stream was empty or interrupted")
-            }
-
-            onProgress(76, "Fetching 600px artwork & embedded lyrics...")
-            // Enrich metadata from iTunes / Deezer + LRCLIB so downloaded local file is studio-clean
-            val probeTrack = TrackEntity(
-                title = title,
-                artist = artist,
-                album = albumHint.ifBlank { "Single" },
-                year = yearHint,
-                trackNumber = trackNumberHint,
-                durationMs = stream.durationMs,
-                contentUri = Uri.fromFile(tempAudio).toString()
-            )
-            val bestCandidate = runCatching {
-                enrichmentRepository.searchTrackCandidates(probeTrack, "$artist $title").firstOrNull()
-            }.getOrNull()
-
-            val finalTitle = bestCandidate?.title?.ifBlank { title } ?: title
-            val finalArtist = bestCandidate?.artist?.ifBlank { artist } ?: artist
-            val finalAlbum = albumHint.takeIf { it.isNotBlank() && it != "YouTube Audio" }
-                ?: bestCandidate?.album?.ifBlank { "$finalArtist - Single" }
-                ?: "$finalArtist - Single"
-            val finalGenre = bestCandidate?.genre?.ifBlank { "Music" } ?: "Music"
-            val finalYear = yearHint.takeIf { it > 0 } ?: bestCandidate?.year ?: 0
-            val finalTrackNo = trackNumberHint.takeIf { it > 0 } ?: bestCandidate?.trackNumber ?: 0
-
-            val coverUrl = artworkHintUrl?.takeIf { it.isNotBlank() }
-                ?: bestCandidate?.artworkUrl?.takeIf { it.isNotBlank() }
-                ?: stream.thumbnailUrl.takeIf { it.isNotBlank() }
-            val coverBytes = coverUrl?.let { url ->
-                runCatching {
-                    val req = Request.Builder().url(url).header("User-Agent", UA_WEB).build()
-                    httpClient.newCall(req).execute().use { r ->
-                        if (r.isSuccessful) r.body?.bytes() else null
-                    }
-                }.getOrNull()
-            }
-
-            val fetchedLyrics = runCatching {
-                enrichmentRepository.fetchLyricsByMetadata(
-                    trackId = 0L,
-                    title = finalTitle,
-                    artist = finalArtist,
-                    album = finalAlbum,
-                    persistToDb = false
-                )
-            }.getOrNull()
-            val lyricsToEmbed = fetchedLyrics?.syncedLrc?.takeIf { it.isNotBlank() }
-                ?: fetchedLyrics?.plainLyrics?.takeIf { it.isNotBlank() }
-
-            // Embed MP4 / M4A tags + Cover Art + Lyrics via JAudioTagger before publishing to MediaStore
-            if (stream.extension == "m4a") {
-                onProgress(84, "Embedding tags, cover art & lyrics...")
-                runCatching {
-                    val audioFile = AudioFileIO.read(tempAudio)
-                    val tag = audioFile.tagOrCreateAndSetDefault
-                    tag.setField(FieldKey.TITLE, finalTitle)
-                    tag.setField(FieldKey.ARTIST, finalArtist)
-                    tag.setField(FieldKey.ALBUM, finalAlbum)
-                    tag.setField(FieldKey.ALBUM_ARTIST, finalArtist)
-                    tag.setField(FieldKey.GENRE, finalGenre)
-                    if (finalYear > 0) tag.setField(FieldKey.YEAR, finalYear.toString())
-                    if (finalTrackNo > 0) tag.setField(FieldKey.TRACK, finalTrackNo.toString())
-                    if (!lyricsToEmbed.isNullOrBlank()) {
-                        runCatching { tag.deleteField(FieldKey.LYRICS) }
-                        tag.setField(FieldKey.LYRICS, lyricsToEmbed)
-                    }
-                    if (coverBytes != null && coverBytes.isNotEmpty()) {
-                        val artTemp = File(tempDir, "art_${resolvedVideoId}.jpg")
-                        artTemp.writeBytes(coverBytes)
-                        val artwork = ArtworkFactory.createArtworkFromFile(artTemp)
-                        runCatching { tag.deleteArtworkField() }
-                        tag.setField(artwork)
-                        artTemp.delete()
-                    }
-                    audioFile.commit()
-                }
-            }
-
-            onProgress(90, "Saving to local Music/NeoPlayer folder...")
-            val cleanDisplayName = NeoSonicCurator.sanitizeAudioFileName(
-                artist = finalArtist,
-                title = finalTitle,
-                extension = stream.extension
-            )
-
-            val savedUriAndPath = publishAudioFileToPublicMusicFolder(
-                sourceTempFile = tempAudio,
-                displayName = cleanDisplayName,
-                mimeType = stream.mimeType,
-                title = finalTitle,
-                artist = finalArtist,
-                album = finalAlbum,
-                year = finalYear,
-                trackNumber = finalTrackNo,
-                durationMs = stream.durationMs
-            )
-            tempAudio.delete()
-
-            // Save local cached high-res artwork file as guaranteed artwork fallback
-            var localArtworkUri: String? = null
-            if (coverBytes != null && coverBytes.isNotEmpty()) {
-                val artDir = File(context.filesDir, "downloaded_covers").apply { mkdirs() }
-                val artFile = File(artDir, "dl_cover_${resolvedVideoId}.jpg")
-                artFile.writeBytes(coverBytes)
-                localArtworkUri = Uri.fromFile(artFile).toString()
-            }
-
-            onProgress(96, "Adding to Neo local library...")
-            mediaStoreScanner.scanDirectoriesAndMediaStore()
-
-            val insertedTrack = trackDao.getTrackByUri(savedUriAndPath.first.toString())
-                ?: trackDao.getAllTracksOnce().firstOrNull {
-                    it.currentFileName.equals(cleanDisplayName, ignoreCase = true) ||
-                        (it.title.equals(finalTitle, ignoreCase = true) &&
-                            it.artist.equals(finalArtist, ignoreCase = true))
-                }
-                ?: run {
-                    val mediaStoreId = runCatching { ContentUris.parseId(savedUriAndPath.first) }.getOrDefault(0L)
-                    val classify = NeoSonicCurator.classifyTrack(
-                        probeTrack.copy(title = finalTitle, artist = finalArtist, genre = finalGenre),
-                        lyrics = fetchedLyrics
+            onProgress(4, "Resolving verified audio stream...")
+            val stream: ResolvedAudioStream = run {
+                // 1. Direct pre-resolved stream hint if provided
+                val directVerified = directStreamHintUrl?.takeIf { it.isNotBlank() }?.let { dUrl ->
+                    verifyStreamPlayable(
+                        ResolvedAudioStream(
+                            videoId = videoIdOrNull.orEmpty().ifBlank { "direct_${title.hashCode()}" },
+                            streamUrl = dUrl,
+                            mimeType = "audio/mp4",
+                            extension = "m4a",
+                            bitrate = 320_000,
+                            contentLength = 0L,
+                            durationMs = 0L,
+                            userAgent = UA_WEB,
+                            title = title,
+                            author = artist,
+                            thumbnailUrl = artworkHintUrl.orEmpty()
+                        )
                     )
-                    val manualEntity = TrackEntity(
-                        mediaStoreId = mediaStoreId,
+                }
+                if (directVerified != null) return@run directVerified
+
+                // 2. Video ID resolution (tries YouTube multi-client + Piped/Invidious + JioSaavn 320k failover)
+                if (!videoIdOrNull.isNullOrBlank()) {
+                    resolveYouTubeAudioStream(videoIdOrNull, titleHint = title, artistHint = artist)
+                        ?.let { return@run it }
+                }
+
+                // 3. Search by Artist + Title across YouTube & JioSaavn 320k
+                val hits = searchYouTubeNoSignIn("$artist $title official audio", limit = 4)
+                for (hit in hits) {
+                    resolveYouTubeAudioStream(hit.videoId, titleHint = title, artistHint = artist)
+                        ?.let { return@run it }
+                }
+                searchJioSaavnBestStream("$artist $title")
+                    ?: error("Could not extract downloadable audio stream for \"$artist - $title\"")
+            }
+
+            onProgress(12, "Downloading audio...")
+            val safeFileId = abs("${stream.videoId}_${System.currentTimeMillis()}".hashCode())
+            val tempDir = File(context.cacheDir, "yt_downloads").apply { mkdirs() }
+            val tempAudio = File(tempDir, "dl_${safeFileId}.${stream.extension}")
+
+            try {
+                downloadStreamChunked(stream, tempAudio) { pct ->
+                    val mapped = 12 + ((pct * 64) / 100)
+                    onProgress(mapped.coerceIn(12, 76), "Downloading audio ($pct%)...")
+                }
+
+                if (!tempAudio.exists() || tempAudio.length() < 8_192L) {
+                    error("Downloaded audio stream was incomplete (${tempAudio.length()} bytes)")
+                }
+
+                onProgress(80, "Fetching 600px artwork & embedded lyrics...")
+                val probeTrack = TrackEntity(
+                    title = title,
+                    artist = artist,
+                    album = albumHint.ifBlank { "Single" },
+                    year = yearHint,
+                    trackNumber = trackNumberHint,
+                    durationMs = stream.durationMs,
+                    contentUri = Uri.fromFile(tempAudio).toString()
+                )
+                val bestCandidate = runCatching {
+                    enrichmentRepository.searchTrackCandidates(probeTrack, "$artist $title").firstOrNull()
+                }.getOrNull()
+
+                val finalTitle = bestCandidate?.title?.ifBlank { title } ?: title
+                val finalArtist = bestCandidate?.artist?.ifBlank { artist } ?: artist
+                val finalAlbum = albumHint.takeIf {
+                    it.isNotBlank() && it != "YouTube Audio" && it != "YouTube Music"
+                } ?: bestCandidate?.album?.ifBlank { "$finalArtist - Single" } ?: "$finalArtist - Single"
+                val finalGenre = bestCandidate?.genre?.ifBlank { "Music" } ?: "Music"
+                val finalYear = yearHint.takeIf { it > 0 } ?: bestCandidate?.year ?: 0
+                val finalTrackNo = trackNumberHint.takeIf { it > 0 } ?: bestCandidate?.trackNumber ?: 0
+
+                val coverUrl = bestCandidate?.artworkUrl?.takeIf { it.isNotBlank() }
+                    ?: artworkHintUrl?.takeIf { it.isNotBlank() }
+                    ?: stream.thumbnailUrl.takeIf { it.isNotBlank() }
+                val coverBytes = coverUrl?.let { url ->
+                    runCatching {
+                        val req = Request.Builder().url(url).header("User-Agent", UA_WEB).build()
+                        httpClient.newCall(req).execute().use { r ->
+                            if (r.isSuccessful) r.body?.bytes() else null
+                        }
+                    }.getOrNull()
+                }
+
+                val fetchedLyrics = runCatching {
+                    enrichmentRepository.fetchLyricsByMetadata(
+                        trackId = 0L,
                         title = finalTitle,
                         artist = finalArtist,
                         album = finalAlbum,
-                        albumArtist = finalArtist,
-                        genre = finalGenre,
-                        year = finalYear,
-                        trackNumber = finalTrackNo,
-                        durationMs = stream.durationMs,
-                        contentUri = savedUriAndPath.first.toString(),
-                        filePath = savedUriAndPath.second,
-                        originalFileName = cleanDisplayName,
-                        currentFileName = cleanDisplayName,
-                        artworkUri = localArtworkUri,
-                        mimeType = stream.mimeType,
-                        moodTag = classify.moodTag,
-                        situationTag = classify.situationTag
+                        persistToDb = false
                     )
-                    trackDao.insertTracks(listOf(manualEntity))
-                    mediaStoreScanner.rebuildAlbumsAndArtists()
-                    trackDao.getTrackByUri(savedUriAndPath.first.toString()) ?: manualEntity
+                }.getOrNull()
+                val lyricsToEmbed = fetchedLyrics?.syncedLrc?.takeIf { it.isNotBlank() }
+                    ?: fetchedLyrics?.plainLyrics?.takeIf { it.isNotBlank() }
+
+                // Embed MP4 / M4A tags + Cover Art + Lyrics via JAudioTagger before saving to local storage
+                if (stream.extension == "m4a") {
+                    onProgress(86, "Embedding tags, cover art & lyrics...")
+                    runCatching {
+                        val audioFile = AudioFileIO.read(tempAudio)
+                        val tag = audioFile.tagOrCreateAndSetDefault
+                        tag.setField(FieldKey.TITLE, finalTitle)
+                        tag.setField(FieldKey.ARTIST, finalArtist)
+                        tag.setField(FieldKey.ALBUM, finalAlbum)
+                        tag.setField(FieldKey.ALBUM_ARTIST, finalArtist)
+                        tag.setField(FieldKey.GENRE, finalGenre)
+                        if (finalYear > 0) tag.setField(FieldKey.YEAR, finalYear.toString())
+                        if (finalTrackNo > 0) tag.setField(FieldKey.TRACK, finalTrackNo.toString())
+                        if (!lyricsToEmbed.isNullOrBlank()) {
+                            runCatching { tag.deleteField(FieldKey.LYRICS) }
+                            tag.setField(FieldKey.LYRICS, lyricsToEmbed)
+                        }
+                        if (coverBytes != null && coverBytes.isNotEmpty()) {
+                            val artTemp = File(tempDir, "art_${safeFileId}.jpg")
+                            artTemp.writeBytes(coverBytes)
+                            val artwork = ArtworkFactory.createArtworkFromFile(artTemp)
+                            runCatching { tag.deleteArtworkField() }
+                            tag.setField(artwork)
+                            artTemp.delete()
+                        }
+                        audioFile.commit()
+                    }
                 }
 
-            // Ensure artwork & lyrics are linked in Room DB
-            val finalEntity = if (insertedTrack.artworkUri.isNullOrBlank() && localArtworkUri != null) {
-                val withArt = insertedTrack.copy(artworkUri = localArtworkUri)
-                trackDao.updateTrack(withArt)
-                mediaStoreScanner.rebuildAlbumsAndArtists()
-                withArt
-            } else {
-                insertedTrack
-            }
-
-            if (fetchedLyrics != null && finalEntity.id > 0L) {
-                lyricsDao.upsertLyrics(
-                    LyricsEntity(
-                        trackId = finalEntity.id,
-                        plainLyrics = fetchedLyrics.plainLyrics,
-                        syncedLrc = fetchedLyrics.syncedLrc,
-                        source = "Embedded + LRCLIB"
-                    )
+                onProgress(92, "Saving to local Music/NeoPlayer folder...")
+                val cleanDisplayName = NeoSonicCurator.sanitizeAudioFileName(
+                    artist = finalArtist,
+                    title = finalTitle,
+                    extension = stream.extension
                 )
-            }
 
-            onProgress(100, "Saved to Music/NeoPlayer/$cleanDisplayName")
-            finalEntity
+                val (savedUri, savedPath) = publishAudioFileToPublicMusicFolder(
+                    sourceTempFile = tempAudio,
+                    displayName = cleanDisplayName,
+                    mimeType = stream.mimeType,
+                    extension = stream.extension,
+                    title = finalTitle,
+                    artist = finalArtist,
+                    album = finalAlbum,
+                    year = finalYear,
+                    trackNumber = finalTrackNo,
+                    durationMs = stream.durationMs
+                )
+
+                // Save local cached high-res artwork file as guaranteed artwork fallback
+                var localArtworkUri: String? = null
+                if (coverBytes != null && coverBytes.isNotEmpty()) {
+                    val artDir = File(context.filesDir, "downloaded_covers").apply { mkdirs() }
+                    val artFile = File(artDir, "dl_cover_${safeFileId}.jpg")
+                    artFile.writeBytes(coverBytes)
+                    localArtworkUri = Uri.fromFile(artFile).toString()
+                }
+
+                onProgress(97, "Indexing in Neo local library...")
+                runCatching { mediaStoreScanner.scanDirectoriesAndMediaStore() }
+
+                val insertedTrack = trackDao.getTrackByUri(savedUri.toString())
+                    ?: trackDao.getAllTracksOnce().firstOrNull {
+                        it.currentFileName.equals(cleanDisplayName, ignoreCase = true) ||
+                            (it.title.equals(finalTitle, ignoreCase = true) &&
+                                it.artist.equals(finalArtist, ignoreCase = true))
+                    }
+                    ?: run {
+                        val mediaStoreId = runCatching { ContentUris.parseId(savedUri) }.getOrDefault(0L)
+                        val classify = NeoSonicCurator.classifyTrack(
+                            probeTrack.copy(title = finalTitle, artist = finalArtist, genre = finalGenre),
+                            lyrics = fetchedLyrics
+                        )
+                        val manualEntity = TrackEntity(
+                            mediaStoreId = mediaStoreId,
+                            title = finalTitle,
+                            artist = finalArtist,
+                            album = finalAlbum,
+                            albumArtist = finalArtist,
+                            genre = finalGenre,
+                            year = finalYear,
+                            trackNumber = finalTrackNo,
+                            durationMs = stream.durationMs.takeIf { it > 0L } ?: (bestCandidate?.durationMs ?: 0L),
+                            contentUri = savedUri.toString(),
+                            filePath = savedPath,
+                            originalFileName = cleanDisplayName,
+                            currentFileName = cleanDisplayName,
+                            artworkUri = localArtworkUri,
+                            mimeType = stream.mimeType,
+                            moodTag = classify.moodTag,
+                            situationTag = classify.situationTag
+                        )
+                        trackDao.insertTracks(listOf(manualEntity))
+                        mediaStoreScanner.rebuildAlbumsAndArtists()
+                        trackDao.getTrackByUri(savedUri.toString())
+                            ?: trackDao.getAllTracksOnce().firstOrNull {
+                                it.title.equals(finalTitle, ignoreCase = true) &&
+                                    it.artist.equals(finalArtist, ignoreCase = true)
+                            }
+                            ?: manualEntity
+                    }
+
+                val finalEntity = if (insertedTrack.artworkUri.isNullOrBlank() && localArtworkUri != null) {
+                    val withArt = insertedTrack.copy(artworkUri = localArtworkUri)
+                    trackDao.updateTrack(withArt)
+                    mediaStoreScanner.rebuildAlbumsAndArtists()
+                    withArt
+                } else {
+                    insertedTrack
+                }
+
+                if (fetchedLyrics != null && finalEntity.id > 0L) {
+                    lyricsDao.upsertLyrics(
+                        LyricsEntity(
+                            trackId = finalEntity.id,
+                            plainLyrics = fetchedLyrics.plainLyrics,
+                            syncedLrc = fetchedLyrics.syncedLrc,
+                            source = "Embedded + LRCLIB"
+                        )
+                    )
+                }
+
+                onProgress(100, "Saved to Music/NeoPlayer/$cleanDisplayName")
+                finalEntity
+            } finally {
+                runCatching { tempAudio.delete() }
+            }
         }
     }
 
+    /**
+     * ALWAYS uses 2 MB ranged chunks on `googlevideo.com` (even for 2–4 MB songs!) so YouTube CDN
+     * never throttles or resets the connection.
+     */
     private fun downloadStreamChunked(
         stream: ResolvedAudioStream,
         destFile: File,
         onPercent: (Int) -> Unit
     ) {
-        val totalLen = stream.contentLength
+        val isGoogleVideo = stream.streamUrl.contains("googlevideo.com", ignoreCase = true)
         FileOutputStream(destFile).use { out ->
-            if (totalLen > CHUNK_SIZE_BYTES && stream.streamUrl.contains("googlevideo.com")) {
+            if (isGoogleVideo) {
+                val cleanBase = stream.streamUrl.replace(Regex("""([?&])range=[0-9-]+(&?)""")) { m ->
+                    if (m.groupValues[1] == "?" && m.groupValues[2] == "&") "?"
+                    else if (m.groupValues[2] == "&") "&"
+                    else ""
+                }
+                var totalLen = stream.contentLength
                 var downloaded = 0L
-                while (downloaded < totalLen) {
-                    val end = (downloaded + CHUNK_SIZE_BYTES - 1L).coerceAtMost(totalLen - 1L)
-                    val sep = if (stream.streamUrl.contains("?")) "&" else "?"
-                    val rangedUrl = "${stream.streamUrl}${sep}range=$downloaded-$end"
+
+                while (true) {
+                    val end = if (totalLen > 0L) {
+                        min(downloaded + GOOGLEVIDEO_DL_CHUNK_BYTES - 1L, totalLen - 1L)
+                    } else {
+                        downloaded + GOOGLEVIDEO_DL_CHUNK_BYTES - 1L
+                    }
+                    val sep = if (cleanBase.contains("?")) "&" else "?"
+                    val rangedUrl = "${cleanBase}${sep}range=$downloaded-$end"
                     val req = Request.Builder()
                         .url(rangedUrl)
                         .header("User-Agent", stream.userAgent)
+                        .header("Accept", "*/*")
                         .build()
+
+                    var bytesInThisChunk = 0L
                     httpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) error("Chunk HTTP ${resp.code}")
+                        if (!resp.isSuccessful) error("YouTube CDN HTTP ${resp.code}")
+                        val cr = resp.header("Content-Range")
+                        if (totalLen <= 0L && cr != null && cr.contains("/")) {
+                            cr.substringAfterLast('/').trim().toLongOrNull()
+                                ?.takeIf { it > 0L }
+                                ?.let { totalLen = it }
+                        }
                         val body = resp.body ?: error("Empty chunk body")
                         body.byteStream().use { input ->
                             val buf = ByteArray(32 * 1024)
@@ -986,20 +1525,28 @@ class YouTubeAudioRepository(
                             while (input.read(buf).also { read = it } != -1) {
                                 out.write(buf, 0, read)
                                 downloaded += read
-                                onPercent(((downloaded * 100L) / totalLen).toInt().coerceIn(0, 100))
+                                bytesInThisChunk += read
+                                if (totalLen > 0L) {
+                                    onPercent(((downloaded * 100L) / totalLen).toInt().coerceIn(1, 100))
+                                }
                             }
                         }
                     }
+
+                    if (bytesInThisChunk <= 0L) break
+                    if (totalLen > 0L && downloaded >= totalLen) break
+                    if (totalLen <= 0L && bytesInThisChunk < GOOGLEVIDEO_DL_CHUNK_BYTES) break
                 }
             } else {
                 val req = Request.Builder()
                     .url(stream.streamUrl)
                     .header("User-Agent", stream.userAgent)
+                    .header("Accept", "*/*")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("Download HTTP ${resp.code}")
                     val body = resp.body ?: error("Empty response body")
-                    val expected = body.contentLength().takeIf { it > 0L } ?: totalLen
+                    val expected = body.contentLength().takeIf { it > 0L } ?: stream.contentLength
                     var downloaded = 0L
                     body.byteStream().use { input ->
                         val buf = ByteArray(32 * 1024)
@@ -1008,7 +1555,7 @@ class YouTubeAudioRepository(
                             out.write(buf, 0, read)
                             downloaded += read
                             if (expected > 0L) {
-                                onPercent(((downloaded * 100L) / expected).toInt().coerceIn(0, 100))
+                                onPercent(((downloaded * 100L) / expected).toInt().coerceIn(1, 100))
                             }
                         }
                     }
@@ -1017,10 +1564,17 @@ class YouTubeAudioRepository(
         }
     }
 
+    /**
+     * Multi-tier Android 8–16 local storage publisher:
+     * 1. Android 10+ MediaStore.Audio.Media (`Music/NeoPlayer/`) for standard audio containers (`.m4a`, `.mp3`).
+     * 2. Android 10+ MediaStore.Downloads (`Download/NeoPlayer/`) if OEM MediaStore.Audio rejects `.webm` MIME.
+     * 3. App-accessible Music directory fallback (`getExternalFilesDir(MUSIC)/NeoPlayer/`) so saving NEVER fails!
+     */
     private suspend fun publishAudioFileToPublicMusicFolder(
         sourceTempFile: File,
         displayName: String,
         mimeType: String,
+        extension: String,
         title: String,
         artist: String,
         album: String,
@@ -1029,42 +1583,105 @@ class YouTubeAudioRepository(
         durationMs: Long
     ): Pair<Uri, String> {
         val resolver = context.contentResolver
+        val fileBytes = sourceTempFile.length()
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = "${Environment.DIRECTORY_MUSIC}/NeoPlayer"
-            val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
-                put(MediaStore.Audio.Media.TITLE, title)
-                put(MediaStore.Audio.Media.ARTIST, artist)
-                put(MediaStore.Audio.Media.ALBUM, album)
-                if (year > 0) put(MediaStore.Audio.Media.YEAR, year)
-                if (trackNumber > 0) put(MediaStore.Audio.Media.TRACK, trackNumber)
-                if (durationMs > 0L) put(MediaStore.Audio.Media.DURATION, durationMs)
-                put(MediaStore.Audio.Media.IS_MUSIC, 1)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            // Tier A: Public Music/NeoPlayer via MediaStore.Audio.Media (for m4a / mp3 / ogg / flac)
+            val safeAudioMime = when (extension.lowercase(Locale.ROOT)) {
+                "m4a", "mp4" -> "audio/mp4"
+                "mp3" -> "audio/mpeg"
+                "flac" -> "audio/flac"
+                "ogg", "opus" -> "audio/ogg"
+                else -> null
             }
-            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val itemUri = resolver.insert(collection, values)
-                ?: error("Unable to create local file in Music/NeoPlayer")
-            resolver.openOutputStream(itemUri)?.use { out ->
-                sourceTempFile.inputStream().use { it.copyTo(out) }
-            } ?: error("Unable to open output stream for $displayName")
 
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Audio.Media.IS_PENDING, 0)
+            if (safeAudioMime != null) {
+                val mediaStoreSaved = runCatching {
+                    val relativePath = "${Environment.DIRECTORY_MUSIC}/NeoPlayer"
+                    // Remove any existing row with the exact same display name owned by our app so re-downloads succeed cleanly
+                    runCatching {
+                        resolver.delete(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                            arrayOf(displayName)
+                        )
+                    }
+                    val uniqueName = displayName
+                    val values = ContentValues().apply {
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, uniqueName)
+                        put(MediaStore.Audio.Media.MIME_TYPE, safeAudioMime)
+                        put(MediaStore.Audio.Media.TITLE, title)
+                        put(MediaStore.Audio.Media.ARTIST, artist)
+                        put(MediaStore.Audio.Media.ALBUM, album)
+                        if (year > 0) put(MediaStore.Audio.Media.YEAR, year)
+                        if (trackNumber > 0) put(MediaStore.Audio.Media.TRACK, trackNumber)
+                        if (durationMs > 0L) put(MediaStore.Audio.Media.DURATION, durationMs)
+                        if (fileBytes > 0L) put(MediaStore.Audio.Media.SIZE, fileBytes)
+                        put(MediaStore.Audio.Media.IS_MUSIC, 1)
+                        put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
+                        put(MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    val itemUri = resolver.insert(collection, values)
+                        ?: run {
+                            // Deduplicate filename if another app owns a file with the same name
+                            val altName = displayName.substringBeforeLast('.') +
+                                " (${System.currentTimeMillis() % 1000})." +
+                                displayName.substringAfterLast('.')
+                            values.put(MediaStore.Audio.Media.DISPLAY_NAME, altName)
+                            resolver.insert(collection, values)
+                        } ?: error("MediaStore.Audio insert returned null")
+
+                    resolver.openOutputStream(itemUri)?.use { out ->
+                        sourceTempFile.inputStream().use { it.copyTo(out) }
+                    } ?: error("MediaStore.Audio openOutputStream returned null")
+
+                    val publishValues = ContentValues().apply {
+                        put(MediaStore.Audio.Media.IS_PENDING, 0)
+                    }
+                    resolver.update(itemUri, publishValues, null, null)
+                    itemUri to "/storage/emulated/0/$relativePath/$uniqueName"
+                }.getOrNull()
+
+                if (mediaStoreSaved != null) return mediaStoreSaved
             }
-            resolver.update(itemUri, publishValues, null, null)
-            val approxPath = "/storage/emulated/0/$relativePath/$displayName"
-            return itemUri to approxPath
-        } else {
+
+            // Tier B: Public Download/NeoPlayer via MediaStore.Downloads (accepts ALL extensions including .webm!)
+            val downloadsSaved = runCatching {
+                val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/NeoPlayer"
+                val dlValues = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val dlCollection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val dlUri = resolver.insert(dlCollection, dlValues)
+                    ?: error("MediaStore.Downloads insert returned null")
+                resolver.openOutputStream(dlUri)?.use { out ->
+                    sourceTempFile.inputStream().use { it.copyTo(out) }
+                } ?: error("MediaStore.Downloads openOutputStream returned null")
+                val publish = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                resolver.update(dlUri, publish, null, null)
+                dlUri to "/storage/emulated/0/$relativePath/$displayName"
+            }.getOrNull()
+
+            if (downloadsSaved != null) return downloadsSaved
+        }
+
+        // Tier C: Direct Music folder (< Android 10) or App External Music folder fallback
+        val targetDir = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             @Suppress("DEPRECATION")
-            val musicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-            val neoDir = File(musicRoot, "NeoPlayer").apply { mkdirs() }
-            val destFile = File(neoDir, displayName)
-            sourceTempFile.copyTo(destFile, overwrite = true)
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "NeoPlayer")
+        } else {
+            File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir, "NeoPlayer")
+        }.apply { mkdirs() }
 
-            val scannedUri = suspendCancellableCoroutine<Uri?> { cont ->
+        val destFile = File(targetDir, displayName)
+        sourceTempFile.copyTo(destFile, overwrite = true)
+
+        val scannedUri = runCatching {
+            suspendCancellableCoroutine<Uri?> { cont ->
                 MediaScannerConnection.scanFile(
                     context,
                     arrayOf(destFile.absolutePath),
@@ -1073,8 +1690,9 @@ class YouTubeAudioRepository(
                     if (cont.isActive) cont.resume(uri)
                 }
             }
-            return (scannedUri ?: Uri.fromFile(destFile)) to destFile.absolutePath
-        }
+        }.getOrNull()
+
+        return (scannedUri ?: Uri.fromFile(destFile)) to destFile.absolutePath
     }
 
     private fun extractRunsOrSimpleText(element: JsonElement?): String? {

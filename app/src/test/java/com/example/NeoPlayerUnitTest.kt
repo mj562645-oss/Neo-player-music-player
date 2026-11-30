@@ -200,5 +200,18 @@ class NeoPlayerUnitTest {
         )
         assertEquals("Frank Ocean", topicArtist)
         assertEquals("Nights", topicTitle)
+
+        assertEquals(
+            YouTubeAudioRepository.UA_ANDROID_VR,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://rr2---sn-abc.googlevideo.com/videoplayback?c=ANDROID_VR&itag=140")
+        )
+        assertEquals(
+            YouTubeAudioRepository.UA_IOS,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://rr2---sn-abc.googlevideo.com/videoplayback?c=IOS&itag=140")
+        )
+        assertEquals(
+            YouTubeAudioRepository.UA_WEB,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/123/song_320.mp4")
+        )
     }
 }

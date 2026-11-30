@@ -63,5 +63,18 @@ class ExampleRobolectricTest {
     val item = track.toMediaItem()
     assertNotNull(item.mediaMetadata.artworkUri)
     assertEquals("neoart://track/42", item.mediaMetadata.artworkUri.toString())
+
+    val streamTrack = TrackEntity(
+      id = -10_042L,
+      title = "City Boys",
+      artist = "Burna Boy",
+      album = "I Told Them...",
+      contentUri = "https://aac.saavncdn.com/123/stream_320.mp4",
+      artworkUri = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      mimeType = "audio/mp4"
+    )
+    val streamItem = streamTrack.toMediaItem()
+    assertEquals("https://aac.saavncdn.com/123/stream_320.mp4", streamItem.localConfiguration?.uri?.toString())
+    assertEquals("https://aac.saavncdn.com/123/stream_320.mp4", streamItem.requestMetadata.mediaUri?.toString())
   }
 }

@@ -240,7 +240,12 @@ fun MainAppShell(
     LaunchedEffect(Unit) {
         libraryViewModel.events.collect { event ->
             when (event) {
-                is LibraryUiEvent.Message -> snackbarHostState.showSnackbar(event.text)
+                is LibraryUiEvent.Message -> {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(event.text)
+                    }
+                }
                 is LibraryUiEvent.ExportReady -> {
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", event.file)
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {

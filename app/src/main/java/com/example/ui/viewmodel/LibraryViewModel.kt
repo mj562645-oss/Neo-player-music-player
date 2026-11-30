@@ -203,7 +203,7 @@ class LibraryViewModel(
     private val _activeDownloads = MutableStateFlow<Map<String, DownloadProgressItem>>(emptyMap())
     val activeDownloads: StateFlow<Map<String, DownloadProgressItem>> = _activeDownloads.asStateFlow()
 
-    private val _events = MutableSharedFlow<LibraryUiEvent>()
+    private val _events = MutableSharedFlow<LibraryUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
 
     fun observeTracksForAlbum(albumTitle: String): Flow<List<TrackEntity>> =
@@ -771,8 +771,8 @@ class LibraryViewModel(
         }
         viewModelScope.launch {
             _isResolvingOnlineStream.value = true
-            _events.emit(
-                LibraryUiEvent.Message("Loading sign-in-free stream for \"${remoteTrack.title}\"...")
+            _events.tryEmit(
+                LibraryUiEvent.Message("Loading stream for \"${remoteTrack.title}\"...")
             )
             val streamTrack = youTubeRepo.resolveStreamableTrackForSong(
                 title = remoteTrack.title,
@@ -786,7 +786,7 @@ class LibraryViewModel(
             if (streamTrack != null) {
                 onReadyToPlay(listOf(streamTrack), 0)
             } else {
-                _events.emit(LibraryUiEvent.Message("Could not resolve stream for \"${remoteTrack.title}\""))
+                _events.tryEmit(LibraryUiEvent.Message("Could not resolve stream for \"${remoteTrack.title}\""))
             }
         }
     }
@@ -798,7 +798,7 @@ class LibraryViewModel(
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             _isResolvingOnlineStream.value = true
-            _events.emit(LibraryUiEvent.Message("Preparing release playback..."))
+            _events.tryEmit(LibraryUiEvent.Message("Preparing release playback..."))
             val playable = mutableListOf<TrackEntity>()
             for (item in tracks.take(15)) {
                 val local = item.localTrack
@@ -815,8 +815,7 @@ class LibraryViewModel(
                     )
                     if (resolved != null) {
                         playable.add(resolved)
-                        // Start playback immediately once first song is ready if only 1 needed, or continue building queue
-                        if (playable.size == 1 && tracks.size > 4) {
+                        if (playable.size == 1 && tracks.size > 1) {
                             onReadyToPlay(playable.toList(), 0)
                         }
                     }
@@ -826,7 +825,7 @@ class LibraryViewModel(
             if (playable.isNotEmpty()) {
                 onReadyToPlay(playable, 0)
             } else {
-                _events.emit(LibraryUiEvent.Message("Unable to stream tracks from this release right now"))
+                _events.tryEmit(LibraryUiEvent.Message("Unable to stream tracks from this release right now"))
             }
         }
     }
@@ -964,23 +963,13 @@ class LibraryViewModel(
             }
 
             _isResolvingOnlineStream.value = true
-            _events.emit(LibraryUiEvent.Message("Streaming \"${item.title}\" (YouTube · No Sign-In)..."))
-            val stream = youTubeRepo.resolveYouTubeAudioStream(item.videoId)
+            _events.tryEmit(LibraryUiEvent.Message("Starting stream for \"${item.title}\"..."))
+            val playableTrack = youTubeRepo.resolvePlayableTrackForItem(item)
             _isResolvingOnlineStream.value = false
-            if (stream != null) {
-                val transient = TrackEntity(
-                    id = item.transientTrackId(),
-                    title = item.title,
-                    artist = item.artist,
-                    album = item.album,
-                    durationMs = stream.durationMs.takeIf { it > 0L } ?: item.durationMs,
-                    contentUri = stream.streamUrl,
-                    artworkUri = item.thumbnailUrl,
-                    mimeType = stream.mimeType
-                )
-                onReadyToPlay(transient)
+            if (playableTrack != null) {
+                onReadyToPlay(playableTrack)
             } else {
-                _events.emit(LibraryUiEvent.Message("Unable to extract stream for \"${item.title}\""))
+                _events.tryEmit(LibraryUiEvent.Message("Could not load stream for \"${item.title}\" — check internet connection"))
             }
         }
     }
@@ -1004,7 +993,8 @@ class LibraryViewModel(
                 title = item.title,
                 artist = item.artist,
                 albumHint = item.album,
-                artworkHintUrl = item.thumbnailUrl
+                artworkHintUrl = item.thumbnailUrl,
+                directStreamHintUrl = item.directStreamUrl
             ) { pct, msg ->
                 updateDownloadState(
                     DownloadProgressItem(

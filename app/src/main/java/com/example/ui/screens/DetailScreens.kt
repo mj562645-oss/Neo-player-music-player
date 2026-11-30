@@ -818,6 +818,8 @@ fun CollectionDetailScreen(
                                     val sub = when {
                                         dlState != null && !dlState.isCompleted && !dlState.isFailed ->
                                             "${dlState.statusMessage} (${dlState.progressPercent}%)"
+                                        dlState?.isFailed == true ->
+                                            "Retry · ${dlState.statusMessage}"
                                         isSavedLocally -> "Saved in Local Files"
                                         rTrack.durationMs > 0L -> LrcParser.formatTimestamp(rTrack.durationMs)
                                         else -> "Tap to stream · YouTube No Sign-In"
@@ -825,7 +827,11 @@ fun CollectionDetailScreen(
                                     Text(
                                         text = sub,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSavedLocally) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = when {
+                                            isSavedLocally -> Color(0xFF30D158)
+                                            dlState?.isFailed == true -> neo.palette.accent
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -952,6 +958,7 @@ fun YouTubeSongActionRow(
             )
             val detail = when {
                 isDownloading -> "${downloadState?.statusMessage.orEmpty()} (${downloadState?.progressPercent ?: 0}%)"
+                downloadState?.isFailed == true -> "Retry · ${downloadState.statusMessage}"
                 isDone -> "${item.artist} · Saved in Local Files"
                 item.durationMs > 0L -> "${item.artist} · ${LrcParser.formatTimestamp(item.durationMs)} · ${item.sourceLabel}"
                 else -> "${item.artist} · ${item.sourceLabel}"
@@ -959,7 +966,11 @@ fun YouTubeSongActionRow(
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isDone) Color(0xFF30D158) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = when {
+                    isDone -> Color(0xFF30D158)
+                    downloadState?.isFailed == true -> neo.palette.accent
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
