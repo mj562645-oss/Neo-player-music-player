@@ -1,47 +1,80 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.LyricsEntity
@@ -49,15 +82,24 @@ import com.example.data.local.TrackEntity
 import com.example.data.media.LrcLibResponse
 import com.example.data.media.LrcLine
 import com.example.data.media.LrcParser
+import com.example.playback.PlaybackUiState
+import com.example.ui.components.FluidTrackSlider
+import com.example.ui.components.NeoAlbumArtwork
+import com.example.ui.components.NeoStudioIcons
+import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
+import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LyricsSheet(
     track: TrackEntity?,
+    playbackState: PlaybackUiState,
+    showRemainingTime: Boolean = true,
     lyrics: LyricsEntity?,
     parsedLines: List<LrcLine>,
     positionMs: Long,
@@ -65,13 +107,25 @@ fun LyricsSheet(
     searchResults: List<LrcLibResponse>,
     onDismiss: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onTogglePlayPause: () -> Unit = {},
+    onPrevious: () -> Unit = {},
+    onNext: () -> Unit = {},
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    onToggleLike: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
+    onOpenTrackOptions: () -> Unit = {},
     onAutoFetchLrcLib: () -> Unit,
     onSearchLrcLib: (String) -> Unit,
     onApplyCandidate: (LrcLibResponse) -> Unit,
     onSaveManualLyrics: (String, String) -> Unit
 ) {
+    BackHandler(onBack = onDismiss)
+
     val neo = LocalNeoTheme.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
 
     var showSearch by remember { mutableStateOf(false) }
@@ -82,221 +136,618 @@ fun LyricsSheet(
     var editSynced by remember(lyrics) { mutableStateOf(lyrics?.syncedLrc.orEmpty()) }
     var editPlain by remember(lyrics) { mutableStateOf(lyrics?.plainLyrics.orEmpty()) }
 
+    val lrcImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val content = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            if (content.isNotBlank()) {
+                if (content.contains("[0")) {
+                    onSaveManualLyrics(lyrics?.plainLyrics.orEmpty(), content)
+                } else {
+                    onSaveManualLyrics(content, lyrics?.syncedLrc.orEmpty())
+                }
+            }
+        }
+    }
+
     val activeIndex = remember(parsedLines, positionMs) {
         LrcParser.findActiveIndex(parsedLines, positionMs)
     }
 
     LaunchedEffect(activeIndex) {
         if (activeIndex >= 0 && !showEditor && !showSearch) {
-            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+            listState.animateScrollToItem((activeIndex - 3).coerceAtLeast(0))
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val duration = playbackState.durationMs.coerceAtLeast(1L)
+    val currentFraction = if (isScrubbing) {
+        scrubFraction
+    } else {
+        (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    }
+    val displayPositionMs = if (isScrubbing) (scrubFraction * duration).toLong() else positionMs
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-bleed Chameleon Fluid Backdrop matching Now Playing
+        AmbientChromaticCanvas(
+            modifier = Modifier.fillMaxSize(),
+            artworkUri = track?.artworkUri,
+            forceNowPlayingArtwork = true
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.84f)
-                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Top Chrome Bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Synced Lyrics",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = track?.title ?: "No track active",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                GlassCircleIconButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Collapse Lyrics",
+                    onClick = onDismiss
+                )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidGlassButton(onClick = { showSearch = !showSearch; showEditor = false }) {
-                        Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("LRCLIB", fontSize = 12.sp)
-                    }
-                    LiquidGlassButton(onClick = { showEditor = !showEditor; showSearch = false }) {
-                        Icon(Icons.Filled.Edit, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Edit", fontSize = 12.sp)
-                    }
-                }
+                Text(
+                    text = "Synchronized Lyrics",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = Color.White.copy(alpha = 0.88f)
+                )
+
+                GlassCircleIconButton(
+                    icon = Icons.Filled.MoreHoriz,
+                    contentDescription = "Track Options",
+                    onClick = onOpenTrackOptions
+                )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
-            if (showSearch) {
+            // Centered Responsive Stage Column
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 780.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Compact Track Header Pill Card
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(shape = RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = { Text("Search LRCLIB") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
+                    NeoAlbumArtwork(
+                        artworkUri = track?.artworkUri,
+                        seed = "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
+                        modifier = Modifier.size(42.dp),
+                        cornerRadius = 10.dp
                     )
-                    Spacer(Modifier.width(8.dp))
-                    LiquidGlassButton(isPrimary = true, onClick = { onSearchLrcLib(searchQuery) }) {
-                        Text("Find", color = Color.White)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                if (isFetching) {
-                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = neo.palette.accent)
-                    }
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(searchResults) { _, item ->
-                            LiquidGlassCard(onClick = {
-                                onApplyCandidate(item)
-                                showSearch = false
-                            }) {
-                                Column {
-                                    Text(
-                                        text = "${item.trackName ?: "Unknown"} — ${item.artistName ?: ""}",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            append(item.albumName ?: "Single")
-                                            if (!item.syncedLyrics.isNullOrBlank()) append(" · Synced LRC")
-                                            else append(" · Plain")
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = neo.palette.accent
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (showEditor) {
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = editSynced,
-                        onValueChange = { editSynced = it },
-                        label = { Text("Synced LRC ([mm:ss.xx] line)") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = editPlain,
-                        onValueChange = { editPlain = it },
-                        label = { Text("Plain Lyrics") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showEditor = false }) { Text("Cancel") }
-                        Spacer(Modifier.width(8.dp))
-                        LiquidGlassButton(
-                            isPrimary = true,
-                            onClick = {
-                                onSaveManualLyrics(editPlain, editSynced)
-                                showEditor = false
-                            }
-                        ) {
-                            Text("Save Lyrics", color = Color.White)
-                        }
-                    }
-                }
-            } else if (parsedLines.isNotEmpty()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    itemsIndexed(parsedLines) { idx, line ->
-                        val isActive = idx == activeIndex
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isActive) neo.palette.accent.copy(alpha = 0.16f) else Color.Transparent
-                                )
-                                .clickable { onSeekTo(line.timeMs) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = LrcParser.formatTimestamp(line.timeMs),
-                                style = tabularNumericStyle(
-                                    11f,
-                                    if (isActive) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.width(46.dp)
-                            )
-                            Text(
-                                text = line.text,
-                                style = if (isActive) {
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = neo.palette.accent
-                                    )
-                                } else {
-                                    MaterialTheme.typography.bodyLarge.copy(
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            } else if (!lyrics?.plainLyrics.isNullOrBlank()) {
-                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    item {
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = lyrics?.plainLyrics.orEmpty(),
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
-                            modifier = Modifier.padding(vertical = 8.dp)
+                            text = track?.title ?: "No Track Selected",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (track != null) "${track.artist} · ${track.album}" else "Play a song to view synced lyrics",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    GlassCircleIconButton(
+                        icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = "Like Song",
+                        tint = if (track?.isFavourite == true) neo.palette.accent else Color.White.copy(alpha = 0.85f),
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                        onClick = onToggleLike
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    GlassCircleIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = "Close Lyrics",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                        onClick = onDismiss
+                    )
                 }
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center
+
+                // Main Frosted Chameleon Lyrics Stage Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .liquidGlass(shape = RoundedCornerShape(24.dp))
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.Lyrics,
-                            contentDescription = null,
-                            tint = neo.palette.accent,
-                            modifier = Modifier.size(48.dp)
+                    // Streamlined Lyrics Action Toolbar
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                showSearch -> "Search LRCLIB Synced Database"
+                                showEditor -> "Manual LRC & Lyrics Editor"
+                                parsedLines.isNotEmpty() -> "Synchronized LRC · Tap any line to seek"
+                                else -> "Lyrics Studio"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.60f),
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Text("No lyrics cached for this track", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(12.dp))
-                        LiquidGlassButton(isPrimary = true, onClick = onAutoFetchLrcLib) {
-                            if (isFetching) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp))
-                            } else {
-                                Icon(Icons.Filled.CloudDownload, null, tint = Color.White, modifier = Modifier.size(16.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LyricsToolbarPill(
+                                icon = Icons.Filled.CloudDownload,
+                                label = "Refresh",
+                                active = isFetching && !showSearch,
+                                onClick = {
+                                    showSearch = false
+                                    showEditor = false
+                                    onAutoFetchLrcLib()
+                                }
+                            )
+                            LyricsToolbarPill(
+                                icon = Icons.Filled.Search,
+                                label = "Matches",
+                                active = showSearch,
+                                onClick = {
+                                    showSearch = !showSearch
+                                    showEditor = false
+                                    if (showSearch && searchResults.isEmpty() && searchQuery.isNotBlank()) {
+                                        onSearchLrcLib(searchQuery)
+                                    }
+                                }
+                            )
+                            LyricsToolbarPill(
+                                icon = NeoStudioIcons.UploadArrow,
+                                label = "Import",
+                                active = false,
+                                onClick = { lrcImportLauncher.launch(arrayOf("*/*")) }
+                            )
+                            LyricsToolbarPill(
+                                icon = Icons.Filled.Edit,
+                                label = "Edit",
+                                active = showEditor,
+                                onClick = {
+                                    showEditor = !showEditor
+                                    showSearch = false
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Body Content: Search | Editor | Synced Lines | Plain | Empty
+                    when {
+                        showSearch -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text("Song title & artist...") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                LiquidGlassButton(isPrimary = true, onClick = { onSearchLrcLib(searchQuery) }) {
+                                    Text("Search", color = Color.White, fontSize = 12.sp)
+                                }
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text("Fetch Synced Lyrics from LRCLIB", color = Color.White)
+                            Spacer(Modifier.height(10.dp))
+                            if (isFetching) {
+                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = neo.palette.accent)
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    itemsIndexed(searchResults) { _, item ->
+                                        LiquidGlassCard(onClick = {
+                                            onApplyCandidate(item)
+                                            showSearch = false
+                                        }) {
+                                            Column {
+                                                Text(
+                                                    text = "${item.trackName ?: "Unknown"} — ${item.artistName ?: ""}",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                                )
+                                                Text(
+                                                    text = buildString {
+                                                        append(item.albumName ?: "Single")
+                                                        if (!item.syncedLyrics.isNullOrBlank()) append(" · Synced LRC")
+                                                        else append(" · Plain Lyrics")
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = neo.palette.accent
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        showEditor -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = editSynced,
+                                    onValueChange = { editSynced = it },
+                                    label = { Text("Synced LRC ([mm:ss.xx] line)") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = editPlain,
+                                    onValueChange = { editPlain = it },
+                                    label = { Text("Plain Lyrics") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(110.dp)
+                                )
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { showEditor = false }) { Text("Cancel") }
+                                    Spacer(Modifier.width(8.dp))
+                                    LiquidGlassButton(
+                                        isPrimary = true,
+                                        onClick = {
+                                            onSaveManualLyrics(editPlain, editSynced)
+                                            showEditor = false
+                                        }
+                                    ) {
+                                        Text("Save Lyrics", color = Color.White, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        parsedLines.isNotEmpty() -> {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(vertical = 32.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                0.08f to Color.Black,
+                                                0.90f to Color.Black,
+                                                1.0f to Color.Transparent
+                                            ),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                            ) {
+                                itemsIndexed(parsedLines) { idx, line ->
+                                    val isActive = idx == activeIndex
+                                    val dist = if (activeIndex >= 0) abs(idx - activeIndex) else 2
+                                    val lineAlpha = when {
+                                        isActive -> 1f
+                                        dist == 1 -> 0.56f
+                                        dist <= 3 -> 0.42f
+                                        else -> 0.26f
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSeekTo(line.timeMs)
+                                            }
+                                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = line.text.ifBlank { "♪" },
+                                            style = if (isActive) {
+                                                MaterialTheme.typography.headlineMedium.copy(
+                                                    fontSize = 24.sp,
+                                                    lineHeight = 31.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    shadow = Shadow(
+                                                        color = Color.White.copy(alpha = 0.36f),
+                                                        blurRadius = 18f
+                                                    )
+                                                )
+                                            } else {
+                                                MaterialTheme.typography.titleMedium.copy(
+                                                    fontSize = 17.5.sp,
+                                                    lineHeight = 24.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color.White.copy(alpha = lineAlpha)
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (isActive) {
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                text = LrcParser.formatTimestamp(line.timeMs),
+                                                style = tabularNumericStyle(11.5f, neo.palette.accent)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        !lyrics?.plainLyrics.isNullOrBlank() -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                contentPadding = PaddingValues(vertical = 16.dp)
+                            ) {
+                                item {
+                                    Text(
+                                        text = lyrics?.plainLyrics.orEmpty(),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 18.sp,
+                                            lineHeight = 30.sp,
+                                            color = Color.White.copy(alpha = 0.88f)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = NeoStudioIcons.LyricsQuote,
+                                        contentDescription = null,
+                                        tint = neo.palette.accent,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "No synced lyrics cached yet",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "Fetch time-synced LRC lines from LRCLIB or import a local .lrc file",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.65f)
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                    LiquidGlassButton(isPrimary = true, onClick = onAutoFetchLrcLib) {
+                                        if (isFetching) {
+                                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp))
+                                        } else {
+                                            Icon(Icons.Filled.CloudDownload, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Fetch Synced Lyrics", color = Color.White, fontSize = 12.5.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Frosted Transport Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(shape = RoundedCornerShape(22.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    FluidTrackSlider(
+                        value = currentFraction,
+                        onValueChange = {
+                            isScrubbing = true
+                            scrubFraction = it
+                        },
+                        onValueChangeFinished = {
+                            onSeekTo((scrubFraction * duration).toLong())
+                            isScrubbing = false
+                        },
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                        thumbColor = Color.White,
+                        trackHeight = 4.dp,
+                        thumbRadius = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = LrcParser.formatTimestamp(displayPositionMs),
+                            style = tabularNumericStyle(11f, Color.White.copy(alpha = 0.65f))
+                        )
+                        Text(
+                            text = if (showRemainingTime) {
+                                LrcParser.formatSignedRemaining(displayPositionMs, duration)
+                            } else {
+                                LrcParser.formatTimestamp(duration)
+                            },
+                            style = tabularNumericStyle(11f, Color.White.copy(alpha = 0.65f))
+                        )
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                NeoStudioIcons.SlidersHorizontal,
+                                contentDescription = "Equalizer",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                Icons.Filled.Shuffle,
+                                contentDescription = "Shuffle",
+                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        IconButton(onClick = onPrevious, modifier = Modifier.size(42.dp)) {
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .clickable(onClick = onTogglePlayPause),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                tint = Color(0xFF0A0C12),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+
+                        IconButton(onClick = onNext, modifier = Modifier.size(42.dp)) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                                    else Color.Transparent
+                                )
+                                .clickable(onClick = onCycleRepeat),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                contentDescription = "Repeat",
+                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Queue",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LyricsToolbarPill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val neo = LocalNeoTheme.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.28f))
+            .border(
+                1.dp,
+                if (active) neo.palette.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                RoundedCornerShape(50)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) neo.palette.accent else Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (active) neo.palette.accent else Color.White.copy(alpha = 0.90f)
+        )
     }
 }

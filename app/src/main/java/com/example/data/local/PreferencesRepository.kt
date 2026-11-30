@@ -48,6 +48,7 @@ data class UserPreferences(
     val volumeNormalization: Boolean = false,
     val showRemainingTime: Boolean = true,
     val playbackSpeed: Float = 1.0f,
+    val crossfadeSeconds: Int = 0,
     val seekStepSeconds: Int = 15,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = 0, // 0=Off, 1=All, 2=One
@@ -93,6 +94,7 @@ class PreferencesRepository(private val context: Context) {
         val VOL_NORM = booleanPreferencesKey("volume_normalization")
         val REMAINING_TIME = booleanPreferencesKey("show_remaining_time")
         val SPEED = floatPreferencesKey("playback_speed")
+        val CROSSFADE = intPreferencesKey("crossfade_seconds")
         val SEEK_STEP = intPreferencesKey("seek_step_seconds")
         val SHUFFLE = booleanPreferencesKey("shuffle_enabled")
         val REPEAT = intPreferencesKey("repeat_mode")
@@ -138,6 +140,7 @@ class PreferencesRepository(private val context: Context) {
             volumeNormalization = p[Keys.VOL_NORM] ?: false,
             showRemainingTime = p[Keys.REMAINING_TIME] ?: true,
             playbackSpeed = p[Keys.SPEED] ?: 1.0f,
+            crossfadeSeconds = p[Keys.CROSSFADE] ?: 0,
             seekStepSeconds = p[Keys.SEEK_STEP] ?: 15,
             shuffleEnabled = p[Keys.SHUFFLE] ?: false,
             repeatMode = p[Keys.REPEAT] ?: 0,
@@ -195,6 +198,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setVolumeNormalization(enabled: Boolean) = update { it[Keys.VOL_NORM] = enabled }
     suspend fun setShowRemainingTime(enabled: Boolean) = update { it[Keys.REMAINING_TIME] = enabled }
     suspend fun setPlaybackSpeed(speed: Float) = update { it[Keys.SPEED] = speed.coerceIn(0.5f, 2.5f) }
+    suspend fun setCrossfadeSeconds(sec: Int) = update { it[Keys.CROSSFADE] = sec.coerceIn(0, 12) }
     suspend fun setSeekStepSeconds(sec: Int) = update { it[Keys.SEEK_STEP] = sec }
     suspend fun setShuffleEnabled(enabled: Boolean) = update { it[Keys.SHUFFLE] = enabled }
     suspend fun setRepeatMode(mode: Int) = update { it[Keys.REPEAT] = mode.coerceIn(0, 2) }

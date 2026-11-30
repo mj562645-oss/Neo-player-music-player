@@ -4,15 +4,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -90,137 +91,143 @@ fun TrackMetadataSheet(
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.88f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Track Tag Editor",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canUndo) {
-                        LiquidGlassButton(onClick = { onUndo(track.id) }) {
-                            Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Track Tag Editor",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canUndo) {
+                            LiquidGlassButton(onClick = { onUndo(track.id) }) {
+                                Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Undo", fontSize = 12.sp)
+                            }
+                        }
+                        LiquidGlassButton(isPrimary = true, onClick = { onRequestEnrich(track) }) {
+                            if (isEnriching) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp))
+                            } else {
+                                Icon(Icons.Filled.AutoFixHigh, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
                             Spacer(Modifier.width(4.dp))
-                            Text("Undo", fontSize = 12.sp)
+                            Text("Auto-Enrich", color = Color.White, fontSize = 12.sp)
                         }
-                    }
-                    LiquidGlassButton(isPrimary = true, onClick = { onRequestEnrich(track) }) {
-                        if (isEnriching) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp))
-                        } else {
-                            Icon(Icons.Filled.AutoFixHigh, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text("Auto-Enrich", color = Color.White, fontSize = 12.sp)
                     }
                 }
-            }
 
-            if (enrichmentDiff != null && enrichmentDiff.trackId == track.id) {
-                LiquidGlassCard(highlightBorder = true) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Side-by-Side Enrichment Review (${enrichmentDiff.sourceLabel})",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = neo.palette.accent
-                        )
-                        DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
-                        DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
-                        DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
-                        DiffRow("Genre", track.genre, enrichmentDiff.suggestedGenre)
-                        if (!enrichmentDiff.suggestedSyncedLrc.isNullOrBlank()) {
-                            Text("• Synced LRC Lyrics included", style = MaterialTheme.typography.bodySmall, color = neo.palette.secondary)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = onDismissDiff) { Text("Discard") }
-                            Spacer(Modifier.width(8.dp))
-                            LiquidGlassButton(isPrimary = true, onClick = { onApplyEnrichDiff(enrichmentDiff) }) {
-                                Text("Apply All", color = Color.White, fontSize = 12.sp)
+                if (enrichmentDiff != null && enrichmentDiff.trackId == track.id) {
+                    LiquidGlassCard(highlightBorder = true) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Side-by-Side Enrichment Review (${enrichmentDiff.sourceLabel})",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = neo.palette.accent
+                            )
+                            DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
+                            DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
+                            DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
+                            DiffRow("Genre", track.genre, enrichmentDiff.suggestedGenre)
+                            if (!enrichmentDiff.suggestedSyncedLrc.isNullOrBlank()) {
+                                Text("• Synced LRC Lyrics included", style = MaterialTheme.typography.bodySmall, color = neo.palette.secondary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = onDismissDiff) { Text("Discard") }
+                                Spacer(Modifier.width(8.dp))
+                                LiquidGlassButton(isPrimary = true, onClick = { onApplyEnrichDiff(enrichmentDiff) }) {
+                                    Text("Apply All", color = Color.White, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NeoAlbumArtwork(
-                    artworkUri = artworkUri,
-                    seed = "${album}-${artist}",
-                    modifier = Modifier.size(84.dp),
-                    cornerRadius = 16.dp
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LiquidGlassButton(onClick = {
-                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) {
-                        Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pick Custom Cover Art", fontSize = 12.sp)
-                    }
-                    Text(
-                        text = "Writes ID3/Vorbis/MP4 tags via JAudioTagger",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeoAlbumArtwork(
+                        artworkUri = artworkUri,
+                        seed = "$album-$artist",
+                        modifier = Modifier.size(84.dp),
+                        cornerRadius = 16.dp
                     )
-                }
-            }
-
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, modifier = Modifier.fillMaxWidth())
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") }, modifier = Modifier.weight(0.6f))
-                OutlinedTextField(value = trackNum, onValueChange = { trackNum = it }, label = { Text("Track #") }, modifier = Modifier.weight(0.6f))
-            }
-
-            OutlinedTextField(
-                value = moodTag,
-                onValueChange = { moodTag = it },
-                label = { Text("Mood Tag (e.g. Late Night, Focus, Gym)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Spacer(Modifier.width(10.dp))
-                LiquidGlassButton(
-                    isPrimary = true,
-                    onClick = {
-                        onSave(
-                            TagEditRequest(
-                                trackId = track.id,
-                                title = title,
-                                artist = artist,
-                                album = album,
-                                albumArtist = albumArtist,
-                                genre = genre,
-                                year = year.toIntOrNull() ?: 0,
-                                trackNumber = trackNum.toIntOrNull() ?: 0,
-                                moodTag = moodTag,
-                                newArtworkUri = artworkUri
-                            )
+                    Spacer(Modifier.width(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LiquidGlassButton(onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) {
+                            Icon(Icons.Filled.Image, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pick Custom Cover Art", fontSize = 12.sp)
+                        }
+                        Text(
+                            text = "Writes ID3/Vorbis/MP4 tags via JAudioTagger",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, modifier = Modifier.fillMaxWidth())
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") }, modifier = Modifier.weight(0.6f))
+                    OutlinedTextField(value = trackNum, onValueChange = { trackNum = it }, label = { Text("Track #") }, modifier = Modifier.weight(0.6f))
+                }
+
+                OutlinedTextField(
+                    value = moodTag,
+                    onValueChange = { moodTag = it },
+                    label = { Text("Mood Tag (e.g. Late Night, Focus, Gym)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text("Save Embedded Tags", color = Color.White)
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(Modifier.width(10.dp))
+                    LiquidGlassButton(
+                        isPrimary = true,
+                        onClick = {
+                            onSave(
+                                TagEditRequest(
+                                    trackId = track.id,
+                                    title = title,
+                                    artist = artist,
+                                    album = album,
+                                    albumArtist = albumArtist,
+                                    genre = genre,
+                                    year = year.toIntOrNull() ?: 0,
+                                    trackNumber = trackNum.toIntOrNull() ?: 0,
+                                    moodTag = moodTag,
+                                    newArtworkUri = artworkUri
+                                )
+                            )
+                        }
+                    ) {
+                        Text("Save Embedded Tags", color = Color.White)
+                    }
                 }
             }
         }

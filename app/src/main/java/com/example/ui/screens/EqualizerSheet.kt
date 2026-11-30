@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,14 +12,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,6 +37,8 @@ import com.example.data.local.UserPreferences
 import com.example.playback.EqPreset
 import com.example.playback.EqPresets
 import com.example.playback.SleepTimerOption
+import com.example.ui.components.FluidTrackSlider
+import com.example.ui.components.NeoFluidSwitch
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
@@ -68,219 +70,218 @@ fun EqualizerSheet(
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.86f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column {
-                    Text(
-                        text = "Equalizer & Studio FX",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Hardware DSP + Playback Speed & Sleep Timer",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "Equalizer & Studio FX",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "Hardware DSP + Playback Speed & Sleep Timer",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    NeoFluidSwitch(
+                        checked = preferences.equalizerEnabled,
+                        onCheckedChange = onToggleEq
                     )
                 }
-                Switch(
-                    checked = preferences.equalizerEnabled,
-                    onCheckedChange = onToggleEq
-                )
-            }
 
-            // Smooth Bezier EQ Frequency Response Curve Canvas
-            LiquidGlassCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Frequency Response Curve", style = MaterialTheme.typography.labelLarge)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp)
-                    ) {
-                        val bands = preferences.bandLevels
-                        val w = size.width
-                        val h = size.height
-                        val midY = h / 2f
+                // Smooth Bezier EQ Frequency Response Curve Canvas
+                LiquidGlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Frequency Response Curve", style = MaterialTheme.typography.labelLarge)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                        ) {
+                            val bands = preferences.bandLevels
+                            val w = size.width
+                            val h = size.height
+                            val midY = h / 2f
 
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.14f),
-                            start = Offset(0f, midY),
-                            end = Offset(w, midY),
-                            strokeWidth = 2f
-                        )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.14f),
+                                start = Offset(0f, midY),
+                                end = Offset(w, midY),
+                                strokeWidth = 2f
+                            )
 
-                        val pts = bands.mapIndexed { idx, mb ->
-                            val x = (idx.toFloat() / (bands.size - 1).coerceAtLeast(1)) * w
-                            val norm = (mb.toFloat() / 1200f).coerceIn(-1f, 1f)
-                            val y = midY - norm * (h * 0.40f)
-                            Offset(x, y)
-                        }
+                            val pts = bands.mapIndexed { idx, mb ->
+                                val x = (idx.toFloat() / (bands.size - 1).coerceAtLeast(1)) * w
+                                val norm = (mb.toFloat() / 1200f).coerceIn(-1f, 1f)
+                                val y = midY - norm * (h * 0.40f)
+                                Offset(x, y)
+                            }
 
-                        if (pts.size >= 2) {
-                            val curvePath = Path().apply {
-                                moveTo(pts.first().x, pts.first().y)
-                                for (i in 0 until pts.lastIndex) {
-                                    val p0 = pts[i]
-                                    val p1 = pts[i + 1]
-                                    val cx = (p0.x + p1.x) / 2f
-                                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                            if (pts.size >= 2) {
+                                val curvePath = Path().apply {
+                                    moveTo(pts.first().x, pts.first().y)
+                                    for (i in 0 until pts.lastIndex) {
+                                        val p0 = pts[i]
+                                        val p1 = pts[i + 1]
+                                        val cx = (p0.x + p1.x) / 2f
+                                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                                    }
+                                }
+                                drawPath(
+                                    path = curvePath,
+                                    brush = Brush.horizontalGradient(
+                                        listOf(neo.palette.accent, neo.palette.secondary)
+                                    ),
+                                    style = Stroke(width = 5f, cap = StrokeCap.Round)
+                                )
+                                pts.forEach { p ->
+                                    drawCircle(color = Color.White, radius = 7f, center = p)
+                                    drawCircle(color = neo.palette.accent, radius = 4f, center = p)
                                 }
                             }
-                            drawPath(
-                                path = curvePath,
-                                brush = Brush.horizontalGradient(
-                                    listOf(neo.palette.accent, neo.palette.secondary)
-                                ),
-                                style = Stroke(width = 5f, cap = StrokeCap.Round)
-                            )
-                            pts.forEach { p ->
-                                drawCircle(color = Color.White, radius = 7f, center = p)
-                                drawCircle(color = neo.palette.accent, radius = 4f, center = p)
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            EqPresets.all.forEach { preset ->
+                                val selected = preferences.equalizerPreset == preset.name
+                                LiquidGlassChip(
+                                    selected = selected,
+                                    onClick = { onSelectPreset(preset) }
+                                ) {
+                                    Text(
+                                        text = preset.name,
+                                        fontSize = 12.sp,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
+                }
 
-                    // Presets
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        EqPresets.all.forEach { preset ->
-                            val selected = preferences.equalizerPreset == preset.name
-                            LiquidGlassChip(
-                                selected = selected,
-                                onClick = { onSelectPreset(preset) }
-                            ) {
+                // 5-Band Sliders + Loudness Gain
+                LiquidGlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        preferences.bandLevels.forEachIndexed { idx, mb ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = preset.name,
-                                    fontSize = 12.sp,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    text = bandLabels.getOrElse(idx) { "Band" },
+                                    style = tabularNumericStyle(12f, MaterialTheme.colorScheme.onSurfaceVariant),
+                                    modifier = Modifier.width(52.dp)
+                                )
+                                FluidTrackSlider(
+                                    value = mb.toFloat(),
+                                    onValueChange = { onUpdateBand(idx, it.toInt()) },
+                                    valueRange = -1200f..1200f,
+                                    activeTrackColor = neo.palette.accent,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                                    thumbColor = Color.White,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "%+.1fdB".format(mb / 100f),
+                                    style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurface),
+                                    modifier = Modifier.padding(start = 10.dp).width(46.dp)
                                 )
                             }
                         }
-                    }
-                }
-            }
 
-            // 5-Band Sliders
-            LiquidGlassCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    preferences.bandLevels.forEachIndexed { idx, mb ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = bandLabels.getOrElse(idx) { "Band" },
-                                style = tabularNumericStyle(12f, MaterialTheme.colorScheme.onSurfaceVariant),
-                                modifier = Modifier.padding(end = 10.dp)
+                                text = "Loudness",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(52.dp)
                             )
-                            Slider(
-                                value = mb.toFloat(),
-                                onValueChange = { onUpdateBand(idx, it.toInt()) },
-                                valueRange = -1200f..1200f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = neo.palette.accent,
-                                    activeTrackColor = neo.palette.accent
-                                ),
+                            FluidTrackSlider(
+                                value = preferences.loudnessGainMb.toFloat(),
+                                onValueChange = { onUpdateLoudnessGain(it.toInt()) },
+                                valueRange = 0f..1000f,
+                                activeTrackColor = neo.palette.secondary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                                thumbColor = Color.White,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "%+.1fdB".format(mb / 100f),
+                                text = "+%.1fdB".format(preferences.loudnessGainMb / 100f),
                                 style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.padding(start = 8.dp)
+                                modifier = Modifier.padding(start = 10.dp).width(46.dp)
                             )
                         }
                     }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Loudness",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 10.dp)
-                        )
-                        Slider(
-                            value = preferences.loudnessGainMb.toFloat(),
-                            onValueChange = { onUpdateLoudnessGain(it.toInt()) },
-                            valueRange = 0f..1000f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = neo.palette.secondary,
-                                activeTrackColor = neo.palette.secondary
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "+${preferences.loudnessGainMb / 100}dB",
-                            style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurface)
-                        )
-                    }
                 }
-            }
 
-            // Playback Speed
-            LiquidGlassCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Playback Speed", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        speeds.forEach { spd ->
-                            val selected = kotlin.math.abs(playbackSpeed - spd) < 0.02f
-                            LiquidGlassChip(selected = selected, onClick = { onSelectSpeed(spd) }) {
+                // Playback Speed & Sleep Timer
+                LiquidGlassCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Playback Speed", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            speeds.forEach { spd ->
+                                val selected = kotlin.math.abs(playbackSpeed - spd) < 0.01f
+                                LiquidGlassChip(selected = selected, onClick = { onSelectSpeed(spd) }) {
+                                    Text(
+                                        text = "${spd}x",
+                                        fontSize = 12.sp,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Sleep Timer", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                            if (sleepRemainingSeconds > 0) {
                                 Text(
-                                    text = "${spd}x",
-                                    fontSize = 12.sp,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    text = "${sleepRemainingSeconds / 60}m ${sleepRemainingSeconds % 60}s left",
+                                    style = tabularNumericStyle(11.5f, neo.palette.accent)
                                 )
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SleepTimerOption.entries.forEach { opt ->
+                                val selected = sleepTimerOption == opt
+                                LiquidGlassChip(selected = selected, onClick = { onSelectSleepTimer(opt) }) {
+                                    Text(
+                                        text = opt.label,
+                                        fontSize = 12.sp,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(16.dp))
             }
-
-            // Sleep Timer
-            LiquidGlassCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Sleep Timer", style = MaterialTheme.typography.labelLarge)
-                        if (sleepRemainingSeconds > 0) {
-                            Text(
-                                text = "%d:%02d remaining".format(sleepRemainingSeconds / 60, sleepRemainingSeconds % 60),
-                                style = tabularNumericStyle(12f, neo.palette.accent)
-                            )
-                        }
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SleepTimerOption.entries.forEach { opt ->
-                            val selected = sleepTimerOption == opt
-                            LiquidGlassChip(selected = selected, onClick = { onSelectSleepTimer(opt) }) {
-                                Text(
-                                    text = opt.label,
-                                    fontSize = 12.sp,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

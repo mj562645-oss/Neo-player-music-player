@@ -82,6 +82,10 @@ class PlayerViewModel(
     fun setSleepTimer(option: SleepTimerOption) = playbackController.setSleepTimer(option)
     fun setMediaVolumeRatio(ratio: Float) = playbackController.setMediaVolumeRatio(ratio)
     fun enqueueNext(track: TrackEntity) = playbackController.enqueueNext(track)
+    fun enqueueEnd(track: TrackEntity) = playbackController.enqueueEnd(track)
+    fun setCrossfadeSeconds(sec: Int) {
+        viewModelScope.launch { prefsRepo.setCrossfadeSeconds(sec) }
+    }
     fun removeFromQueue(index: Int) = playbackController.removeFromQueue(index)
     fun moveQueueItem(from: Int, to: Int) = playbackController.moveQueueItem(from, to)
     fun shuffleUpcomingQueue() = playbackController.shuffleUpcomingQueue()

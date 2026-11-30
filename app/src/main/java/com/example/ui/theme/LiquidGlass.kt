@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,16 +35,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,22 +63,26 @@ fun Modifier.liquidGlass(
     val neo = LocalNeoTheme.current
     val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
     val resolvedStyle = style ?: neo.glassStyle
-    val accent = accentTint ?: neo.palette.accent
+    val accent = accentTint ?: neo.activeAccent
+    val chameleonTint = neo.chameleonSurfaceTint
 
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
             if (neo.isDark) {
+                val topBase = lerp(Color(0xFF1D202A), chameleonTint, if (neo.hasActiveTrackArt) 0.16f else 0.05f)
+                val botBase = lerp(Color(0xFF13161E), neo.ambientBackdrop, if (neo.hasActiveTrackArt) 0.30f else 0.10f)
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF1D202B).copy(alpha = 0.72f),
-                        Color(0xFF12141B).copy(alpha = 0.80f)
+                        topBase.copy(alpha = 0.72f),
+                        botBase.copy(alpha = 0.80f)
                     )
                 )
             } else {
+                val topLight = lerp(Color.White, chameleonTint, 0.06f)
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.78f),
-                        Color(0xFFF0F2F8).copy(alpha = 0.84f)
+                        topLight.copy(alpha = 0.82f),
+                        Color(0xFFF0F3FA).copy(alpha = 0.88f)
                     )
                 )
             }
@@ -86,15 +91,15 @@ fun Modifier.liquidGlass(
             if (neo.isDark) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.03f)
+                        lerp(Color.White, chameleonTint, 0.25f).copy(alpha = 0.11f),
+                        Color.White.copy(alpha = 0.04f)
                     )
                 )
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.45f),
-                        Color.White.copy(alpha = 0.25f)
+                        Color.White.copy(alpha = 0.50f),
+                        Color.White.copy(alpha = 0.28f)
                     )
                 )
             }
@@ -102,33 +107,35 @@ fun Modifier.liquidGlass(
         GlassStyle.TINTED -> {
             Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (neo.isDark) 0.20f else 0.14f),
-                    (if (neo.isDark) Color(0xFF12141B) else Color.White).copy(alpha = 0.82f)
+                    accent.copy(alpha = if (neo.isDark) 0.22f else 0.14f),
+                    (if (neo.isDark) Color(0xFF13161E) else Color.White).copy(alpha = 0.80f)
                 )
             )
         }
         GlassStyle.SOLID -> {
-            val solidColor = if (neo.isDark) Color(0xFF161820) else Color(0xFFFFFFFF)
+            val solidColor = if (neo.isDark) {
+                lerp(Color(0xFF171A23), chameleonTint, if (neo.hasActiveTrackArt) 0.10f else 0f)
+            } else Color(0xFFFFFFFF)
             Brush.linearGradient(listOf(solidColor, solidColor))
         }
     }
 
     val rimBrush = if (highlightBorder) {
         Brush.linearGradient(
-            colors = listOf(accent, accent.copy(alpha = 0.55f))
+            colors = listOf(accent.copy(alpha = 0.90f), accent.copy(alpha = 0.45f))
         )
     } else if (neo.isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.05f),
-                Color.White.copy(alpha = 0.12f)
+                Color.White.copy(alpha = 0.16f),
+                chameleonTint.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.06f)
             )
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.85f),
+                Color.White.copy(alpha = 0.90f),
                 Color.Black.copy(alpha = 0.08f)
             )
         )
@@ -148,7 +155,6 @@ fun Modifier.liquidGlass(
                 val phase = if (phaserActive) phaserState.value else 0f
                 val sweepFrac = if (phaserActive) (sin(phase) * 0.5f + 0.5f) else 0.5f
 
-                // Traveling glassmorphic prism sheen across surface
                 if (phaserActive && (highlightBorder || phaserMode == GlassPhaserMode.PULSE || resolvedStyle == GlassStyle.TINTED)) {
                     val beamCenterX = size.width * (-0.25f + sweepFrac * 1.5f)
                     val beamSpan = size.width * 0.55f
@@ -156,9 +162,9 @@ fun Modifier.liquidGlass(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                accent.copy(alpha = if (neo.isDark) 0.08f else 0.06f),
-                                Color.White.copy(alpha = if (neo.isDark) 0.09f else 0.16f),
-                                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.07f else 0.05f),
+                                accent.copy(alpha = if (neo.isDark) 0.06f else 0.05f),
+                                Color.White.copy(alpha = if (neo.isDark) 0.07f else 0.14f),
+                                chameleonTint.copy(alpha = if (neo.isDark) 0.06f else 0.04f),
                                 Color.Transparent
                             ),
                             start = Offset(beamCenterX - beamSpan, 0f),
@@ -167,19 +173,19 @@ fun Modifier.liquidGlass(
                     )
                 }
 
-                // Optical specular top refraction line with phaser glinting highlight
+                // Delicate top specular refraction edge
                 val glintCenter = 0.18f + sweepFrac * 0.64f
                 drawLine(
                     brush = Brush.horizontalGradient(
                         0.0f to Color.Transparent,
-                        (glintCenter - 0.16f).coerceIn(0.02f, 0.96f) to accent.copy(alpha = if (phaserActive) 0.28f else 0.05f),
-                        glintCenter to Color.White.copy(alpha = if (neo.isDark) (if (phaserActive) 0.42f else 0.18f) else 0.70f),
-                        (glintCenter + 0.16f).coerceIn(0.04f, 0.98f) to neo.palette.secondary.copy(alpha = if (phaserActive) 0.24f else 0.05f),
+                        (glintCenter - 0.18f).coerceIn(0.02f, 0.96f) to accent.copy(alpha = if (phaserActive) 0.18f else 0.04f),
+                        glintCenter to Color.White.copy(alpha = if (neo.isDark) (if (phaserActive) 0.28f else 0.14f) else 0.65f),
+                        (glintCenter + 0.18f).coerceIn(0.04f, 0.98f) to chameleonTint.copy(alpha = if (phaserActive) 0.18f else 0.04f),
                         1.0f to Color.Transparent
                     ),
-                    start = Offset(size.width * 0.04f, 1f),
-                    end = Offset(size.width * 0.96f, 1f),
-                    strokeWidth = if (phaserActive) 2f else 1.5f
+                    start = Offset(size.width * 0.05f, 1f),
+                    end = Offset(size.width * 0.95f, 1f),
+                    strokeWidth = 1.2f
                 )
             }
         }
@@ -205,7 +211,7 @@ fun LiquidGlassCard(
     val clickableModifier = if (onClick != null) {
         baseModifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
-            indication = ripple(color = neo.palette.accent),
+            indication = ripple(color = neo.activeAccent),
             onClick = onClick
         )
     } else baseModifier
@@ -229,16 +235,17 @@ fun LiquidGlassButton(
 ) {
     val neo = LocalNeoTheme.current
     val interactionSource = remember { MutableInteractionSource() }
+    val primaryColor = neo.palette.accent
     val bgModifier = if (isPrimary) {
         Modifier
             .clip(shape)
             .background(
                 brush = Brush.horizontalGradient(
-                    listOf(neo.palette.accent, neo.palette.accent.copy(alpha = 0.85f))
+                    listOf(primaryColor, lerp(primaryColor, neo.activeAccent, 0.35f))
                 ),
                 shape = shape
             )
-            .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.24f), shape)
     } else {
         Modifier.liquidGlass(shape = shape)
     }
@@ -251,7 +258,7 @@ fun LiquidGlassButton(
                 .then(bgModifier)
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = ripple(color = if (isPrimary) Color.White else neo.palette.accent),
+                    indication = ripple(color = if (isPrimary) Color.White else neo.activeAccent),
                     onClick = onClick
                 )
                 .padding(contentPadding),
@@ -266,22 +273,30 @@ fun LiquidGlassChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    useWhiteSelectedStyle: Boolean = false,
     leadingIcon: (@Composable () -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val neo = LocalNeoTheme.current
     val shape = RoundedCornerShape(50)
     val interactionSource = remember { MutableInteractionSource() }
+    val selectedBg = if (useWhiteSelectedStyle) Color.White else neo.palette.accent
+    val selectedContent = if (useWhiteSelectedStyle) Color(0xFF0C0E14) else Color.White
+
     val mod = if (selected) {
         modifier
             .clip(shape)
-            .background(neo.palette.accent, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
+            .background(selectedBg, shape)
+            .border(
+                1.dp,
+                if (useWhiteSelectedStyle) Color.White else Color.White.copy(alpha = 0.24f),
+                shape
+            )
     } else {
         modifier.liquidGlass(shape = shape)
     }
     CompositionLocalProvider(
-        LocalContentColor provides if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+        LocalContentColor provides if (selected) selectedContent else MaterialTheme.colorScheme.onSurface
     ) {
         Row(
             modifier = mod
@@ -302,6 +317,11 @@ fun LiquidGlassChip(
     }
 }
 
+/**
+ * Full-bleed Chameleon Fluid Backdrop:
+ * Combines blurred cover artwork with 3-zone dynamic radial light clouds
+ * matching the adaptive atmospheric look of Neo Player's Now Playing, Lyrics, and Shell.
+ */
 @Composable
 fun AmbientChromaticCanvas(
     modifier: Modifier = Modifier,
@@ -309,29 +329,52 @@ fun AmbientChromaticCanvas(
     forceNowPlayingArtwork: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
-    val duration = if (neo.reducedMotion) 100 else 900
-    val primaryColor by animateColorAsState(
-        targetValue = when (neo.backgroundStyle) {
-            BackgroundStyle.PALETTE_MESH -> neo.palette.accent.copy(alpha = if (neo.isDark) 0.28f else 0.16f)
-            BackgroundStyle.STUDIO_GRADIENT -> neo.palette.secondary.copy(alpha = if (neo.isDark) 0.26f else 0.14f)
-            BackgroundStyle.NOW_PLAYING_ART, BackgroundStyle.CUSTOM_IMAGE ->
-                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.55f else 0.24f)
+    val duration = if (neo.reducedMotion) 100 else 850
+
+    val useArtColors = forceNowPlayingArtwork ||
+        neo.backgroundStyle == BackgroundStyle.NOW_PLAYING_ART ||
+        neo.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE
+
+    val primaryGlow by animateColorAsState(
+        targetValue = when {
+            forceNowPlayingArtwork && neo.nowPlayingArtBackground ->
+                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.78f else 0.34f)
+            useArtColors ->
+                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.44f else 0.22f)
+            neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
+                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.26f else 0.14f)
+            else ->
+                neo.palette.accent.copy(alpha = if (neo.isDark) 0.24f else 0.14f)
         },
         animationSpec = tween(duration),
-        label = "ambientPrimary"
-    )
-    val secondaryColor by animateColorAsState(
-        targetValue = when (neo.backgroundStyle) {
-            BackgroundStyle.PALETTE_MESH -> neo.palette.secondary.copy(alpha = if (neo.isDark) 0.24f else 0.14f)
-            BackgroundStyle.STUDIO_GRADIENT -> neo.palette.accent.copy(alpha = if (neo.isDark) 0.20f else 0.12f)
-            BackgroundStyle.NOW_PLAYING_ART, BackgroundStyle.CUSTOM_IMAGE ->
-                neo.ambientSecondary.copy(alpha = if (neo.isDark) 0.65f else 0.22f)
-        },
-        animationSpec = tween(duration),
-        label = "ambientSecondary"
+        label = "ambientPrimaryGlow"
     )
 
-    val baseBg = MaterialTheme.colorScheme.background
+    val secondaryGlow by animateColorAsState(
+        targetValue = when {
+            forceNowPlayingArtwork && neo.nowPlayingArtBackground ->
+                neo.ambientSecondary.copy(alpha = if (neo.isDark) 0.72f else 0.30f)
+            useArtColors ->
+                neo.ambientSecondary.copy(alpha = if (neo.isDark) 0.40f else 0.20f)
+            neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
+                neo.palette.accent.copy(alpha = if (neo.isDark) 0.20f else 0.12f)
+            else ->
+                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.22f else 0.12f)
+        },
+        animationSpec = tween(duration),
+        label = "ambientSecondaryGlow"
+    )
+
+    val baseBg by animateColorAsState(
+        targetValue = if (forceNowPlayingArtwork && neo.isDark) {
+            lerp(Color(0xFF07090E), neo.ambientBackdrop, 0.85f)
+        } else {
+            MaterialTheme.colorScheme.background
+        },
+        animationSpec = tween(duration),
+        label = "ambientBaseBg"
+    )
+
     val shouldRenderArtBackdrop = (forceNowPlayingArtwork && neo.nowPlayingArtBackground && !artworkUri.isNullOrBlank()) ||
         (neo.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE && neo.customBackgroundUri.isNotBlank()) ||
         (neo.backgroundStyle == BackgroundStyle.NOW_PLAYING_ART && !artworkUri.isNullOrBlank())
@@ -344,22 +387,34 @@ fun AmbientChromaticCanvas(
 
     Box(modifier = modifier.background(baseBg)) {
         if (shouldRenderArtBackdrop && !modelUri.isNullOrBlank()) {
-            val blurPx = neo.glassBlurPx.coerceAtLeast(18f) * 2.2f
+            val blurRadius = (neo.glassBlurPx.coerceAtLeast(22f) * if (forceNowPlayingArtwork) 3.1f else 2.5f)
+            val artAlpha = when {
+                forceNowPlayingArtwork && neo.isDark -> 0.56f
+                forceNowPlayingArtwork -> 0.32f
+                neo.isDark -> 0.26f
+                else -> 0.18f
+            }
             val artModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = if (neo.isDark) 0.34f else 0.22f
+                        alpha = artAlpha
+                        scaleX = 1.18f
+                        scaleY = 1.18f
                         renderEffect = RenderEffect.createBlurEffect(
-                            blurPx,
-                            blurPx,
+                            blurRadius,
+                            blurRadius,
                             Shader.TileMode.CLAMP
                         ).asComposeRenderEffect()
                     }
             } else {
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = if (neo.isDark) 0.18f else 0.12f }
+                    .graphicsLayer {
+                        alpha = artAlpha * 0.48f
+                        scaleX = 1.12f
+                        scaleY = 1.12f
+                    }
             }
             AsyncImage(
                 model = modelUri,
@@ -371,7 +426,6 @@ fun AmbientChromaticCanvas(
 
         val phaserState = LocalGlassPhaserState.current
         val auroraPathA = remember { Path() }
-        val auroraPathB = remember { Path() }
 
         Box(
             modifier = Modifier
@@ -379,60 +433,60 @@ fun AmbientChromaticCanvas(
                 .drawBehind {
                     val phaserActive = neo.glassPhaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
                     val phase = if (phaserActive) phaserState.value else 0f
-                    val driftX = if (phaserActive) cos(phase) * 0.14f else 0f
-                    val driftY = if (phaserActive) sin(phase) * 0.11f else 0f
+                    val driftX = if (phaserActive) cos(phase) * 0.10f else 0f
+                    val driftY = if (phaserActive) sin(phase) * 0.08f else 0f
 
+                    // Top atmospheric canopy light pool (like the More Life blue canopy or Drip or Drown teal mist)
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(primaryColor, Color.Transparent),
+                            colors = listOf(secondaryGlow, Color.Transparent),
                             center = Offset(
-                                size.width * (0.22f + driftX),
-                                size.height * (0.18f + driftY)
+                                size.width * (0.48f - driftX * 0.6f),
+                                size.height * (0.12f + driftY * 0.5f)
                             ),
-                            radius = size.maxDimension * 0.88f
-                        )
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(secondaryColor, Color.Transparent),
-                            center = Offset(
-                                size.width * (0.82f - driftX),
-                                size.height * (0.72f - driftY)
-                            ),
-                            radius = size.maxDimension * 0.92f
+                            radius = size.maxDimension * 0.78f
                         )
                     )
 
-                    if (phaserActive) {
-                        val accentAlpha = if (neo.isDark) 0.14f else 0.10f
-                        val secondaryAlpha = if (neo.isDark) 0.12f else 0.08f
+                    // Center-left primary Chameleon bloom behind artwork/cards
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(primaryGlow, Color.Transparent),
+                            center = Offset(
+                                size.width * (0.28f + driftX),
+                                size.height * (0.40f + driftY)
+                            ),
+                            radius = size.maxDimension * 0.86f
+                        )
+                    )
+
+                    // Subtle lower-right harmonic counterbalance
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(secondaryGlow.copy(alpha = secondaryGlow.alpha * 0.65f), Color.Transparent),
+                            center = Offset(
+                                size.width * (0.78f - driftX),
+                                size.height * (0.68f - driftY)
+                            ),
+                            radius = size.maxDimension * 0.74f
+                        )
+                    )
+
+                    if (phaserActive && !forceNowPlayingArtwork) {
+                        val accentAlpha = if (neo.isDark) 0.08f else 0.06f
                         when (neo.glassPhaserMode) {
                             GlassPhaserMode.PRISM -> {
-                                val sweepA = sin(phase) * 0.25f + 0.5f
-                                val sweepB = cos(phase * 1.0f + 1.1f) * 0.25f + 0.5f
+                                val sweep = sin(phase) * 0.24f + 0.5f
                                 drawRect(
                                     brush = Brush.linearGradient(
                                         colors = listOf(
                                             Color.Transparent,
-                                            neo.palette.accent.copy(alpha = accentAlpha),
-                                            Color.White.copy(alpha = if (neo.isDark) 0.06f else 0.12f),
-                                            neo.palette.secondary.copy(alpha = secondaryAlpha),
+                                            neo.activeAccent.copy(alpha = accentAlpha),
+                                            Color.White.copy(alpha = if (neo.isDark) 0.04f else 0.09f),
                                             Color.Transparent
                                         ),
-                                        start = Offset(size.width * (sweepA - 0.55f), 0f),
-                                        end = Offset(size.width * (sweepA + 0.55f), size.height)
-                                    )
-                                )
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 0.85f),
-                                            neo.palette.accent.copy(alpha = accentAlpha * 0.7f),
-                                            Color.Transparent
-                                        ),
-                                        start = Offset(size.width * (1f - sweepB + 0.45f), 0f),
-                                        end = Offset(size.width * (1f - sweepB - 0.45f), size.height)
+                                        start = Offset(size.width * (sweep - 0.55f), 0f),
+                                        end = Offset(size.width * (sweep + 0.55f), size.height)
                                     )
                                 )
                             }
@@ -446,71 +500,37 @@ fun AmbientChromaticCanvas(
                                 for (i in 0..steps) {
                                     val t = i.toFloat() / steps
                                     val x = w * t
-                                    val y = yBaseA + sin(t * 2f * PI.toFloat() + phase) * (h * 0.065f)
+                                    val y = yBaseA + sin(t * 2f * PI.toFloat() + phase) * (h * 0.055f)
                                     auroraPathA.lineTo(x, y)
                                 }
-                                auroraPathA.lineTo(w, yBaseA + h * 0.28f)
-                                auroraPathA.lineTo(0f, yBaseA + h * 0.28f)
+                                auroraPathA.lineTo(w, yBaseA + h * 0.26f)
+                                auroraPathA.lineTo(0f, yBaseA + h * 0.26f)
                                 auroraPathA.close()
                                 drawPath(
                                     path = auroraPathA,
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
-                                            neo.palette.accent.copy(alpha = accentAlpha * 1.25f),
-                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 0.6f),
+                                            neo.activeAccent.copy(alpha = accentAlpha * 1.1f),
                                             Color.Transparent
                                         ),
-                                        startY = yBaseA - h * 0.08f,
-                                        endY = yBaseA + h * 0.28f
-                                    )
-                                )
-
-                                auroraPathB.reset()
-                                val yBaseB = h * 0.60f
-                                auroraPathB.moveTo(0f, yBaseB)
-                                for (i in 0..steps) {
-                                    val t = i.toFloat() / steps
-                                    val x = w * t
-                                    val y = yBaseB + cos(t * 2f * PI.toFloat() - phase) * (h * 0.055f)
-                                    auroraPathB.lineTo(x, y)
-                                }
-                                auroraPathB.lineTo(w, yBaseB + h * 0.26f)
-                                auroraPathB.lineTo(0f, yBaseB + h * 0.26f)
-                                auroraPathB.close()
-                                drawPath(
-                                    path = auroraPathB,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            neo.palette.secondary.copy(alpha = secondaryAlpha * 1.25f),
-                                            neo.palette.accent.copy(alpha = accentAlpha * 0.5f),
-                                            Color.Transparent
-                                        ),
-                                        startY = yBaseB - h * 0.07f,
-                                        endY = yBaseB + h * 0.26f
+                                        startY = yBaseA - h * 0.06f,
+                                        endY = yBaseA + h * 0.26f
                                     )
                                 )
                             }
                             GlassPhaserMode.PULSE -> {
                                 val center = Offset(size.width * 0.5f, size.height * 0.42f)
-                                val maxR = size.maxDimension * 0.65f
+                                val maxR = size.maxDimension * 0.60f
                                 val baseNorm = (phase / (2f * PI.toFloat())).coerceIn(0f, 1f)
-                                for (ring in 0 until 3) {
-                                    val progress = (baseNorm + ring / 3f) % 1f
-                                    val radius = (0.16f + progress * 0.84f) * maxR
-                                    val fade = (1f - progress) * (if (neo.isDark) 0.24f else 0.16f)
+                                for (ring in 0 until 2) {
+                                    val progress = (baseNorm + ring / 2f) % 1f
+                                    val radius = (0.18f + progress * 0.82f) * maxR
+                                    val fade = (1f - progress) * (if (neo.isDark) 0.14f else 0.10f)
                                     drawCircle(
-                                        brush = Brush.sweepGradient(
-                                            listOf(
-                                                neo.palette.accent.copy(alpha = fade),
-                                                Color.White.copy(alpha = fade * 0.7f),
-                                                neo.palette.secondary.copy(alpha = fade),
-                                                neo.palette.accent.copy(alpha = fade)
-                                            ),
-                                            center = center
-                                        ),
+                                        color = neo.activeAccent.copy(alpha = fade),
                                         radius = radius,
                                         center = center,
-                                        style = Stroke(width = 2.5f)
+                                        style = Stroke(width = 2f)
                                     )
                                 }
                             }
@@ -518,14 +538,23 @@ fun AmbientChromaticCanvas(
                         }
                     }
 
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                baseBg.copy(alpha = 0.22f),
-                                baseBg.copy(alpha = 0.58f),
-                                baseBg.copy(alpha = 0.90f)
-                            )
+                    // Smooth readability scrim: lighter at top/middle so artwork colors breathe, grounded at bottom
+                    val scrimStops = if (forceNowPlayingArtwork) {
+                        listOf(
+                            baseBg.copy(alpha = 0.18f),
+                            baseBg.copy(alpha = 0.26f),
+                            baseBg.copy(alpha = 0.56f),
+                            baseBg.copy(alpha = 0.86f)
                         )
+                    } else {
+                        listOf(
+                            baseBg.copy(alpha = 0.30f),
+                            baseBg.copy(alpha = 0.62f),
+                            baseBg.copy(alpha = 0.88f)
+                        )
+                    }
+                    drawRect(
+                        brush = Brush.verticalGradient(colors = scrimStops)
                     )
                 }
         )
@@ -538,23 +567,21 @@ fun GlassmorphicPhaserHalo(
     modifier: Modifier = Modifier
 ) {
     val neo = LocalNeoTheme.current
-    if (neo.glassPhaserMode == GlassPhaserMode.OFF || neo.reducedMotion) return
+    if (neo.reducedMotion) return
     val phaserState = LocalGlassPhaserState.current
 
     Canvas(modifier = modifier) {
         val phase = phaserState.value
-        val activeBoost = if (isPlaying) 1f else 0.48f
+        val activeBoost = if (isPlaying) 1f else 0.55f
         val minDim = size.minDimension
         val center = Offset(size.width / 2f, size.height / 2f)
-        val deg = (phase * 180f / PI.toFloat())
 
-        // Ambient chromatic glass glow behind artwork
-        val pulseScale = 0.96f + 0.04f * sin(phase)
+        val pulseScale = 0.97f + 0.03f * sin(phase)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    neo.palette.accent.copy(alpha = 0.26f * activeBoost),
-                    neo.palette.secondary.copy(alpha = 0.16f * activeBoost),
+                    neo.ambientPrimary.copy(alpha = 0.42f * activeBoost),
+                    neo.activeAccent.copy(alpha = 0.16f * activeBoost),
                     Color.Transparent
                 ),
                 center = center,
@@ -564,40 +591,25 @@ fun GlassmorphicPhaserHalo(
             center = center
         )
 
-        // Concentric glassmorphic phaser refraction rings
-        val ringCount = if (neo.glassPhaserMode == GlassPhaserMode.PULSE) 3 else 2
-        for (i in 0 until ringCount) {
-            val offsetPhase = phase + i * 1.4f
-            val ringScale = 0.52f + i * 0.055f + 0.015f * sin(offsetPhase)
-            val r = minDim * ringScale
-            val topLeft = Offset(center.x - r, center.y - r)
-            val arcSize = Size(r * 2f, r * 2f)
-            val startAngle = (deg * (if (i % 2 == 0) 1f else -0.75f) + i * 95f) % 360f
-            val alpha = (0.34f - i * 0.07f) * activeBoost
-
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f * activeBoost),
-                radius = r,
-                center = center,
-                style = Stroke(width = 1.5f)
-            )
+        if (neo.glassPhaserMode == GlassPhaserMode.PULSE) {
+            val deg = (phase * 180f / PI.toFloat())
+            val r = minDim * 0.53f
             drawArc(
                 brush = Brush.sweepGradient(
                     listOf(
                         Color.Transparent,
-                        neo.palette.accent.copy(alpha = alpha),
-                        Color.White.copy(alpha = alpha * 1.15f),
-                        neo.palette.secondary.copy(alpha = alpha),
+                        neo.activeAccent.copy(alpha = 0.24f * activeBoost),
+                        Color.White.copy(alpha = 0.22f * activeBoost),
                         Color.Transparent
                     ),
                     center = center
                 ),
-                startAngle = startAngle,
-                sweepAngle = 150f,
+                startAngle = deg % 360f,
+                sweepAngle = 140f,
                 useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+                topLeft = Offset(center.x - r, center.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = 2.2f, cap = StrokeCap.Round)
             )
         }
     }

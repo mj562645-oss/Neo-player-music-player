@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -46,7 +48,9 @@ import com.example.data.local.TrackEntity
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.liquidGlass
 
 @Composable
 fun CollectionDetailScreen(
@@ -83,116 +87,137 @@ fun CollectionDetailScreen(
         }
     }
 
-    LazyColumn(
+    Box(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 180.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (playlist != null) {
-                    IconButton(onClick = { showRenameDialog = true }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename Playlist")
-                    }
-                    if (onDeletePlaylist != null) {
-                        IconButton(onClick = onDeletePlaylist) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete Playlist", tint = neo.palette.accent)
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 186.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (playlist != null) {
+                                IconButton(onClick = { showRenameDialog = true }) {
+                                    Icon(Icons.Filled.Edit, contentDescription = "Rename Playlist")
+                                }
+                                if (onDeletePlaylist != null) {
+                                    IconButton(onClick = onDeletePlaylist) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Delete Playlist", tint = neo.palette.accent)
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            NeoAlbumArtwork(
+                                artworkUri = artworkUri ?: tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
+                                seed = "$title-$subtitle",
+                                modifier = Modifier.size(164.dp),
+                                cornerRadius = 24.dp,
+                                isCircular = isCircularArtwork
+                            )
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$subtitle · ${tracks.size} track(s)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LiquidGlassButton(
+                                    isPrimary = true,
+                                    onClick = { if (tracks.isNotEmpty()) onPlayAll(tracks, 0) }
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Play All", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                LiquidGlassButton(
+                                    onClick = { if (tracks.isNotEmpty()) onShuffleAll(tracks.shuffled()) }
+                                ) {
+                                    Icon(Icons.Filled.Shuffle, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Shuffle", fontSize = 13.sp)
+                                }
+                                if (isArtistFollowed != null && onToggleFollowArtist != null) {
+                                    LiquidGlassButton(
+                                        isPrimary = isArtistFollowed,
+                                        onClick = onToggleFollowArtist
+                                    ) {
+                                        Text(
+                                            text = if (isArtistFollowed) "Following" else "Follow",
+                                            color = if (isArtistFollowed) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                }
+                                if (playlist != null) {
+                                    LiquidGlassButton(onClick = {
+                                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }) {
+                                        Text("Cover Art", fontSize = 13.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                NeoAlbumArtwork(
-                    artworkUri = artworkUri ?: tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
-                    seed = "$title-$subtitle",
-                    modifier = Modifier.size(164.dp),
-                    cornerRadius = 24.dp,
-                    isCircular = isCircularArtwork
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$subtitle · ${tracks.size} track(s)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LiquidGlassButton(
-                        isPrimary = true,
-                        onClick = { if (tracks.isNotEmpty()) onPlayAll(tracks, 0) }
+            if (tracks.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(shape = RoundedCornerShape(22.dp))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Play All", color = Color.White, fontSize = 13.sp)
-                    }
-                    LiquidGlassButton(
-                        onClick = { if (tracks.isNotEmpty()) onShuffleAll(tracks.shuffled()) }
-                    ) {
-                        Icon(Icons.Filled.Shuffle, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Shuffle", fontSize = 13.sp)
-                    }
-                    if (isArtistFollowed != null && onToggleFollowArtist != null) {
-                        LiquidGlassButton(
-                            isPrimary = isArtistFollowed,
-                            onClick = onToggleFollowArtist
-                        ) {
-                            Text(
-                                text = if (isArtistFollowed) "Following" else "Follow",
-                                color = if (isArtistFollowed) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontSize = 13.sp
+                        tracks.forEachIndexed { idx, track ->
+                            TrackListRow(
+                                track = track,
+                                indexNumber = idx + 1,
+                                isActive = track.id == currentTrackId,
+                                onClick = { onPlayAll(tracks, idx) },
+                                onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
+                                onPlayNext = { onPlayNext(track) },
+                                onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
+                                onEditMetadata = { onEditMetadata(track) },
+                                onEnrich = { onEnrichTrack(track) },
+                                onDelete = {
+                                    if (onRemoveFromPlaylist != null) onRemoveFromPlaylist(track.id)
+                                    else onDeleteTrack(track.id)
+                                }
                             )
                         }
                     }
-                    if (playlist != null) {
-                        LiquidGlassButton(onClick = {
-                            coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) {
-                            Text("Cover Art", fontSize = 13.sp)
-                        }
-                    }
                 }
             }
-        }
-
-        itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
-            TrackListRow(
-                track = track,
-                indexNumber = idx + 1,
-                isActive = track.id == currentTrackId,
-                onClick = { onPlayAll(tracks, idx) },
-                onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
-                onPlayNext = { onPlayNext(track) },
-                onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
-                onEditMetadata = { onEditMetadata(track) },
-                onEnrich = { onEnrichTrack(track) },
-                onDelete = {
-                    if (onRemoveFromPlaylist != null) onRemoveFromPlaylist(track.id)
-                    else onDeleteTrack(track.id)
-                }
-            )
         }
     }
 

@@ -31,10 +31,10 @@ import kotlinx.coroutines.withContext
 
 enum class SleepTimerOption(val label: String, val minutes: Int) {
     OFF("Off", 0),
-    MIN_15("15m", 15),
-    MIN_30("30m", 30),
-    MIN_45("45m", 45),
-    MIN_60("60m", 60),
+    MIN_15("15 min", 15),
+    MIN_30("30 min", 30),
+    MIN_45("45 min", 45),
+    MIN_60("60 min", 60),
     END_OF_TRACK("End of Track", -1)
 }
 
@@ -288,6 +288,15 @@ class PlaybackController(
             currentTracks.add(insertAt, track)
             withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
             controller?.addMediaItem(insertAt, track.toMediaItem())
+        }
+    }
+
+    fun enqueueEnd(track: TrackEntity) {
+        scope.launch {
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+            currentTracks.add(track)
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
+            mediaController?.addMediaItem(track.toMediaItem())
         }
     }
 
