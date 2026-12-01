@@ -344,11 +344,13 @@ class NeoPlayerUnitTest {
             variants.last().url
         )
 
-        // A url that already carries the highest bitrate still round-trips the raw url last.
+        // When the catalogue url IS one of the generated variants it is not probed twice,
+        // but it is still always part of the candidate list.
         val already320 = YouTubeAudioRepository.saavnBitrateVariants(
             "https://aac.saavncdn.com/9/abc_320.mp4"
         )
-        assertEquals("https://aac.saavncdn.com/9/abc_320.mp4", already320.last().url)
+        assertTrue(already320.any { it.url == "https://aac.saavncdn.com/9/abc_320.mp4" })
+        assertEquals(already320.size, already320.distinctBy { it.url }.size)
 
         // Non-CDN urls (no .mp4 file name) are never rewritten: only the raw url is returned.
         val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://example.com/audio/track")
