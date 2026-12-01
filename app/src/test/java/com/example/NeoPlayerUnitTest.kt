@@ -212,8 +212,9 @@ class NeoPlayerUnitTest {
             YouTubeAudioRepository.UA_IOS,
             YouTubeAudioRepository.selectUserAgentForStreamUrl("https://rr2---sn-abc.googlevideo.com/videoplayback?c=IOS&itag=140")
         )
+        // Plain media hosts (Saavn/Akamai) now use a browser UA, never an InnerTube client UA.
         assertEquals(
-            YouTubeAudioRepository.UA_WEB,
+            YouTubeAudioRepository.UA_BROWSER,
             YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/123/song_320.mp4")
         )
     }
