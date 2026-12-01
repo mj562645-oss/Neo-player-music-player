@@ -338,8 +338,7 @@ class OnlineMusicRepository(
         streamUrl = stream?.url,
         streamMime = stream?.mimeType ?: "audio/mpeg",
         streamExtension = stream?.extension ?: "mp3",
-        downloadUrl = (downloadUrl.ifBlank { stream?.url.orEmpty() })
-            .takeIf { provider.allowsDownload },
+        downloadUrl = downloadUrl.ifBlank { stream?.url.orEmpty() },
         cacheKey = cacheKey,
         sourceLabel = buildString {
             append(provider.displayName)

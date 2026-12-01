@@ -832,8 +832,14 @@ fun CollectionDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(discographyReleaseTracks, key = { it.id }) { rTrack ->
-                            val dlState = activeDownloads["disc_${rTrack.id}"]
-                            val isSavedLocally = rTrack.localTrack != null || dlState?.isCompleted == true
+                            val discDownloadKey = DownloadManager.buildRequestKey(
+                                "disc",
+                                rTrack.id,
+                                rTrack.title,
+                                rTrack.artistName
+                            )
+                            val dlState = activeDownloads[discDownloadKey]
+                            val isSavedLocally = rTrack.localTrack != null || dlState?.status == DownloadStatus.COMPLETED
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -856,9 +862,9 @@ fun CollectionDetailScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     val sub = when {
-                                        dlState != null && !dlState.isCompleted && !dlState.isFailed ->
+                                        dlState != null && dlState.status.isActive ->
                                             "${dlState.statusMessage} (${dlState.progressPercent}%)"
-                                        dlState?.isFailed == true ->
+                                        dlState?.status == DownloadStatus.FAILED ->
                                             "Retry · ${dlState.statusMessage}"
                                         isSavedLocally -> "Saved in Local Files"
                                         rTrack.durationMs > 0L -> LrcParser.formatTimestamp(rTrack.durationMs)
@@ -869,7 +875,7 @@ fun CollectionDetailScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = when {
                                             isSavedLocally -> Color(0xFF30D158)
-                                            dlState?.isFailed == true -> neo.palette.accent
+                                            dlState?.status == DownloadStatus.FAILED -> neo.palette.accent
                                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                         maxLines = 1,
@@ -889,7 +895,7 @@ fun CollectionDetailScreen(
                                     )
                                 }
                                 when {
-                                    dlState != null && !dlState.isCompleted && !dlState.isFailed -> {
+                                    dlState != null && dlState.status.isActive -> {
                                         Box(
                                             modifier = Modifier.size(34.dp),
                                             contentAlignment = Alignment.Center
