@@ -110,7 +110,7 @@ class OnlineMusicRepository(
         if (query.isBlank()) return@withContext emptyList()
 
         val linkInfo = runCatching { resolveLinkMetadata(query) }.getOrNull()
-        val searchTerm = linkInfo?.let { "${it.second} ${it.first}".trim() } ?: query
+        val searchTerm = linkInfo?.let { "${it.artist} ${it.title}".trim() } ?: query
         if (searchTerm.isBlank()) return@withContext emptyList()
 
         val results = runCatching { catalog.search(searchTerm, limit) }.getOrDefault(emptyList())
@@ -121,12 +121,12 @@ class OnlineMusicRepository(
             // search manually or open the official page, without pretending we can play it.
             return@withContext listOf(
                 OnlineTrack(
-                    id = "link:${linkInfo.first.hashCode()}",
+                    id = "link:${linkInfo.title.hashCode()}",
                     providerId = "link",
                     providerName = "Pasted link",
-                    title = linkInfo.first,
-                    artist = linkInfo.second.ifBlank { "Unknown Artist" },
-                    artworkUrl = linkInfo.third,
+                    title = linkInfo.title,
+                    artist = linkInfo.artist,
+                    artworkUrl = linkInfo.artworkUrl,
                     licenseLabel = "Metadata only",
                     canPlay = false,
                     canDownload = false,
@@ -140,7 +140,9 @@ class OnlineMusicRepository(
     }
 
     /** `(title, artist, thumbnail)` extracted from a pasted link via public metadata APIs. */
-    private fun resolveLinkMetadata(raw: String): Triple<String, String, String>? {
+    private data class LinkMetadata(val title: String, val artist: String, val artworkUrl: String)
+
+    private fun resolveLinkMetadata(raw: String): LinkMetadata? {
         val trimmed = raw.trim()
         if (!trimmed.startsWith("http", ignoreCase = true)) return null
 
@@ -161,7 +163,12 @@ class OnlineMusicRepository(
                     val title = root["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val author = root["author_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val thumb = root["thumbnail_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    if (title.isBlank()) null else Triple(cleanTitle(title), cleanArtist(author), thumb)
+                    if (title.isBlank()) {
+                        null
+                    } else {
+                        val (artist, cleanSongTitle) = splitLinkTitle(title, cleanArtist(author))
+                        LinkMetadata(cleanSongTitle, artist, thumb)
+                    }
                 }
             }.getOrNull()
         }
@@ -183,7 +190,12 @@ class OnlineMusicRepository(
                         ?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
                     val cover = (root["album"] as? kotlinx.serialization.json.JsonObject)
                         ?.get("cover_xl")?.jsonPrimitive?.contentOrNull.orEmpty()
-                    if (title.isBlank()) null else Triple(title, artist, cover)
+                    if (title.isBlank()) {
+                        null
+                    } else {
+                        val (artistName, cleanSongTitle) = splitLinkTitle(title, artist)
+                        LinkMetadata(cleanSongTitle, artistName, cover)
+                    }
                 }
             }.getOrNull()
         }
@@ -361,6 +373,23 @@ class OnlineMusicRepository(
             .replace(Regex("""\s*[\(\[](?:official|lyrics?|audio|video|hd|4k|visuali[sz]er).*?[\)\]]""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s*\|\s*.*$"""), "")
             .trim()
+
+        /**
+         * Link titles commonly read "Artist - Title". Splits them so the catalogue query becomes
+         * "artist title" instead of "artist artist title".
+         */
+        fun splitLinkTitle(raw: String, cleanedArtist: String): Pair<String, String> {
+            val cleaned = cleanTitle(raw)
+            val dash = cleaned.indexOf(" - ")
+            if (dash >= 1 && dash <= cleaned.length - 4) {
+                val artistPart = cleaned.substring(0, dash).trim()
+                val titlePart = cleaned.substring(dash + 3).trim()
+                if (artistPart.isNotBlank() && titlePart.isNotBlank()) {
+                    return artistPart to titlePart
+                }
+            }
+            return cleanedArtist.trim().ifBlank { "Unknown Artist" } to cleaned
+        }
 
         /** "Artist - Topic" / "ArtistVEVO" -> "Artist". */
         fun cleanArtist(raw: String): String = raw

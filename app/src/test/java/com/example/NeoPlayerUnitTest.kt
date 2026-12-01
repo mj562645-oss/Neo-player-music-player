@@ -405,7 +405,7 @@ class NeoPlayerUnitTest {
         val a = com.example.data.media.DownloadManager.buildRequestKey("deezer", "1234", "Song", "Artist")
         val b = com.example.data.media.DownloadManager.buildRequestKey("Deezer", "1234", "Song", "Artist")
         assertEquals("deezer:1234", a)
-        assertEquals(a, b, "provider casing must not fork the key")
+        assertEquals("provider casing must not fork the key", a, b)
         assertNotEquals(
             a,
             com.example.data.media.DownloadManager.buildRequestKey("jamendo", "1234", "Song", "Artist")
@@ -472,11 +472,29 @@ class NeoPlayerUnitTest {
 
     @Test
     fun `pasted youtube links are cleaned to a song and artist for catalogue lookup`() {
-        assertEquals("City Boys", OnlineMusicRepository.cleanTitle("Burna Boy - City Boys (Official Music Video)"))
+        assertEquals(
+            "Burna Boy - City Boys",
+            OnlineMusicRepository.cleanTitle("Burna Boy - City Boys (Official Music Video)")
+        )
         assertEquals("Nights", OnlineMusicRepository.cleanTitle("Nights [Official Audio]"))
         assertEquals("Burna Boy", OnlineMusicRepository.cleanArtist("BurnaBoyVEVO"))
         assertEquals("Frank Ocean", OnlineMusicRepository.cleanArtist("Frank Ocean - Topic"))
         assertEquals("Unknown Artist", OnlineMusicRepository.cleanArtist("   "))
+        // A pasted link must not query the catalogue as "Burna Boy Burna Boy - City Boys".
+        val (dashArtist, dashTitle) = OnlineMusicRepository.splitLinkTitle(
+            "Burna Boy - City Boys (Official Music Video)",
+            "BurnaBoyVEVO"
+        )
+        assertEquals("Burna Boy", dashArtist)
+        assertEquals("City Boys", dashTitle)
+
+        val (topicArtist, plainTitle) = OnlineMusicRepository.splitLinkTitle(
+            "Nights [Official Audio]",
+            "Frank Ocean - Topic"
+        )
+        assertEquals("Frank Ocean", topicArtist)
+        assertEquals("Nights", plainTitle)
+
         assertEquals("3:05", OnlineMusicRepository.formatDuration(185_000L))
         assertEquals("", OnlineMusicRepository.formatDuration(0L))
     }
