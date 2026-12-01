@@ -367,4 +367,30 @@ class NeoPlayerUnitTest {
         assertEquals(false, state.isBuffering)
         assertNull(state.playbackError)
     }
+
+    @Test
+    fun `signed googlevideo urls keep their client ua while proxied and saavn urls use a browser ua`() {
+        // Signed CDN urls must keep the exact InnerTube client that minted them (else 403).
+        assertEquals(
+            YouTubeAudioRepository.UA_ANDROID_VR,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl(
+                "https://rr2---sn-abc.googlevideo.com/videoplayback?c=ANDROID_VR&itag=140"
+            )
+        )
+        assertEquals(
+            YouTubeAudioRepository.UA_IOS,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl(
+                "https://rr2---sn-abc.googlevideo.com/videoplayback?c=IOS&itag=140"
+            )
+        )
+        // Proxied mirrors + Saavn/Akamai are ordinary media hosts -> browser UA.
+        assertEquals(
+            YouTubeAudioRepository.UA_BROWSER,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://inv.nadeko.net/latest_version?id=dQw4w9WgXcQ&itag=140")
+        )
+        assertEquals(
+            YouTubeAudioRepository.UA_BROWSER,
+            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/248/abc_96.mp4")
+        )
+    }
 }

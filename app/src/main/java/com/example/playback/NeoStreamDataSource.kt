@@ -190,7 +190,11 @@ private class NeoOkHttpStreamDataSource(
                     YouTubeAudioRepository.UA_WEB
                 ).filter { it != resolvedUserAgent }
             } else {
-                listOf(YouTubeAudioRepository.UA_IOS)
+                // Plain media servers (Saavn/Akamai, Invidious/Piped proxies) reject exotic UAs.
+                listOf(
+                    YouTubeAudioRepository.UA_BROWSER,
+                    YouTubeAudioRepository.UA_WEB
+                ).filter { it != resolvedUserAgent }
             }
             var recovered: Response? = null
             for (alt in alternates) {

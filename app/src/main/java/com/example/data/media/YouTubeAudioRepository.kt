@@ -188,8 +188,18 @@ class YouTubeAudioRepository(
             return out.distinctBy { it.url }
         }
 
+        /** Desktop-ish browser UA: required by the JioSaavn web API and its Akamai CDN. */
+        const val UA_BROWSER =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/122.0.0.0 Safari/537.36"
+
         fun selectUserAgentForStreamUrl(url: String): String {
+            // Saavn/Akamai + proxied mirror URLs are plain media servers: a browser UA is correct.
+            // Only signed googlevideo URLs need the exact InnerTube client that minted them.
+            val lower = url.lowercase()
+            val isGoogleVideo = lower.contains("googlevideo.com")
             return when {
+                !isGoogleVideo -> UA_BROWSER
                 url.contains("c=ANDROID_VR", ignoreCase = true) -> UA_ANDROID_VR
                 url.contains("c=IOS", ignoreCase = true) -> UA_IOS
                 url.contains("c=ANDROID", ignoreCase = true) -> UA_ANDROID
@@ -537,6 +547,11 @@ class YouTubeAudioRepository(
                 }
             }
 
+            // Tier 2.5: Third-party proxied audio (Invidious `local=true` / Piped `latest_version`).
+            // These are NOT signed googlevideo URLs, so they cannot be refused with 403 for
+            // "wrong client / wrong IP" — the only failure mode we still see on mobile networks.
+            resolveProxiedStream(cleanVid)?.let { return@withContext it }
+
             // Fetch oEmbed title/author if YouTube blocked /player so JioSaavn failover knows the exact song!
             if (discoveredTitle.isBlank()) {
                 fetchYouTubeOEmbedMetadata(cleanVid)?.let { (oTitle, oAuthor) ->
@@ -557,6 +572,28 @@ class YouTubeAudioRepository(
         }
 
         null
+    }
+
+    /**
+     * Converts a proxy-resolved stream into a verified [ResolvedAudioStream].
+     * Proxies serve plain HTTPS bytes, so no User-Agent/signature games are needed.
+     */
+    private fun resolveProxiedStream(videoId: String): ResolvedAudioStream? {
+        val proxied = runCatching { NeoProxyStreamResolver.resolve(videoId) }.getOrNull() ?: return null
+        val candidate = ResolvedAudioStream(
+            videoId = proxied.videoId,
+            streamUrl = proxied.url,
+            mimeType = proxied.mimeType,
+            extension = proxied.extension,
+            bitrate = proxied.bitrate,
+            contentLength = proxied.contentLength,
+            durationMs = proxied.durationMs,
+            userAgent = UA_WEB,
+            title = proxied.title,
+            author = proxied.author,
+            thumbnailUrl = proxied.thumbnailUrl
+        )
+        return verifyStreamPlayable(candidate)
     }
 
     private fun fetchYouTubeOEmbedMetadata(videoId: String): Pair<String, String>? {
@@ -707,8 +744,10 @@ class YouTubeAudioRepository(
         val encoded = URLEncoder.encode(query, "UTF-8")
         val req = Request.Builder()
             .url("https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&n=$maxItems&q=$encoded")
-            .header("User-Agent", UA_WEB)
+            .header("User-Agent", UA_BROWSER)
             .header("Accept", "application/json, text/plain, */*")
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Referer", "https://www.jiosaavn.com/")
             .build()
 
         val bodyStr = runCatching {
@@ -827,7 +866,7 @@ class YouTubeAudioRepository(
                     bitrate = variant.bitrate,
                     contentLength = 0L,
                     durationMs = item.durationMs,
-                    userAgent = UA_WEB,
+                    userAgent = UA_BROWSER,
                     title = item.title,
                     author = item.artist,
                     thumbnailUrl = item.thumbnailUrl
@@ -1230,18 +1269,25 @@ class YouTubeAudioRepository(
                     bitrate = 320_000,
                     contentLength = 0L,
                     durationMs = item.durationMs,
-                    userAgent = UA_WEB,
+                    userAgent = UA_BROWSER,
                     title = item.title,
                     author = item.artist,
                     thumbnailUrl = item.thumbnailUrl
                 )
             )
         }
-        val stream = directVerified ?: resolveYouTubeAudioStream(
-            videoId = item.videoId,
-            titleHint = item.title,
-            artistHint = item.artist
-        ) ?: return@withContext null
+        // 1. A URL the catalog already handed us (Saavn 320k / direct link), probed for real bytes.
+        // 2. Exact artist+title studio audio. This is the most dependable source on mobile networks
+        //    because it never depends on a signed googlevideo URL.
+        // 3. Full YouTube resolution (InnerTube -> proxies -> Saavn failover).
+        val stream = directVerified
+            ?: searchJioSaavnBestStream("${item.artist} ${item.title}")
+            ?: resolveYouTubeAudioStream(
+                videoId = item.videoId,
+                titleHint = item.title,
+                artistHint = item.artist
+            )
+            ?: return@withContext null
 
         TrackEntity(
             id = item.transientTrackId(),
@@ -1261,12 +1307,13 @@ class YouTubeAudioRepository(
      * (403/410) it retries with the other known audio User-Agents and returns the winning one.
      */
     private fun executeWithUserAgentFallback(url: String, preferredUserAgent: String): Pair<Response, String>? {
-        val candidates = linkedSetOf(
-            preferredUserAgent,
-            UA_WEB,
-            UA_IOS,
-            UA_ANDROID_VR
-        ).filter { it.isNotBlank() }
+        val isGoogleVideo = url.contains("googlevideo.com", ignoreCase = true)
+        val candidates = if (isGoogleVideo) {
+            linkedSetOf(preferredUserAgent, UA_WEB, UA_IOS, UA_ANDROID_VR)
+        } else {
+            // Plain media hosts (Saavn/Akamai, Invidious/Piped) want an ordinary browser UA.
+            linkedSetOf(preferredUserAgent, UA_BROWSER, UA_WEB)
+        }.filter { it.isNotBlank() }
 
         var lastResponse: Response? = null
         for (ua in candidates) {
@@ -1359,8 +1406,14 @@ class YouTubeAudioRepository(
                 }
 
                 // 3. Exact "Artist Title" studio audio from the Saavn catalog (fast + always playable)
-                onProgress(9, "Looking up the studio audio...")
+                onProgress(8, "Looking up the original studio audio...")
                 searchJioSaavnBestStream("$artist $title")?.let { return@run it }
+
+                // 3b. Audio proxied through a mirror (never a signed googlevideo URL)
+                if (!videoIdOrNull.isNullOrBlank()) {
+                    onProgress(10, "Trying proxied audio...")
+                    resolveProxiedStream(videoIdOrNull)?.let { return@run it }
+                }
 
                 // 4. Search by Artist + Title across YouTube, then resolve each hit
                 val hits = searchYouTubeNoSignIn("$artist $title official audio", limit = 4)
@@ -1393,8 +1446,10 @@ class YouTubeAudioRepository(
                 }
 
                 error(
-                    "No playable audio found for \"$artist - $title\". " +
-                        "Check your connection or try another result."
+                    "No playable audio found for \"$artist - $title\".\n" +
+                        "• YouTube refused this video (HTTP 403 / access denied)\n" +
+                        "• Proxied mirrors and studio audio were unavailable\n" +
+                        "Try another search result, or retry on a different network."
                 )
             }
 
