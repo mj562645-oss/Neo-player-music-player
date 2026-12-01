@@ -166,7 +166,7 @@ class OnlineMusicRepository(
                     if (title.isBlank()) {
                         null
                     } else {
-                        val (artist, cleanSongTitle) = splitLinkTitle(title, cleanArtist(author))
+                        val (artist, cleanSongTitle) = splitLinkTitle(title, author)
                         LinkMetadata(cleanSongTitle, artist, thumb)
                     }
                 }
@@ -378,7 +378,7 @@ class OnlineMusicRepository(
          * Link titles commonly read "Artist - Title". Splits them so the catalogue query becomes
          * "artist title" instead of "artist artist title".
          */
-        fun splitLinkTitle(raw: String, cleanedArtist: String): Pair<String, String> {
+        fun splitLinkTitle(raw: String, channelArtist: String): Pair<String, String> {
             val cleaned = cleanTitle(raw)
             val dash = cleaned.indexOf(" - ")
             if (dash >= 1 && dash <= cleaned.length - 4) {
@@ -388,7 +388,8 @@ class OnlineMusicRepository(
                     return artistPart to titlePart
                 }
             }
-            return cleanedArtist.trim().ifBlank { "Unknown Artist" } to cleaned
+            // Clean the fallback too, so callers can pass a raw channel name ("… - Topic", "…VEVO").
+            return cleanArtist(channelArtist) to cleaned
         }
 
         /** "Artist - Topic" / "ArtistVEVO" -> "Artist". */
