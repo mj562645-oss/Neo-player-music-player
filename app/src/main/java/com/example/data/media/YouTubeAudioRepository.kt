@@ -182,9 +182,10 @@ class YouTubeAudioRepository(
                     out.add(SaavnVariant("$dir${stem}_$bitrate.mp4", bitrate * 1000))
                 }
             }
-            // The untouched url is always tried as the last, safest fallback.
+            // The untouched url is always tried as the last, safest fallback (only when the
+            // catalogue url is not already one of the generated bitrate variants).
             out.add(SaavnVariant(baseUrl, out.firstOrNull()?.bitrate ?: 320_000))
-            return out.toList()
+            return out.distinctBy { it.url }
         }
 
         fun selectUserAgentForStreamUrl(url: String): String {

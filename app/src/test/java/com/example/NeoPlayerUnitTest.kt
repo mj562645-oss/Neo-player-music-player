@@ -354,6 +354,9 @@ class NeoPlayerUnitTest {
         val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://example.com/audio/track")
         assertEquals(1, foreign.size)
         assertEquals("https://example.com/audio/track", foreign.first().url)
+
+        // No url is ever probed twice.
+        assertEquals(variants.size, variants.distinctBy { it.url }.size)
     }
 
     @Test
