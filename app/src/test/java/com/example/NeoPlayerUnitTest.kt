@@ -477,7 +477,10 @@ class NeoPlayerUnitTest {
             OnlineMusicRepository.cleanTitle("Burna Boy - City Boys (Official Music Video)")
         )
         assertEquals("Nights", OnlineMusicRepository.cleanTitle("Nights [Official Audio]"))
-        assertEquals("Burna Boy", OnlineMusicRepository.cleanArtist("BurnaBoyVEVO"))
+        // "...VEVO" is a YouTube channel suffix, not a name we can split: it is stripped and the
+        // remaining run-together word is returned as-is.
+        assertEquals("BurnaBoy", OnlineMusicRepository.cleanArtist("BurnaBoyVEVO"))
+        assertEquals("Burna Boy", OnlineMusicRepository.cleanArtist("Burna Boy - Topic"))
         assertEquals("Frank Ocean", OnlineMusicRepository.cleanArtist("Frank Ocean - Topic"))
         assertEquals("Unknown Artist", OnlineMusicRepository.cleanArtist("   "))
         // A pasted link must not query the catalogue as "Burna Boy Burna Boy - City Boys".
