@@ -1245,6 +1245,19 @@ class YouTubeAudioRepository(
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): Result<TrackEntity> = withContext(Dispatchers.IO) {
         runCatching {
+            // Never create a second library row for a song we already have on disk.
+            val alreadyLocal = runCatching {
+                trackDao.getAllTracksOnce().firstOrNull { row ->
+                    row.title.equals(title, ignoreCase = true) &&
+                        row.artist.equals(artist, ignoreCase = true) &&
+                        (row.filePath.isBlank() || File(row.filePath).let { it.isFile && it.length() > 8_192L })
+                }
+            }.getOrNull()
+            if (alreadyLocal != null) {
+                onProgress(100, "Already saved in Local Files")
+                return@runCatching alreadyLocal
+            }
+
             onProgress(4, "Resolving verified audio stream...")
             val stream: ResolvedAudioStream = run {
                 // 1. Direct pre-resolved stream hint if provided
@@ -1375,10 +1388,33 @@ class YouTubeAudioRepository(
                 }
 
                 onProgress(92, "Saving to local Music/NeoPlayer folder...")
-                val cleanDisplayName = NeoSonicCurator.sanitizeAudioFileName(
+                val desiredName = NeoSonicCurator.sanitizeAudioFileName(
                     artist = finalArtist,
                     title = finalTitle,
                     extension = stream.extension
+                )
+                // If a previous copy of this very song already sits in NeoPlayer's folder, drop the
+                // stale row + file first so the download re-uses the clean name instead of "(2)".
+                val staleOwnRow = runCatching {
+                    trackDao.getAllTracksOnce().firstOrNull { row ->
+                        row.title.equals(finalTitle, ignoreCase = true) &&
+                            row.artist.equals(finalArtist, ignoreCase = true) &&
+                            (row.currentFileName.equals(desiredName, ignoreCase = true) ||
+                                row.filePath.contains("/NeoPlayer/", ignoreCase = true))
+                    }
+                }.getOrNull()
+                if (staleOwnRow != null) {
+                    runCatching {
+                        if (staleOwnRow.filePath.isNotBlank()) {
+                            val stale = File(staleOwnRow.filePath)
+                            if (stale.isFile && stale.length() > 0L) stale.delete()
+                        }
+                    }
+                    runCatching { trackDao.deleteTracksByIds(listOf(staleOwnRow.id)) }
+                }
+                val cleanDisplayName = NeoFileDeduplicator.uniqueDisplayName(
+                    desired = desiredName,
+                    isTaken = { candidate -> NeoFileDeduplicator.mediaStoreHasDisplayName(context.contentResolver, candidate) }
                 )
 
                 val (savedUri, savedPath) = publishAudioFileToPublicMusicFolder(
@@ -1405,6 +1441,11 @@ class YouTubeAudioRepository(
 
                 onProgress(97, "Indexing in Neo local library...")
                 runCatching { mediaStoreScanner.scanDirectoriesAndMediaStore() }
+                if (staleOwnRow != null) {
+                    // The scanned row now owns the new file; make sure no orphaned duplicate row
+                    // survives this download.
+                    runCatching { mediaStoreScanner.pruneDuplicateAndGhostTracks() }
+                }
 
                 val insertedTrack = trackDao.getTrackByUri(savedUri.toString())
                     ?: trackDao.getAllTracksOnce().firstOrNull {
@@ -1456,15 +1497,28 @@ class YouTubeAudioRepository(
                     insertedTrack
                 }
 
-                if (fetchedLyrics != null && finalEntity.id > 0L) {
-                    lyricsDao.upsertLyrics(
-                        LyricsEntity(
+                if (finalEntity.id > 0L) {
+                    // Prefer the lyrics that are actually embedded inside the file we just wrote,
+                    // and fall back to the freshly fetched ones only when the file carries none.
+                    val fromFile = runCatching {
+                        EmbeddedLyricsReader(context).read(finalEntity)
+                    }.getOrNull()
+                    val lyricsRow = when {
+                        fromFile?.hasContent == true -> LyricsEntity(
+                            trackId = finalEntity.id,
+                            plainLyrics = fromFile.plain,
+                            syncedLrc = fromFile.synced,
+                            source = fromFile.origin
+                        )
+                        fetchedLyrics != null -> LyricsEntity(
                             trackId = finalEntity.id,
                             plainLyrics = fetchedLyrics.plainLyrics,
                             syncedLrc = fetchedLyrics.syncedLrc,
-                            source = "Embedded + LRCLIB"
+                            source = fetchedLyrics.source.ifBlank { "LRCLIB" }
                         )
-                    )
+                        else -> null
+                    }
+                    if (lyricsRow != null) lyricsDao.upsertLyrics(lyricsRow)
                 }
 
                 onProgress(100, "Saved to Music/NeoPlayer/$cleanDisplayName")

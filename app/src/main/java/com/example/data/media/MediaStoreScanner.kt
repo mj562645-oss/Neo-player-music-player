@@ -41,6 +41,7 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import kotlin.coroutines.resume
 
 data class ScanSummary(
@@ -64,6 +65,7 @@ class MediaStoreScanner(
     private val playlistDao: PlaylistDao? = null
 ) {
     private val artCacheDir = File(context.filesDir, "artwork_cache").apply { mkdirs() }
+    private val embeddedLyricsReader = EmbeddedLyricsReader(context)
     private val watcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaObserver: ContentObserver? = null
     private var debounceScanJob: Job? = null
@@ -347,6 +349,8 @@ class MediaStoreScanner(
 
         val allTracks = trackDao.getAllTracksOnce()
         val newIds = allTracks.filter { it.contentUri in newlyAddedUris }.map { it.id }
+        hydrateEmbeddedLyrics(allTracks.filter { it.contentUri in newlyAddedUris })
+        runCatching { pruneDuplicateAndGhostTracks() }
         ScanSummary(totalScanned = discovered.size, newlyImportedIds = newIds)
     }
 
@@ -459,13 +463,14 @@ class MediaStoreScanner(
                 val allAfter = trackDao.getAllTracksOnce().associateBy { it.contentUri }
                 for ((uriStr, lrcText) in embeddedLyricsByUri) {
                     val tr = allAfter[uriStr] ?: continue
-                    val isSynced = lrcText.contains(Regex("\\[\\d{1,2}:\\d{2}"))
+                    val parsed = EmbeddedLyricsParser.parse(lrcText)
+                    if (!parsed.hasContent) continue
                     lyricsDao.upsertLyrics(
                         LyricsEntity(
                             trackId = tr.id,
-                            plainLyrics = lrcText.replace(Regex("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?]"), "").trim(),
-                            syncedLrc = if (isSynced) lrcText else "",
-                            source = "Embedded File"
+                            plainLyrics = parsed.plain,
+                            syncedLrc = parsed.synced,
+                            source = parsed.origin
                         )
                     )
                 }
@@ -521,6 +526,135 @@ class MediaStoreScanner(
             matchedCount = matched.size,
             totalEntries = parsed.entries.size
         )
+    }
+
+    /**
+     * Removes the "ghost duplicate" rows that appear after a file has been renamed or rewritten
+     * (tag fixing, Auto-Fix, re-download). MediaStore keeps the old row when a file is renamed or
+     * when a scanned path changes, so the library ended up listing the same corrected song twice.
+     *
+     * Safety rules — a row is only dropped when:
+     *  - it shares title + artist with another row, AND
+     *  - its audio is gone (file missing / MediaStore uri unreadable), OR it is a byte-for-byte
+     *    style duplicate that lives inside NeoPlayer's own download folders.
+     * Anything else (a user's own second copy of a song, live vs studio versions, …) is untouched.
+     */
+    suspend fun pruneDuplicateAndGhostTracks(): Int = withContext(Dispatchers.IO) {
+        val rows = trackDao.getAllTracksOnce()
+        if (rows.size < 2) return@withContext 0
+
+        val lyricsByTrack = lyricsDao?.getAllLyricsOnce()?.associateBy { it.trackId }.orEmpty()
+        val removedIds = mutableListOf<Long>()
+        val surplusFiles = mutableListOf<String>()
+
+        rows.groupBy { "${it.title.lowercase(Locale.ROOT).trim()}|${it.artist.lowercase(Locale.ROOT).trim()}" }
+            .filter { it.value.size > 1 }
+            .forEach { (_, group) ->
+                val readable = group.associateWith { isTrackAudioReadable(it) }
+                val live = group.filter { readable[it] == true }
+                val dead = group.filter { readable[it] == false }
+
+                // 1. Ghost rows: the audio behind them no longer exists on disk.
+                dead.forEach { ghost ->
+                    val survivor = live.firstOrNull()
+                    if (survivor != null || dead.size > 1) {
+                        val keep = survivor ?: dead.maxByOrNull { it.lastPlayedAt + it.dateAdded }
+                        if (keep != null && keep.id != ghost.id) {
+                            removedIds.add(ghost.id)
+                            // Carry over lyrics / playback stats so nothing is lost.
+                            val ghostLyrics = lyricsByTrack[ghost.id]
+                            val keepLyrics = lyricsByTrack[keep.id]
+                            if (lyricsDao != null && ghostLyrics != null && keepLyrics == null) {
+                                lyricsDao.upsertLyrics(ghostLyrics.copy(trackId = keep.id))
+                            }
+                            if (ghost.playCount > 0) {
+                                trackDao.updateTrack(keep.copy(playCount = keep.playCount + ghost.playCount))
+                            }
+                        }
+                    }
+                }
+
+                // 2. Real duplicate copies created inside NeoPlayer's own folders (re-downloads).
+                val ownCopies = live.filter { isInsideNeoPlayerFolder(it) }
+                if (ownCopies.size > 1) {
+                    val ranked = ownCopies.sortedWith(
+                        compareByDescending<TrackEntity> { it.lastPlayedAt }
+                            .thenByDescending { it.playCount }
+                            .thenByDescending { it.dateAdded }
+                    )
+                    val survivor = ranked.first()
+                    ranked.drop(1).forEach { dupe ->
+                        if (dupe.playCount > 0 && survivor.playCount >= 0) {
+                            trackDao.updateTrack(
+                                (trackDao.getTrackById(survivor.id) ?: survivor).copy(
+                                    playCount = survivor.playCount + dupe.playCount
+                                )
+                            )
+                        }
+                        removedIds.add(dupe.id)
+                        dupe.filePath.takeIf { it.isNotBlank() }?.let(surplusFiles::add)
+                    }
+                }
+            }
+
+        val distinctRemoved = removedIds.distinct()
+        if (distinctRemoved.isNotEmpty()) {
+            trackDao.deleteTracksByIds(distinctRemoved)
+            distinctRemoved.forEach { id -> runCatching { lyricsDao?.deleteLyrics(id) } }
+            surplusFiles.forEach { path -> runCatching { File(path).takeIf { it.isFile }?.delete() } }
+            rebuildAlbumsAndArtists()
+        }
+        distinctRemoved.size
+    }
+
+    private fun isTrackAudioReadable(track: TrackEntity): Boolean {
+        val path = track.filePath
+        if (path.isNotBlank()) {
+            val file = runCatching { File(path) }.getOrNull()
+            if (file != null && file.isFile && file.length() > 8_192L) return true
+            if (file != null && file.exists()) return true
+        }
+        val uri = runCatching { Uri.parse(track.contentUri) }.getOrNull() ?: return false
+        if (uri.scheme == "file") {
+            val f = runCatching { File(uri.path.orEmpty()) }.getOrNull() ?: return false
+            return f.isFile && f.length() > 0L
+        }
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { true } ?: false
+        }.getOrDefault(false)
+    }
+
+    private fun isInsideNeoPlayerFolder(track: TrackEntity): Boolean {
+        val haystack = (track.filePath + " " + track.contentUri).lowercase(Locale.ROOT)
+        return haystack.contains("/music/neoplayer") ||
+            haystack.contains("/download/neoplayer") ||
+            haystack.contains("/downloads/neoplayer")
+    }
+
+    /**
+     * Reads lyrics baked into the audio file tags (ID3 `USLT`, Vorbis `LYRICS`, MP4 `©lyr`)
+     * or a sidecar `.lrc` file, and stores them so the Lyrics Studio shows them instantly — offline.
+     */
+    suspend fun hydrateEmbeddedLyrics(tracks: List<TrackEntity>) {
+        val dao = lyricsDao ?: return
+        if (tracks.isEmpty()) return
+        val known = dao.getAllLyricsOnce().associateBy { it.trackId }
+        for (track in tracks) {
+            val cached = known[track.id]
+            if (cached != null && (cached.plainLyrics.isNotBlank() || cached.syncedLrc.isNotBlank())) continue
+            runCatching {
+                val embedded = embeddedLyricsReader.read(track) ?: return@runCatching
+                if (!embedded.hasContent) return@runCatching
+                dao.upsertLyrics(
+                    LyricsEntity(
+                        trackId = track.id,
+                        plainLyrics = embedded.plain,
+                        syncedLrc = embedded.synced,
+                        source = embedded.origin
+                    )
+                )
+            }
+        }
     }
 
     private fun extractEmbeddedLyricsTag(uri: Uri, rawDisplayName: String): String? {

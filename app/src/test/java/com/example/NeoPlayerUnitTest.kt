@@ -3,7 +3,9 @@ package com.example
 import androidx.compose.ui.graphics.Color
 import com.example.data.local.LyricsEntity
 import com.example.data.local.TrackEntity
+import com.example.data.media.EmbeddedLyricsParser
 import com.example.data.media.LrcParser
+import com.example.data.media.NeoFileDeduplicator
 import com.example.data.media.NeoSonicCurator
 import com.example.data.media.NeoVibeProfile
 import com.example.data.media.YouTubeAudioRepository
@@ -15,6 +17,7 @@ import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoThemeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -213,5 +216,111 @@ class NeoPlayerUnitTest {
             YouTubeAudioRepository.UA_WEB,
             YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/123/song_320.mp4")
         )
+    }
+
+    @Test
+    fun `embedded lyrics parser separates synced lrc plain text and metadata`() {
+        val synced = EmbeddedLyricsParser.parse(
+            """
+            [ar:Burna Boy]
+            [ti:City Boys]
+            [00:12.50]City boys we dey outside
+            [00:18.00]Every night is a holiday
+            """.trimIndent()
+        )
+        assertTrue(EmbeddedLyricsParser.looksSynced("[00:12.50]City boys we dey outside"))
+        assertEquals(2, synced.synced.lines().size)
+        assertEquals("City boys we dey outside", synced.plain.lines().first())
+        assertTrue(synced.origin.contains("Synced"))
+
+        val plainOnly = EmbeddedLyricsParser.parse("Just a paragraph\nOf unsynced lyrics")
+        assertEquals("", plainOnly.synced)
+        assertEquals("Just a paragraph\nOf unsynced lyrics", plainOnly.plain)
+        assertEquals("Embedded File", plainOnly.origin)
+
+        // "Unsynced LRC" as written by iTunes / MusicBrainz (all timestamps 00:00.00)
+        val unsynced = EmbeddedLyricsParser.parse("[00:00.00]First stanza\n\n[00:00.00]Second stanza")
+        assertEquals("First stanza\n\nSecond stanza", unsynced.plain)
+
+        assertEquals("", EmbeddedLyricsParser.parse(null).plain)
+        assertEquals("", EmbeddedLyricsParser.parse("   ").plain)
+    }
+
+    @Test
+    fun `duplicate file names get a clean suffix instead of overwriting`() {
+        val taken = mutableSetOf("Burna Boy - City Boys.m4a")
+        assertEquals("Burna Boy - City Boys.m4a", NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { false })
+        assertEquals(
+            "Burna Boy - City Boys (2).m4a",
+            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { it in taken }
+        )
+        taken.add("Burna Boy - City Boys (2).m4a")
+        assertEquals(
+            "Burna Boy - City Boys (3).m4a",
+            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { it in taken }
+        )
+    }
+
+    @Test
+    fun `path keys normalise file uris so renamed rows can be matched`() {
+        assertEquals("music/neoplayer/a.mp3", NeoFileDeduplicator.pathKey("file:///storage/emulated/0/Music/NeoPlayer/A.MP3"))
+        assertEquals("music/neoplayer/a.mp3", NeoFileDeduplicator.pathKey("/storage/emulated/0/Music/NeoPlayer/A.mp3"))
+        assertEquals("", NeoFileDeduplicator.pathKey(null))
+    }
+
+    @Test
+    fun `existing library row is found for a renamed file instead of inserting a duplicate`() {
+        val rows = listOf(
+            TrackEntity(
+                id = 7L,
+                title = "City Boys",
+                artist = "Burna Boy",
+                album = "I Told Them...",
+                contentUri = "content://media/external/audio/media/42",
+                filePath = "/storage/emulated/0/Music/NeoPlayer/Burna Boy - City Boys.m4a",
+                originalFileName = "yt_download_9931.m4a",
+                currentFileName = "Burna Boy - City Boys.m4a"
+            )
+        )
+
+        val byPath = NeoFileDeduplicator.findExistingRow(
+            rows = rows,
+            contentUri = "content://media/external/audio/media/77",
+            filePath = "/storage/emulated/0/Music/NeoPlayer/Burna Boy - City Boys.m4a",
+            displayName = "Burna Boy - City Boys (2).m4a",
+            title = "City Boys",
+            artist = "Burna Boy"
+        )
+        assertEquals(7L, byPath?.id)
+
+        val byName = NeoFileDeduplicator.findExistingRow(
+            rows = rows,
+            contentUri = "content://media/external/audio/media/77",
+            filePath = "",
+            displayName = "Burna Boy - City Boys.m4a",
+            title = "Something else",
+            artist = "Someone else"
+        )
+        assertEquals(7L, byName?.id)
+
+        val byTitleAndArtist = NeoFileDeduplicator.findExistingRow(
+            rows = rows,
+            contentUri = "content://media/external/audio/media/99",
+            filePath = "",
+            displayName = "totally different name.m4a",
+            title = "city boys",
+            artist = "burna boy"
+        )
+        assertEquals(7L, byTitleAndArtist?.id)
+
+        val unrelated = NeoFileDeduplicator.findExistingRow(
+            rows = rows,
+            contentUri = "content://media/external/audio/media/99",
+            filePath = "",
+            displayName = "Other Song.mp3",
+            title = "Other Song",
+            artist = "Other Artist"
+        )
+        assertNull(unrelated)
     }
 }

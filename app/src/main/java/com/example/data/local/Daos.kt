@@ -82,6 +82,9 @@ interface TrackDao {
     @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :playedAt WHERE id = :trackId")
     suspend fun recordPlay(trackId: Long, playedAt: Long = System.currentTimeMillis())
 
+    @Query("SELECT * FROM tracks WHERE id IN (:ids)")
+    suspend fun getTrackByIds(ids: List<Long>): List<TrackEntity>
+
     @Query("DELETE FROM tracks WHERE id IN (:ids)")
     suspend fun deleteTracksByIds(ids: List<Long>)
 

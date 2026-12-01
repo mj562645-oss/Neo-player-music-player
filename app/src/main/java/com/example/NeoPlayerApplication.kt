@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import com.example.data.local.NeoPlayerDatabase
 import com.example.data.local.PreferencesRepository
+import com.example.data.media.EmbeddedLyricsRepository
 import com.example.data.media.EnrichmentRepository
 import com.example.data.media.MediaStoreScanner
 import com.example.data.media.TagEditorRepository
@@ -20,6 +21,11 @@ class AppContainer(application: Application) {
         artistDao = database.artistDao(),
         lyricsDao = database.lyricsDao(),
         playlistDao = database.playlistDao()
+    )
+    val embeddedLyricsRepository: EmbeddedLyricsRepository = EmbeddedLyricsRepository(
+        context = application,
+        trackDao = database.trackDao(),
+        lyricsDao = database.lyricsDao()
     )
     val tagEditorRepository: TagEditorRepository = TagEditorRepository(
         context = application,

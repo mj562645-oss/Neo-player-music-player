@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
@@ -119,7 +120,10 @@ fun LyricsSheet(
     onAutoFetchLrcLib: () -> Unit,
     onSearchLrcLib: (String) -> Unit,
     onApplyCandidate: (LrcLibResponse) -> Unit,
-    onSaveManualLyrics: (String, String) -> Unit
+    onSaveManualLyrics: (String, String) -> Unit,
+    onReloadEmbeddedLyrics: () -> Unit = {},
+    isReadingFile: Boolean = false,
+    fileLyricsNotice: String? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -299,6 +303,10 @@ fun LyricsSheet(
                             text = when {
                                 showSearch -> "Search LRCLIB Synced Database"
                                 showEditor -> "Manual LRC & Lyrics Editor"
+                                isReadingFile -> "Reading lyrics embedded in the file..."
+                                fileLyricsNotice != null -> "$fileLyricsNotice · tap any line to seek"
+                                !lyrics?.source.isNullOrBlank() && lyrics?.source != "Local" ->
+                                    "${lyrics?.source} · tap any line to seek"
                                 parsedLines.isNotEmpty() -> "Synchronized LRC · Tap any line to seek"
                                 else -> "Lyrics Studio"
                             },
@@ -343,6 +351,16 @@ fun LyricsSheet(
                                 onClick = {
                                     showEditor = !showEditor
                                     showSearch = false
+                                }
+                            )
+                            LyricsToolbarPill(
+                                icon = Icons.Filled.Refresh,
+                                label = "From File",
+                                active = isReadingFile,
+                                onClick = {
+                                    showSearch = false
+                                    showEditor = false
+                                    onReloadEmbeddedLyrics()
                                 }
                             )
                         }

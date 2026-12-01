@@ -271,7 +271,15 @@ class LibraryViewModel(
             _isScanning.value = true
             val summary = scanner.scanDirectoriesAndMediaStore()
             _isScanning.value = false
-            _events.emit(LibraryUiEvent.Message("Scanned ${summary.totalScanned} audio tracks from device & folders"))
+            val hydrated = runCatching {
+                scanner.hydrateEmbeddedLyrics(allTracks.value.ifEmpty { trackDao.getAllTracksOnce() })
+            }.isSuccess
+            _events.emit(
+                LibraryUiEvent.Message(
+                    "Scanned ${summary.totalScanned} audio tracks from device & folders" +
+                        if (hydrated) " · lyrics read from files" else ""
+                )
+            )
             enableAutoDirectoryWatching()
             if (preferences.value.autoEnrichOnImport && summary.newlyImportedIds.isNotEmpty()) {
                 autoEnrichMissing()

@@ -253,6 +253,48 @@ class TagEditorRepository(
                         )
                         if (renameOutcome != null) {
                             renamedOk = true
+                            // Drop any other library row that still points at the pre-rename path
+                            // or at the previous file name, so the corrected file never shows up
+                            // twice after a Fix / Auto-Fix pass.
+                            runCatching {
+                                val oldUriKey = NeoFileDeduplicator.pathKey(uri.toString())
+                                val oldPathKey = NeoFileDeduplicator.pathKey(current.filePath)
+                                val newUriKey = NeoFileDeduplicator.pathKey(renameOutcome.first)
+                                val staleIds = trackDao.getAllTracksOnce()
+                                    .filter { other ->
+                                        other.id != updatedTrack.id &&
+                                            NeoFileDeduplicator.pathKey(other.contentUri) != newUriKey &&
+                                            (
+                                                NeoFileDeduplicator.pathKey(other.contentUri) == oldUriKey ||
+                                                    (oldPathKey.isNotBlank() &&
+                                                        NeoFileDeduplicator.pathKey(other.filePath) == oldPathKey) ||
+                                                    (priorFileName.isNotBlank() &&
+                                                        other.currentFileName.equals(priorFileName, ignoreCase = true))
+                                                )
+                                    }
+                                    .map { it.id }
+                                if (staleIds.isNotEmpty()) {
+                                    // Carry the previous row's play stats + lyrics onto the
+                                    // corrected row before deleting the stale duplicates.
+                                    val moved = trackDao.getTrackById(updatedTrack.id) ?: updatedTrack
+                                    val staleRows = trackDao.getTrackByIds(staleIds)
+                                    val extraPlays = staleRows.sumOf { it.playCount }
+                                    if (extraPlays > 0) {
+                                        updatedTrack = moved.copy(playCount = moved.playCount + extraPlays)
+                                    }
+                                    val keptLyrics = lyricsDao.getLyricsForTrack(moved.id)
+                                    if (keptLyrics == null || keptLyrics.plainLyrics.isBlank()) {
+                                        staleIds.forEach { staleId ->
+                                            val staleLyrics = lyricsDao.getLyricsForTrack(staleId)
+                                            if (staleLyrics != null && staleLyrics.plainLyrics.isNotBlank()) {
+                                                lyricsDao.upsertLyrics(staleLyrics.copy(trackId = moved.id))
+                                            }
+                                        }
+                                    }
+                                    trackDao.deleteTracksByIds(staleIds)
+                                    staleIds.forEach { id -> runCatching { lyricsDao.deleteLyrics(id) } }
+                                }
+                            }
                             updatedTrack = updatedTrack.copy(
                                 contentUri = renameOutcome.first,
                                 filePath = renameOutcome.second,

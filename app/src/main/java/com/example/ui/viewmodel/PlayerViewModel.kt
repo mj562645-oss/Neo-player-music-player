@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -60,8 +61,67 @@ class PlayerViewModel(
     private val _isFetchingLyrics = MutableStateFlow(false)
     val isFetchingLyrics: StateFlow<Boolean> = _isFetchingLyrics.asStateFlow()
 
+    private val _embeddedLyricsNotice = MutableStateFlow<String?>(null)
+
+    /** Short status line for the Lyrics Studio, e.g. "Lyrics read from the file (ID3 USLT)". */
+    val embeddedLyricsNotice: StateFlow<String?> = _embeddedLyricsNotice.asStateFlow()
+
+    /** False until the current song's embedded lyrics have been read from disk. */
+    private val _isHydratingEmbeddedLyrics = MutableStateFlow(false)
+    val isHydratingEmbeddedLyrics: StateFlow<Boolean> = _isHydratingEmbeddedLyrics.asStateFlow()
+
+    private var hydratedTrackId: Long? = null
+
     init {
         playbackController.connect()
+        viewModelScope.launch {
+            playbackState
+                .map { it.currentTrack }
+                .distinctUntilChangedBy { it?.id }
+                .collect { track -> track?.let { hydrateEmbeddedLyricsFor(it) } }
+        }
+    }
+
+    /**
+     * Reads the lyrics that are baked into the audio file itself (ID3 `USLT` / Vorbis `LYRICS` /
+     * MP4 `©lyr`) or stored in a sidecar `.lrc`, so songs show their lyrics instantly, fully
+     * offline, without any LRCLIB round-trip.
+     */
+    fun hydrateEmbeddedLyricsFor(track: TrackEntity, force: Boolean = false) {
+        if (!force && hydratedTrackId == track.id) return
+        viewModelScope.launch {
+            _isHydratingEmbeddedLyrics.value = true
+            val existing = lyricsDao.getLyricsForTrack(track.id)
+            val hasLyrics = existing != null &&
+                (existing.plainLyrics.isNotBlank() || existing.syncedLrc.isNotBlank())
+            val resolved = if (hasLyrics && !force) {
+                existing
+            } else {
+                runCatching { container.embeddedLyricsRepository.hydrateIfMissing(track, force) }.getOrNull()
+            }
+            hydratedTrackId = track.id
+            _isHydratingEmbeddedLyrics.value = false
+            val fromFile = resolved != null && (
+                resolved.source.contains("Embedded", ignoreCase = true) ||
+                    resolved.source.contains("Sidecar", ignoreCase = true)
+                )
+            _embeddedLyricsNotice.value = when {
+                !fromFile -> null
+                resolved!!.syncedLrc.isNotBlank() -> "Synced lyrics read from the file itself"
+                else -> "Lyrics read from the file itself"
+            }
+        }
+    }
+
+    /** Re-reads the tags after an external editor changed them, and refreshes the studio. */
+    fun reloadLyricsFromFile() {
+        val track = playbackState.value.currentTrack ?: return
+        hydratedTrackId = null
+        hydrateEmbeddedLyricsFor(track, force = true)
+    }
+
+    fun clearEmbeddedLyricsNotice() {
+        _embeddedLyricsNotice.value = null
     }
 
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) =

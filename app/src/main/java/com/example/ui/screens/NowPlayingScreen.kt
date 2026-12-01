@@ -86,9 +86,7 @@ import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
-import com.example.ui.theme.GlassmorphicPhaserHalo
 import com.example.ui.theme.LocalNeoTheme
-import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import kotlin.math.abs
@@ -278,15 +276,6 @@ fun NowPlayingScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        GlassmorphicPhaserHalo(
-                            isPlaying = playbackState.isPlaying,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = 1.24f
-                                    scaleY = 1.24f
-                                }
-                        )
                         if (artworkMode == ArtworkMode.SPINNING_VINYL) {
                             SpinningVinylView(
                                 artworkUri = track?.artworkUri,
@@ -304,16 +293,12 @@ fun NowPlayingScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .shadow(
-                                        elevation = 28.dp,
+                                        elevation = 16.dp,
                                         shape = RoundedCornerShape(22.dp),
-                                        ambientColor = Color.Black.copy(alpha = 0.65f),
-                                        spotColor = Color.Black.copy(alpha = 0.65f)
+                                        ambientColor = Color.Black.copy(alpha = 0.40f),
+                                        spotColor = Color.Black.copy(alpha = 0.40f)
                                     )
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .glassmorphicPhaser(
-                                        enabled = playbackState.isPlaying,
-                                        intensity = 0.75f
-                                    ),
+                                    .clip(RoundedCornerShape(22.dp)),
                                 cornerRadius = 22.dp
                             )
                         }

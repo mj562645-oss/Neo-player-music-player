@@ -102,6 +102,8 @@ fun MainAppShell(
     val parsedLrc by playerViewModel.parsedLrcLines.collectAsStateWithLifecycle()
     val lrcSearchResults by playerViewModel.lrcSearchResults.collectAsStateWithLifecycle()
     val isFetchingLyrics by playerViewModel.isFetchingLyrics.collectAsStateWithLifecycle()
+    val isReadingFileLyrics by playerViewModel.isHydratingEmbeddedLyrics.collectAsStateWithLifecycle()
+    val fileLyricsNotice by playerViewModel.embeddedLyricsNotice.collectAsStateWithLifecycle()
 
     val tracks by libraryViewModel.allTracks.collectAsStateWithLifecycle()
     val albums by libraryViewModel.allAlbums.collectAsStateWithLifecycle()
@@ -963,7 +965,81 @@ fun MainAppShell(
                         onAutoFetchLrcLib = playerViewModel::fetchLyricsForCurrentTrack,
                         onSearchLrcLib = playerViewModel::searchLrcLib,
                         onApplyCandidate = playerViewModel::applyLrcCandidate,
-                        onSaveManualLyrics = playerViewModel::saveManualLyrics
+                        onSaveManualLyrics = playerViewModel::saveManualLyrics,
+                        onReloadEmbeddedLyrics = playerViewModel::reloadLyricsFromFile,
+                        isReadingFile = isReadingFileLyrics,
+                        fileLyricsNotice = fileLyricsNotice
+                    )
+                }
+
+                // Track & Playback Options Chameleon Glass Modal
+                if (showTrackOptionsModal) {
+                    val artistFollowed = artists.firstOrNull {
+                        it.name.equals(currentTrack?.artist, ignoreCase = true)
+                    }?.isFollowed ?: false
+
+                    TrackOptionsModal(
+                        playbackState = playbackState,
+                        playlists = playlists,
+                        isArtistFollowed = artistFollowed,
+                        crossfadeSeconds = prefs.crossfadeSeconds,
+                        nowPlayingArtBackground = prefs.nowPlayingArtBackground,
+                        artworkMode = prefs.artworkMode,
+                        onDismiss = { showTrackOptionsModal = false },
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeat = playerViewModel::cycleRepeat,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onToggleFollowArtist = {
+                            currentTrack?.let { tr ->
+                                libraryViewModel.toggleArtistFollow(tr.artist, artistFollowed)
+                            }
+                        },
+                        onPlayNext = { tr ->
+                            playerViewModel.enqueueNext(tr)
+                            scope.launch { snackbarHostState.showSnackbar("Queued to play next") }
+                        },
+                        onAddToQueue = { tr ->
+                            playerViewModel.enqueueEnd(tr)
+                            scope.launch { snackbarHostState.showSnackbar("Added to end of queue") }
+                        },
+                        onFetchLyrics = {
+                            playerViewModel.fetchLyricsForCurrentTrack()
+                            showLyricsSheet = true
+                        },
+                        onSelectSpeed = playerViewModel::setPlaybackSpeed,
+                        onSetCrossfadeSeconds = playerViewModel::setCrossfadeSeconds,
+                        onSelectSleepTimer = playerViewModel::setSleepTimer,
+                        onAddTrackToPlaylist = { playlistId, trackId ->
+                            libraryViewModel.addTracksToPlaylist(playlistId, listOf(trackId))
+                        },
+                        onCreatePlaylistForTrack = { trackId ->
+                            pendingPlaylistTrackIds = listOf(trackId)
+                            showCreatePlaylistDialog = true
+                        },
+                        onSetNowPlayingArtBg = libraryViewModel::setNowPlayingArtBackground,
+                        onToggleArtworkMode = {
+                            val next = if (prefs.artworkMode == ArtworkMode.ALBUM_COVER) {
+                                ArtworkMode.SPINNING_VINYL
+                            } else {
+                                ArtworkMode.ALBUM_COVER
+                            }
+                            libraryViewModel.setArtworkMode(next)
+                        },
+                        onOpenAudioOutput = {
+                            playerViewModel.refreshAudioOutputName()
+                            showAudioOutputDialog = true
+                        },
+                        onAutoFixTags = { tr ->
+                            editingSheetInitialTab = 0
+                            libraryViewModel.clearSongCandidates()
+                            editingTrack = tr
+                            libraryViewModel.requestEnrichmentDiff(tr)
+                        },
+                        onEditTrackInfo = { tr ->
+                            editingSheetInitialTab = 1
+                            libraryViewModel.clearSongCandidates()
+                            editingTrack = tr
+                        }
                     )
                 }
 
