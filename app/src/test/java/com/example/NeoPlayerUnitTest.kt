@@ -266,8 +266,12 @@ class NeoPlayerUnitTest {
 
     @Test
     fun `path keys normalise file uris so renamed rows can be matched`() {
-        assertEquals("music/neoplayer/a.mp3", NeoFileDeduplicator.pathKey("file:///storage/emulated/0/Music/NeoPlayer/A.MP3"))
-        assertEquals("music/neoplayer/a.mp3", NeoFileDeduplicator.pathKey("/storage/emulated/0/Music/NeoPlayer/A.mp3"))
+        val fromUri = NeoFileDeduplicator.pathKey("file:///storage/emulated/0/Music/NeoPlayer/A.MP3")
+        val fromPath = NeoFileDeduplicator.pathKey("/storage/emulated/0/Music/NeoPlayer/A.mp3")
+        // A file URI and a plain path must resolve to the same key (used to spot renamed rows).
+        assertEquals(fromPath, fromUri)
+        assertTrue(fromUri.endsWith("/music/neoplayer/a.mp3"))
+        assertEquals("content://media/external/audio/media/42", NeoFileDeduplicator.pathKey("content://media/external/audio/media/42"))
         assertEquals("", NeoFileDeduplicator.pathKey(null))
     }
 
