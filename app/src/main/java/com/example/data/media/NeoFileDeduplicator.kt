@@ -1,7 +1,6 @@
 package com.example.data.media
 
 import android.content.ContentResolver
-import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
@@ -61,11 +60,16 @@ object NeoFileDeduplicator {
     fun pathKey(raw: String?): String {
         val value = raw.orEmpty().trim()
         if (value.isEmpty()) return ""
-        val fromUri = runCatching {
-            val uri = Uri.parse(value)
-            if (uri.scheme == "file") uri.path else null
-        }.getOrNull()
-        return (fromUri ?: value)
+        var path = value
+        if (path.startsWith("file:", ignoreCase = true)) {
+            // `file:///storage/...` and `/storage/...` must produce the same key.
+            path = path.substring("file:".length)
+            while (path.startsWith("//")) path = path.substring(1)
+            if (path.contains('%')) {
+                path = runCatching { java.net.URLDecoder.decode(path, "UTF-8") }.getOrDefault(path)
+            }
+        }
+        return path
             .substringBefore('?')
             .replace('\\', '/')
             .lowercase()
