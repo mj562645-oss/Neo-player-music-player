@@ -146,6 +146,10 @@ private class NeoOkHttpStreamDataSource(
         val reqBuilder = Request.Builder()
             .header("User-Agent", resolvedUserAgent)
             .header("Accept", "*/*")
+            // CRITICAL: media servers must send raw bytes. OkHttp otherwise advertises gzip,
+            // the CDN gzips the body, and Content-Length / Content-Range no longer match the
+            // byte count ExoPlayer expects -> silent stall or poisoned stream.
+            .header("Accept-Encoding", "identity")
 
         if (isGoogleVideo) {
             val maxEnd = if (totalResourceLength > 0L) {
@@ -171,8 +175,40 @@ private class NeoOkHttpStreamDataSource(
             }
         }
 
-        val resp = client.newCall(reqBuilder.build()).execute()
-        if (!resp.isSuccessful) {
+        var resp: Response = client.newCall(reqBuilder.build()).execute()
+
+        // googlevideo rejects a URL whose signature was minted for a *different* client. If the
+        // first attempt is refused, retry with the other known podcast/audio User-Agents before
+        // failing the whole playback.
+        if (!resp.isSuccessful && (resp.code == 403 || resp.code == 410 || resp.code == 400)) {
+            val firstCode = resp.code
+            resp.close()
+            val alternates = if (isGoogleVideo) {
+                listOf(
+                    YouTubeAudioRepository.UA_IOS,
+                    YouTubeAudioRepository.UA_ANDROID_VR,
+                    YouTubeAudioRepository.UA_WEB
+                ).filter { it != resolvedUserAgent }
+            } else {
+                listOf(YouTubeAudioRepository.UA_IOS)
+            }
+            var recovered: Response? = null
+            for (alt in alternates) {
+                val retryReq = reqBuilder.build().newBuilder().header("User-Agent", alt).build()
+                val retryResp = runCatching { client.newCall(retryReq).execute() }.getOrNull() ?: continue
+                if (retryResp.isSuccessful) {
+                    resolvedUserAgent = alt
+                    recovered = retryResp
+                    break
+                }
+                retryResp.close()
+            }
+            val active = recovered
+            if (active == null) {
+                throw IOException("Stream HTTP error $firstCode for ${spec.uri.host}")
+            }
+            resp = active
+        } else if (!resp.isSuccessful) {
             val code = resp.code
             resp.close()
             throw IOException("Stream HTTP error $code for ${spec.uri.host}")

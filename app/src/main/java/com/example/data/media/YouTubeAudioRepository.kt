@@ -44,6 +44,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.TagOptionSingleton
@@ -158,6 +159,34 @@ class YouTubeAudioRepository(
             "https://saavn.sumit.co"
         )
 
+        data class SaavnVariant(val url: String, val bitrate: Int)
+
+        /**
+         * Every bitrate variant that can exist for a Saavn CDN url, highest first.
+         * `.../x_saavncdn/…/abc_96.mp4` -> `abc_320.mp4`, `abc_160.mp4`, `abc_96.mp4`.
+         * The raw url is always included last as the safest fallback.
+         */
+        fun saavnBitrateVariants(baseUrl: String): List<SaavnVariant> {
+            val slash = baseUrl.lastIndexOf('/')
+            val dir = if (slash >= 0) baseUrl.substring(0, slash + 1) else ""
+            val fileName = baseUrl.substringAfterLast('/')
+            // `abc_96.mp4` -> `abc` (drop the ".mp4" suffix, then the "_96" bitrate suffix)
+            val stem = fileName.substringBeforeLast('.').replace(Regex("_[0-9]{2,3}$"), "")
+
+            val out = linkedSetOf<SaavnVariant>()
+            val isSaavnCdn = baseUrl.contains("saavncdn", ignoreCase = true) ||
+                baseUrl.contains("jiosaavn", ignoreCase = true) ||
+                fileName.contains(".mp4", ignoreCase = true)
+            if (isSaavnCdn && stem.isNotBlank()) {
+                for (bitrate in listOf(320, 160, 96)) {
+                    out.add(SaavnVariant("$dir${stem}_$bitrate.mp4", bitrate * 1000))
+                }
+            }
+            // The untouched url is always tried as the last, safest fallback.
+            out.add(SaavnVariant(baseUrl, out.firstOrNull()?.bitrate ?: 320_000))
+            return out.toList()
+        }
+
         fun selectUserAgentForStreamUrl(url: String): String {
             return when {
                 url.contains("c=ANDROID_VR", ignoreCase = true) -> UA_ANDROID_VR
@@ -270,15 +299,9 @@ class YouTubeAudioRepository(
                 stream.streamUrl
             }
 
-            val reqBuilder = Request.Builder()
-                .url(probeUrl)
-                .header("User-Agent", stream.userAgent)
-                .header("Accept", "*/*")
-            if (!isGv) {
-                reqBuilder.header("Range", "bytes=0-2047")
-            }
-
-            probeClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val (resp, workingUa) = executeWithUserAgentFallback(probeUrl, stream.userAgent)
+                ?: return@runCatching null
+            resp.use {
                 if (resp.code != 200 && resp.code != 206) return@use null
                 val body = resp.body ?: return@use null
                 val sample = ByteArray(128)
@@ -296,7 +319,7 @@ class YouTubeAudioRepository(
                 } else if (resp.code == 200 && body.contentLength() > 2048L) {
                     discoveredTotal = body.contentLength()
                 }
-                stream.copy(contentLength = discoveredTotal)
+                stream.copy(contentLength = discoveredTotal, userAgent = workingUa)
             }
         }.getOrNull()
     }
@@ -781,24 +804,26 @@ class YouTubeAudioRepository(
         return emptyList()
     }
 
+    /**
+     * Resolves a *verified* JioSaavn 320 kbps `.m4a` stream.
+     *
+     * The catalog only ever hands back the exact bitrate variant that exists on the CDN (usually
+     * `_96.mp4`); blindly rewriting that to `_320.mp4` used to produce URLs that 404, which is why
+     * downloads failed with "YouTube CDN HTTP 404". Only real bitrate variants are probed, and
+     * every candidate must answer HTTP 200/206 before it is used.
+     */
     private fun searchJioSaavnBestStream(query: String): ResolvedAudioStream? {
-        val items = searchJioSaavnCatalog(query, maxItems = 5)
+        val items = searchJioSaavnCatalog(query, maxItems = 6)
         for (item in items) {
             val baseUrl = item.directStreamUrl?.takeIf { it.isNotBlank() } ?: continue
-            // Try 320kbps first, then 160kbps, then original bitrate
-            val urlVariants = listOf(
-                baseUrl.replace("_96.mp4", "_320.mp4").replace("_160.mp4", "_320.mp4"),
-                baseUrl.replace("_96.mp4", "_160.mp4").replace("_320.mp4", "_160.mp4"),
-                baseUrl
-            ).distinct()
-
-            for (variant in urlVariants) {
+            val variants = saavnBitrateVariants(baseUrl)
+            for (variant in variants) {
                 val candidate = ResolvedAudioStream(
                     videoId = item.videoId,
-                    streamUrl = variant,
+                    streamUrl = variant.url,
                     mimeType = "audio/mp4",
                     extension = "m4a",
-                    bitrate = if (variant.contains("_320")) 320_000 else 160_000,
+                    bitrate = variant.bitrate,
                     contentLength = 0L,
                     durationMs = item.durationMs,
                     userAgent = UA_WEB,
@@ -806,6 +831,7 @@ class YouTubeAudioRepository(
                     author = item.artist,
                     thumbnailUrl = item.thumbnailUrl
                 )
+                // Only accept the real bytes served for THIS url (no bitrate guessing).
                 verifyStreamPlayable(candidate)?.let { return it }
             }
         }
@@ -1228,6 +1254,50 @@ class YouTubeAudioRepository(
         )
     }
 
+    /** Turns a raw HTTP status into something a user can act on. */
+    /**
+     * Executes a GET with the exact client User-Agent the URL was minted for; on a CDN refusal
+     * (403/410) it retries with the other known audio User-Agents and returns the winning one.
+     */
+    private fun executeWithUserAgentFallback(url: String, preferredUserAgent: String): Pair<Response, String>? {
+        val candidates = linkedSetOf(
+            preferredUserAgent,
+            UA_WEB,
+            UA_IOS,
+            UA_ANDROID_VR
+        ).filter { it.isNotBlank() }
+
+        var lastResponse: Response? = null
+        for (ua in candidates) {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .build()
+            val resp = runCatching { httpClient.newCall(req).execute() }.getOrNull() ?: continue
+            if (resp.isSuccessful) {
+                lastResponse?.close()
+                return resp to ua
+            }
+            if (resp.code != 403 && resp.code != 410 && resp.code != 400) {
+                lastResponse?.close()
+                return resp to ua
+            }
+            lastResponse?.close()
+            lastResponse = resp
+        }
+        return lastResponse?.let { it to preferredUserAgent }
+    }
+
+    private fun describeHttpFailure(code: Int): String = when (code) {
+        403, 401 -> "HTTP $code · access denied by the audio server"
+        404, 410 -> "HTTP $code · audio file moved or removed"
+        429 -> "HTTP 429 · too many requests, wait a minute"
+        in 500..599 -> "HTTP $code · server error, try again"
+        else -> "HTTP $code"
+    }
+
     /**
      * Downloads a YouTube item (or Artist Discography track) directly into local device storage
      * (`Music/NeoPlayer/Artist - Title.m4a`), embeds metadata + 600px cover art + LRCLIB lyrics,
@@ -1282,33 +1352,95 @@ class YouTubeAudioRepository(
 
                 // 2. Video ID resolution (tries YouTube multi-client + Piped/Invidious + JioSaavn 320k failover)
                 if (!videoIdOrNull.isNullOrBlank()) {
+                    onProgress(6, "Resolving YouTube audio for this video...")
                     resolveYouTubeAudioStream(videoIdOrNull, titleHint = title, artistHint = artist)
                         ?.let { return@run it }
                 }
 
-                // 3. Search by Artist + Title across YouTube & JioSaavn 320k
+                // 3. Exact "Artist Title" studio audio from the Saavn catalog (fast + always playable)
+                onProgress(9, "Looking up the studio audio...")
+                searchJioSaavnBestStream("$artist $title")?.let { return@run it }
+
+                // 4. Search by Artist + Title across YouTube, then resolve each hit
                 val hits = searchYouTubeNoSignIn("$artist $title official audio", limit = 4)
                 for (hit in hits) {
                     resolveYouTubeAudioStream(hit.videoId, titleHint = title, artistHint = artist)
                         ?.let { return@run it }
                 }
-                searchJioSaavnBestStream("$artist $title")
-                    ?: error("Could not extract downloadable audio stream for \"$artist - $title\"")
+
+                // 5. Last resort: match title/artist straight from the search catalog
+                val catalogMatch = hits.firstOrNull {
+                    it.title.contains(title, ignoreCase = true) ||
+                        title.contains(it.title, ignoreCase = true)
+                }
+                catalogMatch?.directStreamUrl?.takeIf { it.isNotBlank() }?.let { directUrl ->
+                    verifyStreamPlayable(
+                        ResolvedAudioStream(
+                            videoId = catalogMatch.videoId,
+                            streamUrl = directUrl,
+                            mimeType = "audio/mp4",
+                            extension = "m4a",
+                            bitrate = 320_000,
+                            contentLength = 0L,
+                            durationMs = catalogMatch.durationMs,
+                            userAgent = UA_WEB,
+                            title = catalogMatch.title,
+                            author = catalogMatch.artist,
+                            thumbnailUrl = catalogMatch.thumbnailUrl
+                        )
+                    )?.let { return@run it }
+                }
+
+                error(
+                    "No playable audio found for \"$artist - $title\". " +
+                        "Check your connection or try another result."
+                )
             }
 
             onProgress(12, "Downloading audio...")
             val safeFileId = abs("${stream.videoId}_${System.currentTimeMillis()}".hashCode())
             val tempDir = File(context.cacheDir, "yt_downloads").apply { mkdirs() }
-            val tempAudio = File(tempDir, "dl_${safeFileId}.${stream.extension}")
+            var activeExtension = stream.extension
+            val tempAudio = File(tempDir, "dl_${safeFileId}.$activeExtension")
 
             try {
-                downloadStreamChunked(stream, tempAudio) { pct ->
-                    val mapped = 12 + ((pct * 64) / 100)
-                    onProgress(mapped.coerceIn(12, 76), "Downloading audio ($pct%)...")
+                // A freshly minted stream can be invalidated between probing and downloading
+                // ("HTTP 403 / expired URL"). Retry once with a brand-new resolution before failing.
+                val resolvedForDownload = runCatching {
+                    downloadStreamChunked(stream, tempAudio) { pct ->
+                        val mapped = 12 + ((pct * 64) / 100)
+                        onProgress(mapped.coerceIn(12, 76), "Downloading audio ($pct%)...")
+                    }
+                }.getOrElse { firstError ->
+                    if (tempAudio.exists()) tempAudio.delete()
+                    onProgress(14, "Audio link expired — refreshing...")
+                    val fresh = resolveYouTubeAudioStream(
+                        videoId = stream.videoId,
+                        titleHint = title,
+                        artistHint = artist
+                    ) ?: searchJioSaavnBestStream("$artist $title") ?: throw firstError
+                    val retryFile = File(tempDir, "dl_retry_${safeFileId}.${fresh.extension}")
+                    try {
+                        downloadStreamChunked(fresh, retryFile) { pct ->
+                            val mapped = 12 + ((pct * 64) / 100)
+                            onProgress(mapped.coerceIn(12, 76), "Downloading audio ($pct%)...")
+                        }
+                        tempAudio.delete()
+                        activeExtension = fresh.extension
+                        retryFile.copyTo(tempAudio, overwrite = true)
+                        retryFile.delete()
+                        fresh
+                    } catch (_: Throwable) {
+                        retryFile.delete()
+                        throw firstError
+                    }
                 }
 
                 if (!tempAudio.exists() || tempAudio.length() < 8_192L) {
-                    error("Downloaded audio stream was incomplete (${tempAudio.length()} bytes)")
+                    error(
+                        "Downloaded audio was incomplete (${tempAudio.length()} bytes). " +
+                            "Try again on a stronger connection."
+                    )
                 }
 
                 onProgress(80, "Fetching 600px artwork & embedded lyrics...")
@@ -1359,7 +1491,7 @@ class YouTubeAudioRepository(
                     ?: fetchedLyrics?.plainLyrics?.takeIf { it.isNotBlank() }
 
                 // Embed MP4 / M4A tags + Cover Art + Lyrics via JAudioTagger before saving to local storage
-                if (stream.extension == "m4a") {
+                if (activeExtension == "m4a") {
                     onProgress(86, "Embedding tags, cover art & lyrics...")
                     runCatching {
                         val audioFile = AudioFileIO.read(tempAudio)
@@ -1391,7 +1523,7 @@ class YouTubeAudioRepository(
                 val desiredName = NeoSonicCurator.sanitizeAudioFileName(
                     artist = finalArtist,
                     title = finalTitle,
-                    extension = stream.extension
+                    extension = activeExtension
                 )
                 // If a previous copy of this very song already sits in NeoPlayer's folder, drop the
                 // stale row + file first so the download re-uses the clean name instead of "(2)".
@@ -1420,8 +1552,8 @@ class YouTubeAudioRepository(
                 val (savedUri, savedPath) = publishAudioFileToPublicMusicFolder(
                     sourceTempFile = tempAudio,
                     displayName = cleanDisplayName,
-                    mimeType = stream.mimeType,
-                    extension = stream.extension,
+                    mimeType = if (activeExtension == "m4a") "audio/mp4" else stream.mimeType,
+                    extension = activeExtension,
                     title = finalTitle,
                     artist = finalArtist,
                     album = finalAlbum,
@@ -1474,7 +1606,7 @@ class YouTubeAudioRepository(
                             originalFileName = cleanDisplayName,
                             currentFileName = cleanDisplayName,
                             artworkUri = localArtworkUri,
-                            mimeType = stream.mimeType,
+                            mimeType = if (activeExtension == "m4a") "audio/mp4" else stream.mimeType,
                             moodTag = classify.moodTag,
                             situationTag = classify.situationTag
                         )
@@ -1557,15 +1689,17 @@ class YouTubeAudioRepository(
                     }
                     val sep = if (cleanBase.contains("?")) "&" else "?"
                     val rangedUrl = "${cleanBase}${sep}range=$downloaded-$end"
-                    val req = Request.Builder()
-                        .url(rangedUrl)
-                        .header("User-Agent", stream.userAgent)
-                        .header("Accept", "*/*")
-                        .build()
 
                     var bytesInThisChunk = 0L
-                    httpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) error("YouTube CDN HTTP ${resp.code}")
+                    val (chunkResp, _) = executeWithUserAgentFallback(rangedUrl, stream.userAgent)
+                        ?: error("Could not reach the audio server. Check your connection.")
+                    chunkResp.use { resp ->
+                        if (!resp.isSuccessful) {
+                            error(
+                                "YouTube CDN refused the audio (${describeHttpFailure(resp.code)}). " +
+                                    "Try another result."
+                            )
+                        }
                         val cr = resp.header("Content-Range")
                         if (totalLen <= 0L && cr != null && cr.contains("/")) {
                             cr.substringAfterLast('/').trim().toLongOrNull()
@@ -1592,13 +1726,15 @@ class YouTubeAudioRepository(
                     if (totalLen <= 0L && bytesInThisChunk < GOOGLEVIDEO_DL_CHUNK_BYTES) break
                 }
             } else {
-                val req = Request.Builder()
-                    .url(stream.streamUrl)
-                    .header("User-Agent", stream.userAgent)
-                    .header("Accept", "*/*")
-                    .build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Download HTTP ${resp.code}")
+                val (directResp, _) = executeWithUserAgentFallback(stream.streamUrl, stream.userAgent)
+                    ?: error("Could not reach the audio server. Check your connection.")
+                directResp.use { resp ->
+                    if (!resp.isSuccessful) {
+                        error(
+                            "Audio server refused the download (${describeHttpFailure(resp.code)}). " +
+                                "Try another result — this song's audio may be region-locked."
+                        )
+                    }
                     val body = resp.body ?: error("Empty response body")
                     val expected = body.contentLength().takeIf { it > 0L } ?: stream.contentLength
                     var downloaded = 0L

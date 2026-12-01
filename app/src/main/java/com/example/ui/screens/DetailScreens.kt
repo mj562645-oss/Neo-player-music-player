@@ -107,6 +107,11 @@ fun CollectionDetailScreen(
     artistYouTubeResults: List<YouTubeAudioItem> = emptyList(),
     isSearchingArtistYouTube: Boolean = false,
     activeDownloads: Map<String, DownloadProgressItem> = emptyMap(),
+    resolvingVideoId: String? = null,
+    streamingErrors: Map<String, String> = emptyMap(),
+    playbackError: String? = null,
+    onDismissPlaybackError: () -> Unit = {},
+    onRetryPlayback: () -> Unit = {},
     playlist: PlaylistEntity? = null,
     onBack: () -> Unit,
     onPlayAll: (List<TrackEntity>, Int) -> Unit,
@@ -179,6 +184,28 @@ fun CollectionDetailScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 186.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Live playback / stream error, right where the user tapped.
+            if (playbackError != null) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(shape = RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            playbackError,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = neo.palette.accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onRetryPlayback) { Text("Retry", fontSize = 11.5.sp) }
+                        TextButton(onClick = onDismissPlaybackError) { Text("Dismiss", fontSize = 11.5.sp) }
+                    }
+                }
+            }
+
             item {
                 LiquidGlassCard(
                     shape = RoundedCornerShape(24.dp),
@@ -653,6 +680,9 @@ fun CollectionDetailScreen(
                                             item = ytItem,
                                             downloadState = dlState,
                                             alreadyInLocalLibrary = alreadyLocal,
+                                            isResolvingStream = isResolvingOnlineStream &&
+                                                (resolvingVideoId == null || resolvingVideoId == ytItem.videoId),
+                                            streamError = streamingErrors[ytItem.videoId],
                                             onPlay = { onPlayYouTubeItem(ytItem) },
                                             onDownload = { onDownloadYouTubeItem(ytItem) }
                                         )
@@ -928,7 +958,9 @@ fun YouTubeSongActionRow(
     downloadState: DownloadProgressItem?,
     alreadyInLocalLibrary: Boolean,
     onPlay: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    isResolvingStream: Boolean = false,
+    streamError: String? = null
 ) {
     val neo = LocalNeoTheme.current
     val isDone = alreadyInLocalLibrary || downloadState?.isCompleted == true
@@ -957,8 +989,10 @@ fun YouTubeSongActionRow(
                 overflow = TextOverflow.Ellipsis
             )
             val detail = when {
+                isResolvingStream -> "Preparing audio stream..."
+                streamError != null && !isDone -> "$streamError · tap to retry, or Download"
                 isDownloading -> "${downloadState?.statusMessage.orEmpty()} (${downloadState?.progressPercent ?: 0}%)"
-                downloadState?.isFailed == true -> "Retry · ${downloadState.statusMessage}"
+                downloadState?.isFailed == true -> "Download failed · ${downloadState.statusMessage}"
                 isDone -> "${item.artist} · Saved in Local Files"
                 item.durationMs > 0L -> "${item.artist} · ${LrcParser.formatTimestamp(item.durationMs)} · ${item.sourceLabel}"
                 else -> "${item.artist} · ${item.sourceLabel}"
@@ -967,24 +1001,36 @@ fun YouTubeSongActionRow(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall,
                 color = when {
+                    isResolvingStream -> neo.activeAccent
+                    streamError != null && !isDone -> neo.palette.accent
                     isDone -> Color(0xFF30D158)
                     downloadState?.isFailed == true -> neo.palette.accent
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(
-            onClick = onPlay,
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = "Stream Now",
-                tint = neo.activeAccent,
-                modifier = Modifier.size(20.dp)
-            )
+        if (isResolvingStream) {
+            Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    color = neo.activeAccent,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        } else {
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = "Stream Now",
+                    tint = neo.activeAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         when {
             isDownloading -> {

@@ -155,6 +155,15 @@ class PlayerViewModel(
     fun refreshAudioOutputName() = playbackController.refreshAudioOutputName()
     fun refreshCurrentTrackMetadata() = playbackController.refreshCurrentTrackMetadata()
 
+    /** Dismisses the surfacing playback error banner. */
+    fun clearPlaybackError() = playbackController.clearPlaybackError()
+
+    /** Retries the current item (used by the error banner while streaming). */
+    fun retryCurrentPlayback() {
+        playbackController.clearPlaybackError()
+        playbackController.togglePlayPause()
+    }
+
     fun fetchLyricsForCurrentTrack() {
         val track = playbackState.value.currentTrack ?: return
         viewModelScope.launch {

@@ -187,6 +187,18 @@ class LibraryViewModel(
     private val _isResolvingOnlineStream = MutableStateFlow(false)
     val isResolvingOnlineStream: StateFlow<Boolean> = _isResolvingOnlineStream.asStateFlow()
 
+    /** Which YouTube song is currently being resolved, so only its row shows a spinner. */
+    private val _resolvingVideoId = MutableStateFlow<String?>(null)
+    val resolvingVideoId: StateFlow<String?> = _resolvingVideoId.asStateFlow()
+
+    /** Per-YouTube-song streaming failure, shown inline on the search/artist row. */
+    private val _streamingErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val streamingErrors: StateFlow<Map<String, String>> = _streamingErrors.asStateFlow()
+
+    fun clearStreamingError(videoId: String) {
+        _streamingErrors.update { it - videoId }
+    }
+
     // Sign-In-Free YouTube Search & Local-Files Downloader state
     private val _youtubeSearchResults = MutableStateFlow<List<YouTubeAudioItem>>(emptyList())
     val youtubeSearchResults: StateFlow<List<YouTubeAudioItem>> = _youtubeSearchResults.asStateFlow()
@@ -971,13 +983,25 @@ class LibraryViewModel(
             }
 
             _isResolvingOnlineStream.value = true
+            _resolvingVideoId.value = item.videoId
+            _streamingErrors.update { it - item.videoId }
             _events.tryEmit(LibraryUiEvent.Message("Starting stream for \"${item.title}\"..."))
-            val playableTrack = youTubeRepo.resolvePlayableTrackForItem(item)
+            val playableTrack = runCatching {
+                youTubeRepo.resolvePlayableTrackForItem(item)
+            }.getOrNull()
             _isResolvingOnlineStream.value = false
-            if (playableTrack != null) {
+            _resolvingVideoId.value = null
+            if (playableTrack != null && playableTrack.contentUri.isNotBlank()) {
                 onReadyToPlay(playableTrack)
             } else {
-                _events.tryEmit(LibraryUiEvent.Message("Could not load stream for \"${item.title}\" — check internet connection"))
+                _streamingErrors.update {
+                    it + (item.videoId to "Couldn't load audio for \"${item.title}\"")
+                }
+                _events.tryEmit(
+                    LibraryUiEvent.Message(
+                        "Couldn't stream \"${item.title}\" — try Download, or tap to retry"
+                    )
+                )
             }
         }
     }

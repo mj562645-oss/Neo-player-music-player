@@ -330,4 +330,36 @@ class NeoPlayerUnitTest {
         )
         assertNull(unrelated)
     }
+
+    @Test
+    fun `saavn bitrate variants keep the real cdn stem and end with the raw url`() {
+        val variants = YouTubeAudioRepository.saavnBitrateVariants(
+            "https://aac.saavncdn.com/248/x_saavncdn/abc_96.mp4"
+        )
+        assertEquals("https://aac.saavncdn.com/248/x_saavncdn/abc_320.mp4", variants.first().url)
+        assertEquals(320_000, variants.first().bitrate)
+        assertTrue(variants.any { it.url.endsWith("/abc_160.mp4") })
+        assertEquals(
+            "https://aac.saavncdn.com/248/x_saavncdn/abc_96.mp4",
+            variants.last().url
+        )
+
+        // A url that already carries the highest bitrate still round-trips the raw url last.
+        val already320 = YouTubeAudioRepository.saavnBitrateVariants(
+            "https://aac.saavncdn.com/9/abc_320.mp4"
+        )
+        assertEquals("https://aac.saavncdn.com/9/abc_320.mp4", already320.last().url)
+
+        // Non-Saavn CDNs simply return the url untouched (never invented paths).
+        val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://rr1---sn-x.googlevideo.com/videoplayback?x=1")
+        assertEquals(1, foreign.size)
+        assertEquals("https://rr1---sn-x.googlevideo.com/videoplayback?x=1", foreign.first().url)
+    }
+
+    @Test
+    fun `playback ui state starts idle with no buffering and no error`() {
+        val state = com.example.playback.PlaybackUiState()
+        assertEquals(false, state.isBuffering)
+        assertNull(state.playbackError)
+    }
 }

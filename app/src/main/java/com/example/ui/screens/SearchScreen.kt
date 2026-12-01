@@ -94,7 +94,13 @@ fun SearchScreen(
     onDeleteTrack: (Long) -> Unit,
     onSearchYouTube: (String) -> Unit = {},
     onPlayYouTubeItem: (YouTubeAudioItem) -> Unit = {},
-    onDownloadYouTubeItem: (YouTubeAudioItem) -> Unit = {}
+    onDownloadYouTubeItem: (YouTubeAudioItem) -> Unit = {},
+    resolvingVideoId: String? = null,
+    isResolvingStream: Boolean = false,
+    streamingErrors: Map<String, String> = emptyMap(),
+    playbackError: String? = null,
+    onDismissPlaybackError: () -> Unit = {},
+    onRetryPlayback: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var rawQuery by remember { mutableStateOf("") }
@@ -142,6 +148,54 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
+
+            // Live streaming / playback status — never let a tap look like nothing happened.
+            if (isResolvingStream) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .liquidGlass(shape = RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        color = neo.activeAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Finding a playable audio stream — this can take a few seconds...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = neo.activeAccent
+                    )
+                }
+            }
+
+            if (playbackError != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .liquidGlass(shape = RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        playbackError,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = neo.palette.accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onRetryPlayback) {
+                        Text("Retry", fontSize = 11.5.sp)
+                    }
+                    TextButton(onClick = onDismissPlaybackError) {
+                        Text("Dismiss", fontSize = 11.5.sp)
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -462,6 +516,9 @@ fun SearchScreen(
                                     item = ytItem,
                                     downloadState = dlState,
                                     alreadyInLocalLibrary = alreadyLocal,
+                                    isResolvingStream = isResolvingStream &&
+                                        (resolvingVideoId == null || resolvingVideoId == ytItem.videoId),
+                                    streamError = streamingErrors[ytItem.videoId],
                                     onPlay = {
                                         onRecordSearch(debouncedQuery)
                                         onPlayYouTubeItem(ytItem)

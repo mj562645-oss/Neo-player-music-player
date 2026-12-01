@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -317,6 +318,16 @@ fun NowPlayingScreen(
                         }
                     }
 
+                    playbackState.playbackError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = neo.palette.accent,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+
                     // Track Title + Subtitle + Circular Like & Options Buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -466,12 +477,22 @@ fun NowPlayingScreen(
                                 .testTag("now_playing_play_pause_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF0A0C12),
-                                modifier = Modifier.size(32.dp)
-                            )
+                            // While an online stream is being fetched, spin instead of showing a
+                            // play icon that looks like nothing is happening.
+                            if (playbackState.isBuffering && !playbackState.isPlaying) {
+                                CircularProgressIndicator(
+                                    color = Color(0xFF0A0C12),
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                    tint = Color(0xFF0A0C12),
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
                         }
 
                         IconButton(

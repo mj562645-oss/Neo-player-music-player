@@ -129,6 +129,8 @@ fun MainAppShell(
     val discographyReleaseTracks by libraryViewModel.discographyReleaseTracks.collectAsStateWithLifecycle()
     val isLoadingDiscographyTracks by libraryViewModel.isLoadingDiscographyTracks.collectAsStateWithLifecycle()
     val isResolvingOnlineStream by libraryViewModel.isResolvingOnlineStream.collectAsStateWithLifecycle()
+    val resolvingVideoId by libraryViewModel.resolvingVideoId.collectAsStateWithLifecycle()
+    val streamingErrors by libraryViewModel.streamingErrors.collectAsStateWithLifecycle()
     val youtubeSearchResults by libraryViewModel.youtubeSearchResults.collectAsStateWithLifecycle()
     val isSearchingYouTube by libraryViewModel.isSearchingYouTube.collectAsStateWithLifecycle()
     val artistYouTubeResults by libraryViewModel.artistYouTubeResults.collectAsStateWithLifecycle()
@@ -655,6 +657,11 @@ fun MainAppShell(
                                     artistYouTubeResults = artistYouTubeResults,
                                     isSearchingArtistYouTube = isSearchingArtistYouTube,
                                     activeDownloads = activeDownloads,
+                                    resolvingVideoId = resolvingVideoId,
+                                    streamingErrors = streamingErrors,
+                                    playbackError = playbackState.playbackError,
+                                    onDismissPlaybackError = playerViewModel::clearPlaybackError,
+                                    onRetryPlayback = playerViewModel::retryCurrentPlayback,
                                     onBack = { navController.popBackStack() },
                                     onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
                                     onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
@@ -773,6 +780,12 @@ fun MainAppShell(
                                     youtubeResults = youtubeSearchResults,
                                     isSearchingYouTube = isSearchingYouTube,
                                     activeDownloads = activeDownloads,
+                                    resolvingVideoId = resolvingVideoId,
+                                    isResolvingStream = isResolvingOnlineStream,
+                                    streamingErrors = streamingErrors,
+                                    playbackError = playbackState.playbackError,
+                                    onDismissPlaybackError = playerViewModel::clearPlaybackError,
+                                    onRetryPlayback = playerViewModel::retryCurrentPlayback,
                                     onBack = { navController.popBackStack() },
                                     onRecordSearch = libraryViewModel::addRecentSearch,
                                     onClearHistory = libraryViewModel::clearRecentSearches,

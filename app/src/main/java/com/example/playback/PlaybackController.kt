@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -50,7 +51,11 @@ data class PlaybackUiState(
     val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
     val sleepRemainingSeconds: Int = 0,
     val activeAudioOutput: String = "Phone Speaker",
-    val mediaVolumeRatio: Float = 0.75f
+    val mediaVolumeRatio: Float = 0.75f,
+    /** True while ExoPlayer is fetching/preparing audio (drives the spinner). */
+    val isBuffering: Boolean = false,
+    /** Human readable playback failure, e.g. "Stream HTTP error 403 (googlevideo.com)". */
+    val playbackError: String? = null
 )
 
 class PlaybackController(
@@ -111,6 +116,29 @@ class PlaybackController(
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
         }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val buffering = playbackState == Player.STATE_BUFFERING
+            _state.update { it.copy(isBuffering = buffering) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            // Never leave the UI spinning in silence: surface the underlying cause.
+            val cause = error.cause?.message?.takeIf { it.isNotBlank() }
+                ?: error.errorCodeName
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    isPlaying = false,
+                    playbackError = "Playback failed: $cause"
+                )
+            }
+        }
+    }
+
+    /** Clears a surfacing playback error once the user dismisses it / starts something new. */
+    fun clearPlaybackError() {
+        _state.update { it.copy(playbackError = null) }
     }
 
     private fun syncFromController(controller: MediaController) {
@@ -184,7 +212,10 @@ class PlaybackController(
             it.copy(
                 currentTrack = activeTrack,
                 positionMs = 0L,
-                durationMs = activeTrack.durationMs
+                durationMs = activeTrack.durationMs,
+                playbackError = null,
+                isBuffering = true,
+                isPlaying = false
             )
         }
         scope.launch {
@@ -194,8 +225,27 @@ class PlaybackController(
                     queueDao.replaceQueue(localIds)
                 }
             }
-            val controller = awaitController() ?: return@launch
-            controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIdx, 0L)
+            val controller = awaitController()
+            if (controller == null) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        playbackError = "Playback service did not start — try again"
+                    )
+                }
+                return@launch
+            }
+            val items = tracks.map { it.toMediaItem() }
+            if (items.none { it.localConfiguration != null }) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        playbackError = "This track has no playable audio URI"
+                    )
+                }
+                return@launch
+            }
+            controller.setMediaItems(items, safeIdx, 0L)
             controller.prepare()
             controller.play()
         }
