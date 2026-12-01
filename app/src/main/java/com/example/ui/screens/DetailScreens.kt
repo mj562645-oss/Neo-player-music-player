@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
@@ -75,9 +76,12 @@ import com.example.data.local.TrackEntity
 import com.example.data.media.ArtistDiscographyRelease
 import com.example.data.media.ArtistProfileDetails
 import com.example.data.media.DiscographyRemoteTrack
-import com.example.data.media.DownloadProgressItem
 import com.example.data.media.LrcParser
-import com.example.data.media.YouTubeAudioItem
+import com.example.data.media.DownloadEntry
+import com.example.data.media.DownloadManager
+import com.example.data.media.DownloadStatus
+import com.example.data.media.OnlineMusicRepository
+import com.example.data.media.OnlineTrack
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
 import com.example.ui.theme.LiquidGlassButton
@@ -104,9 +108,9 @@ fun CollectionDetailScreen(
     discographyReleaseTracks: List<DiscographyRemoteTrack> = emptyList(),
     isLoadingDiscographyTracks: Boolean = false,
     isResolvingOnlineStream: Boolean = false,
-    artistYouTubeResults: List<YouTubeAudioItem> = emptyList(),
-    isSearchingArtistYouTube: Boolean = false,
-    activeDownloads: Map<String, DownloadProgressItem> = emptyMap(),
+    artistOnlineResults: List<OnlineTrack> = emptyList(),
+    isSearchingArtistOnline: Boolean = false,
+    activeDownloads: Map<String, DownloadEntry> = emptyMap(),
     resolvingVideoId: String? = null,
     streamingErrors: Map<String, String> = emptyMap(),
     playbackError: String? = null,
@@ -125,9 +129,9 @@ fun CollectionDetailScreen(
     onPlayEntireDiscographyRelease: (List<DiscographyRemoteTrack>) -> Unit = {},
     onDownloadDiscographyTrack: (DiscographyRemoteTrack) -> Unit = {},
     onDownloadEntireDiscographyRelease: (ArtistDiscographyRelease, List<DiscographyRemoteTrack>) -> Unit = { _, _ -> },
-    onSearchArtistYouTube: (String) -> Unit = {},
-    onPlayYouTubeItem: (YouTubeAudioItem) -> Unit = {},
-    onDownloadYouTubeItem: (YouTubeAudioItem) -> Unit = {},
+    onSearchArtistOnline: (String) -> Unit = {},
+    onPlayOnlineItem: (OnlineTrack) -> Unit = {},
+    onDownloadOnlineItem: (OnlineTrack) -> Unit = {},
     onRenamePlaylist: ((String, String?) -> Unit)? = null,
     onDeletePlaylist: (() -> Unit)? = null,
     onRemoveFromPlaylist: ((Long) -> Unit)? = null,
@@ -292,8 +296,8 @@ fun CollectionDetailScreen(
                                     onClick = {
                                         if (tracks.isNotEmpty()) {
                                             onPlayAll(tracks, 0)
-                                        } else if (artistYouTubeResults.isNotEmpty()) {
-                                            onPlayYouTubeItem(artistYouTubeResults.first())
+                                        } else if (artistOnlineResults.any { it.canPlay }) {
+                                            onPlayOnlineItem(artistOnlineResults.first { it.canPlay })
                                         }
                                     }
                                 ) {
@@ -552,7 +556,7 @@ fun CollectionDetailScreen(
                 }
             }
 
-            // Sign-In-Free YouTube Search & Local-File Downloader scoped to this Artist!
+            // Licensed catalogue search scoped to this artist — no sign-in, no key.
             if (isCircularArtwork) {
                 item {
                     LiquidGlassCard(
@@ -575,17 +579,17 @@ fun CollectionDetailScreen(
                                         )
                                         Spacer(Modifier.width(7.dp))
                                         Text(
-                                            text = "Find & Download $title Songs (YouTube · No Sign-In)",
+                                            text = "Find $title in Licensed Catalogues",
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                         )
                                     }
                                     Text(
-                                        text = "Play any song immediately or save to local Music/NeoPlayer files with 600px art & lyrics",
+                                        text = "Preview streams play in-app; Creative-Commons results can be saved to Music/NeoPlayer",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (isSearchingArtistYouTube) {
+                                if (isSearchingArtistOnline) {
                                     CircularProgressIndicator(
                                         color = neo.activeAccent,
                                         modifier = Modifier.size(16.dp),
@@ -616,7 +620,7 @@ fun CollectionDetailScreen(
                                     Box(modifier = Modifier.weight(1f)) {
                                         if (artistYtQuery.isEmpty()) {
                                             Text(
-                                                text = "Search new $title songs, remixes, live or YouTube URL...",
+                                                text = "Search $title tracks across licensed catalogues...",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -635,7 +639,7 @@ fun CollectionDetailScreen(
                                             keyboardActions = KeyboardActions(
                                                 onSearch = {
                                                     val q = artistYtQuery.trim().ifBlank { "$title official audio" }
-                                                    onSearchArtistYouTube(
+                                                    onSearchArtistOnline(
                                                         if (q.contains(title, true) || q.startsWith("http", true)) q else "$title $q"
                                                     )
                                                 }
@@ -659,7 +663,7 @@ fun CollectionDetailScreen(
                                     isPrimary = true,
                                     onClick = {
                                         val q = artistYtQuery.trim().ifBlank { "$title official audio" }
-                                        onSearchArtistYouTube(
+                                        onSearchArtistOnline(
                                             if (q.contains(title, true) || q.startsWith("http", true)) q else "$title $q"
                                         )
                                     },
@@ -669,22 +673,28 @@ fun CollectionDetailScreen(
                                 }
                             }
 
-                            if (artistYouTubeResults.isNotEmpty()) {
+                            if (artistOnlineResults.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    artistYouTubeResults.take(10).forEach { ytItem ->
-                                        val dlState = activeDownloads["yt_${ytItem.videoId}"]
+                                    artistOnlineResults.take(10).forEach { onlineItem ->
+                                        val downloadKey = DownloadManager.buildRequestKey(
+                                            onlineItem.providerId,
+                                            onlineItem.cacheKey.substringAfter(':', ""),
+                                            onlineItem.title,
+                                            onlineItem.artist
+                                        )
+                                        val dlState = activeDownloads[downloadKey]
                                         val alreadyLocal = tracks.any {
-                                            it.title.equals(ytItem.title, ignoreCase = true)
+                                            it.title.equals(onlineItem.title, ignoreCase = true)
                                         }
-                                        YouTubeSongActionRow(
-                                            item = ytItem,
+                                        OnlineTrackActionRow(
+                                            item = onlineItem,
                                             downloadState = dlState,
                                             alreadyInLocalLibrary = alreadyLocal,
                                             isResolvingStream = isResolvingOnlineStream &&
-                                                (resolvingVideoId == null || resolvingVideoId == ytItem.videoId),
-                                            streamError = streamingErrors[ytItem.videoId],
-                                            onPlay = { onPlayYouTubeItem(ytItem) },
-                                            onDownload = { onDownloadYouTubeItem(ytItem) }
+                                                (resolvingVideoId == null || resolvingVideoId == onlineItem.id),
+                                            streamError = streamingErrors[onlineItem.id],
+                                            onPlay = { onPlayOnlineItem(onlineItem) },
+                                            onDownload = { onDownloadOnlineItem(onlineItem) }
                                         )
                                     }
                                 }
@@ -852,7 +862,7 @@ fun CollectionDetailScreen(
                                             "Retry · ${dlState.statusMessage}"
                                         isSavedLocally -> "Saved in Local Files"
                                         rTrack.durationMs > 0L -> LrcParser.formatTimestamp(rTrack.durationMs)
-                                        else -> "Tap to stream · YouTube No Sign-In"
+                                        else -> "Tap to play · licensed catalogue"
                                     }
                                     Text(
                                         text = sub,
@@ -953,9 +963,9 @@ fun CollectionDetailScreen(
 }
 
 @Composable
-fun YouTubeSongActionRow(
-    item: YouTubeAudioItem,
-    downloadState: DownloadProgressItem?,
+fun OnlineTrackActionRow(
+    item: OnlineTrack,
+    downloadState: DownloadEntry?,
     alreadyInLocalLibrary: Boolean,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
@@ -963,19 +973,22 @@ fun YouTubeSongActionRow(
     streamError: String? = null
 ) {
     val neo = LocalNeoTheme.current
-    val isDone = alreadyInLocalLibrary || downloadState?.isCompleted == true
-    val isDownloading = downloadState != null && !downloadState.isCompleted && !downloadState.isFailed
+    val isDone = alreadyInLocalLibrary || downloadState?.status == DownloadStatus.COMPLETED
+    val activeStatus = downloadState?.status
+    val isDownloading = activeStatus != null && activeStatus.isActive
+    val downloadFailed = activeStatus == DownloadStatus.FAILED && !isDone
+    val playable = item.canPlay || alreadyInLocalLibrary
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(shape = RoundedCornerShape(15.dp))
-            .clickable(onClick = onPlay)
+            .clickable(enabled = playable, onClick = onPlay)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NeoAlbumArtwork(
-            artworkUri = item.thumbnailUrl,
+            artworkUri = item.artworkUrl,
             seed = "${item.title}-${item.artist}",
             modifier = Modifier.size(46.dp),
             cornerRadius = 10.dp
@@ -989,13 +1002,16 @@ fun YouTubeSongActionRow(
                 overflow = TextOverflow.Ellipsis
             )
             val detail = when {
-                isResolvingStream -> "Preparing audio stream..."
-                streamError != null && !isDone -> "$streamError · tap to retry, or Download"
+                isResolvingStream -> "Preparing audio..."
+                streamError != null && !isDone -> "$streamError · tap to retry"
                 isDownloading -> "${downloadState?.statusMessage.orEmpty()} (${downloadState?.progressPercent ?: 0}%)"
-                downloadState?.isFailed == true -> "Download failed · ${downloadState.statusMessage}"
+                downloadFailed -> "Download failed · ${downloadState?.errorMessage.orEmpty().ifBlank { downloadState.statusMessage }}"
                 isDone -> "${item.artist} · Saved in Local Files"
-                item.durationMs > 0L -> "${item.artist} · ${LrcParser.formatTimestamp(item.durationMs)} · ${item.sourceLabel}"
-                else -> "${item.artist} · ${item.sourceLabel}"
+                else -> buildString {
+                    append(item.artist)
+                    if (item.durationMs > 0L) append(" · ${OnlineMusicRepository.formatDuration(item.durationMs)}")
+                    append(" · ${item.displaySource}")
+                }
             }
             Text(
                 text = detail,
@@ -1004,12 +1020,22 @@ fun YouTubeSongActionRow(
                     isResolvingStream -> neo.activeAccent
                     streamError != null && !isDone -> neo.palette.accent
                     isDone -> Color(0xFF30D158)
-                    downloadState?.isFailed == true -> neo.palette.accent
+                    downloadFailed -> neo.palette.accent
+                    !playable -> MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!playable && item.licenseLabel.isNotBlank()) {
+                Text(
+                    text = item.licenseLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         if (isResolvingStream) {
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
@@ -1019,19 +1045,27 @@ fun YouTubeSongActionRow(
                     modifier = Modifier.size(19.dp)
                 )
             }
-        } else {
-            IconButton(
-                onClick = onPlay,
-                modifier = Modifier.size(34.dp)
-            ) {
+        } else if (playable) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(34.dp)) {
                 Icon(
                     Icons.Filled.PlayArrow,
-                    contentDescription = "Stream Now",
+                    contentDescription = if (item.isPreview) "Play 30s preview" else "Play",
                     tint = neo.activeAccent,
                     modifier = Modifier.size(20.dp)
                 )
             }
+        } else {
+            // Discovery-only row: nothing to play, so no button that would do nothing.
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = "Catalogue only",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .size(16.dp)
+            )
         }
+
         when {
             isDownloading -> {
                 Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
@@ -1046,25 +1080,34 @@ fun YouTubeSongActionRow(
             isDone -> {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "Downloaded to Local Files",
+                    contentDescription = "Saved to Local Files",
                     tint = Color(0xFF30D158),
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
                         .size(20.dp)
                 )
             }
-            else -> {
-                IconButton(
-                    onClick = onDownload,
-                    modifier = Modifier.size(34.dp)
-                ) {
+            item.canDownload -> {
+                IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
                     Icon(
                         Icons.Filled.Download,
-                        contentDescription = "Download to Local Files",
+                        contentDescription = "Download to Music/NeoPlayer",
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+            else -> {
+                // No download button at all when the licence forbids it — the row is honest
+                // instead of offering an action that would be refused.
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = "Not downloadable",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .size(15.dp)
+                )
             }
         }
     }

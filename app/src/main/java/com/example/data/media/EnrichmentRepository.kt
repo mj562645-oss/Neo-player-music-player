@@ -1005,7 +1005,8 @@ class EnrichmentRepository(
                 }
             }
 
-        // If a single still returned 0 items, expose the single title itself so it can always be played/downloaded via YouTube
+        // If a single still returned 0 items, expose the single title itself so it can still be
+        // streamed from a licensed catalogue or matched manually.
         if (results.isEmpty()) {
             results.add(
                 DiscographyRemoteTrack(

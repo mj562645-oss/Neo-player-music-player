@@ -8,7 +8,12 @@ import com.example.data.media.LrcParser
 import com.example.data.media.NeoFileDeduplicator
 import com.example.data.media.NeoSonicCurator
 import com.example.data.media.NeoVibeProfile
-import com.example.data.media.YouTubeAudioRepository
+import com.example.data.media.CatalogProvider
+import com.example.data.media.CatalogStream
+import com.example.data.media.CatalogTrack
+import com.example.data.media.DownloadStatus
+import com.example.data.media.OnlineMusicRepository
+import com.example.data.media.OpenCatalogRepository
 import com.example.playback.EqPresets
 import com.example.playback.SleepTimerOption
 import com.example.ui.theme.BackgroundStyle
@@ -16,6 +21,7 @@ import com.example.ui.theme.DominantColorExtractor
 import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoThemeConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -176,50 +182,6 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `youtube sign-in-free url extractor and title cleaner parse cleanly`() {
-        assertEquals(
-            "dQw4w9WgXcQ",
-            YouTubeAudioRepository.extractYouTubeVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=ygU")
-        )
-        assertEquals(
-            "dQw4w9WgXcQ",
-            YouTubeAudioRepository.extractYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=test")
-        )
-        assertEquals(
-            "dQw4w9WgXcQ",
-            YouTubeAudioRepository.extractYouTubeVideoId("https://music.youtube.com/watch?v=dQw4w9WgXcQ")
-        )
-
-        val (artist, title) = YouTubeAudioRepository.cleanSongTitleAndArtist(
-            rawTitle = "Burna Boy - City Boys (Official Music Video)",
-            fallbackChannel = "BurnaBoyVEVO"
-        )
-        assertEquals("Burna Boy", artist)
-        assertEquals("City Boys", title)
-
-        val (topicArtist, topicTitle) = YouTubeAudioRepository.cleanSongTitleAndArtist(
-            rawTitle = "Nights [Official Audio]",
-            fallbackChannel = "Frank Ocean - Topic"
-        )
-        assertEquals("Frank Ocean", topicArtist)
-        assertEquals("Nights", topicTitle)
-
-        assertEquals(
-            YouTubeAudioRepository.UA_ANDROID_VR,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://rr2---sn-abc.googlevideo.com/videoplayback?c=ANDROID_VR&itag=140")
-        )
-        assertEquals(
-            YouTubeAudioRepository.UA_IOS,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://rr2---sn-abc.googlevideo.com/videoplayback?c=IOS&itag=140")
-        )
-        // Plain media hosts (Saavn/Akamai) now use a browser UA, never an InnerTube client UA.
-        assertEquals(
-            YouTubeAudioRepository.UA_BROWSER,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/123/song_320.mp4")
-        )
-    }
-
-    @Test
     fun `embedded lyrics parser separates synced lrc plain text and metadata`() {
         val synced = EmbeddedLyricsParser.parse(
             """
@@ -333,36 +295,6 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `saavn bitrate variants keep the real cdn stem and end with the raw url`() {
-        val variants = YouTubeAudioRepository.saavnBitrateVariants(
-            "https://aac.saavncdn.com/248/x_saavncdn/abc_96.mp4"
-        )
-        assertEquals("https://aac.saavncdn.com/248/x_saavncdn/abc_320.mp4", variants.first().url)
-        assertEquals(320_000, variants.first().bitrate)
-        assertTrue(variants.any { it.url.endsWith("/abc_160.mp4") })
-        assertEquals(
-            "https://aac.saavncdn.com/248/x_saavncdn/abc_96.mp4",
-            variants.last().url
-        )
-
-        // When the catalogue url IS one of the generated variants it is not probed twice,
-        // but it is still always part of the candidate list.
-        val already320 = YouTubeAudioRepository.saavnBitrateVariants(
-            "https://aac.saavncdn.com/9/abc_320.mp4"
-        )
-        assertTrue(already320.any { it.url == "https://aac.saavncdn.com/9/abc_320.mp4" })
-        assertEquals(already320.size, already320.distinctBy { it.url }.size)
-
-        // Non-CDN urls (no .mp4 file name) are never rewritten: only the raw url is returned.
-        val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://example.com/audio/track")
-        assertEquals(1, foreign.size)
-        assertEquals("https://example.com/audio/track", foreign.first().url)
-
-        // No url is ever probed twice.
-        assertEquals(variants.size, variants.distinctBy { it.url }.size)
-    }
-
-    @Test
     fun `playback ui state starts idle with no buffering and no error`() {
         val state = com.example.playback.PlaybackUiState()
         assertEquals(false, state.isBuffering)
@@ -370,28 +302,183 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `signed googlevideo urls keep their client ua while proxied and saavn urls use a browser ua`() {
-        // Signed CDN urls must keep the exact InnerTube client that minted them (else 403).
+    fun `only creative commons catalogues may authorise a download`() {
+        // Deezer publishes 30-second previews for in-app playback only.
+        val deezer = CatalogProvider.DEEZER
+        assertTrue(deezer.allowsStreaming)
+        assertFalse(deezer.allowsDownload)
+        assertTrue(deezer.previewOnly)
+
+        // Apple Music is catalogue/artwork only — its preview clips are not licensed to us.
+        val apple = CatalogProvider.ITUNES
+        assertFalse(apple.allowsStreaming)
+        assertFalse(apple.allowsDownload)
+
+        // Jamendo and Openverse are Creative Commons and explicitly allow both.
+        listOf(CatalogProvider.JAMENDO, CatalogProvider.OPENVERSE).forEach { provider ->
+            assertTrue(
+                provider.displayName + " should allow streaming",
+                provider.allowsStreaming
+            )
+            assertTrue(
+                provider.displayName + " should allow downloads",
+                provider.allowsDownload
+            )
+            assertFalse(provider.previewOnly)
+        }
+    }
+
+    @Test
+    fun `a preview row is playable but never downloadable`() {
+        val preview = CatalogTrack(
+            id = "deezer:1",
+            provider = CatalogProvider.DEEZER,
+            title = "City Boys",
+            artist = "Burna Boy",
+            stream = CatalogStream("https://cdns-preview-1.dzcdn.net/x.mp3", "audio/mp4", "m4a"),
+            isPreview = true,
+            cacheKey = "deezer:1"
+        )
+        assertTrue(preview.canPlay)
+        assertFalse("previews must never be saved", preview.canDownload)
+        assertEquals("30-second preview", preview.licenseLabel)
+    }
+
+    @Test
+    fun `a creative commons row is playable and downloadable`() {
+        val cc = CatalogTrack(
+            id = "jamendo:42",
+            provider = CatalogProvider.JAMENDO,
+            title = "Open Road",
+            artist = "Some CC Artist",
+            licenseName = "Creative Commons",
+            downloadUrl = "https://prod-1.storage.jamendo.com/x.mp3",
+            stream = CatalogStream("https://prod-1.storage.jamendo.com/x.mp3", "audio/mpeg", "mp3"),
+            cacheKey = "jamendo:42"
+        )
+        assertTrue(cc.canPlay)
+        assertTrue(cc.canDownload)
+        assertEquals("Creative Commons", cc.licenseLabel)
+    }
+
+    @Test
+    fun `a metadata only row offers neither playback nor download`() {
+        val apple = CatalogTrack(
+            id = "itunes:7",
+            provider = CatalogProvider.ITUNES,
+            title = "Nights",
+            artist = "Frank Ocean",
+            cacheKey = "itunes:7"
+        )
+        assertFalse(apple.canPlay)
+        assertFalse(apple.canDownload)
+        assertTrue(apple.licenseLabel.isNotBlank())
+    }
+
+    @Test
+    fun `itunes artwork is upscaled to 600px and other urls are untouched`() {
         assertEquals(
-            YouTubeAudioRepository.UA_ANDROID_VR,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl(
-                "https://rr2---sn-abc.googlevideo.com/videoplayback?c=ANDROID_VR&itag=140"
+            "https://is1.mzstatic.com/image/thumb/x/600x600bb.jpg",
+            OpenCatalogRepository.upscaleItunesArtwork(
+                "https://is1.mzstatic.com/image/thumb/x/100x100bb.jpg"
             )
         )
+        assertEquals("", OpenCatalogRepository.upscaleItunesArtwork(""))
         assertEquals(
-            YouTubeAudioRepository.UA_IOS,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl(
-                "https://rr2---sn-abc.googlevideo.com/videoplayback?c=IOS&itag=140"
-            )
-        )
-        // Proxied mirrors + Saavn/Akamai are ordinary media hosts -> browser UA.
-        assertEquals(
-            YouTubeAudioRepository.UA_BROWSER,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://inv.nadeko.net/latest_version?id=dQw4w9WgXcQ&itag=140")
-        )
-        assertEquals(
-            YouTubeAudioRepository.UA_BROWSER,
-            YouTubeAudioRepository.selectUserAgentForStreamUrl("https://aac.saavncdn.com/248/abc_96.mp4")
+            "https://example.com/cover.png",
+            OpenCatalogRepository.upscaleItunesArtwork("https://example.com/cover.png")
         )
     }
+
+    @Test
+    fun `catalogue dedupe key ignores remaster suffixes and punctuation`() {
+        val plain = OpenCatalogRepository.dedupeKey("City Boys", "Burna Boy")
+        val remaster = OpenCatalogRepository.dedupeKey("City Boys (Remastered 2024)", "Burna Boy")
+        val punctuated = OpenCatalogRepository.dedupeKey("City-Boys!", "Burna Boy")
+        assertEquals(plain, remaster)
+        assertEquals(plain, punctuated)
+        assertNotEquals(plain, OpenCatalogRepository.dedupeKey("City Boys", "Other Artist"))
+    }
+
+    @Test
+    fun `download request keys are stable and provider scoped`() {
+        val a = com.example.data.media.DownloadManager.buildRequestKey("deezer", "1234", "Song", "Artist")
+        val b = com.example.data.media.DownloadManager.buildRequestKey("Deezer", "1234", "Song", "Artist")
+        assertEquals("deezer:1234", a)
+        assertEquals(a, b, "provider casing must not fork the key")
+        assertNotEquals(
+            a,
+            com.example.data.media.DownloadManager.buildRequestKey("jamendo", "1234", "Song", "Artist")
+        )
+    }
+
+    @Test
+    fun `download human readable sizes stay in sensible units`() {
+        assertEquals("0 KB", com.example.data.media.DownloadManager.humanBytes(0L))
+        assertEquals("512 KB", com.example.data.media.DownloadManager.humanBytes(524_288L))
+        assertEquals("1.5 MB", com.example.data.media.DownloadManager.humanBytes(1_572_864L))
+        assertEquals("2.00 GB", com.example.data.media.DownloadManager.humanBytes(2_147_483_648L))
+    }
+
+    @Test
+    fun `download status distinguishes active from terminal states`() {
+        assertTrue(DownloadStatus.QUEUED.isActive)
+        assertTrue(DownloadStatus.RUNNING.isActive)
+        assertTrue(DownloadStatus.PAUSED.isActive)
+        assertFalse(DownloadStatus.QUEUED.isTerminal)
+
+        assertTrue(DownloadStatus.COMPLETED.isTerminal)
+        assertTrue(DownloadStatus.FAILED.isTerminal)
+        assertTrue(DownloadStatus.CANCELLED.isTerminal)
+        assertFalse(DownloadStatus.COMPLETED.isActive)
+
+        // Unknown values read out of the database fall back to QUEUED rather than crashing.
+        assertEquals(DownloadStatus.QUEUED, DownloadStatus.from("something-else"))
+        assertEquals(DownloadStatus.PAUSED, DownloadStatus.from("paused"))
+    }
+
+    @Test
+    fun `online track exposes a display source for every licence shape`() {
+        val preview = com.example.data.media.OnlineTrack(
+            id = "x",
+            providerId = "deezer",
+            providerName = "Deezer",
+            title = "T",
+            artist = "A",
+            isPreview = true
+        )
+        assertEquals("Deezer · 30s preview", preview.displaySource)
+
+        val cc = com.example.data.media.OnlineTrack(
+            id = "y",
+            providerId = "jamendo",
+            providerName = "Jamendo",
+            title = "T",
+            artist = "A",
+            canDownload = true
+        )
+        assertEquals("Jamendo · downloadable", cc.displaySource)
+
+        val discovery = com.example.data.media.OnlineTrack(
+            id = "z",
+            providerId = "itunes",
+            providerName = "Apple Music",
+            title = "T",
+            artist = "A",
+            isDiscoveryOnly = true
+        )
+        assertEquals("Apple Music · catalogue only", discovery.displaySource)
+    }
+
+    @Test
+    fun `pasted youtube links are cleaned to a song and artist for catalogue lookup`() {
+        assertEquals("City Boys", OnlineMusicRepository.cleanTitle("Burna Boy - City Boys (Official Music Video)"))
+        assertEquals("Nights", OnlineMusicRepository.cleanTitle("Nights [Official Audio]"))
+        assertEquals("Burna Boy", OnlineMusicRepository.cleanArtist("BurnaBoyVEVO"))
+        assertEquals("Frank Ocean", OnlineMusicRepository.cleanArtist("Frank Ocean - Topic"))
+        assertEquals("Unknown Artist", OnlineMusicRepository.cleanArtist("   "))
+        assertEquals("3:05", OnlineMusicRepository.formatDuration(185_000L))
+        assertEquals("", OnlineMusicRepository.formatDuration(0L))
+    }
+
 }

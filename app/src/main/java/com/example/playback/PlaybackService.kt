@@ -873,7 +873,7 @@ fun MediaItem.toTransientTrackEntity(trackId: Long): TrackEntity {
         id = trackId,
         title = meta.title?.toString()?.ifBlank { "Online Stream" } ?: "Online Stream",
         artist = meta.artist?.toString()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist",
-        album = meta.albumTitle?.toString()?.ifBlank { "YouTube / Online" } ?: "YouTube / Online",
+        album = meta.albumTitle?.toString()?.ifBlank { "Online" } ?: "Online",
         contentUri = localConfiguration?.uri?.toString()
             ?: requestMetadata.mediaUri?.toString()
             ?: "",

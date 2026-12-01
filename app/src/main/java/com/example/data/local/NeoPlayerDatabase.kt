@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         QueueItemEntity::class,
         LyricsEntity::class,
         ListeningHistoryEntity::class,
-        ArtistRadarEntity::class
+        ArtistRadarEntity::class,
+        DownloadRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -31,6 +32,7 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
     abstract fun lyricsDao(): LyricsDao
     abstract fun listeningHistoryDao(): ListeningHistoryDao
     abstract fun artistRadarDao(): ArtistRadarDao
+    abstract fun downloadDao(): DownloadDao
 
     companion object {
         @Volatile
@@ -46,6 +48,56 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Only adds a brand-new table, so existing libraries are untouched. Destructive fallback
+         * still covers users who skipped a version.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `download_records` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`requestKey` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, " +
+                        "`album` TEXT NOT NULL, " +
+                        "`providerId` TEXT NOT NULL, " +
+                        "`providerName` TEXT NOT NULL, " +
+                        "`licenseLabel` TEXT NOT NULL, " +
+                        "`licenseUrl` TEXT NOT NULL, " +
+                        "`permalink` TEXT NOT NULL, " +
+                        "`artworkUrl` TEXT NOT NULL, " +
+                        "`audioUrl` TEXT NOT NULL, " +
+                        "`refreshToken` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`progressPercent` INTEGER NOT NULL, " +
+                        "`statusMessage` TEXT NOT NULL, " +
+                        "`bytesDownloaded` INTEGER NOT NULL, " +
+                        "`totalBytes` INTEGER NOT NULL, " +
+                        "`fileExtension` TEXT NOT NULL, " +
+                        "`mimeType` TEXT NOT NULL, " +
+                        "`savedFileName` TEXT NOT NULL, " +
+                        "`savedUri` TEXT NOT NULL, " +
+                        "`savedPath` TEXT NOT NULL, " +
+                        "`collectionLabel` TEXT NOT NULL, " +
+                        "`trackId` INTEGER NOT NULL, " +
+                        "`isDuplicate` INTEGER NOT NULL, " +
+                        "`errorMessage` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "`completedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_download_records_requestKey` ON `download_records` (`requestKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_records_createdAt` " +
+                        "ON `download_records` (`createdAt`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -53,7 +105,7 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
                     NeoPlayerDatabase::class.java,
                     "neo_player.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }

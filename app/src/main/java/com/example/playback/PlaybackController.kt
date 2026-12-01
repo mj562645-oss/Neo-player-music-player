@@ -54,7 +54,7 @@ data class PlaybackUiState(
     val mediaVolumeRatio: Float = 0.75f,
     /** True while ExoPlayer is fetching/preparing audio (drives the spinner). */
     val isBuffering: Boolean = false,
-    /** Human readable playback failure, e.g. "Stream HTTP error 403 (googlevideo.com)". */
+    /** Human readable playback failure, e.g. "Stream HTTP error 403 (deezer.com)". */
     val playbackError: String? = null
 )
 

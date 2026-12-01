@@ -131,11 +131,13 @@ fun MainAppShell(
     val isResolvingOnlineStream by libraryViewModel.isResolvingOnlineStream.collectAsStateWithLifecycle()
     val resolvingVideoId by libraryViewModel.resolvingVideoId.collectAsStateWithLifecycle()
     val streamingErrors by libraryViewModel.streamingErrors.collectAsStateWithLifecycle()
-    val youtubeSearchResults by libraryViewModel.youtubeSearchResults.collectAsStateWithLifecycle()
-    val isSearchingYouTube by libraryViewModel.isSearchingYouTube.collectAsStateWithLifecycle()
-    val artistYouTubeResults by libraryViewModel.artistYouTubeResults.collectAsStateWithLifecycle()
-    val isSearchingArtistYouTube by libraryViewModel.isSearchingArtistYouTube.collectAsStateWithLifecycle()
+    val onlineSearchResults by libraryViewModel.onlineSearchResults.collectAsStateWithLifecycle()
+    val isSearchingOnline by libraryViewModel.isSearchingOnline.collectAsStateWithLifecycle()
+    val artistOnlineResults by libraryViewModel.artistOnlineResults.collectAsStateWithLifecycle()
+    val isSearchingArtistOnline by libraryViewModel.isSearchingArtistOnline.collectAsStateWithLifecycle()
     val activeDownloads by libraryViewModel.activeDownloads.collectAsStateWithLifecycle()
+    val downloadEntries by libraryViewModel.downloadEntries.collectAsStateWithLifecycle()
+    val storageSummary by libraryViewModel.storageSummary.collectAsStateWithLifecycle()
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
@@ -383,8 +385,10 @@ fun MainAppShell(
                     unreadRadarCount = unreadRadarCount,
                     themeMode = prefs.themeMode,
                     activeRouteKey = when {
-                        currentRouteName.contains("Settings") || currentRouteName.contains("Personalization") -> "settings"
+                        currentRouteName.contains("Settings") ||
+                            currentRouteName.contains("Personalization") -> "settings"
                         currentRouteName.contains("Discover") -> "discover"
+                        currentRouteName.contains("Downloads") -> "downloads"
                         currentRouteName.contains("Stats") -> "stats"
                         currentRouteName.contains("FavouritesRoute") ||
                             currentRouteName.contains("RecentRoute") ||
@@ -397,6 +401,7 @@ fun MainAppShell(
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { showEqualizerSheet = true },
                     onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                    onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
                     onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
                     onOpenLyrics = { showLyricsSheet = true },
                     onScanMedia = { triggerAudioScanWithPermission() },
@@ -654,8 +659,8 @@ fun MainAppShell(
                                     discographyReleaseTracks = discographyReleaseTracks,
                                     isLoadingDiscographyTracks = isLoadingDiscographyTracks,
                                     isResolvingOnlineStream = isResolvingOnlineStream,
-                                    artistYouTubeResults = artistYouTubeResults,
-                                    isSearchingArtistYouTube = isSearchingArtistYouTube,
+                                    artistOnlineResults = artistOnlineResults,
+                                    isSearchingArtistOnline = isSearchingArtistOnline,
                                     activeDownloads = activeDownloads,
                                     resolvingVideoId = resolvingVideoId,
                                     streamingErrors = streamingErrors,
@@ -688,15 +693,15 @@ fun MainAppShell(
                                     },
                                     onDownloadDiscographyTrack = libraryViewModel::downloadDiscographyTrackToLocalFiles,
                                     onDownloadEntireDiscographyRelease = libraryViewModel::downloadEntireDiscographyReleaseToLocalFiles,
-                                    onSearchArtistYouTube = { q ->
-                                        libraryViewModel.searchArtistYouTube(route.artistName, q)
+                                    onSearchArtistOnline = { q ->
+                                        libraryViewModel.searchArtistOnline(route.artistName, q)
                                     },
-                                    onPlayYouTubeItem = { ytItem ->
-                                        libraryViewModel.playYouTubeItem(ytItem) { streamTrack ->
+                                    onPlayOnlineItem = { onlineItem ->
+                                        libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->
                                             playerViewModel.playTracks(listOf(streamTrack), 0)
                                         }
                                     },
-                                    onDownloadYouTubeItem = libraryViewModel::downloadYouTubeItemToLocalFiles,
+                                    onDownloadOnlineItem = libraryViewModel::downloadOnlineTrack,
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
@@ -777,8 +782,8 @@ fun MainAppShell(
                                     playlists = playlists,
                                     recentSearches = prefs.recentSearches,
                                     currentTrackId = currentTrack?.id,
-                                    youtubeResults = youtubeSearchResults,
-                                    isSearchingYouTube = isSearchingYouTube,
+                                    onlineResults = onlineSearchResults,
+                                    isSearchingOnline = isSearchingOnline,
                                     activeDownloads = activeDownloads,
                                     resolvingVideoId = resolvingVideoId,
                                     isResolvingStream = isResolvingOnlineStream,
@@ -808,13 +813,40 @@ fun MainAppShell(
                                         libraryViewModel.requestEnrichmentDiff(it)
                                     },
                                     onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) },
-                                    onSearchYouTube = libraryViewModel::searchYouTube,
-                                    onPlayYouTubeItem = { ytItem ->
-                                        libraryViewModel.playYouTubeItem(ytItem) { streamTrack ->
+                                    onSearchOnline = libraryViewModel::searchOnline,
+                                    onPlayOnlineItem = { onlineItem ->
+                                        libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->
                                             playerViewModel.playTracks(listOf(streamTrack), 0)
                                         }
                                     },
-                                    onDownloadYouTubeItem = libraryViewModel::downloadYouTubeItemToLocalFiles
+                                    onDownloadOnlineItem = libraryViewModel::downloadOnlineTrack
+                                )
+                            }
+
+                            composable<NeoRoute.DownloadsRoute> {
+                                androidx.compose.runtime.LaunchedEffect(Unit) {
+                                    libraryViewModel.refreshStorageSummary()
+                                }
+                                DownloadManagerScreen(
+                                    entries = downloadEntries,
+                                    storage = storageSummary,
+                                    onBack = { navController.popBackStack() },
+                                    onPause = { id -> libraryViewModel.pauseDownload(id) },
+                                    onResume = { id -> libraryViewModel.resumeDownload(id) },
+                                    onCancel = { id -> libraryViewModel.cancelDownload(id) },
+                                    onRetry = { id -> libraryViewModel.retryDownload(id) },
+                                    onRemove = { id, deleteFile ->
+                                        libraryViewModel.removeDownloadFromHistory(id, deleteFile)
+                                    },
+                                    onClearFinished = { libraryViewModel.clearFinishedDownloads() },
+                                    onPlayDownloaded = { id ->
+                                        downloadEntries.firstOrNull { it.id == id && it.trackId > 0L }
+                                            ?.let { entry ->
+                                                tracks.firstOrNull { it.id == entry.trackId }?.let { tr ->
+                                                    playerViewModel.playTracks(listOf(tr), 0)
+                                                }
+                                            }
+                                    }
                                 )
                             }
 
@@ -859,7 +891,10 @@ fun MainAppShell(
                                     onSetRadarDeviceNotifs = libraryViewModel::setRadarDeviceNotifications,
                                     onSelectRadarRegion = libraryViewModel::setRadarRegion,
                                     onSetHaptics = libraryViewModel::setHapticFeedback,
-                                    onSetKeepAwake = libraryViewModel::setKeepScreenAwake
+                                    onSetKeepAwake = libraryViewModel::setKeepScreenAwake,
+                                    onOpenDownloads = {
+                                        navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
+                                    }
                                 )
                             }
 

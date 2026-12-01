@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
@@ -69,6 +70,7 @@ fun NeoDrawerContent(
     onOpenQueue: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onNavigateStats: () -> Unit,
+    onNavigateDownloads: () -> Unit = {},
     onNavigateRadar: () -> Unit,
     onOpenLyrics: () -> Unit,
     onScanMedia: () -> Unit,
@@ -168,6 +170,12 @@ fun NeoDrawerContent(
                     icon = NeoStudioIcons.SlidersHorizontal,
                     label = "Equalizer",
                     onClick = { onClose(); onOpenEqualizer() }
+                )
+                DrawerRowItem(
+                    icon = Icons.Filled.Download,
+                    label = "Downloads",
+                    selected = activeRouteKey == "downloads",
+                    onClick = { onClose(); onNavigateDownloads() }
                 )
                 DrawerRowItem(
                     icon = Icons.Filled.BarChart,

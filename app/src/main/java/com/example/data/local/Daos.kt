@@ -279,3 +279,36 @@ interface ArtistRadarDao {
     @Query("DELETE FROM artist_radar")
     suspend fun clearAll()
 }
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM download_records ORDER BY createdAt DESC LIMIT 300")
+    fun observeRecords(): Flow<List<DownloadRecordEntity>>
+
+    @Query("SELECT * FROM download_records ORDER BY createdAt DESC LIMIT 300")
+    suspend fun getRecordsOnce(): List<DownloadRecordEntity>
+
+    @Query("SELECT * FROM download_records WHERE requestKey = :requestKey LIMIT 1")
+    suspend fun getByRequestKey(requestKey: String): DownloadRecordEntity?
+
+    @Query("SELECT * FROM download_records WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DownloadRecordEntity?
+
+    @Query("SELECT * FROM download_records WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED') ORDER BY createdAt ASC")
+    suspend fun getPendingRecords(): List<DownloadRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(record: DownloadRecordEntity): Long
+
+    @Query("UPDATE download_records SET status = :status, progressPercent = :progress, statusMessage = :message, updatedAt = :now WHERE id = :id")
+    suspend fun updateProgress(id: Long, status: String, progress: Int, message: String, now: Long)
+
+    @Query("DELETE FROM download_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM download_records WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    suspend fun clearFinished()
+
+    @Query("DELETE FROM download_records")
+    suspend fun clearAll()
+}

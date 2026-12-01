@@ -7,7 +7,9 @@ import com.example.data.media.EmbeddedLyricsRepository
 import com.example.data.media.EnrichmentRepository
 import com.example.data.media.MediaStoreScanner
 import com.example.data.media.TagEditorRepository
-import com.example.data.media.YouTubeAudioRepository
+import com.example.data.media.DownloadManager
+import com.example.data.media.OnlineMusicRepository
+import com.example.data.media.OpenCatalogRepository
 import com.example.playback.PlaybackController
 import com.example.playback.QueueManager
 
@@ -44,12 +46,24 @@ class AppContainer(application: Application) {
         tagEditor = tagEditorRepository,
         scanner = scanner
     )
-    val youTubeAudioRepository: YouTubeAudioRepository = YouTubeAudioRepository(
+    /**
+     * The Download Manager owns every save-to-disk operation (queue, pause/resume, history,
+     * duplicate detection) and refuses any provider that does not authorise downloads.
+     */
+    val downloadManager: DownloadManager = DownloadManager(
         context = application,
+        downloadDao = database.downloadDao(),
         trackDao = database.trackDao(),
         lyricsDao = database.lyricsDao(),
         mediaStoreScanner = scanner,
         enrichmentRepository = enrichmentRepository
+    )
+
+    /** Discovery + playback over licensed, key-free public catalogues. */
+    val onlineMusicRepository: OnlineMusicRepository = OnlineMusicRepository(
+        catalog = OpenCatalogRepository(),
+        downloads = downloadManager,
+        trackDao = database.trackDao()
     )
     val queueManager: QueueManager = QueueManager(database.queueDao())
     val playbackController: PlaybackController = PlaybackController(

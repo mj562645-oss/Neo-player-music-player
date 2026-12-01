@@ -55,8 +55,9 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackEntity
-import com.example.data.media.DownloadProgressItem
-import com.example.data.media.YouTubeAudioItem
+import com.example.data.media.DownloadEntry
+import com.example.data.media.DownloadManager
+import com.example.data.media.OnlineTrack
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
 import com.example.ui.theme.LiquidGlassButton
@@ -76,9 +77,9 @@ fun SearchScreen(
     playlists: List<PlaylistEntity>,
     recentSearches: List<String>,
     currentTrackId: Long?,
-    youtubeResults: List<YouTubeAudioItem> = emptyList(),
-    isSearchingYouTube: Boolean = false,
-    activeDownloads: Map<String, DownloadProgressItem> = emptyMap(),
+    onlineResults: List<OnlineTrack> = emptyList(),
+    isSearchingOnline: Boolean = false,
+    activeDownloads: Map<String, DownloadEntry> = emptyMap(),
     onBack: () -> Unit,
     onRecordSearch: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -92,9 +93,9 @@ fun SearchScreen(
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
     onDeleteTrack: (Long) -> Unit,
-    onSearchYouTube: (String) -> Unit = {},
-    onPlayYouTubeItem: (YouTubeAudioItem) -> Unit = {},
-    onDownloadYouTubeItem: (YouTubeAudioItem) -> Unit = {},
+    onSearchOnline: (String) -> Unit = {},
+    onPlayOnlineItem: (OnlineTrack) -> Unit = {},
+    onDownloadOnlineItem: (OnlineTrack) -> Unit = {},
     resolvingVideoId: String? = null,
     isResolvingStream: Boolean = false,
     streamingErrors: Map<String, String> = emptyMap(),
@@ -105,14 +106,14 @@ fun SearchScreen(
     val neo = LocalNeoTheme.current
     var rawQuery by remember { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
-    var searchScopeTab by remember { mutableIntStateOf(0) } // 0 = All (Local + YouTube), 1 = YouTube No Sign-In, 2 = Local Only
+    var searchScopeTab by remember { mutableIntStateOf(0) } // 0 = All (Local + Online), 1 = Online catalogues, 2 = Local Only
 
     LaunchedEffect(rawQuery) {
         delay(150L)
         debouncedQuery = rawQuery.trim()
         if (debouncedQuery.length >= 2) {
             delay(320L)
-            onSearchYouTube(debouncedQuery)
+            onSearchOnline(debouncedQuery)
         }
     }
 
@@ -228,7 +229,7 @@ fun SearchScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (rawQuery.isEmpty()) {
                             Text(
-                                "Search local library, new YouTube songs or paste link...",
+                                "Search your library or any licensed online catalogue...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -248,7 +249,7 @@ fun SearchScreen(
                                 onSearch = {
                                     if (rawQuery.isNotBlank()) {
                                         onRecordSearch(rawQuery.trim())
-                                        onSearchYouTube(rawQuery.trim())
+                                        onSearchOnline(rawQuery.trim())
                                     }
                                 }
                             ),
@@ -257,7 +258,7 @@ fun SearchScreen(
                                 .testTag("search_input_field")
                         )
                     }
-                    if (isSearchingYouTube) {
+                    if (isSearchingOnline) {
                         CircularProgressIndicator(
                             color = neo.activeAccent,
                             strokeWidth = 2.dp,
@@ -279,14 +280,14 @@ fun SearchScreen(
                 }
             }
 
-            // Scope Capsule: All + YouTube | YouTube · No Sign-In | Local Files
+            // Scope capsule: everything | licensed online catalogues | local files only
             Row(
                 modifier = Modifier
                     .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("All + YouTube", "YouTube · No Sign-In", "Local Files").forEachIndexed { index, label ->
+                listOf("All + Online", "Online Catalogue", "Local Files").forEachIndexed { index, label ->
                     val active = searchScopeTab == index
                     LiquidGlassChip(
                         selected = active,
@@ -352,12 +353,12 @@ fun SearchScreen(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Local Search + Sign-In-Free YouTube Downloader",
+                                        "Local Library + Licensed Online Catalogue",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
                                 Text(
-                                    "Search your local library OR find any new song / paste a YouTube URL to stream immediately or download straight to local Music/NeoPlayer files with 600px artwork & embedded lyrics.",
+                                    "Search your local files, or discover music across Deezer, Apple Music, Jamendo and Openverse — no sign-in, no account, no API key. Previews and Creative-Commons tracks play in-app; only licences that allow it can be saved to Music/NeoPlayer.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -366,7 +367,7 @@ fun SearchScreen(
                     }
                 } else {
                     val showLocal = searchScopeTab == 0 || searchScopeTab == 2
-                    val showYouTube = searchScopeTab == 0 || searchScopeTab == 1
+                    val showOnline = searchScopeTab == 0 || searchScopeTab == 1
 
                     if (showLocal) {
                         if (matchedArtists.isNotEmpty()) {
@@ -458,7 +459,7 @@ fun SearchScreen(
                         }
                     }
 
-                    if (showYouTube) {
+                    if (showOnline) {
                         item {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -467,11 +468,12 @@ fun SearchScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "YouTube Audio · No Sign-In (${youtubeResults.size})",
+                                        text = "Online Catalogues (${onlineResults.size})",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "Tap any song to stream or press Download to save to Local Files",
+                                        text = "Tap a preview or Creative-Commons track to play · " +
+                                            "Download appears only where the licence allows saving",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -479,7 +481,7 @@ fun SearchScreen(
                                 LiquidGlassButton(
                                     onClick = {
                                         onRecordSearch(debouncedQuery)
-                                        onSearchYouTube(debouncedQuery)
+                                        onSearchOnline(debouncedQuery)
                                     },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
                                 ) {
@@ -488,7 +490,7 @@ fun SearchScreen(
                             }
                         }
 
-                        if (isSearchingYouTube && youtubeResults.isEmpty()) {
+                        if (isSearchingOnline && onlineResults.isEmpty()) {
                             item {
                                 LiquidGlassCard {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -499,47 +501,53 @@ fun SearchScreen(
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
-                                            "Searching YouTube without sign-in for \"$debouncedQuery\"...",
+                                            "Searching licensed catalogues for \"$debouncedQuery\"...",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     }
                                 }
                             }
-                        } else if (youtubeResults.isNotEmpty()) {
-                            items(youtubeResults, key = { "yt-${it.videoId}" }) { ytItem ->
-                                val dlState = activeDownloads["yt_${ytItem.videoId}"]
+                        } else if (onlineResults.isNotEmpty()) {
+                            items(onlineResults, key = { "on-${it.id}" }) { onlineItem ->
+                                val downloadKey = DownloadManager.buildRequestKey(
+                                    onlineItem.providerId,
+                                    onlineItem.cacheKey.substringAfter(':', ""),
+                                    onlineItem.title,
+                                    onlineItem.artist
+                                )
+                                val dlState = activeDownloads[downloadKey]
                                 val alreadyLocal = tracks.any {
-                                    it.title.equals(ytItem.title, ignoreCase = true) &&
-                                        it.artist.equals(ytItem.artist, ignoreCase = true)
+                                    it.title.equals(onlineItem.title, ignoreCase = true) &&
+                                        it.artist.equals(onlineItem.artist, ignoreCase = true)
                                 }
-                                YouTubeSongActionRow(
-                                    item = ytItem,
+                                OnlineTrackActionRow(
+                                    item = onlineItem,
                                     downloadState = dlState,
                                     alreadyInLocalLibrary = alreadyLocal,
                                     isResolvingStream = isResolvingStream &&
-                                        (resolvingVideoId == null || resolvingVideoId == ytItem.videoId),
-                                    streamError = streamingErrors[ytItem.videoId],
+                                        (resolvingVideoId == null || resolvingVideoId == onlineItem.id),
+                                    streamError = streamingErrors[onlineItem.id],
                                     onPlay = {
                                         onRecordSearch(debouncedQuery)
-                                        onPlayYouTubeItem(ytItem)
+                                        onPlayOnlineItem(onlineItem)
                                     },
                                     onDownload = {
                                         onRecordSearch(debouncedQuery)
-                                        onDownloadYouTubeItem(ytItem)
+                                        onDownloadOnlineItem(onlineItem)
                                     }
                                 )
                             }
                         }
                     }
 
-                    if (showLocal && !showYouTube &&
+                    if (showLocal && !showOnline &&
                         matchedTracks.isEmpty() && matchedAlbums.isEmpty() &&
                         matchedArtists.isEmpty() && matchedPlaylists.isEmpty()
                     ) {
                         item {
                             LiquidGlassCard {
                                 Text(
-                                    "No local matches found for \"$debouncedQuery\" — switch to 'All + YouTube' to find and download it!",
+                                    "No local matches found for \"$debouncedQuery\" — switch to 'All + Online' to look it up in the licensed catalogues.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

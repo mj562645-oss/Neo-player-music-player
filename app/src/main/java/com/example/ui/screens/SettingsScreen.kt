@@ -63,6 +63,7 @@ import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,7 +97,8 @@ fun SettingsScreen(
     onSetRadarDeviceNotifs: (Boolean) -> Unit,
     onSelectRadarRegion: (String) -> Unit = {},
     onSetHaptics: (Boolean) -> Unit,
-    onSetKeepAwake: (Boolean) -> Unit
+    onSetKeepAwake: (Boolean) -> Unit,
+    onOpenDownloads: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
@@ -598,6 +600,62 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Licensed catalogue sources — stated plainly, in the app, where users can read it.
+            item {
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.45f)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = null,
+                                tint = neo.activeAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Online Music & Downloads",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Text(
+                            "Neo plays music from catalogues that permit third-party streaming. " +
+                                "No sign-in, no account and no API key are required.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "• Deezer — 30-second previews streamed in-app",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                "• Apple Music — catalogue, artwork and tagging only",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                "• Jamendo & Openverse — Creative Commons, streams and downloads allowed",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        Text(
+                            "Neo does not extract, download or strip advertisements from any streaming " +
+                                "service, and it never saves audio that its licence does not allow.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LiquidGlassButton(
+                            onClick = onOpenDownloads,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+                        ) {
+                            Text("Open Download Manager", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -10,7 +10,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
-import com.example.data.media.YouTubeAudioRepository
+import com.example.data.media.OpenCatalogRepository
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -21,10 +21,13 @@ import okhttp3.Response
 
 /**
  * Hybrid DataSource.Factory for ExoPlayer:
- * - Routes local URIs (`content://`, `file://`, `asset://`, `android.resource://`) to Android's DefaultDataSource.
- * - Routes `http://` and `https://` audio streams through [NeoOkHttpStreamDataSource], which applies the
- *   exact InnerTube client User-Agent (preventing googlevideo.com HTTP 403) and reads googlevideo streams
- *   in fast ranged chunks so playback starts in < 400ms without CDN throttling.
+ * - routes local URIs (`content://`, `file://`, `asset://`, `android.resource://`) to Android's
+ *   DefaultDataSource,
+ * - routes `http(s)://` audio through [NeoOkHttpStreamDataSource], which streams the licensed
+ *   catalogue media servers with a normal browser User-Agent, ranges, and identity encoding.
+ *
+ * All remote audio here comes from providers that permit third-party playback (Deezer previews,
+ * Jamendo / Openverse Creative-Commons tracks). No stream extraction of any kind happens here.
  */
 @OptIn(UnstableApi::class)
 class NeoHybridDataSourceFactory(
@@ -96,7 +99,13 @@ private class NeoOkHttpStreamDataSource(
 ) : BaseDataSource(/* isNetwork = */ true) {
 
     companion object {
-        private const val GOOGLEVIDEO_CHUNK_BYTES = 1_572_864L // 1.5 MB fast streaming window
+        /** Used only when a server declines to report a length; lets {@link read} end cleanly. */
+        private const val UNKNOWN_LENGTH_WINDOW_BYTES = 1_572_864L
+
+        /** Generic browser UA used for the one-shot retry when a CDN sniffs the client. */
+        private const val UA_FALLBACK =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 " +
+                "(KHTML, like Gecko) Version/17.4 Safari/605.1.15"
     }
 
     private var currentDataSpec: DataSpec? = null
@@ -105,8 +114,7 @@ private class NeoOkHttpStreamDataSource(
     private var inputStream: InputStream? = null
     private var opened = false
 
-    private var isGoogleVideo = false
-    private var resolvedUserAgent: String = YouTubeAudioRepository.UA_WEB
+    private var resolvedUserAgent: String = OpenCatalogRepository.UA_DESKTOP
     private var currentPosition: Long = 0L
     private var totalResourceLength: Long = C.LENGTH_UNSET.toLong()
     private var bytesRemainingTotal: Long = C.LENGTH_UNSET.toLong()
@@ -117,15 +125,10 @@ private class NeoOkHttpStreamDataSource(
         currentDataSpec = dataSpec
         val urlStr = dataSpec.uri.toString()
         currentUri = dataSpec.uri
-        isGoogleVideo = urlStr.contains("googlevideo.com", ignoreCase = true)
-        resolvedUserAgent = YouTubeAudioRepository.selectUserAgentForStreamUrl(urlStr)
+        // Catalogue media servers (Deezer/Akamai, Jamendo, Openverse) are plain HTTP servers that
+        // expect an ordinary browser client.
+        resolvedUserAgent = OpenCatalogRepository.UA_DESKTOP
         currentPosition = dataSpec.position
-
-        // Parse clen=... from googlevideo query if present
-        val clenParam = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()
-        if (clenParam != null && clenParam > 0L) {
-            totalResourceLength = clenParam
-        }
 
         openNextWindow(initialOpen = true, requestedLength = dataSpec.length)
 
@@ -144,58 +147,33 @@ private class NeoOkHttpStreamDataSource(
         val baseUrl = spec.uri.toString()
 
         val reqBuilder = Request.Builder()
+            .url(baseUrl)
             .header("User-Agent", resolvedUserAgent)
-            .header("Accept", "*/*")
+            .header("Accept", "audio/*,*/*;q=0.8")
             // CRITICAL: media servers must send raw bytes. OkHttp otherwise advertises gzip,
-            // the CDN gzips the body, and Content-Length / Content-Range no longer match the
+            // the server gzips the body, and Content-Length / Content-Range no longer match the
             // byte count ExoPlayer expects -> silent stall or poisoned stream.
             .header("Accept-Encoding", "identity")
 
-        if (isGoogleVideo) {
-            val maxEnd = if (totalResourceLength > 0L) {
-                min(currentPosition + GOOGLEVIDEO_CHUNK_BYTES - 1L, totalResourceLength - 1L)
+        if (currentPosition > 0L || requestedLength != C.LENGTH_UNSET.toLong()) {
+            val endPart = if (requestedLength != C.LENGTH_UNSET.toLong() && requestedLength > 0L) {
+                "${currentPosition + requestedLength - 1L}"
             } else {
-                currentPosition + GOOGLEVIDEO_CHUNK_BYTES - 1L
+                ""
             }
-            // Strip any existing range query param before appending fresh window
-            val cleanBase = baseUrl.replace(Regex("""([?&])range=[0-9-]+(&?)""")) { m ->
-                if (m.groupValues[1] == "?" && m.groupValues[2] == "&") "?"
-                else if (m.groupValues[2] == "&") "&"
-                else ""
-            }
-            val sep = if (cleanBase.contains("?")) "&" else "?"
-            reqBuilder.url("${cleanBase}${sep}range=$currentPosition-$maxEnd")
-        } else {
-            reqBuilder.url(baseUrl)
-            if (currentPosition > 0L || requestedLength != C.LENGTH_UNSET.toLong()) {
-                val endPart = if (requestedLength != C.LENGTH_UNSET.toLong()) {
-                    "${currentPosition + requestedLength - 1L}"
-                } else ""
-                reqBuilder.header("Range", "bytes=$currentPosition-$endPart")
-            }
+            reqBuilder.header("Range", "bytes=$currentPosition-$endPart")
         }
 
         var resp: Response = client.newCall(reqBuilder.build()).execute()
 
-        // googlevideo rejects a URL whose signature was minted for a *different* client. If the
-        // first attempt is refused, retry with the other known podcast/audio User-Agents before
-        // failing the whole playback.
+        // Some CDNs refuse an unfamiliar client. If the first attempt is refused, retry with the
+        // fallback browser UA before failing the whole playback.
         if (!resp.isSuccessful && (resp.code == 403 || resp.code == 410 || resp.code == 400)) {
             val firstCode = resp.code
             resp.close()
-            val alternates = if (isGoogleVideo) {
-                listOf(
-                    YouTubeAudioRepository.UA_IOS,
-                    YouTubeAudioRepository.UA_ANDROID_VR,
-                    YouTubeAudioRepository.UA_WEB
-                ).filter { it != resolvedUserAgent }
-            } else {
-                // Plain media servers (Saavn/Akamai, Invidious/Piped proxies) reject exotic UAs.
-                listOf(
-                    YouTubeAudioRepository.UA_BROWSER,
-                    YouTubeAudioRepository.UA_WEB
-                ).filter { it != resolvedUserAgent }
-            }
+            // A handful of CDNs sniff the UA; retry once with the generic desktop UA.
+            val alternates = listOf(OpenCatalogRepository.UA_DESKTOP, UA_FALLBACK)
+                .filter { it != resolvedUserAgent }
             var recovered: Response? = null
             for (alt in alternates) {
                 val retryReq = reqBuilder.build().newBuilder().header("User-Agent", alt).build()
@@ -237,13 +215,13 @@ private class NeoOkHttpStreamDataSource(
         }
 
         val contentLen = body.contentLength()
-        chunkBytesRemaining = if (contentLen > 0L) contentLen else GOOGLEVIDEO_CHUNK_BYTES
+        chunkBytesRemaining = if (contentLen > 0L) contentLen else UNKNOWN_LENGTH_WINDOW_BYTES
 
         if (initialOpen) {
             bytesRemainingTotal = when {
                 requestedLength != C.LENGTH_UNSET.toLong() -> requestedLength
                 totalResourceLength > 0L -> (totalResourceLength - currentPosition).coerceAtLeast(0L)
-                contentLen > 0L && !isGoogleVideo -> contentLen
+                contentLen > 0L -> contentLen
                 else -> C.LENGTH_UNSET.toLong()
             }
         }
@@ -252,13 +230,6 @@ private class NeoOkHttpStreamDataSource(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (bytesRemainingTotal == 0L) return C.RESULT_END_OF_INPUT
-
-        if (isGoogleVideo && chunkBytesRemaining <= 0L) {
-            if (totalResourceLength > 0L && currentPosition >= totalResourceLength) {
-                return C.RESULT_END_OF_INPUT
-            }
-            openNextWindow(initialOpen = false)
-        }
 
         val stream = inputStream ?: return C.RESULT_END_OF_INPUT
         val toRead = when {
@@ -269,8 +240,10 @@ private class NeoOkHttpStreamDataSource(
 
         val bytesRead = stream.read(buffer, offset, toRead)
         if (bytesRead == -1) {
-            if (isGoogleVideo && totalResourceLength > 0L && currentPosition < totalResourceLength) {
-                // Current googlevideo ranged chunk finished; open next chunk seamlessly!
+            // The range the server gave us is exhausted. If the resource is longer than what we
+            // received (a truncated response, or a range we did not ask for), continue from where
+            // we are instead of ending playback early.
+            if (totalResourceLength > 0L && currentPosition < totalResourceLength) {
                 openNextWindow(initialOpen = false)
                 val retryStream = inputStream ?: return C.RESULT_END_OF_INPUT
                 val retryRead = retryStream.read(buffer, offset, toRead)
