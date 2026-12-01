@@ -249,15 +249,18 @@ class NeoPlayerUnitTest {
     @Test
     fun `duplicate file names get a clean suffix instead of overwriting`() {
         val taken = mutableSetOf("Burna Boy - City Boys.m4a")
-        assertEquals("Burna Boy - City Boys.m4a", NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { false })
+        assertEquals(
+            "Burna Boy - City Boys.m4a",
+            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a", isTaken = { false })
+        )
         assertEquals(
             "Burna Boy - City Boys (2).m4a",
-            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { it in taken }
+            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a", isTaken = { it in taken })
         )
         taken.add("Burna Boy - City Boys (2).m4a")
         assertEquals(
             "Burna Boy - City Boys (3).m4a",
-            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a") { it in taken }
+            NeoFileDeduplicator.uniqueDisplayName("Burna Boy - City Boys.m4a", isTaken = { it in taken })
         )
     }
 

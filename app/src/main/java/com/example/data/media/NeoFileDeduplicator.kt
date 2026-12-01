@@ -25,8 +25,8 @@ object NeoFileDeduplicator {
     /** `"Artist - Title.mp3"` -> `"Artist - Title (2).mp3"` when the name is already taken. */
     fun uniqueDisplayName(
         desired: String,
-        isTaken: (String) -> Boolean,
-        maxAttempts: Int = 24
+        maxAttempts: Int = 24,
+        isTaken: (String) -> Boolean
     ): String {
         if (!isTaken(desired)) return desired
         val base = desired.substringBeforeLast('.', desired)
