@@ -350,10 +350,10 @@ class NeoPlayerUnitTest {
         )
         assertEquals("https://aac.saavncdn.com/9/abc_320.mp4", already320.last().url)
 
-        // Non-Saavn CDNs simply return the url untouched (never invented paths).
-        val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://rr1---sn-x.googlevideo.com/videoplayback?x=1")
+        // Non-CDN urls (no .mp4 file name) are never rewritten: only the raw url is returned.
+        val foreign = YouTubeAudioRepository.saavnBitrateVariants("https://example.com/audio/track")
         assertEquals(1, foreign.size)
-        assertEquals("https://rr1---sn-x.googlevideo.com/videoplayback?x=1", foreign.first().url)
+        assertEquals("https://example.com/audio/track", foreign.first().url)
     }
 
     @Test
