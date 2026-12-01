@@ -547,12 +547,13 @@ class YouTubeAudioRepository(
                 }
             }
 
-            // Tier 2.5: Third-party proxied audio (Invidious `local=true` / Piped `latest_version`).
+            // Tier 4: Third-party *proxied* audio (Invidious `local=true` / Piped `latest_version`).
             // These are NOT signed googlevideo URLs, so they cannot be refused with 403 for
             // "wrong client / wrong IP" — the only failure mode we still see on mobile networks.
             resolveProxiedStream(cleanVid)?.let { return@withContext it }
 
-            // Fetch oEmbed title/author if YouTube blocked /player so JioSaavn failover knows the exact song!
+            // Fetch oEmbed title/author if YouTube blocked /player so the studio-audio failover
+            // knows the exact song.
             if (discoveredTitle.isBlank()) {
                 fetchYouTubeOEmbedMetadata(cleanVid)?.let { (oTitle, oAuthor) ->
                     val (cleanArt, cleanT) = cleanSongTitleAndArtist(oTitle, oAuthor)
@@ -562,7 +563,8 @@ class YouTubeAudioRepository(
             }
         }
 
-        // Tier 4: Automatic Studio 320kbps .m4a Failover (JioSaavn Direct DES-decrypted Akamai CDN!)
+        // Tier 5: Studio audio failover (JioSaavn DES-decrypted Akamai CDN) — never a signed
+        // googlevideo URL, so it works even when the CDN refuses this device.
         val lookupQuery = listOf(discoveredAuthor, discoveredTitle)
             .filter { it.isNotBlank() && !it.equals("Unknown Artist", ignoreCase = true) }
             .joinToString(" ")
