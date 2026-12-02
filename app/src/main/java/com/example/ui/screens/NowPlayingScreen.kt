@@ -308,6 +308,25 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(if (compactHeight) 18.dp else 28.dp))
 
+                    // "This song is…" without a network call: the open track's own identity, minus
+                    // the fields that would just be noise (unknown album, year 0, genre "Other").
+                    val describeLine = remember(track?.album, track?.artist, track?.year, track?.genre) {
+                        com.example.data.media.SongDescription(
+                            album = track?.album
+                                ?.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }
+                                .orEmpty(),
+                            artist = track?.artist
+                                ?.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
+                                .orEmpty(),
+                            year = track?.year ?: 0,
+                            genre = track?.genre
+                                ?.takeUnless {
+                                    it.isBlank() || it.equals("Other", ignoreCase = true) ||
+                                        it.equals("Unknown", ignoreCase = true)
+                                }
+                                .orEmpty()
+                        ).describe()
+                    }
                     val codecLabel = remember(track?.mimeType) {
                         val m = track?.mimeType.orEmpty()
                         when {
@@ -347,12 +366,26 @@ fun NowPlayingScreen(
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                text = if (track != null) "${track.artist} · $codecLabel" else "Scan or import music to play",
+                                text = when {
+                                    track == null -> "Scan or import music to play"
+                                    describeLine.isNotBlank() -> describeLine
+                                    else -> track.artist
+                                },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (track != null && describeLine.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = codecLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.48f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Spacer(Modifier.width(10.dp))
