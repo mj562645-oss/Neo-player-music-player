@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -28,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -53,10 +57,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -82,6 +90,7 @@ import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.viewmodel.AutoFixBatchState
 import com.example.ui.viewmodel.SortField
+import com.example.ui.theme.autoInk
 
 enum class LibraryTab(val label: String) {
     SONGS("Songs"),
@@ -116,7 +125,7 @@ fun LibraryScreen(
     onEnrichBatch: (List<TrackEntity>) -> Unit,
     onAutoFixAllSongs: () -> Unit = {},
     onCancelAutoFixAll: () -> Unit = {},
-    onDeleteTracks: (List<Long>) -> Unit,
+    onDeleteTracks: (List<Long>, Boolean) -> Unit = { _, _ -> },
     onOpenAlbum: (AlbumEntity) -> Unit,
     onOpenArtist: (ArtistEntity) -> Unit,
     onOpenPlaylist: (PlaylistEntity) -> Unit,
@@ -128,6 +137,9 @@ fun LibraryScreen(
 ) {
     val neo = LocalNeoTheme.current
     val activeTab = initialTab
+    // Deleting a track is irreversible when the device file goes with it, so it is always confirmed.
+    var pendingDeleteIds by remember { mutableStateOf<List<Long>?>(null) }
+    val scope = rememberCoroutineScope()
     var filterQuery by remember { mutableStateOf("") }
     var selectedGenre by remember { mutableStateOf("All Genres") }
     var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
@@ -196,11 +208,11 @@ fun LibraryScreen(
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                                     modifier = Modifier.testTag("library_scan_button")
                                 ) {
-                                    Icon(Icons.Filled.Smartphone, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         if (isScanning) "Scanning..." else "Scan Device",
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.autoInk,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -337,7 +349,7 @@ fun LibraryScreen(
                                 text = tab.label,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                                color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                             )
                         }
                     }
@@ -639,9 +651,7 @@ fun LibraryScreen(
                                 Icon(Icons.Filled.AutoFixHigh, "Enrich Selected")
                             }
                             IconButton(onClick = {
-                                onDeleteTracks(selectedIds.toList())
-                                isSelectionMode = false
-                                selectedIds = emptySet()
+                                pendingDeleteIds = selectedIds.toList()
                             }) {
                                 Icon(Icons.Filled.DeleteOutline, "Delete Selected", tint = neo.palette.accent)
                             }
@@ -683,12 +693,18 @@ fun LibraryScreen(
                         }
                     } else {
                         // Unified Chameleon Glass Song Table Card (matching Screenshot 8)
+                        val songsListState = rememberLazyListState()
+                        // letter -> index of its first song, for the fast-scroll rail
+                        val letterAnchors = remember(filteredSongs) {
+                            buildLetterAnchors(filteredSongs)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 16.dp)
                         ) {
                             LazyColumn(
+                                state = songsListState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlass(shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
@@ -711,9 +727,22 @@ fun LibraryScreen(
                                         onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
                                         onEditMetadata = { onEditMetadata(track) },
                                         onEnrich = { onEnrichTrack(track) },
-                                        onDelete = { onDeleteTracks(listOf(track.id)) }
+                                        onDelete = { pendingDeleteIds = listOf(track.id) }
                                     )
                                 }
+                            }
+
+                            if (letterAnchors.size >= 4) {
+                                AlphabetIndexRail(
+                                    anchors = letterAnchors,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 2.dp),
+                                    onLetterSelected = { index ->
+                                        // Scroll to that letter and keep the rail usable.
+                                        scope.launch { songsListState.scrollToItem(index) }
+                                    }
+                                )
                             }
                         }
                     }
@@ -835,6 +864,157 @@ fun LibraryScreen(
                         onSaveNeoMix = onSaveNeoMix,
                         onOpenPlaylist = onOpenPlaylist,
                         onPlaySmartTracks = { list -> onPlayTracks(list, 0) }
+                    )
+                }
+            }
+        }
+
+        // Explicit, irreversible-action confirmation. Two outcomes: library only, or the file too.
+        pendingDeleteIds?.let { ids ->
+            val titles = tracks.filter { it.id in ids }.map { it.title }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDeleteIds = null },
+                title = {
+                    Text(
+                        if (ids.size == 1) "Delete this song?" else "Delete ${ids.size} songs?",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        buildString {
+                            append(titles.take(3).joinToString(", "))
+                            if (titles.size > 3) append(" and ${titles.size - 3} more")
+                            append("\n\n\"Remove from library\" only forgets the entry. ")
+                            append("\"Delete from phone\" erases the audio file itself and cannot be undone.")
+                        }
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        onDeleteTracks(ids, true)
+                        pendingDeleteIds = null
+                        isSelectionMode = false
+                        selectedIds = emptySet()
+                    }) {
+                        Text("Delete from phone", color = neo.palette.accent, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        androidx.compose.material3.TextButton(onClick = {
+                            onDeleteTracks(ids, false)
+                            pendingDeleteIds = null
+                            isSelectionMode = false
+                            selectedIds = emptySet()
+                        }) {
+                            Text("Remove from library")
+                        }
+                        androidx.compose.material3.TextButton(onClick = { pendingDeleteIds = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Letter -> first-item-position map for an alphabetically sorted song list.
+ *
+ * Non-letter starts (digits, symbols, emoji) collapse into "#" so the rail never shows a letter
+ * that cannot be reached.
+ */
+internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String, Int> {
+    val anchors = LinkedHashMap<String, Int>()
+    tracks.forEachIndexed { index, track ->
+        val sortKey = track.title.trim().firstOrNull()?.uppercaseChar()
+        val letter = if (sortKey != null && sortKey in 'A'..'Z') sortKey.toString() else "#"
+        anchors.putIfAbsent(letter, index)
+    }
+    // Always present the rail in A→Z order with "#" last, regardless of the list's current sort
+    // direction — the anchors still point at each letter's first row in the list as sorted.
+    val ordered = LinkedHashMap<String, Int>()
+    anchors.keys.filter { it != "#" }.sorted().forEach { letter -> ordered[letter] = anchors.getValue(letter) }
+    anchors["#"]?.let { ordered["#"] = it }
+    return ordered
+}
+
+/**
+ * Tap-and-drag alphabetical index rail (A–Z, #) drawn over the song list.
+ *
+ * Dragging moves through letters continuously rather than requiring a precise tap on each one,
+ * which is what makes long libraries navigable one-handed.
+ */
+@Composable
+fun AlphabetIndexRail(
+    anchors: Map<String, Int>,
+    modifier: Modifier = Modifier,
+    onLetterSelected: (Int) -> Unit
+) {
+    val neo = LocalNeoTheme.current
+    val letters = anchors.keys.toList()
+    var activeLetter by remember { mutableStateOf<String?>(null) }
+    var railHeight by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    fun selectAt(y: Float) {
+        if (railHeight <= 0 || letters.isEmpty()) return
+        val slotHeight = railHeight.toFloat() / letters.size
+        val index = (y / slotHeight).toInt().coerceIn(0, letters.size - 1)
+        val letter = letters[index]
+        if (letter != activeLetter) {
+            activeLetter = letter
+            anchors[letter]?.let(onLetterSelected)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .width(26.dp)
+            .onSizeChanged { railHeight = it.height }
+            .pointerInput(letters) {
+                detectDragGestures(
+                    onDragStart = { offset -> selectAt(offset.y) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        selectAt(change.position.y)
+                    },
+                    onDragEnd = { activeLetter = null },
+                    onDragCancel = { activeLetter = null }
+                )
+            }
+            .pointerInput(letters) {
+                detectTapGestures(onTap = { selectAt(it.y) })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 0.6.dp)
+                .padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            letters.forEach { letter ->
+                val isActive = letter == activeLetter
+                Box(
+                    modifier = Modifier
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (isActive) Modifier.background(neo.activeAccent) else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = letter,
+                        fontSize = 8.5.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isActive) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("alphabet_rail_$letter")
                     )
                 }
             }

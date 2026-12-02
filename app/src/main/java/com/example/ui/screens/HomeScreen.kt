@@ -78,6 +78,7 @@ import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import java.util.Calendar
+import com.example.ui.theme.autoInk
 
 private enum class HomeFilter(val label: String) {
     ALL("All"),
@@ -222,7 +223,7 @@ fun HomeScreen(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.8.sp,
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.autoInk
                                     )
                                 }
                             }
@@ -250,7 +251,7 @@ fun HomeScreen(
                                         text = filter.label,
                                         fontSize = 13.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                                        color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                                     )
                                 }
                             }
@@ -313,9 +314,9 @@ fun HomeScreen(
                                     onClick = onScanDevice,
                                     modifier = Modifier.testTag("empty_scan_button")
                                 ) {
-                                    Icon(Icons.Filled.Smartphone, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isScanning) "Scanning..." else "Scan Device", color = Color.White)
+                                    Text(if (isScanning) "Scanning..." else "Scan Device", color = MaterialTheme.colorScheme.autoInk)
                                 }
                                 LiquidGlassButton(
                                     onClick = onPickSafFiles,
@@ -515,7 +516,7 @@ fun HomeScreen(
                                             val ringColor = if (item.isLivePlaying) {
                                                 neo.activeAccent
                                             } else {
-                                                Color.White.copy(alpha = 0.28f)
+                                                MaterialTheme.colorScheme.autoInk.copy(alpha = 0.28f)
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -540,7 +541,7 @@ fun HomeScreen(
                                                         Icon(
                                                             imageVector = Icons.Filled.Favorite,
                                                             contentDescription = null,
-                                                            tint = Color.White,
+                                                            tint = MaterialTheme.colorScheme.autoInk,
                                                             modifier = Modifier.size(19.dp)
                                                         )
                                                     }
@@ -632,7 +633,7 @@ fun HomeScreen(
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.7.sp,
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.autoInk,
                                                 modifier = Modifier
                                                     .align(Alignment.TopStart)
                                                     .padding(7.dp)
@@ -1075,7 +1076,7 @@ private fun HomeLiveHeroStageCard(
                 width = 1.1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.42f),
+                        MaterialTheme.colorScheme.autoInk.copy(alpha = 0.42f),
                         neo.activeAccent.copy(alpha = 0.55f),
                         neo.palette.secondary.copy(alpha = 0.38f)
                     )
@@ -1166,7 +1167,7 @@ private fun HomeLiveHeroStageCard(
                     ) {
                         LiveEqualizerBars(
                             isPlaying = isPlaying,
-                            color = if (isPlaying) neo.activeAccent else Color.White.copy(alpha = 0.8f),
+                            color = if (isPlaying) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.8f),
                             barCount = 4,
                             barWidth = 2.2.dp,
                             modifier = Modifier.height(10.dp)
@@ -1181,7 +1182,7 @@ private fun HomeLiveHeroStageCard(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.autoInk
                         )
                     }
 
@@ -1193,7 +1194,7 @@ private fun HomeLiveHeroStageCard(
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.autoInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1201,7 +1202,7 @@ private fun HomeLiveHeroStageCard(
                     Text(
                         text = "${track.artist} · ${track.album}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.82f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1215,7 +1216,7 @@ private fun HomeLiveHeroStageCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(MaterialTheme.colorScheme.autoInk)
                             .clickable(onClick = onTogglePlayPause),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1233,7 +1234,7 @@ private fun HomeLiveHeroStageCard(
                                 Icon(
                                     imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                     contentDescription = "Like",
-                                    tint = if (track.isFavourite) neo.palette.accent else Color.White.copy(alpha = 0.88f),
+                                    tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1242,7 +1243,7 @@ private fun HomeLiveHeroStageCard(
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
                                 contentDescription = "Next",
-                                tint = Color.White.copy(alpha = 0.90f),
+                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }

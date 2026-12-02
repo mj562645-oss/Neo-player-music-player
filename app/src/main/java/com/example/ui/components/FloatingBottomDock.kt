@@ -80,6 +80,7 @@ import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassLensBubble
 import kotlin.math.abs
+import com.example.ui.theme.autoInk
 
 enum class DockTab(
     val label: String,
@@ -335,7 +336,7 @@ fun UnifiedFloatingBottomDock(
                         ) {
                             if (playbackState.isBuffering && !playbackState.isPlaying) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.autoInk,
                                     strokeWidth = 2.2.dp,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -343,7 +344,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                     contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.autoInk,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -411,7 +412,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (active) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
-                                    tint = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(7.dp))
@@ -419,7 +420,7 @@ fun UnifiedFloatingBottomDock(
                                     text = tab.label,
                                     fontSize = 12.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
                             }
@@ -445,7 +446,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (active) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
-                                    tint = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }

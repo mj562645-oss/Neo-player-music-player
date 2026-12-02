@@ -71,6 +71,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -434,9 +435,9 @@ fun SettingsScreen(
                                 onClick = onScanMusic,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                             ) {
-                                Icon(Icons.Filled.FolderOpen, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Filled.FolderOpen, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Scan Device Music", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Scan Device Music", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             LiquidGlassButton(
                                 onClick = onClearCache,
@@ -508,11 +509,11 @@ fun SettingsScreen(
                                 onClick = onAutoEnrichMissing,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                             ) {
-                                Icon(Icons.Filled.AutoFixHigh, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Filled.AutoFixHigh, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     if (isEnriching) "Enriching..." else "Auto-Enrich Missing",
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.autoInk,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )

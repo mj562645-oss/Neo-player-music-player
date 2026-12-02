@@ -94,6 +94,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import kotlin.math.abs
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -214,7 +215,7 @@ fun LyricsSheet(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = Color.White.copy(alpha = 0.88f)
+                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f)
                 )
 
                 GlassCircleIconButton(
@@ -253,14 +254,14 @@ fun LyricsSheet(
                         Text(
                             text = track?.title ?: "No Track Selected",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.autoInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (track != null) "${track.artist} · ${track.album}" else "Play a song to view synced lyrics",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.68f),
+                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -269,7 +270,7 @@ fun LyricsSheet(
                     GlassCircleIconButton(
                         icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = "Like Song",
-                        tint = if (track?.isFavourite == true) neo.palette.accent else Color.White.copy(alpha = 0.85f),
+                        tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
                         size = 34.dp,
                         iconSize = 16.dp,
                         onClick = onToggleLike
@@ -278,7 +279,7 @@ fun LyricsSheet(
                     GlassCircleIconButton(
                         icon = Icons.Filled.Close,
                         contentDescription = "Close Lyrics",
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
                         size = 34.dp,
                         iconSize = 16.dp,
                         onClick = onDismiss
@@ -311,7 +312,7 @@ fun LyricsSheet(
                                 else -> "Lyrics Studio"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.60f),
+                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.60f),
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
 
@@ -385,7 +386,7 @@ fun LyricsSheet(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 LiquidGlassButton(isPrimary = true, onClick = { onSearchLrcLib(searchQuery) }) {
-                                    Text("Search", color = Color.White, fontSize = 12.sp)
+                                    Text("Search", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -455,7 +456,7 @@ fun LyricsSheet(
                                             showEditor = false
                                         }
                                     ) {
-                                        Text("Save Lyrics", color = Color.White, fontSize = 12.sp)
+                                        Text("Save Lyrics", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -511,9 +512,9 @@ fun LyricsSheet(
                                                     fontSize = 24.sp,
                                                     lineHeight = 31.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.autoInk,
                                                     shadow = Shadow(
-                                                        color = Color.White.copy(alpha = 0.36f),
+                                                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.36f),
                                                         blurRadius = 18f
                                                     )
                                                 )
@@ -522,7 +523,7 @@ fun LyricsSheet(
                                                     fontSize = 17.5.sp,
                                                     lineHeight = 24.sp,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = lineAlpha)
+                                                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = lineAlpha)
                                                 )
                                             },
                                             modifier = Modifier.weight(1f)
@@ -551,7 +552,7 @@ fun LyricsSheet(
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontSize = 18.sp,
                                             lineHeight = 30.sp,
-                                            color = Color.White.copy(alpha = 0.88f)
+                                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f)
                                         )
                                     )
                                 }
@@ -574,23 +575,23 @@ fun LyricsSheet(
                                     Text(
                                         "No synced lyrics cached yet",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.autoInk
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         "Fetch time-synced LRC lines from LRCLIB or import a local .lrc file",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.65f)
+                                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f)
                                     )
                                     Spacer(Modifier.height(16.dp))
                                     LiquidGlassButton(isPrimary = true, onClick = onAutoFetchLrcLib) {
                                         if (isFetching) {
-                                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp))
+                                            CircularProgressIndicator(color = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                                         } else {
-                                            Icon(Icons.Filled.CloudDownload, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Filled.CloudDownload, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                                         }
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Fetch Synced Lyrics", color = Color.White, fontSize = 12.5.sp)
+                                        Text("Fetch Synced Lyrics", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.5.sp)
                                     }
                                 }
                             }
@@ -615,9 +616,9 @@ fun LyricsSheet(
                             onSeekTo((scrubFraction * duration).toLong())
                             isScrubbing = false
                         },
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                        thumbColor = Color.White,
+                        activeTrackColor = MaterialTheme.colorScheme.autoInk,
+                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.22f),
+                        thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
                         thumbRadius = 6.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -629,7 +630,7 @@ fun LyricsSheet(
                     ) {
                         Text(
                             text = LrcParser.formatTimestamp(displayPositionMs),
-                            style = tabularNumericStyle(11f, Color.White.copy(alpha = 0.65f))
+                            style = tabularNumericStyle(11f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
                         )
                         Text(
                             text = if (showRemainingTime) {
@@ -637,7 +638,7 @@ fun LyricsSheet(
                             } else {
                                 LrcParser.formatTimestamp(duration)
                             },
-                            style = tabularNumericStyle(11f, Color.White.copy(alpha = 0.65f))
+                            style = tabularNumericStyle(11f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
                         )
                     }
 
@@ -652,7 +653,7 @@ fun LyricsSheet(
                             Icon(
                                 NeoStudioIcons.SlidersHorizontal,
                                 contentDescription = "Equalizer",
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -661,7 +662,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.Shuffle,
                                 contentDescription = "Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else Color.White.copy(alpha = 0.72f),
+                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -670,7 +671,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.SkipPrevious,
                                 contentDescription = "Previous",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -679,7 +680,7 @@ fun LyricsSheet(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(MaterialTheme.colorScheme.autoInk)
                                 .clickable(onClick = onTogglePlayPause),
                             contentAlignment = Alignment.Center
                         ) {
@@ -695,7 +696,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.SkipNext,
                                 contentDescription = "Next",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -714,7 +715,7 @@ fun LyricsSheet(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else Color.White.copy(alpha = 0.72f),
+                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -723,7 +724,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.AutoMirrored.Filled.QueueMusic,
                                 contentDescription = "Queue",
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -748,7 +749,7 @@ private fun LyricsToolbarPill(
             .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.28f))
             .border(
                 1.dp,
-                if (active) neo.palette.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                if (active) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
@@ -758,7 +759,7 @@ private fun LyricsToolbarPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) neo.palette.accent else Color.White.copy(alpha = 0.85f),
+            tint = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
             modifier = Modifier.size(13.dp)
         )
         Spacer(Modifier.width(4.dp))
@@ -766,7 +767,7 @@ private fun LyricsToolbarPill(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = if (active) neo.palette.accent else Color.White.copy(alpha = 0.90f)
+            color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
         )
     }
 }

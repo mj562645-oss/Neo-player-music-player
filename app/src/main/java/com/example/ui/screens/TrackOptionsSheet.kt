@@ -72,6 +72,7 @@ import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.example.ui.theme.autoInk
 
 @Composable
 fun TrackOptionsModal(
@@ -345,10 +346,10 @@ fun TrackOptionsModal(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) neo.palette.accent else Color.White.copy(alpha = 0.05f))
+                                        .background(if (selected) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f))
                                         .border(
                                             1.dp,
-                                            if (selected) neo.palette.accent else Color.White.copy(alpha = 0.10f),
+                                            if (selected) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.10f),
                                             RoundedCornerShape(10.dp)
                                         )
                                         .clickable { onSelectSpeed(spd) }
@@ -359,7 +360,7 @@ fun TrackOptionsModal(
                                         text = lbl,
                                         fontSize = 11.5.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        color = if (selected) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -411,9 +412,9 @@ fun TrackOptionsModal(
                                 value = crossfadeSeconds.toFloat(),
                                 valueRange = 0f..12f,
                                 onValueChange = { onSetCrossfadeSeconds(it.roundToInt()) },
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.18f),
-                                thumbColor = Color.White,
+                                activeTrackColor = MaterialTheme.colorScheme.autoInk,
+                                inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.18f),
+                                thumbColor = MaterialTheme.colorScheme.autoInk,
                                 trackHeight = 4.dp,
                                 thumbRadius = 6.dp,
                                 modifier = Modifier.weight(1f)
@@ -463,13 +464,13 @@ fun TrackOptionsModal(
                                 rowOpts.forEach { opt ->
                                     val selected = playbackState.sleepTimerOption == opt
                                     val bg = when {
-                                        selected && opt == SleepTimerOption.OFF -> Color.White
+                                        selected && opt == SleepTimerOption.OFF -> MaterialTheme.colorScheme.autoInk
                                         selected -> neo.palette.accent
-                                        else -> Color.White.copy(alpha = 0.05f)
+                                        else -> MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f)
                                     }
                                     val fg = when {
                                         selected && opt == SleepTimerOption.OFF -> Color(0xFF0C0E14)
-                                        selected -> Color.White
+                                        selected -> MaterialTheme.colorScheme.autoInk
                                         else -> MaterialTheme.colorScheme.onSurface
                                     }
                                     Box(
@@ -648,12 +649,12 @@ private fun OptionActionTile(
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (highlighted) neo.palette.accent.copy(alpha = 0.14f)
-                else Color.White.copy(alpha = 0.05f)
+                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f)
             )
             .border(
                 1.dp,
                 if (highlighted) neo.palette.accent.copy(alpha = 0.36f)
-                else Color.White.copy(alpha = 0.10f),
+                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.10f),
                 RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)

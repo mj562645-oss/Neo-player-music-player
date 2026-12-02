@@ -67,6 +67,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import kotlinx.coroutines.delay
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -298,7 +299,7 @@ fun SearchScreen(
                             text = label,
                             fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }

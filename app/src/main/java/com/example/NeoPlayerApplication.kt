@@ -14,6 +14,8 @@ import com.example.playback.PlaybackController
 import com.example.playback.QueueManager
 
 class AppContainer(application: Application) {
+    /** Kept so ViewModels can reach ContentResolver for MediaStore deletions. */
+    val appContext: android.content.Context = application.applicationContext
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(application)
     val scanner: MediaStoreScanner = MediaStoreScanner(

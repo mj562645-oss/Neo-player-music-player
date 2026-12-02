@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,6 +24,7 @@ import com.example.data.media.DownloadEntry
 import com.example.data.media.DownloadManager
 import com.example.data.media.OnlineTrack
 import com.example.data.media.EnrichmentDiff
+import com.example.data.media.EnrichmentRepository
 import com.example.data.media.NeoGeneratedMix
 import com.example.data.media.NeoSonicCurator
 import com.example.data.media.SongMatchCandidate
@@ -52,6 +55,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 
 data class AutoFixBatchState(
     val isRunning: Boolean = false,
@@ -75,6 +79,8 @@ sealed interface LibraryUiEvent {
     data class ExportReady(val file: File) : LibraryUiEvent
     data class WritePermissionNeeded(val intentSender: IntentSender, val pendingRequest: TagEditRequest) : LibraryUiEvent
     data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
+    /** Android 11+ asks the system to confirm erasing files we did not create. */
+    data class DeletePermissionNeeded(val intentSender: IntentSender, val trackIds: List<Long>) : LibraryUiEvent
 }
 
 class LibraryViewModel(
@@ -93,6 +99,7 @@ class LibraryViewModel(
     private val scanner = container.scanner
     private val tagEditor = container.tagEditorRepository
     private val enrichment = container.enrichmentRepository
+    private val contentResolver = container.appContext.contentResolver
     private val downloadManager: DownloadManager = container.downloadManager
     private val onlineMusic = container.onlineMusicRepository
 
@@ -442,13 +449,130 @@ class LibraryViewModel(
         }
     }
 
-    fun deleteTracks(ids: List<Long>) {
+    /**
+     * Removes tracks from the library and, when [deleteFiles] is true, deletes the audio from the
+     * device as well.
+     *
+     * Deletion goes through the MediaStore row first (which is what actually owns the file on
+     * Android 10+), then falls back to the filesystem for legacy paths and app-private copies.
+     * A file the app is not allowed to remove is reported instead of being silently skipped.
+     */
+    fun deleteTracks(ids: List<Long>, deleteFiles: Boolean = false) {
         if (ids.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            val rows = ids.mapNotNull { runCatching { trackDao.getTrackById(it) }.getOrNull() }
+
+            var filesDeleted = 0
+            val failures = mutableListOf<String>()
+
+            val consentNeeded = mutableListOf<TrackEntity>()
+            if (deleteFiles) {
+                for (row in rows) {
+                    val outcome = runCatching { deleteAudioFileFor(row) }.getOrNull()
+                    when (outcome) {
+                        is FileDeleteOutcome.Deleted -> filesDeleted++
+                        is FileDeleteOutcome.Failed -> failures += "${row.title}: ${outcome.reason}"
+                        is FileDeleteOutcome.NeedsConsent -> consentNeeded += row
+                        FileDeleteOutcome.NotAFile -> Unit
+                        null -> Unit
+                    }
+                }
+            }
+
+            // Android 11+ only lets an app erase media it did not create after the system consent
+            // dialog. Ask once for the whole batch and keep the library rows until the user decides.
+            if (consentNeeded.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val uris = consentNeeded.mapNotNull {
+                    runCatching { Uri.parse(it.contentUri) }.getOrNull()
+                }
+                if (uris.isNotEmpty()) {
+                    runCatching {
+                        _events.emit(
+                            LibraryUiEvent.DeletePermissionNeeded(
+                                intentSender = MediaStore.createDeleteRequest(contentResolver, uris).intentSender,
+                                trackIds = consentNeeded.map { it.id }
+                            )
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            // Lyrics/queue rows are keyed by track id, so clear them before the tracks themselves.
+            for (row in rows) {
+                runCatching { lyricsDao.deleteLyrics(row.id) }
+            }
             trackDao.deleteTracksByIds(ids)
             scanner.rebuildAlbumsAndArtists()
-            _events.emit(LibraryUiEvent.Message("Removed ${ids.size} track(s) from library"))
+
+            val message = buildString {
+                append(if (deleteFiles) "Deleted " else "Removed ")
+                append("${ids.size} track(s)")
+                if (deleteFiles && filesDeleted > 0) append(" · $filesDeleted file(s) erased from device")
+                if (failures.isNotEmpty()) append(" · ${failures.size} could not be erased")
+            }
+            _events.emit(LibraryUiEvent.Message(message))
+            if (failures.isNotEmpty()) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Couldn't erase: ${failures.take(2).joinToString("; ")}. " +
+                            "Files outside Music/NeoPlayer may need system permission."
+                    )
+                )
+            }
         }
+    }
+
+    private sealed interface FileDeleteOutcome {
+        data object Deleted : FileDeleteOutcome
+        data object NotAFile : FileDeleteOutcome
+        data object NeedsConsent : FileDeleteOutcome
+        data class Failed(val reason: String) : FileDeleteOutcome
+    }
+
+    /** Erases one track's audio from the device. Never throws; reports why it could not. */
+    private fun deleteAudioFileFor(track: TrackEntity): FileDeleteOutcome {
+        val uriString = track.contentUri
+        var deletedSomething = false
+
+        // 1. MediaStore owns the row on Android 10+; deleting through it removes the real file.
+        if (uriString.startsWith("content://")) {
+            val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+            if (uri != null) {
+                runCatching { contentResolver.delete(uri, null, null) }
+                    .onSuccess { deletedSomething = true }
+                    .onFailure { error ->
+                        // MediaStore refuses to erase other apps' files without user consent.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            error is SecurityException
+                        ) {
+                            return FileDeleteOutcome.NeedsConsent
+                        }
+                    }
+                // Once the MediaStore row is gone the content:// uri no longer resolves.
+                if (deletedSomething) return FileDeleteOutcome.Deleted
+            }
+        }
+
+        // 2. A real path (legacy installs, downloads we wrote ourselves).
+        val path = track.filePath.takeIf { it.isNotBlank() }
+        if (path != null) {
+            val file = runCatching { File(path) }.getOrNull()
+            if (file != null && file.isFile) {
+                val ok = runCatching { file.delete() }.getOrDefault(false)
+                if (ok) return FileDeleteOutcome.Deleted
+                return FileDeleteOutcome.Failed("read-only or permission denied")
+            }
+        }
+
+        // 3. Nothing on disk to delete: the row was library-only (e.g. an online stream entry).
+        if (track.filePath.isBlank() && !uriString.startsWith("file://")) {
+            return FileDeleteOutcome.NotAFile
+        }
+        if (!deletedSomething) {
+            return FileDeleteOutcome.Failed("file could not be located")
+        }
+        return FileDeleteOutcome.Deleted
     }
 
     fun saveTagEdit(request: TagEditRequest, writeToFile: Boolean = true, onDone: (TrackEntity?) -> Unit = {}) {
@@ -472,6 +596,106 @@ class LibraryViewModel(
                     onDone(null)
                 }
             }
+        }
+    }
+
+    /**
+     * Copies a picked gallery image into app-private storage and returns a stable `file://` URI.
+     * Persisting the bitmap instead of the raw picker URI means the cover survives a reboot, a
+     * cache purge by the gallery app, or the temporary photo-picker grant expiring.
+     */
+    private suspend fun persistPickedArtwork(tag: String, sourceUri: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(container.appContext.filesDir, "custom_artwork").apply { mkdirs() }
+                val safeTag = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
+                val dest = File(dir, "${safeTag}_${System.currentTimeMillis()}.img")
+                val uri = android.net.Uri.parse(sourceUri)
+                val opener: java.io.InputStream? =
+                    if (uri.scheme == "file") {
+                        File(uri.path ?: return@runCatching null).takeIf { it.exists() }?.inputStream()
+                    } else {
+                        contentResolver.openInputStream(uri)
+                    }
+                opener?.use { input -> FileOutputStream(dest).use { out -> input.copyTo(out) } }
+                if (dest.exists() && dest.length() > 0L) "file://${dest.absolutePath}" else null
+            }.getOrNull()
+        }
+
+    /**
+     * User-chosen cover art for one artist. Saved in app storage and written onto the artist row so
+     * Discover, search and every detail screen pick it up immediately.
+     */
+    fun setArtistImage(artistName: String, pickedUri: String) {
+        if (artistName.isBlank()) return
+        viewModelScope.launch {
+            val stored = persistPickedArtwork("artist_$artistName", pickedUri)
+            if (stored == null) {
+                _events.emit(LibraryUiEvent.Message("Could not import that image — try another one"))
+                return@launch
+            }
+            val existing = artistDao.getArtistByName(artistName)
+            artistDao.updateArtistProfile(
+                artistName = artistName,
+                artworkUri = stored,
+                deezerId = existing?.deezerArtistId ?: 0L,
+                bio = existing?.bio.orEmpty()
+            )
+            scanner.rebuildAlbumsAndArtists()
+            _events.emit(LibraryUiEvent.Message("Artist image updated for $artistName"))
+        }
+    }
+
+    /**
+     * User-chosen cover art for one album. The image is applied to every track on the album so the
+     * now-playing screen, widgets and notification all show it, then albums are rebuilt.
+     */
+    fun setAlbumImage(albumTitle: String, pickedUri: String) {
+        if (albumTitle.isBlank()) return
+        viewModelScope.launch {
+            val stored = persistPickedArtwork("album_$albumTitle", pickedUri)
+            if (stored == null) {
+                _events.emit(LibraryUiEvent.Message("Could not import that image — try another one"))
+                return@launch
+            }
+            val albumTracks = trackDao.getTracksByAlbum(albumTitle)
+            if (albumTracks.isEmpty()) {
+                _events.emit(LibraryUiEvent.Message("No tracks found for that album"))
+                return@launch
+            }
+            val (dom, sec) = com.example.ui.theme.DominantColorExtractor.extractFromUri(
+                container.appContext,
+                stored,
+                albumTitle
+            )
+            albumTracks.forEach { track ->
+                runCatching {
+                    trackDao.updateTrack(
+                        track.copy(
+                            artworkUri = stored,
+                            dominantColorArgb = dom,
+                            secondaryColorArgb = sec
+                        )
+                    )
+                }
+            }
+            scanner.rebuildAlbumsAndArtists()
+            _events.emit(LibraryUiEvent.Message("Album cover updated for $albumTitle"))
+        }
+    }
+
+    /** Restores an artist portrait that Neo fetched online instead of the user's own image. */
+    fun clearArtistImage(artistName: String) {
+        if (artistName.isBlank()) return
+        viewModelScope.launch {
+            val existing = artistDao.getArtistByName(artistName)
+            if (existing == null) {
+                _events.emit(LibraryUiEvent.Message("Artist not found"))
+                return@launch
+            }
+            artistDao.updateArtistProfile(artistName, null, existing.deezerArtistId, existing.bio)
+            scanner.rebuildAlbumsAndArtists()
+            _events.emit(LibraryUiEvent.Message("Artist image reset"))
         }
     }
 
@@ -724,7 +948,11 @@ class LibraryViewModel(
                     currentSongTitle = "${freshTrack.artist} – ${freshTrack.title}"
                 )
 
-                val best = runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                // Trust gate: only a candidate that actually matches this song's title (and scores
+                // high enough overall) may rewrite tags. Without this, a wrong hit used to replace
+                // the title, artist and album wholesale — the "I'm Upset by Drake" bug.
+                val candidate = runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                val best = candidate?.takeIf { EnrichmentRepository.isTrustedMatch(it) }
                 if (best != null) {
                     val res = runCatching { enrichment.applyCandidateFixToTrack(freshTrack, best) }.getOrNull()
                     if (res is TagWriteResult.Success) {

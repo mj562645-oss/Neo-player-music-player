@@ -55,6 +55,7 @@ import com.example.data.local.TrackEntity
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.autoInk
 
 @Composable
 fun NeoDrawerContent(
@@ -238,7 +239,7 @@ fun NeoDrawerContent(
                             )
                             .border(
                                 width = if (selected) 0.75.dp else 0.dp,
-                                color = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                                color = if (selected) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f) else Color.Transparent,
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .clickable { onSelectThemeMode(mode) }
@@ -311,7 +312,7 @@ private fun DrawerRowItem(
                     text = badgeText,
                     fontSize = 11.sp,
                     fontWeight = if (badgeHighlighted) FontWeight.Bold else FontWeight.Medium,
-                    color = if (badgeHighlighted) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (badgeHighlighted) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

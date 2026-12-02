@@ -28,13 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.autoInk
 
 @Composable
 fun TopSearchHeader(
@@ -138,7 +138,7 @@ fun TopSearchHeader(
                 Icon(
                     imageVector = Icons.Filled.Notifications,
                     contentDescription = "Radar Notifications",
-                    tint = if (isMusicPlaying) Color.White else MaterialTheme.colorScheme.onSurface,
+                    tint = if (isMusicPlaying) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(19.dp)
                 )
                 if (unreadRadarCount > 0) {
@@ -152,7 +152,7 @@ fun TopSearchHeader(
                     ) {
                         Text(
                             text = if (unreadRadarCount > 9) "9+" else unreadRadarCount.toString(),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.autoInk,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )

@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +43,7 @@ import com.example.data.media.LrcParser
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,7 +129,7 @@ fun QueueSheet(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(
-                                        if (isActive) neo.palette.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.03f)
+                                        if (isActive) neo.palette.accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.03f)
                                     )
                                     .clickable { onPlayIndex(index) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),

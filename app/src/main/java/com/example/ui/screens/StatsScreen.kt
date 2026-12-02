@@ -54,7 +54,6 @@ import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.TrackEntity
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
-import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
@@ -63,6 +62,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.example.ui.theme.autoInk
 
 private enum class StatsRange(val label: String, val days: Int?) {
     WEEKLY("Weekly", 7),
@@ -260,7 +260,7 @@ fun StatsScreen(
                                 text = r.label,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

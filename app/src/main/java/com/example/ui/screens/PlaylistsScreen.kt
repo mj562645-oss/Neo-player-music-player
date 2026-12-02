@@ -57,6 +57,7 @@ import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
+import com.example.ui.theme.autoInk
 
 @Composable
 fun PlaylistsContent(
@@ -104,9 +105,9 @@ fun PlaylistsContent(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     LiquidGlassButton(isPrimary = true, onClick = onCreatePlaylist) {
-                        Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("New Playlist", color = Color.White, fontSize = 12.sp)
+                        Text("New Playlist", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
                     }
                 }
 
@@ -178,7 +179,7 @@ fun PlaylistsContent(
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.7.sp,
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.autoInk,
                                             modifier = Modifier
                                                 .align(Alignment.TopStart)
                                                 .padding(7.dp)
@@ -199,7 +200,7 @@ fun PlaylistsContent(
                                             Icon(
                                                 imageVector = Icons.Filled.PlayArrow,
                                                 contentDescription = "Play ${mix.title}",
-                                                tint = Color.White,
+                                                tint = MaterialTheme.colorScheme.autoInk,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -365,7 +366,7 @@ fun CreatePlaylistDialog(
                     }
                 }
             ) {
-                Text("Create", color = Color.White)
+                Text("Create", color = MaterialTheme.colorScheme.autoInk)
             }
         },
         dismissButton = {

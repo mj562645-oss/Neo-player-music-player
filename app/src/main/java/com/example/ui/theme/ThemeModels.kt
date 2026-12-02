@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,18 @@ enum class ArtworkMode(val label: String) {
     ALBUM_COVER("Album Cover"),
     SPINNING_VINYL("Spinning Vinyl")
 }
+
+/**
+ * Inverts text that sits directly on the app canvas. Light themes need dark ink, dark themes need
+ * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
+ * theme flip it automatically whenever the user changes the appearance.
+ */
+val ColorScheme.autoInk: Color
+    get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
+
+/** Softer variant of [autoInk] for secondary labels and inactive icons. */
+val ColorScheme.autoInkMuted: Color
+    get() = autoInk.copy(alpha = 0.72f)
 
 enum class BackgroundStyle(val label: String) {
     PALETTE_MESH("Palette Mesh"),

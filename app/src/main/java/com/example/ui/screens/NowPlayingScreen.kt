@@ -91,6 +91,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import kotlin.math.abs
+import com.example.ui.theme.autoInk
 
 @Composable
 fun NowPlayingScreen(
@@ -234,7 +235,7 @@ fun NowPlayingScreen(
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = Color.White.copy(alpha = 0.86f),
+                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -340,7 +341,7 @@ fun NowPlayingScreen(
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.autoInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -348,7 +349,7 @@ fun NowPlayingScreen(
                             Text(
                                 text = if (track != null) "${track.artist} · $codecLabel" else "Scan or import music to play",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                color = Color.White.copy(alpha = 0.68f),
+                                color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -359,7 +360,7 @@ fun NowPlayingScreen(
                         GlassCircleIconButton(
                             icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = "Like Track",
-                            tint = if (track?.isFavourite == true) neo.palette.accent else Color.White.copy(alpha = 0.90f),
+                            tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
                             size = 38.dp,
                             iconSize = 17.dp,
                             onClick = onToggleLike,
@@ -371,7 +372,7 @@ fun NowPlayingScreen(
                         GlassCircleIconButton(
                             icon = Icons.Filled.MoreHoriz,
                             contentDescription = "Track Options",
-                            tint = Color.White.copy(alpha = 0.90f),
+                            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
                             size = 38.dp,
                             iconSize = 17.dp,
                             onClick = onOpenTrackOptions
@@ -391,9 +392,9 @@ fun NowPlayingScreen(
                             onSeekTo((scrubFraction * duration).toLong())
                             isScrubbing = false
                         },
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                        thumbColor = Color.White,
+                        activeTrackColor = MaterialTheme.colorScheme.autoInk,
+                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.22f),
+                        thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
                         thumbRadius = 6.5.dp,
                         modifier = Modifier
@@ -409,7 +410,7 @@ fun NowPlayingScreen(
                     ) {
                         Text(
                             text = LrcParser.formatTimestamp(displayPositionMs),
-                            style = tabularNumericStyle(11.5f, Color.White.copy(alpha = 0.65f))
+                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
                         )
                         Text(
                             text = if (showRemainingTime) {
@@ -417,7 +418,7 @@ fun NowPlayingScreen(
                             } else {
                                 LrcParser.formatTimestamp(duration)
                             },
-                            style = tabularNumericStyle(11.5f, Color.White.copy(alpha = 0.65f))
+                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
                         )
                     }
 
@@ -445,7 +446,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.Shuffle,
                                 contentDescription = "Toggle Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else Color.White.copy(alpha = 0.78f),
+                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -457,7 +458,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.SkipPrevious,
                                 contentDescription = "Previous Track",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -472,7 +473,7 @@ fun NowPlayingScreen(
                                 .size((66 * playScale).dp)
                                 .shadow(16.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(MaterialTheme.colorScheme.autoInk)
                                 .clickable(onClick = onTogglePlayPause)
                                 .testTag("now_playing_play_pause_button"),
                             contentAlignment = Alignment.Center
@@ -502,7 +503,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
                                 contentDescription = "Next Track",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -526,7 +527,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Cycle Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else Color.White.copy(alpha = 0.78f),
+                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -542,16 +543,16 @@ fun NowPlayingScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = "Volume",
-                            tint = Color.White.copy(alpha = 0.65f),
+                            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(10.dp))
                         FluidTrackSlider(
                             value = playbackState.mediaVolumeRatio,
                             onValueChange = onVolumeChange,
-                            activeTrackColor = Color.White.copy(alpha = 0.94f),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.20f),
-                            thumbColor = Color.White,
+                            activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
+                            inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.20f),
+                            thumbColor = MaterialTheme.colorScheme.autoInk,
                             trackHeight = 4.dp,
                             thumbRadius = 6.dp,
                             modifier = Modifier.weight(1f)
@@ -614,7 +615,7 @@ internal fun GlassCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White.copy(alpha = 0.94f),
+    tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
     size: Dp = 42.dp,
     iconSize: Dp = 19.dp
 ) {
@@ -652,7 +653,7 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = Color.White.copy(alpha = 0.92f),
+            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(5.dp))
@@ -660,7 +661,7 @@ private fun UtilityPill(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.95f),
+            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.95f),
             maxLines = 1
         )
     }
@@ -708,7 +709,7 @@ private fun SpinningVinylView(
                 val r = size.minDimension / 2f
                 listOf(0.86f, 0.74f, 0.62f, 0.50f).forEach { factor ->
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.08f),
+                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.08f),
                         radius = r * factor,
                         style = Stroke(width = 1.5f)
                     )
@@ -744,9 +745,9 @@ private fun SpinningVinylView(
                 x = pivot.x + (size.width * 0.72f * kotlin.math.cos(rad)).toFloat(),
                 y = pivot.y + (size.height * 0.72f * kotlin.math.sin(rad)).toFloat()
             )
-            drawCircle(color = Color.White.copy(alpha = 0.75f), radius = 10f, center = pivot)
+            drawCircle(color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.75f), radius = 10f, center = pivot)
             drawLine(
-                color = Color.White.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
                 start = pivot,
                 end = tip,
                 strokeWidth = 6f,

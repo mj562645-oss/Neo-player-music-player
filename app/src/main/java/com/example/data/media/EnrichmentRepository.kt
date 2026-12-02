@@ -41,6 +41,7 @@ import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @JsonClass(generateAdapter = true)
 data class LrcLibResponse(
@@ -197,7 +198,11 @@ data class SongMatchCandidate(
     val durationDeltaSec: Int,
     val deezerTrackId: Long? = null,
     val deezerArtistId: Long? = null,
-    val artistPictureUrl: String? = null
+    val artistPictureUrl: String? = null,
+    /** 0..100 confidence that this candidate really is the user's file, from title/artist/duration. */
+    val matchScore: Int = 0,
+    /** True only when the title itself matches strongly (>= 80). */
+    val titleMatches: Boolean = false
 )
 
 data class ArtistDiscographyRelease(
@@ -244,7 +249,13 @@ data class EnrichmentDiff(
     val suggestedArtworkUri: String?,
     val suggestedPlainLyrics: String?,
     val suggestedSyncedLrc: String?,
-    val sourceLabel: String
+    val sourceLabel: String,
+    /** Confidence (0..100) that the suggested match really is this file. */
+    val matchScore: Int = 0,
+    /** Artist the match is NOT certain about; shown as a warning instead of silently applied. */
+    val artistChanged: Boolean = false,
+    /** True when the title was verified, so only "safe" fields may be rewritten. */
+    val titleVerified: Boolean = false
 )
 
 class EnrichmentRepository(
@@ -261,6 +272,82 @@ class EnrichmentRepository(
     companion object {
         const val CHANNEL_ARTIST_RADAR = "neo_artist_radar_alerts"
         private const val RADAR_NOTIF_ID = 7400
+
+        /** Minimum confidence before a candidate may change a file's identity at all. */
+        const val MIN_TRUST_SCORE = 62
+
+        /**
+         * Decides whether a catalogue hit is trustworthy enough to rewrite a song's identity.
+         *
+         * The title must corroborate (token overlap >= 0.8) and the weighted score must clear
+         * [MIN_TRUST_SCORE]. Anything below that is still shown to the user as a suggestion but is
+         * never applied silently — that is what kept renaming "I'm Upset" into a different artist's
+         * track.
+         */
+        fun isTrustedMatch(candidate: SongMatchCandidate): Boolean =
+            candidate.titleMatches && candidate.matchScore >= MIN_TRUST_SCORE
+
+        /** Words that carry no identity in a song title and must be ignored when comparing. */
+        private val TITLE_NOISE = setOf(
+            "the", "a", "an", "and", "of", "feat", "ft", "featuring", "with", "remix", "remaster",
+            "remastered", "version", "edit", "original", "mix", "live", "audio", "video", "lyrics",
+            "official", "explicit", "clean", "deluxe", "bonus", "track", "mono", "stereo"
+        )
+
+        /** Lowercases, strips bracketed qualifiers and punctuation, and drops noise words. */
+        fun normaliseForMatch(raw: String): String = raw.lowercase(Locale.ROOT)
+            .replace(Regex("""\s*[\(\[].{0,60}[\)\]]"""), " ")
+            .replace(Regex("""\s*-\s*.*$"""), " ")
+            .replace(Regex("""[^a-z0-9 ]+"""), " ")
+            .split(' ')
+            .filter { it.isNotBlank() && it !in TITLE_NOISE }
+            .joinToString(" ")
+
+        /** Overlap ratio (0..1) between the identity words of two strings. */
+        fun tokenOverlap(a: String, b: String): Double {
+            val left = normaliseForMatch(a).split(' ').filter { it.isNotBlank() }.toSet()
+            val right = normaliseForMatch(b).split(' ').filter { it.isNotBlank() }.toSet()
+            if (left.isEmpty() || right.isEmpty()) return 0.0
+            val shared = left.intersect(right).size
+            return shared.toDouble() / maxOf(left.size, right.size)
+        }
+
+        /**
+         * Confidence that [candidate] is really the local [track], combining how well the title and
+         * artist agree with how close the durations are.
+         *
+         * The old behaviour took the first search hit and rewrote every field, which is how a
+         * song could come back as a completely different artist. Nothing here is applied unless
+         * the title itself actually matches.
+         */
+        fun scoreCandidate(
+            requestedTitle: String,
+            requestedArtist: String,
+            candidate: SongMatchCandidate
+        ): Int {
+            val titleScore = tokenOverlap(requestedTitle, candidate.title)
+            val artistSimilarity = tokenOverlap(requestedArtist, candidate.artist)
+            // An identical artist is far stronger evidence than partial word overlap.
+            val artistScore = when {
+                requestedArtist.isBlank() ||
+                    requestedArtist.equals("Unknown Artist", ignoreCase = true) -> 0.5
+                requestedArtist.equals(candidate.artist, ignoreCase = true) -> 1.0
+                artistSimilarity >= 0.99 -> 1.0
+                artistSimilarity >= 0.5 -> 0.8
+                artistSimilarity > 0.0 -> 0.5
+                else -> 0.0
+            }
+            val durationScore = when {
+                candidate.durationDeltaSec >= 999 -> 0.5
+                candidate.durationDeltaSec <= 3 -> 1.0
+                candidate.durationDeltaSec <= 10 -> 0.85
+                candidate.durationDeltaSec <= 25 -> 0.55
+                else -> 0.2
+            }
+            val weighted = titleScore * 0.55 + artistScore * 0.3 + durationScore * 0.15
+            return (weighted * 100).roundToInt().coerceIn(0, 100)
+        }
+
     }
 
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
@@ -392,10 +479,30 @@ class EnrichmentRepository(
             )
         }
 
-        results.sortedWith(
-            compareBy<SongMatchCandidate> { if (it.durationDeltaSec <= 6) 0 else if (it.durationDeltaSec <= 20) 1 else 2 }
-                .thenBy { it.durationDeltaSec }
-        )
+        // Score every hit against the file we actually have, then rank by confidence. Duration is
+        // only a tiebreaker now: the old code ranked on duration alone, which is how a completely
+        // different song could win and overwrite the title.
+        val requestedTitle = buildSmartDefaultQuery(track).let { q ->
+            // Prefer the on-disk title for comparison when the tag is missing/garbage.
+            if (track.title.isBlank() || track.title.startsWith("Unknown", ignoreCase = true)) {
+                track.originalFileName.ifBlank { track.currentFileName }.ifBlank { q }
+            } else {
+                track.title
+            }
+        }
+        results
+            .map { candidate ->
+                val score = scoreCandidate(requestedTitle, track.artist, candidate)
+                candidate.copy(
+                    matchScore = score,
+                    titleMatches = tokenOverlap(requestedTitle, candidate.title) >= 0.8
+                )
+            }
+            .sortedWith(
+                compareByDescending<SongMatchCandidate> { it.matchScore }
+                    .thenByDescending { it.titleMatches }
+                    .thenBy { it.durationDeltaSec }
+            )
     }
 
     private fun buildSmartDefaultQuery(track: TrackEntity): String {
@@ -556,8 +663,23 @@ class EnrichmentRepository(
         runCatching { lrcLib.searchLyrics(query) }.getOrDefault(emptyList())
     }
 
+    /**
+     * Builds a suggestion for one file, with a safety rule:
+     *
+     *  - the title is only replaced when the candidate's title actually matches,
+     *  - when the title matches but the artist is unverified, the file keeps its own title and
+     *    only gains artwork / lyrics / album metadata,
+     *  - nothing at all is suggested when no candidate corroborates the title.
+     *
+     * Previously this function took `searchTrackCandidates(track).firstOrNull()` (ranked purely by
+     * duration) and rewrote title + artist + album together, so an unrelated track of similar
+     * length could rename a perfectly good file.
+     */
     suspend fun fetchEnrichmentSuggestion(track: TrackEntity): EnrichmentDiff? = withContext(Dispatchers.IO) {
-        val bestCandidate = searchTrackCandidates(track).firstOrNull()
+        val ranked = searchTrackCandidates(track)
+        // Trust threshold: a candidate must corroborate the title before it may rename anything.
+        val bestCandidate = ranked.firstOrNull { isTrustedMatch(it) }
+
         val lrcMatch = fetchLyricsByMetadata(
             trackId = track.id,
             title = bestCandidate?.title ?: track.title,
@@ -568,13 +690,37 @@ class EnrichmentRepository(
         if (bestCandidate == null && lrcMatch == null) return@withContext null
 
         val downloadedArtUri = bestCandidate?.artworkUrl?.let { downloadImageToCache(track.id, it) }
+        val artistChanged = bestCandidate != null &&
+            !bestCandidate.artist.equals(track.artist, ignoreCase = true)
+        val artistVerified = bestCandidate != null &&
+            (!artistChanged || tokenOverlap(track.artist, bestCandidate.artist) >= 0.8)
+
+        // Keep our own title unless the artist also lines up: a right title with a wrong artist is a
+        // better outcome than a confident-looking rewrite of everything.
+        val mayRewriteIdentity = bestCandidate != null && artistVerified
+        val keepOriginalArtist = track.artist.isNotBlank() &&
+            !track.artist.equals("Unknown Artist", ignoreCase = true)
 
         EnrichmentDiff(
             trackId = track.id,
-            suggestedTitle = bestCandidate?.title ?: track.title,
-            suggestedArtist = bestCandidate?.artist ?: track.artist,
-            suggestedAlbum = bestCandidate?.album ?: track.album,
-            suggestedGenre = bestCandidate?.genre?.ifBlank { track.genre } ?: track.genre,
+            suggestedTitle = if (bestCandidate != null && mayRewriteIdentity) {
+                bestCandidate.title
+            } else {
+                track.title
+            },
+            suggestedArtist = when {
+                bestCandidate == null -> track.artist
+                mayRewriteIdentity -> bestCandidate.artist
+                // Unverified artist: never replace a real artist name with a guess.
+                keepOriginalArtist -> track.artist
+                else -> bestCandidate.artist
+            },
+            suggestedAlbum = if (bestCandidate != null && mayRewriteIdentity) {
+                bestCandidate.album
+            } else {
+                track.album
+            },
+            suggestedGenre = bestCandidate?.genre?.takeIf { it.isNotBlank() } ?: track.genre,
             suggestedYear = bestCandidate?.year?.takeIf { it > 0 } ?: track.year,
             suggestedTrackNumber = bestCandidate?.trackNumber?.takeIf { it > 0 } ?: track.trackNumber,
             suggestedArtworkUri = downloadedArtUri ?: track.artworkUri,
@@ -583,7 +729,10 @@ class EnrichmentRepository(
             sourceLabel = listOfNotNull(
                 bestCandidate?.provider,
                 if (lrcMatch != null) "LRCLIB" else null
-            ).joinToString(" + ").ifBlank { "Online Catalog" }
+            ).joinToString(" + ").ifBlank { "Online Catalog" },
+            matchScore = bestCandidate?.matchScore ?: 0,
+            artistChanged = artistChanged && !mayRewriteIdentity,
+            titleVerified = bestCandidate != null
         )
     }
 
@@ -651,11 +800,16 @@ class EnrichmentRepository(
             .take(limit)
         var enrichedCount = 0
         candidates.forEach { track ->
-            val best = searchTrackCandidates(track).firstOrNull()
+            // Same safety rule as the interactive flow: only a candidate that corroborates the
+            // title may be applied, and never as a blind "first hit wins".
+            val best = searchTrackCandidates(track).firstOrNull {
+                isTrustedMatch(it)
+            }
             if (best != null) {
                 val res = applyCandidateFixToTrack(track, best)
                 if (res is TagWriteResult.Success) enrichedCount++
             } else {
+                // No trustworthy match: take the lyrics only and leave the file's identity alone.
                 fetchLyricsFromLrcLib(track)
             }
         }

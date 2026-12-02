@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +74,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import java.util.Locale
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -298,7 +298,7 @@ fun TrackMetadataSheet(
                         Icon(
                             Icons.Filled.AutoFixHigh,
                             null,
-                            tint = if (activeTab == 0) Color.White else neo.activeAccent,
+                            tint = if (activeTab == 0) MaterialTheme.colorScheme.autoInk else neo.activeAccent,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -310,7 +310,7 @@ fun TrackMetadataSheet(
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (activeTab == 0) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = if (activeTab == 0) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     LiquidGlassChip(
@@ -322,7 +322,7 @@ fun TrackMetadataSheet(
                         Icon(
                             Icons.Filled.Edit,
                             null,
-                            tint = if (activeTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (activeTab == 1) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -330,7 +330,7 @@ fun TrackMetadataSheet(
                             text = "Edit Tags & Lyrics",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (activeTab == 1) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = if (activeTab == 1) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -359,12 +359,12 @@ fun TrackMetadataSheet(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                         ) {
                             if (isSearchingCandidates || isEnriching) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Filled.Search, contentDescription = "Search Matches", tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Search, contentDescription = "Search Matches", tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(5.dp))
-                            Text("Search", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Search", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -387,6 +387,22 @@ fun TrackMetadataSheet(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = neo.palette.accent
                                 )
+                                // Be honest about how sure the match is. An unverified hit keeps
+                                // this file's title and only offers artwork/lyrics.
+                                Text(
+                                    text = if (enrichmentDiff.titleVerified) {
+                                        "Match confidence ${enrichmentDiff.matchScore}% · title verified"
+                                    } else {
+                                        "Title not verified · only artwork & lyrics will be suggested, " +
+                                            "your title, artist and album stay as they are"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (enrichmentDiff.titleVerified) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        neo.palette.accent
+                                    }
+                                )
                                 DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
                                 DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
                                 DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
@@ -394,7 +410,7 @@ fun TrackMetadataSheet(
                                     TextButton(onClick = onDismissDiff) { Text("Discard") }
                                     Spacer(Modifier.width(8.dp))
                                     LiquidGlassButton(isPrimary = true, onClick = { onApplyEnrichDiff(enrichmentDiff) }) {
-                                        Text("Fix File & Embed Lyrics", color = Color.White, fontSize = 12.sp)
+                                        Text("Fix File & Embed Lyrics", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -423,12 +439,12 @@ fun TrackMetadataSheet(
                                         .clip(RoundedCornerShape(15.dp))
                                         .background(
                                             if (isCloseLength) neo.activeAccent.copy(alpha = 0.11f)
-                                            else Color.White.copy(alpha = 0.04f)
+                                            else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.04f)
                                         )
                                         .border(
                                             width = 1.dp,
                                             color = if (isCloseLength) neo.activeAccent.copy(alpha = 0.42f)
-                                            else Color.White.copy(alpha = 0.09f),
+                                            else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.09f),
                                             shape = RoundedCornerShape(15.dp)
                                         )
                                         .padding(10.dp),
@@ -480,9 +496,9 @@ fun TrackMetadataSheet(
                                         },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Fix File", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("Fix File", color = MaterialTheme.colorScheme.autoInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -622,7 +638,7 @@ fun TrackMetadataSheet(
                         ) {
                             Text(
                                 text = if (renameFileOnSave) "Save, Embed Lyrics & Rename" else "Save & Embed Tags",
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.autoInk,
                                 fontWeight = FontWeight.Bold
                             )
                         }

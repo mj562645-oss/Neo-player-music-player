@@ -20,6 +20,9 @@ import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.DominantColorExtractor
 import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoThemeConfig
+import com.example.data.media.EnrichmentRepository
+import com.example.data.media.SongMatchCandidate
+import com.example.ui.screens.buildLetterAnchors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -545,4 +548,77 @@ class NeoPlayerUnitTest {
         assertEquals("Open licence", name(""))
     }
 
+    // ---- Alphabetical fast-scroll rail -------------------------------------------------
+
+    @Test
+    fun `letter anchors are ordered a to z with hash last`() {
+        fun track(title: String) = TrackEntity(
+            title = title,
+            artist = "Artist",
+            album = "Album",
+            contentUri = "content://media/audio/$title"
+        )
+        val tracks = listOf(
+            track("zebra"),
+            track("12 Roses"),
+            track("Apple"),
+            track("apple pie"),
+            track("banana")
+        )
+        val anchors = buildLetterAnchors(tracks)
+        assertEquals("A,#,B,Z", anchors.keys.joinToString(","))
+        // "apple pie" does not create a second A anchor.
+        assertEquals(2, anchors["A"])
+    }
+
+    @Test
+    fun `letter anchors are empty for an empty library`() {
+        assertTrue(buildLetterAnchors(emptyList()).isEmpty())
+    }
+
+    // ---- Enrichment trust gate ---------------------------------------------------------
+
+    private fun candidate(
+        titleMatches: Boolean,
+        matchScore: Int,
+        title: String = "I'm Upset",
+        artist: String = "Drake"
+    ) = SongMatchCandidate(
+        id = "dz:1",
+        title = title,
+        artist = artist,
+        album = "Scorpion",
+        albumArtist = artist,
+        genre = "Hip-Hop",
+        year = 2018,
+        trackNumber = 1,
+        durationMs = 184_000L,
+        artworkUrl = null,
+        provider = "Deezer",
+        durationDeltaSec = 1,
+        matchScore = matchScore,
+        titleMatches = titleMatches
+    )
+
+    @Test
+    fun `a candidate whose title does not match never rewrites a file`() {
+        assertFalse(EnrichmentRepository.isTrustedMatch(candidate(titleMatches = false, matchScore = 95)))
+    }
+
+    @Test
+    fun `a title match below the trust score never rewrites a file`() {
+        assertFalse(EnrichmentRepository.isTrustedMatch(candidate(titleMatches = true, matchScore = 61)))
+        assertTrue(EnrichmentRepository.isTrustedMatch(candidate(titleMatches = true, matchScore = 62)))
+    }
+
+    @Test
+    fun `title similarity ignores bracket noise and remaster qualifiers`() {
+        assertEquals(
+            EnrichmentRepository.normaliseForMatch("I'm Upset (Official Audio)"),
+            EnrichmentRepository.normaliseForMatch("I'm Upset - Remastered 2019")
+        )
+        assertTrue(
+            EnrichmentRepository.tokenOverlap("I'm Upset", "I'm Upset (Explicit)") >= 0.8
+        )
+    }
 }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ArtistRadarEntity
 import com.example.data.local.PlaylistEntity
@@ -90,6 +92,7 @@ import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.autoInk
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,10 +143,13 @@ fun CollectionDetailScreen(
     onAddToPlaylist: (List<Long>) -> Unit,
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
-    onDeleteTrack: (Long) -> Unit
+    onDeleteTrack: (Long) -> Unit,
+    onPickArtistImage: ((String, String) -> Unit)? = null,
+    onPickAlbumImage: ((String, String) -> Unit)? = null
 ) {
     val neo = LocalNeoTheme.current
     var showRenameDialog by remember { mutableStateOf(false) }
+    var artworkImportTarget by remember { mutableStateOf(ArtworkImportTarget.NONE) }
     var discographyFilter by remember { mutableStateOf("All") }
     var artistYtQuery by remember(title) { mutableStateOf("") }
 
@@ -172,9 +178,22 @@ fun CollectionDetailScreen(
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null && playlist != null && onRenamePlaylist != null) {
-            onRenamePlaylist(playlist.name, uri.toString())
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (artworkImportTarget) {
+            ArtworkImportTarget.PLAYLIST ->
+                if (playlist != null && onRenamePlaylist != null) {
+                    onRenamePlaylist(playlist.name, uri.toString())
+                }
+            ArtworkImportTarget.ARTIST -> onPickArtistImage?.invoke(title, uri.toString())
+            ArtworkImportTarget.ALBUM -> onPickAlbumImage?.invoke(title, uri.toString())
+            ArtworkImportTarget.NONE -> Unit
         }
+        artworkImportTarget = ArtworkImportTarget.NONE
+    }
+
+    fun launchArtworkPicker(target: ArtworkImportTarget) {
+        artworkImportTarget = target
+        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     Box(
@@ -301,9 +320,9 @@ fun CollectionDetailScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Play All", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Play All", color = MaterialTheme.colorScheme.autoInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 LiquidGlassButton(
                                     onClick = { if (tracks.isNotEmpty()) onShuffleAll(tracks.shuffled()) }
@@ -319,16 +338,34 @@ fun CollectionDetailScreen(
                                     ) {
                                         Text(
                                             text = if (isArtistFollowed) "Alerts On" else "Follow Alerts",
-                                            color = if (isArtistFollowed) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isArtistFollowed) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface,
                                             fontSize = 13.sp
                                         )
                                     }
                                 }
                                 if (playlist != null) {
-                                    LiquidGlassButton(onClick = {
-                                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    }) {
+                                    LiquidGlassButton(onClick = { launchArtworkPicker(ArtworkImportTarget.PLAYLIST) }) {
                                         Text("Cover Art", fontSize = 13.sp)
+                                    }
+                                }
+                                // Users can import their own artwork for the artist or album they
+                                // are looking at instead of living with whatever Neo guessed.
+                                val imageTarget = when {
+                                    onPickArtistImage != null && onPickAlbumImage != null && isArtistFollowed != null ->
+                                        ArtworkImportTarget.ARTIST
+                                    onPickAlbumImage != null && tracks.isNotEmpty() -> ArtworkImportTarget.ALBUM
+                                    onPickArtistImage != null && tracks.isNotEmpty() && isCircularArtwork ->
+                                        ArtworkImportTarget.ARTIST
+                                    else -> null
+                                }
+                                if (imageTarget != null) {
+                                    LiquidGlassButton(
+                                        onClick = { launchArtworkPicker(imageTarget) },
+                                        modifier = Modifier.testTag("import_custom_artwork_button")
+                                    ) {
+                                        Icon(Icons.Filled.Image, null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.autoInk)
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(if (imageTarget == ArtworkImportTarget.ARTIST) "Artist Image" else "Album Cover", fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -464,7 +501,7 @@ fun CollectionDetailScreen(
                                         text = filter,
                                         fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        color = if (selected) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -506,7 +543,7 @@ fun CollectionDetailScreen(
                                                 text = badgeText,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.autoInk,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .padding(6.dp)
@@ -528,7 +565,7 @@ fun CollectionDetailScreen(
                                                 Icon(
                                                     Icons.Filled.PlayArrow,
                                                     contentDescription = "Open Release",
-                                                    tint = Color.White,
+                                                    tint = MaterialTheme.colorScheme.autoInk,
                                                     modifier = Modifier.size(17.dp)
                                                 )
                                             }
@@ -669,7 +706,7 @@ fun CollectionDetailScreen(
                                     },
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    Text("Search", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Search", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -799,9 +836,9 @@ fun CollectionDetailScreen(
                         onClick = { onPlayEntireDiscographyRelease(discographyReleaseTracks) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Play Release", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Play Release", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                     LiquidGlassButton(
                         onClick = {
@@ -958,7 +995,7 @@ fun CollectionDetailScreen(
                     onRenamePlaylist(newName, playlist.artworkUri)
                     showRenameDialog = false
                 }) {
-                    Text("Save", color = Color.White)
+                    Text("Save", color = MaterialTheme.colorScheme.autoInk)
                 }
             },
             dismissButton = {
@@ -1118,3 +1155,6 @@ fun OnlineTrackActionRow(
         }
     }
 }
+
+/** Which artwork the media picker is currently filling in. */
+private enum class ArtworkImportTarget { NONE, PLAYLIST, ARTIST, ALBUM }

@@ -73,6 +73,7 @@ import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
+import com.example.ui.theme.autoInk
 
 val RadarRegions = listOf(
     "US" to "United States (US)",
@@ -130,12 +131,12 @@ fun DiscoverScreen(
                     }
                     LiquidGlassButton(isPrimary = true, onClick = onSyncRadar) {
                         if (isSyncing) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
                         } else {
-                            Icon(Icons.Filled.Refresh, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Refresh, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(5.dp))
-                        Text("Sync Radar", color = Color.White, fontSize = 12.sp)
+                        Text("Sync Radar", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
                     }
                 }
             }
@@ -201,7 +202,7 @@ fun DiscoverScreen(
                                         Text(
                                             text = if (artist.isFollowed) "Following" else "Follow",
                                             fontSize = 11.sp,
-                                            color = if (artist.isFollowed) Color.White else MaterialTheme.colorScheme.onSurface
+                                            color = if (artist.isFollowed) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -386,7 +387,7 @@ fun RadarNotificationsDialog(
                         },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
                     ) {
-                        Text("Open Radar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Open Radar", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -468,7 +469,7 @@ private fun LiveMusicNotificationItem(
                 ) {
                     LiveEqualizerBars(
                         isPlaying = playbackState.isPlaying,
-                        color = if (playbackState.isPlaying) neo.activeAccent else Color.White.copy(alpha = 0.7f),
+                        color = if (playbackState.isPlaying) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.7f),
                         barCount = 4,
                         barWidth = 2.5.dp,
                         modifier = Modifier.height(11.dp)
@@ -479,13 +480,13 @@ private fun LiveMusicNotificationItem(
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.autoInk
                     )
                 }
 
                 Text(
                     text = "${LrcParser.formatTimestamp(playbackState.positionMs)} / ${LrcParser.formatTimestamp(playbackState.durationMs)}",
-                    style = tabularNumericStyle(11f, Color.White.copy(alpha = 0.85f))
+                    style = tabularNumericStyle(11f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f))
                 )
             }
 
@@ -506,14 +507,14 @@ private fun LiveMusicNotificationItem(
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.autoInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${track.artist} · ${track.album}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.82f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -522,18 +523,18 @@ private fun LiveMusicNotificationItem(
                     Icon(
                         imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = "Like",
-                        tint = if (track.isFavourite) neo.palette.accent else Color.White,
+                        tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.autoInk,
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 IconButton(onClick = onPrevious, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.SkipPrevious, "Previous", tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(20.dp))
                 }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(MaterialTheme.colorScheme.autoInk)
                         .clickable(onClick = onTogglePlayPause),
                     contentAlignment = Alignment.Center
                 ) {
@@ -545,7 +546,7 @@ private fun LiveMusicNotificationItem(
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.SkipNext, "Next", tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -582,7 +583,7 @@ private fun RadarRowCard(
             .clip(shape)
             .border(
                 width = 1.dp,
-                color = if (!item.isRead) neo.palette.accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                color = if (!item.isRead) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
                 shape = shape
             )
     ) {
@@ -629,7 +630,7 @@ private fun RadarRowCard(
                 Text(
                     headline,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.autoInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -643,7 +644,7 @@ private fun RadarRowCard(
                 Text(
                     sub,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -654,9 +655,9 @@ private fun RadarRowCard(
                 onClick = onTuneIn,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
             ) {
-                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Tune In", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("Tune In", color = MaterialTheme.colorScheme.autoInk, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
