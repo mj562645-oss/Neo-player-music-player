@@ -90,8 +90,8 @@ import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
-import kotlin.math.abs
 import com.example.ui.theme.autoInk
+import kotlin.math.abs
 
 @Composable
 fun NowPlayingScreen(

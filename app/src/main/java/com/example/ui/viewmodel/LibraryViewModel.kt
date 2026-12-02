@@ -55,7 +55,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 
 data class AutoFixBatchState(
     val isRunning: Boolean = false,
@@ -596,106 +595,6 @@ class LibraryViewModel(
                     onDone(null)
                 }
             }
-        }
-    }
-
-    /**
-     * Copies a picked gallery image into app-private storage and returns a stable `file://` URI.
-     * Persisting the bitmap instead of the raw picker URI means the cover survives a reboot, a
-     * cache purge by the gallery app, or the temporary photo-picker grant expiring.
-     */
-    private suspend fun persistPickedArtwork(tag: String, sourceUri: String): String? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(container.appContext.filesDir, "custom_artwork").apply { mkdirs() }
-                val safeTag = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
-                val dest = File(dir, "${safeTag}_${System.currentTimeMillis()}.img")
-                val uri = android.net.Uri.parse(sourceUri)
-                val opener: java.io.InputStream? =
-                    if (uri.scheme == "file") {
-                        File(uri.path ?: return@runCatching null).takeIf { it.exists() }?.inputStream()
-                    } else {
-                        contentResolver.openInputStream(uri)
-                    }
-                opener?.use { input -> FileOutputStream(dest).use { out -> input.copyTo(out) } }
-                if (dest.exists() && dest.length() > 0L) "file://${dest.absolutePath}" else null
-            }.getOrNull()
-        }
-
-    /**
-     * User-chosen cover art for one artist. Saved in app storage and written onto the artist row so
-     * Discover, search and every detail screen pick it up immediately.
-     */
-    fun setArtistImage(artistName: String, pickedUri: String) {
-        if (artistName.isBlank()) return
-        viewModelScope.launch {
-            val stored = persistPickedArtwork("artist_$artistName", pickedUri)
-            if (stored == null) {
-                _events.emit(LibraryUiEvent.Message("Could not import that image — try another one"))
-                return@launch
-            }
-            val existing = artistDao.getArtistByName(artistName)
-            artistDao.updateArtistProfile(
-                artistName = artistName,
-                artworkUri = stored,
-                deezerId = existing?.deezerArtistId ?: 0L,
-                bio = existing?.bio.orEmpty()
-            )
-            scanner.rebuildAlbumsAndArtists()
-            _events.emit(LibraryUiEvent.Message("Artist image updated for $artistName"))
-        }
-    }
-
-    /**
-     * User-chosen cover art for one album. The image is applied to every track on the album so the
-     * now-playing screen, widgets and notification all show it, then albums are rebuilt.
-     */
-    fun setAlbumImage(albumTitle: String, pickedUri: String) {
-        if (albumTitle.isBlank()) return
-        viewModelScope.launch {
-            val stored = persistPickedArtwork("album_$albumTitle", pickedUri)
-            if (stored == null) {
-                _events.emit(LibraryUiEvent.Message("Could not import that image — try another one"))
-                return@launch
-            }
-            val albumTracks = trackDao.getTracksByAlbum(albumTitle)
-            if (albumTracks.isEmpty()) {
-                _events.emit(LibraryUiEvent.Message("No tracks found for that album"))
-                return@launch
-            }
-            val (dom, sec) = com.example.ui.theme.DominantColorExtractor.extractFromUri(
-                container.appContext,
-                stored,
-                albumTitle
-            )
-            albumTracks.forEach { track ->
-                runCatching {
-                    trackDao.updateTrack(
-                        track.copy(
-                            artworkUri = stored,
-                            dominantColorArgb = dom,
-                            secondaryColorArgb = sec
-                        )
-                    )
-                }
-            }
-            scanner.rebuildAlbumsAndArtists()
-            _events.emit(LibraryUiEvent.Message("Album cover updated for $albumTitle"))
-        }
-    }
-
-    /** Restores an artist portrait that Neo fetched online instead of the user's own image. */
-    fun clearArtistImage(artistName: String) {
-        if (artistName.isBlank()) return
-        viewModelScope.launch {
-            val existing = artistDao.getArtistByName(artistName)
-            if (existing == null) {
-                _events.emit(LibraryUiEvent.Message("Artist not found"))
-                return@launch
-            }
-            artistDao.updateArtistProfile(artistName, null, existing.deezerArtistId, existing.bio)
-            scanner.rebuildAlbumsAndArtists()
-            _events.emit(LibraryUiEvent.Message("Artist image reset"))
         }
     }
 

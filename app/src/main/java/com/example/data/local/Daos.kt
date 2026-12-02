@@ -56,9 +56,6 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE album = :albumName ORDER BY trackNumber ASC, title ASC")
     fun observeTracksByAlbum(albumName: String): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE album = :albumName ORDER BY trackNumber ASC, title ASC")
-    suspend fun getTracksByAlbum(albumName: String): List<TrackEntity>
-
     @Query("SELECT * FROM tracks WHERE artist = :artistName OR albumArtist = :artistName ORDER BY album ASC, trackNumber ASC")
     fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
 
