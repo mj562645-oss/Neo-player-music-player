@@ -705,11 +705,13 @@ private fun SpinningVinylView(
                 .border(2.dp, Color.White.copy(alpha = 0.16f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
+            // Resolve the ink outside the Canvas draw scope — MaterialTheme is @Composable.
+            val recordInk = MaterialTheme.colorScheme.autoInk
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2f
                 listOf(0.86f, 0.74f, 0.62f, 0.50f).forEach { factor ->
                     drawCircle(
-                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.08f),
+                        color = recordInk.copy(alpha = 0.08f),
                         radius = r * factor,
                         style = Stroke(width = 1.5f)
                     )
@@ -734,6 +736,8 @@ private fun SpinningVinylView(
             )
         }
 
+        // Same reason as above: this Canvas is a draw scope, not a composable scope.
+        val tonearmInk = MaterialTheme.colorScheme.autoInk
         Canvas(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -745,9 +749,9 @@ private fun SpinningVinylView(
                 x = pivot.x + (size.width * 0.72f * kotlin.math.cos(rad)).toFloat(),
                 y = pivot.y + (size.height * 0.72f * kotlin.math.sin(rad)).toFloat()
             )
-            drawCircle(color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.75f), radius = 10f, center = pivot)
+            drawCircle(color = tonearmInk.copy(alpha = 0.75f), radius = 10f, center = pivot)
             drawLine(
-                color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+                color = tonearmInk.copy(alpha = 0.85f),
                 start = pivot,
                 end = tip,
                 strokeWidth = 6f,

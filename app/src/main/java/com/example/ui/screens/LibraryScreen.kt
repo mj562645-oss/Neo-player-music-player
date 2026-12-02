@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -57,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
@@ -698,6 +700,14 @@ fun LibraryScreen(
                         val letterAnchors = remember(filteredSongs) {
                             buildLetterAnchors(filteredSongs)
                         }
+                        // Letter of the first visible row, shown in the list's sticky header.
+                        val currentLetter by remember(songsListState) {
+                            derivedStateOf {
+                                val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
+                                filteredSongs.getOrNull((first - 1).coerceAtLeast(0))
+                                    ?.let { letterOf(it) } ?: ""
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -711,6 +721,29 @@ fun LibraryScreen(
                                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 186.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                // A sticky header per letter makes the fast-scroll rail feel precise:
+                                // you land exactly on the letter you tapped.
+                                stickyHeader(key = "anchor_letter") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = currentLetter.uppercase(),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "${filteredSongs.size} songs",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 itemsIndexed(filteredSongs, key = { _, t -> t.id }) { idx, track ->
                                     TrackListRow(
                                         track = track,
@@ -740,7 +773,10 @@ fun LibraryScreen(
                                         .padding(end = 2.dp),
                                     onLetterSelected = { index ->
                                         // Scroll to that letter and keep the rail usable.
-                                        scope.launch { songsListState.scrollToItem(index) }
+                                        // +1: the sticky letter header is item 0 of the list, so keep it
+                        // pinned while the chosen letter's rows scroll in.
+                                        val target = (index + 1).coerceAtLeast(0)
+                                        scope.launch { songsListState.scrollToItem(target) }
                                     }
                                 )
                             }
@@ -926,12 +962,16 @@ fun LibraryScreen(
  * Non-letter starts (digits, symbols, emoji) collapse into "#" so the rail never shows a letter
  * that cannot be reached.
  */
+/** First letter of a song title, `#` for digits/symbols — the rail's unit of navigation. */
+internal fun letterOf(track: TrackEntity): String {
+    val sortKey = track.title.trim().firstOrNull()?.uppercaseChar()
+    return if (sortKey != null && sortKey in 'A'..'Z') sortKey.toString() else "#"
+}
+
 internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String, Int> {
     val anchors = LinkedHashMap<String, Int>()
     tracks.forEachIndexed { index, track ->
-        val sortKey = track.title.trim().firstOrNull()?.uppercaseChar()
-        val letter = if (sortKey != null && sortKey in 'A'..'Z') sortKey.toString() else "#"
-        anchors.putIfAbsent(letter, index)
+        anchors.putIfAbsent(letterOf(track), index)
     }
     // Always present the rail in A→Z order with "#" last, regardless of the list's current sort
     // direction — the anchors still point at each letter's first row in the list as sorted.

@@ -94,11 +94,12 @@ import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoPlayerTheme
 import com.example.ui.theme.NeoThemeConfig
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.autoInk
+import com.example.ui.theme.liquidGlass
 import com.example.ui.viewmodel.LibraryUiEvent
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.launch
-import com.example.ui.theme.autoInk
 
 @Composable
 fun MainAppShell(
@@ -688,7 +689,7 @@ fun MainAppShell(
                                             editingTrack = it
                                             libraryViewModel.requestEnrichmentDiff(it)
                                         },
-                                        onDeleteTrack = { shellTrackPendingDelete = it },
+                                        onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } },
                                         onPickAlbumImage = { albumTitle, uri -> libraryViewModel.setAlbumImage(albumTitle, uri) }
                                     )
                                 }
@@ -779,7 +780,7 @@ fun MainAppShell(
                                             editingTrack = it
                                             libraryViewModel.requestEnrichmentDiff(it)
                                         },
-                                        onDeleteTrack = { shellTrackPendingDelete = it },
+                                        onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } },
                                         onPickArtistImage = { artistName, uri -> libraryViewModel.setArtistImage(artistName, uri) }
                                     )
                                 }
@@ -818,7 +819,7 @@ fun MainAppShell(
                                             editingTrack = it
                                             libraryViewModel.requestEnrichmentDiff(it)
                                         },
-                                        onDeleteTrack = { shellTrackPendingDelete = it }
+                                        onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } }
                                     )
                                 }
 
@@ -876,7 +877,7 @@ fun MainAppShell(
                                             editingTrack = it
                                             libraryViewModel.requestEnrichmentDiff(it)
                                         },
-                                        onDeleteTrack = { shellTrackPendingDelete = it },
+                                        onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } },
                                         onSearchOnline = libraryViewModel::searchOnline,
                                         onPlayOnlineItem = { onlineItem ->
                                             libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->
