@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +64,7 @@ import com.example.data.local.LyricsEntity
 import com.example.data.local.TrackEntity
 import com.example.data.media.EnrichmentDiff
 import com.example.data.media.NeoSonicCurator
+import com.example.data.media.SongDescription
 import com.example.data.media.SongMatchCandidate
 import com.example.data.media.TagEditRequest
 import com.example.ui.components.NeoAlbumArtwork
@@ -85,6 +87,7 @@ fun TrackMetadataSheet(
     canUndo: Boolean,
     candidateMatches: List<SongMatchCandidate> = emptyList(),
     isSearchingCandidates: Boolean = false,
+    songDescription: SongDescription = SongDescription(),
     existingLyrics: LyricsEntity? = null,
     initialTabIndex: Int = 0,
     onDismiss: () -> Unit,
@@ -94,6 +97,7 @@ fun TrackMetadataSheet(
     onDismissDiff: () -> Unit,
     onUndo: (Long) -> Unit,
     onSearchCandidates: (TrackEntity, String?) -> Unit = { _, _ -> },
+    onDescribeTrack: (TrackEntity) -> Unit = {},
     onApplyCandidateFix: (TrackEntity, SongMatchCandidate) -> Unit = { _, _ -> },
     onFetchLyricsOnline: (TrackEntity) -> Unit = {}
 ) {
@@ -132,7 +136,11 @@ fun TrackMetadataSheet(
     }
     var manualSearchQuery by remember(track.id) { mutableStateOf(defaultQuery) }
 
-    // Auto-load all candidate matches as soon as Matcher tab opens
+    // Describe the file straight away, then auto-load all candidate matches when the Matcher tab
+    // opens. The description is seeded locally so the line is never blank while Deezer answers.
+    LaunchedEffect(track.id) {
+        onDescribeTrack(track)
+    }
     LaunchedEffect(track.id, activeTab) {
         if (activeTab == 0 && candidateMatches.isEmpty() && !isSearchingCandidates) {
             onSearchCandidates(track, null)
@@ -213,6 +221,40 @@ fun TrackMetadataSheet(
                             Icon(Icons.Filled.Undo, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Undo", fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                // "This song is…" — the plain-language identity of the file, filled from Deezer.
+                val describeLine = songDescription.describe()
+                if (describeLine.isNotBlank()) {
+                    LiquidGlassCard(shape = RoundedCornerShape(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = neo.activeAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "THIS SONG IS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.9.sp
+                                    ),
+                                    color = neo.activeAccent
+                                )
+                                Text(
+                                    text = describeLine,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

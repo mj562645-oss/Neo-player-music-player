@@ -524,6 +524,39 @@ class NeoPlayerUnitTest {
     // ---- Deezer-sourced metadata ---------------------------------------------------------
 
     @Test
+    fun `song description reads as one short honest line`() {
+        val full = com.example.data.media.SongDescription(
+            album = "Moral Instruction",
+            artist = "Burna Boy",
+            year = 2019,
+            genre = "Afrobeats"
+        )
+        assertEquals("Moral Instruction · Burna Boy · 2019 · Afrobeats", full.describe())
+        assertFalse(full.isEmpty)
+
+        // Missing detail is dropped, never padded with "Unknown Album" style filler.
+        val partial = com.example.data.media.SongDescription(artist = "Burna Boy", genre = "Afrobeats")
+        assertEquals("Burna Boy · Afrobeats", partial.describe())
+        assertEquals("", com.example.data.media.SongDescription().describe())
+        assertTrue(com.example.data.media.SongDescription().isEmpty)
+    }
+
+    @Test
+    fun `song description fills its gaps from the file's own tags`() {
+        val deezer = com.example.data.media.SongDescription(
+            album = "African Giant",
+            artist = "Burna Boy",
+            year = 0,
+            genre = ""
+        )
+        val local = com.example.data.media.SongDescription(year = 2019, genre = "Afrobeats")
+        val merged = deezer.mergedWith(local)
+        assertEquals("African Giant · Burna Boy · 2019 · Afrobeats", merged.describe())
+        // Deezer's own identity always wins where it exists.
+        assertEquals("African Giant", merged.album)
+    }
+
+    @Test
     fun `genre inference gives gospel and hip hop honest buckets`() {
         assertEquals("Gospel", EnrichmentRepository.inferGenreFromRelease("Way Maker", "Gospel Praise"))
         assertEquals("Hip-Hop/Rap", EnrichmentRepository.inferGenreFromRelease("Im Upset", "Scorpion rap"))

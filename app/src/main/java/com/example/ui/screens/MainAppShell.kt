@@ -123,6 +123,7 @@ fun MainAppShell(
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
     val candidateMatches by libraryViewModel.candidateMatches.collectAsStateWithLifecycle()
+    val songDescription by libraryViewModel.songDescription.collectAsStateWithLifecycle()
     val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
     val artistProfileDetails by libraryViewModel.artistProfileDetails.collectAsStateWithLifecycle()
     val isLoadingArtistProfile by libraryViewModel.isLoadingArtistProfile.collectAsStateWithLifecycle()
@@ -1202,6 +1203,7 @@ fun MainAppShell(
                         canUndo = libraryViewModel.hasUndoSnapshot(targetTrack.id),
                         candidateMatches = candidateMatches,
                         isSearchingCandidates = isSearchingCandidates,
+                        songDescription = songDescription,
                         existingLyrics = editingTrackLyrics,
                         initialTabIndex = editingSheetInitialTab,
                         onDismiss = {
@@ -1237,6 +1239,7 @@ fun MainAppShell(
                             }
                         },
                         onSearchCandidates = libraryViewModel::searchSongCandidates,
+                        onDescribeTrack = libraryViewModel::describeTrackForSheet,
                         onApplyCandidateFix = { tr, cand ->
                             libraryViewModel.applySelectedCandidateFix(tr, cand) { updated ->
                                 if (updated != null) {

@@ -27,6 +27,7 @@ import com.example.data.media.EnrichmentDiff
 import com.example.data.media.EnrichmentRepository
 import com.example.data.media.NeoGeneratedMix
 import com.example.data.media.NeoSonicCurator
+import com.example.data.media.SongDescription
 import com.example.data.media.SongMatchCandidate
 import com.example.data.media.TagEditRequest
 import com.example.data.media.TagWriteResult
@@ -177,6 +178,10 @@ class LibraryViewModel(
 
     private val _isSearchingCandidates = MutableStateFlow(false)
     val isSearchingCandidates: StateFlow<Boolean> = _isSearchingCandidates.asStateFlow()
+
+    /** "This song is…" line for the currently open metadata sheet, filled from Deezer. */
+    private val _songDescription = MutableStateFlow(SongDescription())
+    val songDescription: StateFlow<SongDescription> = _songDescription.asStateFlow()
 
     // Real artist portrait + full discography state
     private val _artistProfileDetails = MutableStateFlow<ArtistProfileDetails?>(null)
@@ -625,10 +630,29 @@ class LibraryViewModel(
     fun searchSongCandidates(track: TrackEntity, customQuery: String? = null) {
         viewModelScope.launch {
             _isSearchingCandidates.value = true
+            // Show the file's own description immediately, then let Deezer refine it. The line is
+            // never empty while the network call runs.
+            val local = EnrichmentRepository.describeLocalSong(track)
+            if (!local.isEmpty) _songDescription.value = local
             val list = runCatching {
                 enrichment.searchTrackCandidates(track = track, customQuery = customQuery)
             }.getOrDefault(emptyList())
             _candidateMatches.value = list
+            runCatching {
+                val remote = list.firstOrNull { EnrichmentRepository.isTrustedMatch(it) }
+                if (remote != null) {
+                    _songDescription.value = SongDescription(
+                        album = remote.album.takeUnless {
+                            it.isBlank() || it.equals("Single", ignoreCase = true)
+                        }.orEmpty(),
+                        artist = remote.artist,
+                        year = remote.year,
+                        genre = remote.genre.ifBlank {
+                            EnrichmentRepository.inferGenreFromRelease(remote.title, remote.album)
+                        }
+                    ).mergedWith(local)
+                }
+            }
             _isSearchingCandidates.value = false
             if (list.isEmpty() && !customQuery.isNullOrBlank()) {
                 _events.emit(LibraryUiEvent.Message("No songs matched \"$customQuery\""))
@@ -636,8 +660,24 @@ class LibraryViewModel(
         }
     }
 
+    /**
+     * Seeds the "this song is…" line the moment a sheet opens: the device's own tags answer
+     * instantly, and if they say nothing useful Deezer is asked once in the background.
+     */
+    fun describeTrackForSheet(track: TrackEntity) {
+        val local = EnrichmentRepository.describeLocalSong(track)
+        _songDescription.value = local
+        if (local.isEmpty) {
+            viewModelScope.launch {
+                val remote = runCatching { enrichment.describeSong(track) }.getOrNull()
+                if (remote != null && _songDescription.value.isEmpty) _songDescription.value = remote
+            }
+        }
+    }
+
     fun clearSongCandidates() {
         _candidateMatches.value = emptyList()
+        _songDescription.value = SongDescription()
     }
 
     /**

@@ -216,6 +216,36 @@ data class ArtistProfileDetails(
     val releases: List<ArtistDiscographyRelease>
 )
 
+/** A plain-language "this song is…" description, sourced from Deezer's own release data. */
+data class SongDescription(
+    val album: String = "",
+    val artist: String = "",
+    val year: Int = 0,
+    val genre: String = "",
+    val sourceLabel: String = "Deezer"
+) {
+    /** True when nothing worth describing was found, so the UI can stay quiet. */
+    val isEmpty: Boolean
+        get() = album.isBlank() && artist.isBlank() && year <= 0 && genre.isBlank()
+
+    /** Fills the gaps in one side with the other, so a Deezer match plus local tags still reads. */
+    fun mergedWith(other: SongDescription): SongDescription = SongDescription(
+        album = album.ifBlank { other.album },
+        artist = artist.ifBlank { other.artist },
+        year = if (year > 0) year else other.year,
+        genre = genre.ifBlank { other.genre },
+        sourceLabel = if (other.isEmpty) sourceLabel else other.sourceLabel
+    )
+
+    /**
+     * "Album · Artist · 1977 · Gospel". Deliberately short and artless: the user asked for a line
+     * that tells them what the song is, not a paragraph.
+     */
+    fun describe(): String = listOf(album, artist, year.takeIf { it > 0 }?.toString().orEmpty(), genre)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+}
+
 data class EnrichmentDiff(
     val trackId: Long,
     val suggestedTitle: String,
@@ -289,6 +319,19 @@ class EnrichmentRepository(
                 else -> "Pop"
             }
         }
+
+        /**
+         * Builds the descriptive line from whatever is already on the device — used before (and
+         * when) the Deezer lookup has nothing better to say.
+         */
+        fun describeLocalSong(track: TrackEntity): SongDescription = SongDescription(
+            album = track.album.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }.orEmpty(),
+            artist = track.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }.orEmpty(),
+            year = track.year,
+            genre = track.genre.takeUnless {
+                it.isBlank() || it.equals("Other", ignoreCase = true) || it.equals("Unknown", ignoreCase = true)
+            }.orEmpty()
+        )
 
         /** Words that carry no identity in a song title and must be ignored when comparing. */
         private val TITLE_NOISE = setOf(
@@ -640,6 +683,24 @@ class EnrichmentRepository(
     }
 
     /**
+     * Looks up the "this song is…" description on Deezer. Never invents detail: if Deezer has no
+     * trusted match, the caller falls back to the file's own tags via [describeLocalSong].
+     */
+    suspend fun describeSong(track: TrackEntity): SongDescription = withContext(Dispatchers.IO) {
+        val local = describeLocalSong(track)
+        val best = runCatching { searchTrackCandidates(track) }.getOrDefault(emptyList())
+            .firstOrNull { isTrustedMatch(it) } ?: return@withContext local
+        val remote = SongDescription(
+            album = best.album.takeUnless { it.isBlank() || it.equals("Single", ignoreCase = true) }.orEmpty(),
+            artist = best.artist,
+            year = best.year,
+            genre = best.genre.ifBlank { inferGenreFromRelease(best.title, best.album) },
+            sourceLabel = "Deezer"
+        )
+        remote.mergedWith(local)
+    }
+
+    /**
      * Builds a suggestion for one file, with a safety rule:
      *
      *  - the title is only replaced when the candidate's title actually matches,
@@ -659,11 +720,12 @@ class EnrichmentRepository(
         // Lyrics are only looked up against the identity we are actually going to write. If Deezer
         // gave us a trusted match that is Deezer's metadata; otherwise it stays the file's own tags,
         // so we never mix one artist's lyrics with another artist's title.
+        // bestCandidate is already filtered by isTrustedMatch above, so it is Deezer's own identity.
         val lrcMatch = fetchLyricsByMetadata(
             trackId = track.id,
-            title = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.title ?: track.title,
-            artist = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.artist ?: track.artist,
-            album = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.album ?: track.album
+            title = bestCandidate?.title ?: track.title,
+            artist = bestCandidate?.artist ?: track.artist,
+            album = bestCandidate?.album ?: track.album
         )
 
         if (bestCandidate == null && lrcMatch == null) return@withContext null
