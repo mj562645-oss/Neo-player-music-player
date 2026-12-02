@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -52,8 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.UserPreferences
@@ -98,10 +104,14 @@ fun SettingsScreen(
     onSelectRadarRegion: (String) -> Unit = {},
     onSetHaptics: (Boolean) -> Unit,
     onSetKeepAwake: (Boolean) -> Unit,
-    onOpenDownloads: () -> Unit = {}
+    onOpenDownloads: () -> Unit = {},
+    onSaveJamendoKey: (String) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
+    var jamendoKeyDraft by remember(preferences.jamendoClientId) {
+        mutableStateOf(preferences.jamendoClientId)
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -651,6 +661,65 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        // Jamendo is one of the few catalogues that authorises real downloads.
+                        // Its client id is free, and users supply it themselves.
+                        Text(
+                            "Jamendo client ID (free)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(shape = RoundedCornerShape(50), highlightBorder = true)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (jamendoKeyDraft.isEmpty()) {
+                                    Text(
+                                        "Paste your Jamendo client id…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = jamendoKeyDraft,
+                                    onValueChange = { jamendoKeyDraft = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(neo.activeAccent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = { onSaveJamendoKey(jamendoKeyDraft.trim()) }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("jamendo_key_field")
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassButton(
+                                onClick = { onSaveJamendoKey(jamendoKeyDraft.trim()) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text("Save key", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(
+                                "Developer.jamendo.com → register an app → copy the Client ID",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
                         LiquidGlassButton(
                             onClick = onOpenDownloads,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)

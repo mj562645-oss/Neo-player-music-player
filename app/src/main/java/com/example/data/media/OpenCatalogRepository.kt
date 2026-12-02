@@ -65,6 +65,18 @@ enum class CatalogProvider(
         licenseSummary = "Creative Commons / Public Domain · stream and download with attribution",
         allowsStreaming = true,
         allowsDownload = true
+    ),
+
+    /**
+     * Internet Archive: public-domain and openly-licensed recordings served from the item's own
+     * `files` list. The Archive explicitly publishes these files for download, and each item
+     * carries its own licence, which Neo copies into the file's tags.
+     */
+    ARCHIVE(
+        displayName = "Internet Archive",
+        licenseSummary = "Public domain / openly licensed · download permitted",
+        allowsStreaming = true,
+        allowsDownload = true
     );
 
     companion object {
@@ -172,6 +184,25 @@ class OpenCatalogRepository {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/134.0.0.0 Safari/537.36"
 
+        /**
+         * Human label for an Archive licence URL, e.g. `.../licenses/by-nc-sa/4.0/` ->
+         * `Creative Commons BY-NC-SA`. Pure so it can be unit-tested offline.
+         */
+        fun archiveLicenseName(licenseUrl: String): String {
+            val lower = licenseUrl.lowercase(Locale.ROOT)
+            return when {
+                lower.contains("publicdomain") || lower.contains("mark/1.0") -> "Public Domain"
+                lower.contains("creativecommons.org/licenses/") -> {
+                    val code = lower.substringAfter("licenses/").substringBefore('/').uppercase(Locale.ROOT)
+                    "Creative Commons $code"
+                }
+                else -> "Open licence"
+            }
+        }
+
+        /** Audio containers Neo will take from an Archive item's file list. */
+        private val ARCHIVE_AUDIO_EXTENSIONS = setOf("mp3", "flac", "ogg", "opus", "m4a", "wav")
+
         /** Apple Music/iTunes artwork conversion: `.../100x100bb.jpg` -> `.../600x600bb.jpg`. */
         fun upscaleItunesArtwork(raw: String): String {
             if (raw.isBlank()) return ""
@@ -223,6 +254,7 @@ class OpenCatalogRepository {
         runCatching { searchDeezer(q, limit) }.getOrNull()?.let(::absorb)
         runCatching { searchJamendo(q, limit) }.getOrNull()?.let(::absorb)
         runCatching { searchOpenverse(q, limit) }.getOrNull()?.let(::absorb)
+        runCatching { searchArchive(q, limit) }.getOrNull()?.let(::absorb)
         runCatching { searchItunes(q, limit) }.getOrNull()?.let(::absorb)
 
         merged.values
@@ -365,6 +397,158 @@ class OpenCatalogRepository {
             )
         }
     }
+
+    /**
+     * Internet Archive: advanced-search for audio items, then resolve each item's real file list.
+     *
+     * Only the item's own declared audio files are used, and only where the item is marked as
+     * public-domain / openly licensed. Archive items that merely host copyrighted uploads are
+     * skipped by the `licenseurl` filter rather than being treated as free music.
+     */
+    private fun searchArchive(query: String, limit: Int): List<CatalogTrack> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val searchUrl = "https://archive.org/advancedsearch.php" +
+            "?q=$encoded+AND+mediatype%3Aaudio+AND+licenseurl%3A*" +
+            "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=licenseurl" +
+            "&fl%5B%5D=year&rows=${limit.coerceIn(1, 20).coerceAtLeast(4)}&page=1&output=json"
+
+        val body = runCatching {
+            val req = Request.Builder()
+                .url(searchUrl)
+                .header("User-Agent", UA_DESKTOP)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                resp.body?.string().orEmpty()
+            }
+        }.getOrDefault("")
+        if (body.isBlank()) return emptyList()
+
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
+        val docs = (root["response"] as? JsonObject)?.get("docs") as? JsonArray ?: return emptyList()
+
+        val out = mutableListOf<CatalogTrack>()
+        for (el in docs) {
+            val obj = el as? JsonObject ?: continue
+            val identifier = obj["identifier"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: continue
+            val itemTitle = decodeArchiveText(obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
+            val creator = decodeArchiveText(obj["creator"]?.jsonPrimitive?.contentOrNull.orEmpty())
+            val licenseUrl = obj["licenseurl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (licenseUrl.isBlank()) continue
+
+            val file = runCatching { resolveArchiveAudioFile(identifier) }.getOrNull() ?: continue
+
+            out.add(
+                CatalogTrack(
+                    id = "archive:$identifier",
+                    provider = CatalogProvider.ARCHIVE,
+                    title = itemTitle.ifBlank { file.fileName },
+                    artist = creator.ifBlank { "Unknown Artist" },
+                    album = "",
+                    durationMs = 0L,
+                    artworkUrl = "https://archive.org/services/img/$identifier",
+                    licenseName = archiveLicenseName(licenseUrl),
+                    licenseUrl = licenseUrl,
+                    permalink = "https://archive.org/details/$identifier",
+                    downloadUrl = file.url,
+                    year = obj["year"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull() ?: 0,
+                    stream = CatalogStream(
+                        url = file.url,
+                        mimeType = file.mimeType,
+                        extension = file.extension,
+                        contentLength = file.length
+                    ),
+                    cacheKey = "archive:$identifier"
+                )
+            )
+        }
+        return out
+    }
+
+    private data class ArchiveFile(
+        val url: String,
+        val fileName: String,
+        val mimeType: String,
+        val extension: String,
+        val length: Long
+    )
+
+    /**
+     * Reads an item's own `files` list and returns its best downloadable audio file, preferring
+     * lossless/high-bitrate formats. Nothing is guessed: the URL must come from the item metadata.
+     */
+    private fun resolveArchiveAudioFile(identifier: String): ArchiveFile? {
+        val req = Request.Builder()
+            .url("https://archive.org/metadata/$identifier")
+            .header("User-Agent", UA_DESKTOP)
+            .header("Accept", "application/json")
+            .build()
+        val body = client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            resp.body?.string().orEmpty()
+        }
+        if (body.isBlank()) return null
+
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val files = root["files"] as? JsonArray ?: return null
+
+        val candidates = files.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val format = obj["format"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (extension !in ARCHIVE_AUDIO_EXTENSIONS) return@mapNotNull null
+            // Skip derivative spectrograms / metadata sidecars that share the extension.
+            if (format.contains("spectrogram", ignoreCase = true)) return@mapNotNull null
+            val mime = archiveMimeFor(extension, format)
+            val length = obj["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+            val priority = when (extension) {
+                "flac" -> 4
+                "ogg", "opus" -> 3
+                "m4a" -> 2
+                "mp3" -> 1
+                else -> 0
+            }
+            Triple(priority, length, ArchiveFile(
+                url = "https://archive.org/download/$identifier/" + encodeArchivePath(name),
+                fileName = name,
+                mimeType = mime,
+                extension = extension,
+                length = length
+            ))
+        }
+
+        return candidates
+            .sortedWith(compareByDescending<Triple<Int, Long, ArchiveFile>> { it.first }.thenByDescending { it.second })
+            .firstOrNull()
+            ?.third
+    }
+
+    private fun archiveMimeFor(extension: String, format: String): String = when (extension) {
+        "mp3" -> "audio/mpeg"
+        "flac" -> "audio/flac"
+        "ogg", "opus" -> "audio/ogg"
+        "m4a" -> "audio/mp4"
+        "wav" -> "audio/wav"
+        else -> if (format.contains("audio", ignoreCase = true)) "audio/mpeg" else "audio/mpeg"
+    }
+
+    /** Percent-encodes each path segment, leaving the separators intact. */
+    private fun encodeArchivePath(path: String): String =
+        path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+
+    /** Archive stores HTML entities in some titles/creators. */
+    private fun decodeArchiveText(raw: String): String = raw
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .trim()
 
     /**
      * Openverse: openly-licensed audio with machine-readable licence + attribution metadata.

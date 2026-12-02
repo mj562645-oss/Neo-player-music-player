@@ -374,6 +374,9 @@ fun MainAppShell(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        libraryViewModel.syncSavedCatalogueKey()
+    }
     NeoPlayerTheme(config = themeConfig) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -894,7 +897,8 @@ fun MainAppShell(
                                     onSetKeepAwake = libraryViewModel::setKeepScreenAwake,
                                     onOpenDownloads = {
                                         navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
-                                    }
+                                    },
+                                    onSaveJamendoKey = libraryViewModel::setJamendoClientId
                                 )
                             }
 

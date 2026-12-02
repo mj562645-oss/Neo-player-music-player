@@ -502,4 +502,47 @@ class NeoPlayerUnitTest {
         assertEquals("", OnlineMusicRepository.formatDuration(0L))
     }
 
+
+    @Test
+    fun `internet archive rows are downloadable and labelled by their real licence`() {
+        val archive = CatalogTrack(
+            id = "archive:item1",
+            provider = CatalogProvider.ARCHIVE,
+            title = "Open Recording",
+            artist = "Public Domain Artist",
+            licenseName = OpenCatalogRepository.archiveLicenseName(
+                "http://creativecommons.org/licenses/by-nc-sa/4.0/"
+            ),
+            downloadUrl = "https://archive.org/download/item1/track.flac",
+            stream = CatalogStream(
+                "https://archive.org/download/item1/track.flac",
+                "audio/flac",
+                "flac"
+            ),
+            cacheKey = "archive:item1"
+        )
+        assertTrue(archive.canPlay)
+        assertTrue(archive.canDownload)
+        assertEquals("Creative Commons BY-NC-SA", archive.licenseLabel)
+    }
+
+    @Test
+    fun `archive licence urls map to readable names`() {
+        fun name(url: String) = OpenCatalogRepository.archiveLicenseName(url)
+        assertEquals(
+            "Public Domain",
+            name("http://creativecommons.org/publicdomain/mark/1.0/")
+        )
+        assertEquals(
+            "Creative Commons BY",
+            name("https://creativecommons.org/licenses/by/4.0/")
+        )
+        assertEquals(
+            "Creative Commons BY-SA",
+            name("https://creativecommons.org/licenses/by-sa/3.0/deed.en")
+        )
+        assertEquals("Open licence", name("https://example.com/some/licence"))
+        assertEquals("Open licence", name(""))
+    }
+
 }

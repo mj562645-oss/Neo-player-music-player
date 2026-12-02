@@ -1027,10 +1027,32 @@ class LibraryViewModel(
             .getOrDefault(com.example.data.media.StorageSummary())
     }
 
-    /** Artist-level Jamendo key (optional, free) so Creative-Commons downloads can be searched. */
+    /**
+     * Optional free Jamendo client id. Jamendo authorises both streaming *and* downloading, so a
+     * key here meaningfully widens the legal download library. Persisted and applied immediately.
+     */
     fun setJamendoClientId(id: String) {
-        onlineMusic.setJamendoClientId(id)
-        viewModelScope.launch { _events.emit(LibraryUiEvent.Message("Catalogue key saved")) }
+        viewModelScope.launch {
+            runCatching { prefsRepo.setJamendoClientId(id) }
+            onlineMusic.setJamendoClientId(id)
+            _events.emit(
+                LibraryUiEvent.Message(
+                    if (id.isBlank()) {
+                        "Jamendo key cleared · only Archive & Openverse downloads remain"
+                    } else {
+                        "Jamendo key saved · Creative-Commons downloads enabled"
+                    }
+                )
+            )
+        }
+    }
+
+    /** Restores a saved Jamendo key into the catalogue client at startup. */
+    fun syncSavedCatalogueKey() {
+        viewModelScope.launch {
+            val saved = runCatching { prefsRepo.getSnapshot().jamendoClientId }.getOrDefault("")
+            onlineMusic.setJamendoClientId(saved)
+        }
     }
 
 
