@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,6 +98,9 @@ fun PersonalizationStudioScreen(
     onSetFontPreset: (FontPreset) -> Unit
 ) {
     val neo = LocalNeoTheme.current
+    // < 380dp usable width means a small phone: tighten gutters and drop the studio subtitle so
+    // the header row and the pill grids keep their breathing room.
+    val compactWidth = LocalConfiguration.current.screenWidthDp < 380
     var showCustomPaletteModal by remember { mutableStateOf(false) }
     var showArtworkMenu by remember { mutableStateOf(false) }
 
@@ -115,15 +120,23 @@ fun PersonalizationStudioScreen(
             modifier = Modifier
                 .widthIn(max = 900.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 186.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(
+                start = if (compactWidth) 10.dp else 16.dp,
+                end = if (compactWidth) 10.dp else 16.dp,
+                top = 4.dp,
+                bottom = 32.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {
             // Top Page Title
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Appearance & Design",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compactWidth) 26.sp else 32.sp
+                        )
                     )
                     Text(
                         text = "Color palettes, glass surfaces, modern fonts, and custom backgrounds",
@@ -170,15 +183,22 @@ fun PersonalizationStudioScreen(
                                 Column {
                                     Text(
                                         "Personalization Studio",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                    Text(
-                                        "Color palettes, glass surfaces, modern fonts, and custom backgrounds",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (compactWidth) 14.sp else 16.sp
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!compactWidth) {
+                                        Text(
+                                            "Color palettes, glass surfaces, modern fonts, and custom backgrounds",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
 
@@ -294,7 +314,11 @@ fun PersonalizationStudioScreen(
                             }
 
                             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                                val cols = if (maxWidth >= 560.dp) 3 else 2
+                                val cols = when {
+                                    maxWidth >= 560.dp -> 3
+                                    compactWidth -> 1
+                                    else -> 2
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     NeoPalettes.presets.chunked(cols).forEach { rowItems ->
                                         Row(
@@ -386,7 +410,11 @@ fun PersonalizationStudioScreen(
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
                             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                                val cols = if (maxWidth >= 520.dp) 4 else 2
+                                val cols = when {
+                                    maxWidth >= 520.dp -> 4
+                                    compactWidth -> 1
+                                    else -> 2
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     BackgroundStyle.entries.chunked(cols).forEach { group ->
                                         Row(
@@ -727,6 +755,7 @@ private fun StudioSelectPill(
         Text(
             text = label,
             fontSize = 12.sp,
+            textAlign = TextAlign.Center,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
             maxLines = 1

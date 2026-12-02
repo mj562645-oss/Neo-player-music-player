@@ -22,9 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -55,10 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,14 +101,13 @@ fun SettingsScreen(
     onSelectRadarRegion: (String) -> Unit = {},
     onSetHaptics: (Boolean) -> Unit,
     onSetKeepAwake: (Boolean) -> Unit,
-    onOpenDownloads: () -> Unit = {},
-    onSaveJamendoKey: (String) -> Unit = {}
+    onOpenDownloads: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
-    var jamendoKeyDraft by remember(preferences.jamendoClientId) {
-        mutableStateOf(preferences.jamendoClientId)
-    }
+    // Anything under ~360dp of usable width is a small phone: shrink type, icons and padding
+    // instead of letting labels clip or the mode capsule overflow.
+    val compactWidth = LocalConfiguration.current.screenWidthDp < 380
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -122,8 +117,14 @@ fun SettingsScreen(
             modifier = Modifier
                 .widthIn(max = 900.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 186.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            // Small phones get tighter gutters so cards are not squeezed into ~300dp columns.
+            contentPadding = PaddingValues(
+                start = if (compactWidth) 10.dp else 16.dp,
+                end = if (compactWidth) 10.dp else 16.dp,
+                top = 4.dp,
+                bottom = 32.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -154,7 +155,7 @@ fun SettingsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(if (compactWidth) 34.dp else 40.dp)
                                     .clip(CircleShape)
                                     .background(neo.palette.accent.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
@@ -166,11 +167,16 @@ fun SettingsScreen(
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(if (compactWidth) 9.dp else 12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "Appearance & Personalization",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (compactWidth) 14.sp else 16.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -187,11 +193,14 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            Text(
-                                "Customize Theme, Colors & Fonts",
-                                color = neo.palette.accent,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                            )
+                            if (!compactWidth) {
+                                Text(
+                                    "Customize Theme, Colors & Fonts",
+                                    color = neo.palette.accent,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1
+                                )
+                            }
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
@@ -230,7 +239,10 @@ fun SettingsScreen(
                                                     else Color.Transparent
                                                 )
                                                 .clickable { onSetThemeMode(mode) }
-                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                .padding(
+                                                    horizontal = if (compactWidth) 8.dp else 12.dp,
+                                                    vertical = if (compactWidth) 6.dp else 7.dp
+                                                ),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -484,7 +496,7 @@ fun SettingsScreen(
 
                         ToggleRow(
                             title = "Auto-Fetch Missing Info on Import",
-                            subtitle = "Automatically fill missing tags, Cover Art Archive artwork, and LRCLIB lyrics when importing new songs",
+                            subtitle = "Automatically fill missing tags, album artwork and lyrics from Deezer when importing new songs",
                             checked = preferences.autoEnrichOnImport,
                             onCheckedChange = onSetAutoEnrich
                         )
@@ -637,90 +649,21 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            "Neo plays music from catalogues that permit third-party streaming. " +
-                                "No sign-in, no account and no API key are required.",
+                            "Neo sources every song, cover, artist photo, lyric match and release " +
+                                "from Deezer. No sign-in, no account and no API key are required.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                "• Deezer — 30-second previews streamed in-app",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Text(
-                                "• Apple Music — catalogue, artwork and tagging only",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Text(
-                                "• Jamendo & Openverse — Creative Commons, streams and downloads allowed",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
+                        Text(
+                            "• Deezer — 30-second previews streamed in-app · catalogue, artwork and tagging",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                         Text(
                             "Neo does not extract, download or strip advertisements from any streaming " +
                                 "service, and it never saves audio that its licence does not allow.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        // Jamendo is one of the few catalogues that authorises real downloads.
-                        // Its client id is free, and users supply it themselves.
-                        Text(
-                            "Jamendo client ID (free)",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .liquidGlass(shape = RoundedCornerShape(50), highlightBorder = true)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (jamendoKeyDraft.isEmpty()) {
-                                    Text(
-                                        "Paste your Jamendo client id…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = jamendoKeyDraft,
-                                    onValueChange = { jamendoKeyDraft = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(neo.activeAccent),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { onSaveJamendoKey(jamendoKeyDraft.trim()) }
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("jamendo_key_field")
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LiquidGlassButton(
-                                onClick = { onSaveJamendoKey(jamendoKeyDraft.trim()) },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text("Save key", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text(
-                                "Developer.jamendo.com → register an app → copy the Client ID",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         LiquidGlassButton(
                             onClick = onOpenDownloads,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
@@ -799,15 +742,26 @@ private fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val compact = LocalConfiguration.current.screenWidthDp < 380
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        Column(modifier = Modifier.weight(1f).padding(end = if (compact) 8.dp else 14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compact) 13.sp else 14.sp
+                )
+            )
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = if (compact) 11.sp else 12.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         NeoFluidSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }

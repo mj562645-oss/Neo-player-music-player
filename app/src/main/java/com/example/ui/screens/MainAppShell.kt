@@ -375,6 +375,23 @@ fun MainAppShell(
         else -> pagerDockTabs.getOrElse(pagerState.currentPage) { DockTab.HOME }
     }
 
+    /**
+     * The floating dock belongs to the main music surfaces only. Settings, the Personalization
+     * Studio, Search, Downloads, Stats and every detail page get the full screen instead of a
+     * footer floating over their content (their lists also stop reserving 186dp for it).
+     */
+    val showFloatingDock = listOf(
+        "HomeRoute",
+        "SongsRoute",
+        "AlbumsRoute",
+        "ArtistsRoute",
+        "PlaylistsRoute",
+        "FavouritesRoute",
+        "RecentRoute",
+        "DiscoverRoute"
+    ).any { currentRouteName.contains(it) } ||
+        (currentRouteName.isBlank() && pagerState.currentPage == 0)
+
     fun navigateToDockTab(tab: DockTab) {
         if (tab == DockTab.SIDE) {
             scope.launch {
@@ -398,9 +415,6 @@ fun MainAppShell(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        libraryViewModel.syncSavedCatalogueKey()
-    }
     NeoPlayerTheme(config = themeConfig) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -922,7 +936,6 @@ fun MainAppShell(
                                     onOpenDownloads = {
                                         navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
                                     },
-                                    onSaveJamendoKey = libraryViewModel::setJamendoClientId
                                 )
                             }
 
@@ -949,8 +962,8 @@ fun MainAppShell(
                     }
                 }
 
-                // Unified Centered Floating Bottom Dock across both Phones & Tablets
-                if (!showNowPlaying && !showLyricsSheet) {
+                // Unified Centered Floating Bottom Dock — main music surfaces only.
+                if (showFloatingDock && !showNowPlaying && !showLyricsSheet) {
                     UnifiedFloatingBottomDock(
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,

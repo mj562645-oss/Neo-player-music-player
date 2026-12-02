@@ -370,7 +370,7 @@ fun TrackMetadataSheet(
 
                     Text(
                         text = when {
-                            isSearchingCandidates -> "Searching Apple Music & Deezer catalogs for all matching editions..."
+                            isSearchingCandidates -> "Searching Deezer for every matching edition..."
                             candidateMatches.isNotEmpty() ->
                                 "${candidateMatches.size} candidate songs found — pick the exact match to embed tags, cover art, synced lyrics & rename the file:"
                             else -> "Type the song or artist name above and tap Search to browse all matches."

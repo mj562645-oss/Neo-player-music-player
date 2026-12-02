@@ -119,7 +119,7 @@ fun DownloadManagerScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 186.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -181,8 +181,8 @@ fun DownloadManagerScreen(
                     item {
                         LiquidGlassCard {
                             Text(
-                                "Nothing downloading right now. Search for a song and press Download " +
-                                    "on a Creative-Commons result to add it here.",
+                                "Nothing downloading right now. Deezer previews stream in-app and are " +
+                                    "never saved, so this list fills up only from your own files.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -67,7 +67,7 @@ data class OnlineTrack(
  * Discovery + playback over **licensed** catalogues only.
  *
  * There is deliberately no YouTube (or other) stream extraction in here:
- *  - search results come from Deezer, Apple Music, Jamendo and Openverse,
+ *  - search results come from Deezer,
  *  - playable audio is either a provider's own permitted preview (Deezer) or a
  *    Creative-Commons track whose licence explicitly allows streaming (Jamendo/Openverse),
  *  - downloads are only offered where the licence permits saving a copy,
@@ -91,10 +91,6 @@ class OnlineMusicRepository(
     /** Cache of verified stream URLs so re-tapping a result does not re-probe. */
     private val verifiedStreams = object : LinkedHashMap<String, CatalogStream>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CatalogStream>?) = size > 16
-    }
-
-    fun setJamendoClientId(id: String) {
-        catalog.jamendoClientId = id.trim()
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -305,30 +305,13 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `only creative commons catalogues may authorise a download`() {
-        // Deezer publishes 30-second previews for in-app playback only.
-        val deezer = CatalogProvider.DEEZER
-        assertTrue(deezer.allowsStreaming)
-        assertFalse(deezer.allowsDownload)
-        assertTrue(deezer.previewOnly)
-
-        // Apple Music is catalogue/artwork only — its preview clips are not licensed to us.
-        val apple = CatalogProvider.ITUNES
-        assertFalse(apple.allowsStreaming)
-        assertFalse(apple.allowsDownload)
-
-        // Jamendo and Openverse are Creative Commons and explicitly allow both.
-        listOf(CatalogProvider.JAMENDO, CatalogProvider.OPENVERSE).forEach { provider ->
-            assertTrue(
-                provider.displayName + " should allow streaming",
-                provider.allowsStreaming
-            )
-            assertTrue(
-                provider.displayName + " should allow downloads",
-                provider.allowsDownload
-            )
-            assertFalse(provider.previewOnly)
-        }
+    fun `deezer is the single catalogue and never allows downloads`() {
+        // One provider means a song's title, cover, artist photo and lyrics can never disagree.
+        assertEquals(1, CatalogProvider.entries.size)
+        assertEquals(CatalogProvider.DEEZER, CatalogProvider.entries.first())
+        assertTrue(CatalogProvider.DEEZER.allowsStreaming)
+        assertFalse("previews must never be saved", CatalogProvider.DEEZER.allowsDownload)
+        assertTrue(CatalogProvider.DEEZER.previewOnly)
     }
 
     @Test
@@ -348,49 +331,17 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `a creative commons row is playable and downloadable`() {
-        val cc = CatalogTrack(
-            id = "jamendo:42",
-            provider = CatalogProvider.JAMENDO,
-            title = "Open Road",
-            artist = "Some CC Artist",
-            licenseName = "Creative Commons",
-            downloadUrl = "https://prod-1.storage.jamendo.com/x.mp3",
-            stream = CatalogStream("https://prod-1.storage.jamendo.com/x.mp3", "audio/mpeg", "mp3"),
-            cacheKey = "jamendo:42"
-        )
-        assertTrue(cc.canPlay)
-        assertTrue(cc.canDownload)
-        assertEquals("Creative Commons", cc.licenseLabel)
-    }
-
-    @Test
-    fun `a metadata only row offers neither playback nor download`() {
-        val apple = CatalogTrack(
-            id = "itunes:7",
-            provider = CatalogProvider.ITUNES,
+    fun `a metadata only deezer row offers neither playback nor download`() {
+        val row = CatalogTrack(
+            id = "deezer:7",
+            provider = CatalogProvider.DEEZER,
             title = "Nights",
             artist = "Frank Ocean",
-            cacheKey = "itunes:7"
+            cacheKey = "deezer:7"
         )
-        assertFalse(apple.canPlay)
-        assertFalse(apple.canDownload)
-        assertTrue(apple.licenseLabel.isNotBlank())
-    }
-
-    @Test
-    fun `itunes artwork is upscaled to 600px and other urls are untouched`() {
-        assertEquals(
-            "https://is1.mzstatic.com/image/thumb/x/600x600bb.jpg",
-            OpenCatalogRepository.upscaleItunesArtwork(
-                "https://is1.mzstatic.com/image/thumb/x/100x100bb.jpg"
-            )
-        )
-        assertEquals("", OpenCatalogRepository.upscaleItunesArtwork(""))
-        assertEquals(
-            "https://example.com/cover.png",
-            OpenCatalogRepository.upscaleItunesArtwork("https://example.com/cover.png")
-        )
+        assertFalse(row.canPlay)
+        assertFalse(row.canDownload)
+        assertTrue(row.licenseLabel.isNotBlank())
     }
 
     @Test
@@ -411,7 +362,7 @@ class NeoPlayerUnitTest {
         assertEquals("provider casing must not fork the key", a, b)
         assertNotEquals(
             a,
-            com.example.data.media.DownloadManager.buildRequestKey("jamendo", "1234", "Song", "Artist")
+            com.example.data.media.DownloadManager.buildRequestKey("deezer", "9999", "Song", "Artist")
         )
     }
 
@@ -452,25 +403,14 @@ class NeoPlayerUnitTest {
         )
         assertEquals("Deezer · 30s preview", preview.displaySource)
 
-        val cc = com.example.data.media.OnlineTrack(
+        val plain = com.example.data.media.OnlineTrack(
             id = "y",
-            providerId = "jamendo",
-            providerName = "Jamendo",
+            providerId = "deezer",
+            providerName = "Deezer",
             title = "T",
-            artist = "A",
-            canDownload = true
+            artist = "A"
         )
-        assertEquals("Jamendo · downloadable", cc.displaySource)
-
-        val discovery = com.example.data.media.OnlineTrack(
-            id = "z",
-            providerId = "itunes",
-            providerName = "Apple Music",
-            title = "T",
-            artist = "A",
-            isDiscoveryOnly = true
-        )
-        assertEquals("Apple Music · catalogue only", discovery.displaySource)
+        assertEquals("Deezer", plain.displaySource)
     }
 
     @Test
@@ -505,48 +445,6 @@ class NeoPlayerUnitTest {
         assertEquals("", OnlineMusicRepository.formatDuration(0L))
     }
 
-
-    @Test
-    fun `internet archive rows are downloadable and labelled by their real licence`() {
-        val archive = CatalogTrack(
-            id = "archive:item1",
-            provider = CatalogProvider.ARCHIVE,
-            title = "Open Recording",
-            artist = "Public Domain Artist",
-            licenseName = OpenCatalogRepository.archiveLicenseName(
-                "http://creativecommons.org/licenses/by-nc-sa/4.0/"
-            ),
-            downloadUrl = "https://archive.org/download/item1/track.flac",
-            stream = CatalogStream(
-                "https://archive.org/download/item1/track.flac",
-                "audio/flac",
-                "flac"
-            ),
-            cacheKey = "archive:item1"
-        )
-        assertTrue(archive.canPlay)
-        assertTrue(archive.canDownload)
-        assertEquals("Creative Commons BY-NC-SA", archive.licenseLabel)
-    }
-
-    @Test
-    fun `archive licence urls map to readable names`() {
-        fun name(url: String) = OpenCatalogRepository.archiveLicenseName(url)
-        assertEquals(
-            "Public Domain",
-            name("http://creativecommons.org/publicdomain/mark/1.0/")
-        )
-        assertEquals(
-            "Creative Commons BY",
-            name("https://creativecommons.org/licenses/by/4.0/")
-        )
-        assertEquals(
-            "Creative Commons BY-SA",
-            name("https://creativecommons.org/licenses/by-sa/3.0/deed.en")
-        )
-        assertEquals("Open licence", name("https://example.com/some/licence"))
-        assertEquals("Open licence", name(""))
-    }
 
     // ---- Alphabetical fast-scroll rail -------------------------------------------------
 
@@ -621,5 +519,15 @@ class NeoPlayerUnitTest {
         assertTrue(
             EnrichmentRepository.tokenOverlap("I'm Upset", "I'm Upset (Explicit)") >= 0.8
         )
+    }
+
+    // ---- Deezer-sourced metadata ---------------------------------------------------------
+
+    @Test
+    fun `genre inference gives gospel and hip hop honest buckets`() {
+        assertEquals("Gospel", EnrichmentRepository.inferGenreFromRelease("Way Maker", "Gospel Praise"))
+        assertEquals("Hip-Hop/Rap", EnrichmentRepository.inferGenreFromRelease("Im Upset", "Scorpion rap"))
+        assertEquals("Afrobeats", EnrichmentRepository.inferGenreFromRelease("City Boys", "Afrobeats Hits"))
+        assertEquals("Pop", EnrichmentRepository.inferGenreFromRelease("Blinding Lights", "After Hours"))
     }
 }

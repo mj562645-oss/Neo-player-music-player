@@ -178,7 +178,7 @@ fun StatsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
                 .liquidGlass(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 190.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header

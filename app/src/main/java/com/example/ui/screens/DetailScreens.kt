@@ -185,7 +185,7 @@ fun CollectionDetailScreen(
             modifier = Modifier
                 .widthIn(max = 960.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 186.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Live playback / stream error, right where the user tapped.
@@ -584,7 +584,7 @@ fun CollectionDetailScreen(
                                         )
                                     }
                                     Text(
-                                        text = "Preview streams play in-app; Creative-Commons results can be saved to Music/NeoPlayer",
+                                        text = "Deezer previews stream in-app — nothing is saved to your phone",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

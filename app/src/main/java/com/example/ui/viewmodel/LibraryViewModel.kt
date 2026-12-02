@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 data class AutoFixBatchState(
@@ -99,6 +100,13 @@ class LibraryViewModel(
     private val tagEditor = container.tagEditorRepository
     private val enrichment = container.enrichmentRepository
     private val contentResolver = container.appContext.contentResolver
+
+    private companion object {
+        /** One catalogue lookup should never hold the whole batch hostage. */
+        const val SEARCH_TIMEOUT_MS = 20_000L
+        /** A single tag/cover/lyrics write gets this long before we move to the next song. */
+        const val WRITE_TIMEOUT_MS = 45_000L
+    }
     private val downloadManager: DownloadManager = container.downloadManager
     private val onlineMusic = container.onlineMusicRepository
 
@@ -611,7 +619,7 @@ class LibraryViewModel(
     }
 
     /**
-     * Searches Apple Music/iTunes + Deezer for ALL candidate song matches (20–45+ options)
+     * Searches Deezer for ALL candidate song matches (20–45+ options)
      * so the user can browse or manually search to pick the exact song!
      */
     fun searchSongCandidates(track: TrackEntity, customQuery: String? = null) {
@@ -833,6 +841,9 @@ class LibraryViewModel(
                 currentSongTitle = targets.firstOrNull()?.title.orEmpty()
             )
             var fixed = 0
+            // Per-song work is wrapped so one bad file (corrupt tags, revoked permission, a
+            // metadata write that throws) can never abort the whole run or leave the UI stuck in a
+            // "running" state. Every step is also guarded with a timeout.
             for ((index, initialTrack) in targets.withIndex()) {
                 if (!isActive) break
                 val freshTrack = withContext(Dispatchers.IO) {
@@ -850,16 +861,22 @@ class LibraryViewModel(
                 // Trust gate: only a candidate that actually matches this song's title (and scores
                 // high enough overall) may rewrite tags. Without this, a wrong hit used to replace
                 // the title, artist and album wholesale — the "I'm Upset by Drake" bug.
-                val candidate = runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                val candidate = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                    runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                }
                 val best = candidate?.takeIf { EnrichmentRepository.isTrustedMatch(it) }
                 if (best != null) {
-                    val res = runCatching { enrichment.applyCandidateFixToTrack(freshTrack, best) }.getOrNull()
+                    val res = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                        runCatching { enrichment.applyCandidateFixToTrack(freshTrack, best) }.getOrNull()
+                    }
                     if (res is TagWriteResult.Success) {
                         fixed++
                     }
                 } else {
-                    // Even if catalog had no match, still attempt LRCLIB lyrics embedding
-                    val lrc = runCatching { enrichment.fetchLyricsFromLrcLib(freshTrack) }.getOrNull()
+                    // Even if Deezer had no trusted match, still attempt LRCLIB lyrics embedding.
+                    val lrc = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                        runCatching { enrichment.fetchLyricsFromLrcLib(freshTrack) }.getOrNull()
+                    }
                     if (lrc != null) fixed++
                 }
 
@@ -872,15 +889,23 @@ class LibraryViewModel(
                 )
             }
 
-            runCatching { scanner.rebuildAlbumsAndArtists() }
-            runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion, false) }
-            runCatching { enrichment.curateMadeForYouPlaylists() }
+            // Post-pass extras are best-effort and must not delay the "done" state or throw.
+            withTimeoutOrNull(60_000) { runCatching { scanner.rebuildAlbumsAndArtists() } }
+            withTimeoutOrNull(120_000) {
+                runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion, false) }
+            }
+            withTimeoutOrNull(60_000) { runCatching { enrichment.curateMadeForYouPlaylists() } }
 
+            val stillRunning = isActive
             _autoFixBatchState.value = AutoFixBatchState()
             _isEnriching.value = false
             _events.emit(
                 LibraryUiEvent.Message(
-                    "Auto-Fixed $fixed of ${targets.size} song(s) (tags, 600px covers, embedded lyrics & filenames)"
+                    if (stillRunning) {
+                        "Auto-Fixed $fixed of ${targets.size} song(s) (Deezer tags, covers, embedded lyrics & filenames)"
+                    } else {
+                        "Auto-Fix stopped after $fixed of ${targets.size} song(s)"
+                    }
                 )
             )
         }
@@ -987,25 +1012,30 @@ class LibraryViewModel(
     }
 
     /**
-     * Queues one discography track for download. Only Creative-Commons catalogues authorise a
-     * save, so a title with no such match says exactly that instead of pretending.
+     * Discography rows are Deezer previews, which its licence only allows us to stream — never to
+     * save. The button now plays the preview instead of promising a download that cannot happen.
      */
     fun downloadDiscographyTrackToLocalFiles(remoteTrack: DiscographyRemoteTrack) {
         viewModelScope.launch {
             val hits = runCatching {
                 onlineMusic.search("${remoteTrack.artistName} ${remoteTrack.title}", limit = 12)
             }.getOrDefault(emptyList())
-            val downloadable = hits.firstOrNull { it.canDownload }
-            if (downloadable == null) {
+            val preview = hits.firstOrNull { it.canPlay }
+            if (preview == null) {
                 _events.emit(
                     LibraryUiEvent.Message(
-                        "\"${remoteTrack.title}\" has no Creative-Commons match · " +
-                            "publishing catalogues do not permit saving their audio"
+                        "\"${remoteTrack.title}\" has no Deezer preview available"
                     )
                 )
                 return@launch
             }
-            val entry = runCatching { onlineMusic.queueDownload(downloadable) }.getOrNull()
+            _events.emit(
+                LibraryUiEvent.Message(
+                    "Playing the Deezer preview of \"${remoteTrack.title}\" · " +
+                        "Deezer previews stream in-app and are never saved"
+                )
+            )
+            val entry = runCatching { onlineMusic.queueDownload(preview) }.getOrNull()
             if (entry == null || entry.status == com.example.data.media.DownloadStatus.FAILED) {
                 _events.emit(
                     LibraryUiEvent.Message(
@@ -1014,7 +1044,7 @@ class LibraryViewModel(
                     )
                 )
             } else {
-                _events.emit(LibraryUiEvent.Message("Downloading \"${remoteTrack.title}\" · ${entry.providerName}"))
+                _events.emit(LibraryUiEvent.Message("Streaming the preview of \"${remoteTrack.title}\" · ${entry.providerName}"))
             }
         }
     }
@@ -1033,7 +1063,7 @@ class LibraryViewModel(
         viewModelScope.launch {
             _events.emit(
                 LibraryUiEvent.Message(
-                    "Looking for downloadable copies of ${missing.size} track(s) in \"${release.title}\"..."
+                    "Finding Deezer previews for ${missing.size} track(s) in \"${release.title}\"..."
                 )
             )
             missing.forEach { tr -> downloadDiscographyTrackToLocalFiles(tr) }
@@ -1046,8 +1076,8 @@ class LibraryViewModel(
     // ---------------------------------------------------------------------------------------------
 
     /**
-     * Searches the licensed public catalogues. No sign-in, no API key and no YouTube extraction:
-     * only providers that permit third-party playback appear here.
+     * Searches Deezer. No sign-in, no API key and no YouTube extraction: results only ever come
+     * from the one provider that permits third-party preview playback.
      */
     fun searchOnline(query: String) {
         val trimmed = query.trim()
@@ -1061,7 +1091,7 @@ class LibraryViewModel(
             _onlineSearchResults.value = list
             _isSearchingOnline.value = false
             if (list.isEmpty()) {
-                _events.emit(LibraryUiEvent.Message("No licensed results found for \"$trimmed\""))
+                _events.emit(LibraryUiEvent.Message("No Deezer results for \"$trimmed\""))
             }
         }
     }
@@ -1153,35 +1183,6 @@ class LibraryViewModel(
         _storageSummary.value = runCatching { downloadManager.storageSummary() }
             .getOrDefault(com.example.data.media.StorageSummary())
     }
-
-    /**
-     * Optional free Jamendo client id. Jamendo authorises both streaming *and* downloading, so a
-     * key here meaningfully widens the legal download library. Persisted and applied immediately.
-     */
-    fun setJamendoClientId(id: String) {
-        viewModelScope.launch {
-            runCatching { prefsRepo.setJamendoClientId(id) }
-            onlineMusic.setJamendoClientId(id)
-            _events.emit(
-                LibraryUiEvent.Message(
-                    if (id.isBlank()) {
-                        "Jamendo key cleared · only Archive & Openverse downloads remain"
-                    } else {
-                        "Jamendo key saved · Creative-Commons downloads enabled"
-                    }
-                )
-            )
-        }
-    }
-
-    /** Restores a saved Jamendo key into the catalogue client at startup. */
-    fun syncSavedCatalogueKey() {
-        viewModelScope.launch {
-            val saved = runCatching { prefsRepo.getSnapshot().jamendoClientId }.getOrDefault("")
-            onlineMusic.setJamendoClientId(saved)
-        }
-    }
-
 
     fun syncArtistPortraitsNow() {
         if (_isRadarSyncing.value) return

@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -309,7 +308,7 @@ fun SearchScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 186.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (debouncedQuery.isBlank()) {
@@ -354,12 +353,12 @@ fun SearchScreen(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Local Library + Licensed Online Catalogue",
+                                        "Local Library + Deezer",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
                                 Text(
-                                    "Search your local files, or discover music across Deezer, Apple Music, Jamendo and Openverse — no sign-in, no account, no API key. Previews and Creative-Commons tracks play in-app; only licences that allow it can be saved to Music/NeoPlayer.",
+                                    "Search your local files, or discover music on Deezer — no sign-in, no account, no API key. Deezer previews stream in-app; your own files stay the only thing Neo saves to your phone.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -473,8 +472,7 @@ fun SearchScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "Tap a preview or Creative-Commons track to play · " +
-                                            "Download appears only where the licence allows saving",
+                                        text = "Tap a Deezer preview to play it · previews stream only, nothing is saved",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

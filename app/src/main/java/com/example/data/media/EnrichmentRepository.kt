@@ -54,27 +54,6 @@ data class LrcLibResponse(
 )
 
 @JsonClass(generateAdapter = true)
-data class ITunesSearchResponse(
-    val results: List<ITunesTrackItem> = emptyList()
-)
-
-@JsonClass(generateAdapter = true)
-data class ITunesTrackItem(
-    val wrapperType: String? = null,
-    val collectionType: String? = null,
-    val trackName: String? = null,
-    val artistName: String? = null,
-    val collectionName: String? = null,
-    val primaryGenreName: String? = null,
-    val releaseDate: String? = null,
-    val trackNumber: Int? = null,
-    val trackCount: Int? = null,
-    val trackTimeMillis: Long? = null,
-    val artworkUrl100: String? = null,
-    val previewUrl: String? = null
-)
-
-@JsonClass(generateAdapter = true)
 data class DeezerTracksResponse(
     val data: List<DeezerTrackItem> = emptyList()
 )
@@ -121,7 +100,8 @@ data class DeezerAlbum(
     @Json(name = "cover_big") val coverBig: String? = null,
     @Json(name = "cover_xl") val coverXl: String? = null,
     @Json(name = "release_date") val releaseDate: String? = null,
-    @Json(name = "record_type") val recordType: String? = null
+    @Json(name = "record_type") val recordType: String? = null,
+    val artist: DeezerArtist? = null
 )
 
 interface LrcLibApi {
@@ -136,14 +116,6 @@ interface LrcLibApi {
     suspend fun searchLyrics(@Query("q") query: String): List<LrcLibResponse>
 }
 
-interface ITunesApi {
-    @GET("search")
-    suspend fun searchTrack(
-        @Query("term") term: String,
-        @Query("entity") entity: String = "song",
-        @Query("limit") limit: Int = 25
-    ): ITunesSearchResponse
-}
 
 interface DeezerApi {
     @GET("chart/0/tracks")
@@ -168,6 +140,12 @@ interface DeezerApi {
     suspend fun getArtistAlbums(
         @Path("id") artistId: Long,
         @Query("limit") limit: Int = 35
+    ): DeezerAlbumsResponse
+
+    @GET("search/album")
+    suspend fun searchAlbums(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 10
     ): DeezerAlbumsResponse
 
     @GET("album/{id}/tracks")
@@ -369,13 +347,6 @@ class EnrichmentRepository(
         .build()
         .create(LrcLibApi::class.java)
 
-    private val iTunes: ITunesApi = Retrofit.Builder()
-        .baseUrl("https://itunes.apple.com/")
-        .client(client)
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
-        .build()
-        .create(ITunesApi::class.java)
-
     private val deezer: DeezerApi = Retrofit.Builder()
         .baseUrl("https://api.deezer.com/")
         .client(client)
@@ -387,107 +358,87 @@ class EnrichmentRepository(
     private val artistPhotoDir = File(context.filesDir, "artist_photos").apply { mkdirs() }
 
     /**
-     * Multi-candidate searchable song matcher: queries both Apple Music/iTunes (up to 25 songs)
-     * and Deezer (up to 25 songs) so ALL 20–45+ matching songs, singles, remixes, and editions
-     * are presented to the user, with full manual search support via `customQuery`.
+     * Song matcher backed by **Deezer only** — one catalogue, one set of metadata rules, so the
+     * title, artist, album, cover and lyrics all come from the same source and never disagree.
+     *
+     * Three targeted Deezer passes are merged (title+artist, artist-only, title-only) so singles,
+     * remixes and alternate editions still all show up, then everything is scored and ranked by
+     * confidence. `customQuery` runs a manual search instead.
      */
     suspend fun searchTrackCandidates(
         track: TrackEntity,
         customQuery: String? = null
     ): List<SongMatchCandidate> = withContext(Dispatchers.IO) {
-        val query = customQuery?.trim()?.takeIf { it.isNotBlank() }
-            ?: buildSmartDefaultQuery(track)
-        if (query.isBlank()) return@withContext emptyList()
+        val manual = customQuery?.trim()?.takeIf { it.isNotBlank() }
+        val queries = if (manual != null) {
+            listOf(manual)
+        } else {
+            listOf(
+                buildSmartDefaultQuery(track),
+                track.artist.takeIf { it.isNotBlank() && !it.equals("Unknown Artist", ignoreCase = true) },
+                cleanMessyTag(
+                    track.title.takeUnless { it.isBlank() || it.startsWith("Unknown", ignoreCase = true) }
+                        ?: track.originalFileName.ifBlank { track.currentFileName }
+                )
+            ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        }
+        if (queries.isEmpty()) return@withContext emptyList()
 
         val results = mutableListOf<SongMatchCandidate>()
         val seenKeys = hashSetOf<String>()
         val localSec = (track.durationMs / 1000L).toInt()
 
-        // 1. Apple Music / iTunes Catalog (up to 25 songs)
-        val itunesItems = runCatching {
-            iTunes.searchTrack(term = query, entity = "song", limit = 25).results
-        }.getOrDefault(emptyList())
+        for (query in queries) {
+            val deezerItems = runCatching {
+                deezer.searchTracks(query = query, limit = 25).data
+            }.getOrDefault(emptyList())
 
-        for ((idx, item) in itunesItems.withIndex()) {
-            val title = item.trackName?.trim().orEmpty()
-            val artist = item.artistName?.trim().orEmpty()
-            if (title.isBlank() || artist.isBlank()) continue
-            val album = item.collectionName?.trim().orEmpty().ifBlank { "Single" }
-            val year = item.releaseDate?.take(4)?.toIntOrNull() ?: 0
-            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
-            if (!seenKeys.add(key)) continue
+            for (dz in deezerItems) {
+                val title = dz.title?.trim().orEmpty()
+                val artist = dz.artist?.name?.trim().orEmpty()
+                if (title.isBlank() || artist.isBlank()) continue
+                val album = dz.album?.title?.trim().orEmpty().ifBlank { "Single" }
+                val year = (dz.releaseDate ?: dz.album?.releaseDate)?.take(4)?.toIntOrNull() ?: 0
+                val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+                if (!seenKeys.add(key)) continue
 
-            val candMs = item.trackTimeMillis ?: 0L
-            val delta = if (localSec > 0 && candMs > 0L) abs(localSec - (candMs / 1000L).toInt()) else 999
-            val artUrl = item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://")
+                val candMs = dz.duration * 1000L
+                val delta = if (localSec > 0 && dz.duration > 0) abs(localSec - dz.duration) else 999
+                val artUrl = (dz.album?.coverXl ?: dz.album?.coverBig ?: dz.album?.coverMedium)?.replace("http://", "https://")
+                val artistPic = (dz.artist?.pictureXl ?: dz.artist?.pictureBig ?: dz.artist?.pictureMedium)?.replace("http://", "https://")
 
-            results.add(
-                SongMatchCandidate(
-                    id = "it_${idx}_${key.hashCode()}",
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    albumArtist = artist,
-                    genre = item.primaryGenreName?.trim().orEmpty(),
-                    year = year,
-                    trackNumber = item.trackNumber ?: 0,
-                    durationMs = candMs,
-                    artworkUrl = artUrl,
-                    provider = "Apple Music",
-                    durationDeltaSec = delta
+                results.add(
+                    SongMatchCandidate(
+                        id = "dz_${dz.id}",
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = artist,
+                        genre = "",
+                        year = year,
+                        trackNumber = dz.trackPosition ?: 0,
+                        durationMs = candMs,
+                        artworkUrl = artUrl,
+                        provider = "Deezer",
+                        durationDeltaSec = delta,
+                        deezerTrackId = dz.id,
+                        deezerArtistId = dz.artist?.id,
+                        artistPictureUrl = artistPic
+                    )
                 )
-            )
-        }
-
-        // 2. Deezer Catalog (up to 25 songs + real artist portraits + BPM IDs)
-        val deezerItems = runCatching {
-            deezer.searchTracks(query = query, limit = 25).data
-        }.getOrDefault(emptyList())
-
-        for (dz in deezerItems) {
-            val title = dz.title?.trim().orEmpty()
-            val artist = dz.artist?.name?.trim().orEmpty()
-            if (title.isBlank() || artist.isBlank()) continue
-            val album = dz.album?.title?.trim().orEmpty().ifBlank { "Single" }
-            val year = (dz.releaseDate ?: dz.album?.releaseDate)?.take(4)?.toIntOrNull() ?: 0
-            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
-            if (!seenKeys.add(key)) continue
-
-            val candMs = dz.duration * 1000L
-            val delta = if (localSec > 0 && dz.duration > 0) abs(localSec - dz.duration) else 999
-            val artUrl = (dz.album?.coverXl ?: dz.album?.coverBig ?: dz.album?.coverMedium)?.replace("http://", "https://")
-            val artistPic = (dz.artist?.pictureXl ?: dz.artist?.pictureBig ?: dz.artist?.pictureMedium)?.replace("http://", "https://")
-
-            results.add(
-                SongMatchCandidate(
-                    id = "dz_${dz.id}",
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    albumArtist = artist,
-                    genre = "",
-                    year = year,
-                    trackNumber = 0,
-                    durationMs = candMs,
-                    artworkUrl = artUrl,
-                    provider = "Deezer",
-                    durationDeltaSec = delta,
-                    deezerTrackId = dz.id,
-                    deezerArtistId = dz.artist?.id,
-                    artistPictureUrl = artistPic
-                )
-            )
+            }
+            if (results.size >= 25 && manual == null) break
         }
 
         // Score every hit against the file we actually have, then rank by confidence. Duration is
-        // only a tiebreaker now: the old code ranked on duration alone, which is how a completely
-        // different song could win and overwrite the title.
+        // only a tiebreaker now: ranking on duration alone is how a completely different song could
+        // win and overwrite the title.
         val requestedTitle = buildSmartDefaultQuery(track).let { q ->
             // Prefer the on-disk title for comparison when the tag is missing/garbage.
             if (track.title.isBlank() || track.title.startsWith("Unknown", ignoreCase = true)) {
                 track.originalFileName.ifBlank { track.currentFileName }.ifBlank { q }
             } else {
-                track.title
+                cleanMessyTag(track.title).ifBlank { track.title }
             }
         }
         results
@@ -503,6 +454,31 @@ class EnrichmentRepository(
                     .thenByDescending { it.titleMatches }
                     .thenBy { it.durationDeltaSec }
             )
+    }
+
+    /**
+     * Deezer does not return a genre on track search, so derive the best available label from the
+     * release name and title. This is deliberately conservative — an honest bucket beats a guess.
+     */
+    fun inferGenreFromRelease(title: String, album: String): String {
+        val probe = "${title.lowercase(Locale.ROOT)} ${album.lowercase(Locale.ROOT)}"
+        return when {
+            Regex("\\b(gospel|worship|praise|hymn)\\b").containsMatchIn(probe) -> "Gospel"
+            Regex("\\b(soul|rnb|r&b|neo soul)\\b").containsMatchIn(probe) -> "R&B/Soul"
+            Regex("\\b(hip[- ]hop|rap|trap|drill)\\b").containsMatchIn(probe) -> "Hip-Hop/Rap"
+            Regex("\\b(amapiano|afrobeats|afrobeat|highlife|kwaito)\\b").containsMatchIn(probe) -> "Afrobeats"
+            Regex("\\b(reggae|dancehall|ska)\\b").containsMatchIn(probe) -> "Reggae"
+            Regex("\\b(house|techno|trance|edm|electronica|dubstep|drum & bass)\\b").containsMatchIn(probe) -> "Dance/Electronic"
+            Regex("\\b(jazz|bebop|swing)\\b").containsMatchIn(probe) -> "Jazz"
+            Regex("\\b(classical|symphony|concerto|sonata|orchestra)\\b").containsMatchIn(probe) -> "Classical"
+            Regex("\\b(rock|metal|punk|grunge|indie)\\b").containsMatchIn(probe) -> "Rock"
+            Regex("\\b(country|bluegrass|folk)\\b").containsMatchIn(probe) -> "Country/Folk"
+            Regex("\\b(lofi|lo-fi|chill|ambient)\\b").containsMatchIn(probe) -> "Chill/Lo-Fi"
+            Regex("\\b(remix|remastered|sped up|slowed)\\b").containsMatchIn(probe) -> "Electronic"
+            Regex("\\b(live|acoustic|unplugged)\\b").containsMatchIn(probe) -> "Live/Acoustic"
+            Regex("\\b(carol|christmas|xmas)\\b").containsMatchIn(probe) -> "Holiday"
+            else -> "Pop"
+        }
     }
 
     private fun buildSmartDefaultQuery(track: TrackEntity): String {
@@ -680,11 +656,14 @@ class EnrichmentRepository(
         // Trust threshold: a candidate must corroborate the title before it may rename anything.
         val bestCandidate = ranked.firstOrNull { isTrustedMatch(it) }
 
+        // Lyrics are only looked up against the identity we are actually going to write. If Deezer
+        // gave us a trusted match that is Deezer's metadata; otherwise it stays the file's own tags,
+        // so we never mix one artist's lyrics with another artist's title.
         val lrcMatch = fetchLyricsByMetadata(
             trackId = track.id,
-            title = bestCandidate?.title ?: track.title,
-            artist = bestCandidate?.artist ?: track.artist,
-            album = bestCandidate?.album ?: track.album
+            title = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.title ?: track.title,
+            artist = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.artist ?: track.artist,
+            album = (bestCandidate?.takeIf { isTrustedMatch(it) } ?: bestCandidate)?.album ?: track.album
         )
 
         if (bestCandidate == null && lrcMatch == null) return@withContext null
@@ -720,7 +699,12 @@ class EnrichmentRepository(
             } else {
                 track.album
             },
-            suggestedGenre = bestCandidate?.genre?.takeIf { it.isNotBlank() } ?: track.genre,
+            suggestedGenre = bestCandidate?.genre?.takeIf { it.isNotBlank() }
+                ?: if (bestCandidate != null && isTrustedMatch(bestCandidate)) {
+                    inferGenreFromRelease(bestCandidate.title, bestCandidate.album)
+                } else {
+                    track.genre
+                },
             suggestedYear = bestCandidate?.year?.takeIf { it > 0 } ?: track.year,
             suggestedTrackNumber = bestCandidate?.trackNumber?.takeIf { it > 0 } ?: track.trackNumber,
             suggestedArtworkUri = downloadedArtUri ?: track.artworkUri,
@@ -911,7 +895,7 @@ class EnrichmentRepository(
 
     /**
      * Fetches an artist's HD portrait photo, fan summary, and full sorted Discography
-     * (Albums, EPs, Singles) from Deezer + iTunes for the Artist Detail Screen!
+     * (Albums, EPs, Singles) straight from Deezer for the Artist Detail Screen.
      */
     suspend fun fetchArtistDiscography(artistName: String): ArtistProfileDetails = withContext(Dispatchers.IO) {
         val localTracks = trackDao.getAllTracksOnce().filter { it.artist.equals(artistName, ignoreCase = true) }
@@ -982,39 +966,6 @@ class EnrichmentRepository(
             }
         }
 
-        if (releases.size < 8) {
-            val itAlbums = runCatching {
-                iTunes.searchTrack(term = artistName, entity = "album", limit = 20).results
-            }.getOrDefault(emptyList())
-
-            for ((idx, item) in itAlbums.withIndex()) {
-                if (!item.artistName.equals(artistName, ignoreCase = true)) continue
-                val title = item.collectionName?.trim().orEmpty()
-                val key = title.lowercase(Locale.ROOT)
-                if (key.isBlank() || !seenTitles.add(key)) continue
-                val dateStr = item.releaseDate?.take(10).orEmpty()
-                val yr = dateStr.take(4).toIntOrNull() ?: 0
-                val recType = when {
-                    (item.trackCount ?: 10) <= 3 -> "Single"
-                    (item.trackCount ?: 10) <= 6 -> "EP"
-                    else -> "Album"
-                }
-                releases.add(
-                    ArtistDiscographyRelease(
-                        id = "it_${idx}_${key.hashCode()}",
-                        title = title,
-                        artistName = artistName,
-                        releaseDate = dateStr,
-                        year = yr,
-                        recordType = recType,
-                        artworkUrl = item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://"),
-                        inLibrary = key in localAlbumsLower,
-                        isRecentRelease = yr >= 2025
-                    )
-                )
-            }
-        }
-
         val sorted = releases.sortedWith(
             compareByDescending<ArtistDiscographyRelease> { it.releaseDate.ifBlank { "${it.year}-01-01" } }
                 .thenBy { it.title }
@@ -1036,7 +987,7 @@ class EnrichmentRepository(
 
     /**
      * Fetches the full playable/downloadable tracklist for any Artist Discography release
-     * (Albums, EPs, Singles) from Deezer + Apple Music/iTunes, automatically linking any songs
+     * (Albums, EPs, Singles) from Deezer, automatically linking any songs
      * already present in local device files!
      */
     suspend fun fetchDiscographyReleaseTracks(
@@ -1090,51 +1041,45 @@ class EnrichmentRepository(
             }
         }
 
-        // 2. Fallback / supplement from iTunes song search scoped to release
+        // 2. Fallback for releases whose id did not come from Deezer: find the album on Deezer by
+        // name, then read its tracklist. Deezer stays the one and only metadata source.
         if (results.isEmpty()) {
-            val itunesSongs = runCatching {
-                iTunes.searchTrack(
-                    term = "${release.artistName} ${release.title}",
-                    entity = "song",
-                    limit = 50
-                ).results
-            }.getOrDefault(emptyList())
+            val dzAlbumId = runCatching {
+                deezer.searchAlbums(query = "${release.artistName} ${release.title}", limit = 10).data
+                    .filter { it.title?.trim().equals(release.title, ignoreCase = true) }
+                    .sortedByDescending {
+                        tokenOverlap(release.artistName, it.artist?.name.orEmpty())
+                    }
+                    .firstOrNull()
+                    ?.id
+            }.getOrNull()
 
-            val normRelease = release.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
-            val matchingAlbumSongs = itunesSongs.filter {
-                val colNorm = it.collectionName.orEmpty().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
-                colNorm.isNotBlank() && (colNorm.contains(normRelease) || normRelease.contains(colNorm))
-            }.ifEmpty {
-                // Single-track fallback
-                itunesSongs.filter {
-                    it.artistName.equals(release.artistName, ignoreCase = true) &&
-                        it.trackName?.contains(release.title, ignoreCase = true) == true
-                }
-            }
+            if (dzAlbumId != null && dzAlbumId > 0L) {
+                val dzTracks = runCatching {
+                    deezer.getAlbumTracks(albumId = dzAlbumId, limit = 50).data
+                }.getOrDefault(emptyList())
 
-            matchingAlbumSongs
-                .sortedBy { it.trackNumber ?: 999 }
-                .forEachIndexed { idx, item ->
-                    val title = item.trackName?.trim().orEmpty()
+                dzTracks.forEachIndexed { idx, item ->
+                    val title = item.title?.trim().orEmpty()
                     val key = title.lowercase(Locale.ROOT)
                     if (key.isNotBlank() && seenTitles.add(key)) {
                         results.add(
                             DiscographyRemoteTrack(
-                                id = "it_trk_${idx}_${key.hashCode()}",
-                                trackNumber = item.trackNumber ?: (idx + 1),
+                                id = "dz_trk_${item.id}",
+                                trackNumber = item.trackPosition ?: (idx + 1),
                                 title = title,
-                                artistName = item.artistName?.ifBlank { release.artistName } ?: release.artistName,
+                                artistName = item.artist?.name?.ifBlank { release.artistName } ?: release.artistName,
                                 albumTitle = release.title,
                                 year = release.year,
-                                durationMs = item.trackTimeMillis ?: 0L,
-                                artworkUrl = release.artworkUrl
-                                    ?: item.artworkUrl100?.replace("100x100bb", "600x600bb")?.replace("http://", "https://"),
-                                previewUrl = item.previewUrl,
+                                durationMs = item.duration.coerceAtLeast(0) * 1000L,
+                                artworkUrl = release.artworkUrl,
+                                previewUrl = item.preview,
                                 localTrack = findMatchingLocal(title)
                             )
                         )
                     }
                 }
+            }
         }
 
         // 3. Also include any local tracks in this album that weren't listed remotely

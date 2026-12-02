@@ -69,7 +69,6 @@ data class UserPreferences(
      * Optional free Jamendo client id. Jamendo is one of the catalogues that actually authorises
      * downloads, so a user-supplied key unlocks a much larger legal download library.
      */
-    val jamendoClientId: String = "",
     val recentSearches: List<String> = emptyList()
 )
 
@@ -116,7 +115,6 @@ class PreferencesRepository(private val context: Context) {
         val RADAR_RELEASES = booleanPreferencesKey("radar_releases")
         val RADAR_PUSH = booleanPreferencesKey("radar_device_notifications")
         val RADAR_REGION = stringPreferencesKey("radar_region")
-        val JAMENDO_CLIENT_ID = stringPreferencesKey("jamendo_client_id")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
     }
 
@@ -166,7 +164,6 @@ class PreferencesRepository(private val context: Context) {
             radarReleaseAlerts = p[Keys.RADAR_RELEASES] ?: true,
             radarDeviceNotifications = p[Keys.RADAR_PUSH] ?: false,
             radarRegion = p[Keys.RADAR_REGION] ?: "US",
-            jamendoClientId = p[Keys.JAMENDO_CLIENT_ID] ?: "",
             recentSearches = (p[Keys.RECENT_SEARCHES] ?: "")
                 .split("||")
                 .filter { it.isNotBlank() }
@@ -230,11 +227,6 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setRadarDeviceNotifications(enabled: Boolean) = update { it[Keys.RADAR_PUSH] = enabled }
     suspend fun setRadarRegion(region: String) = update { it[Keys.RADAR_REGION] = region }
 
-    suspend fun setJamendoClientId(id: String) = update {
-        val trimmed = id.trim()
-        if (trimmed.isBlank()) it.remove(Keys.JAMENDO_CLIENT_ID)
-        else it[Keys.JAMENDO_CLIENT_ID] = trimmed
-    }
 
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim()
