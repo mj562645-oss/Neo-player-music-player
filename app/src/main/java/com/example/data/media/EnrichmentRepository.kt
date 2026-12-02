@@ -276,6 +276,9 @@ class EnrichmentRepository(
         /** Minimum confidence before a candidate may change a file's identity at all. */
         const val MIN_TRUST_SCORE = 62
 
+        /** Folder that holds artwork the user imported from the gallery (never overwritten). */
+        const val CUSTOM_ARTWORK_DIR = "custom_artwork"
+
         /**
          * Decides whether a catalogue hit is trustworthy enough to rewrite a song's identity.
          *
@@ -689,7 +692,14 @@ class EnrichmentRepository(
 
         if (bestCandidate == null && lrcMatch == null) return@withContext null
 
-        val downloadedArtUri = bestCandidate?.artworkUrl?.let { downloadImageToCache(track.id, it) }
+        // A cover the user imported by hand always wins over whatever the catalogues offer.
+        val userPinned = !track.artworkUri.isNullOrBlank() &&
+            track.artworkUri.contains(CUSTOM_ARTWORK_DIR)
+        val downloadedArtUri = if (userPinned) {
+            track.artworkUri
+        } else {
+            bestCandidate?.artworkUrl?.let { downloadImageToCache(track.id, it) }
+        }
         val artistChanged = bestCandidate != null &&
             !bestCandidate.artist.equals(track.artist, ignoreCase = true)
         val artistVerified = bestCandidate != null &&
@@ -1309,6 +1319,8 @@ class EnrichmentRepository(
     private suspend fun ensureSingleArtistPortrait(artistName: String) {
         if (artistName.isBlank() || artistName.equals("Unknown Artist", ignoreCase = true)) return
         val existing = artistDao.getArtistByName(artistName)
+        // Never overwrite a portrait the user picked themselves.
+        if (existing?.artworkUri?.contains(CUSTOM_ARTWORK_DIR) == true) return
         if (existing?.artworkUri?.contains("artist_photos") == true) return
         val dzArtist = runCatching {
             deezer.searchArtists(query = artistName, limit = 2).data.firstOrNull()
