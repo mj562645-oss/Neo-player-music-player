@@ -265,6 +265,31 @@ class EnrichmentRepository(
         fun isTrustedMatch(candidate: SongMatchCandidate): Boolean =
             candidate.titleMatches && candidate.matchScore >= MIN_TRUST_SCORE
 
+        /**
+         * Deezer does not return a genre on track search, so derive the best available label from the
+         * release name and title. This is deliberately conservative — an honest bucket beats a guess.
+         */
+        fun inferGenreFromRelease(title: String, album: String): String {
+            val probe = "${title.lowercase(Locale.ROOT)} ${album.lowercase(Locale.ROOT)}"
+            return when {
+                Regex("\\b(gospel|worship|praise|hymn)\\b").containsMatchIn(probe) -> "Gospel"
+                Regex("\\b(soul|rnb|r&b|neo soul)\\b").containsMatchIn(probe) -> "R&B/Soul"
+                Regex("\\b(hip[- ]hop|rap|trap|drill)\\b").containsMatchIn(probe) -> "Hip-Hop/Rap"
+                Regex("\\b(amapiano|afrobeats|afrobeat|highlife|kwaito)\\b").containsMatchIn(probe) -> "Afrobeats"
+                Regex("\\b(reggae|dancehall|ska)\\b").containsMatchIn(probe) -> "Reggae"
+                Regex("\\b(house|techno|trance|edm|electronica|dubstep|drum & bass)\\b").containsMatchIn(probe) -> "Dance/Electronic"
+                Regex("\\b(jazz|bebop|swing)\\b").containsMatchIn(probe) -> "Jazz"
+                Regex("\\b(classical|symphony|concerto|sonata|orchestra)\\b").containsMatchIn(probe) -> "Classical"
+                Regex("\\b(rock|metal|punk|grunge|indie)\\b").containsMatchIn(probe) -> "Rock"
+                Regex("\\b(country|bluegrass|folk)\\b").containsMatchIn(probe) -> "Country/Folk"
+                Regex("\\b(lofi|lo-fi|chill|ambient)\\b").containsMatchIn(probe) -> "Chill/Lo-Fi"
+                Regex("\\b(remix|remastered|sped up|slowed)\\b").containsMatchIn(probe) -> "Electronic"
+                Regex("\\b(live|acoustic|unplugged)\\b").containsMatchIn(probe) -> "Live/Acoustic"
+                Regex("\\b(carol|christmas|xmas)\\b").containsMatchIn(probe) -> "Holiday"
+                else -> "Pop"
+            }
+        }
+
         /** Words that carry no identity in a song title and must be ignored when comparing. */
         private val TITLE_NOISE = setOf(
             "the", "a", "an", "and", "of", "feat", "ft", "featuring", "with", "remix", "remaster",
@@ -454,31 +479,6 @@ class EnrichmentRepository(
                     .thenByDescending { it.titleMatches }
                     .thenBy { it.durationDeltaSec }
             )
-    }
-
-    /**
-     * Deezer does not return a genre on track search, so derive the best available label from the
-     * release name and title. This is deliberately conservative — an honest bucket beats a guess.
-     */
-    fun inferGenreFromRelease(title: String, album: String): String {
-        val probe = "${title.lowercase(Locale.ROOT)} ${album.lowercase(Locale.ROOT)}"
-        return when {
-            Regex("\\b(gospel|worship|praise|hymn)\\b").containsMatchIn(probe) -> "Gospel"
-            Regex("\\b(soul|rnb|r&b|neo soul)\\b").containsMatchIn(probe) -> "R&B/Soul"
-            Regex("\\b(hip[- ]hop|rap|trap|drill)\\b").containsMatchIn(probe) -> "Hip-Hop/Rap"
-            Regex("\\b(amapiano|afrobeats|afrobeat|highlife|kwaito)\\b").containsMatchIn(probe) -> "Afrobeats"
-            Regex("\\b(reggae|dancehall|ska)\\b").containsMatchIn(probe) -> "Reggae"
-            Regex("\\b(house|techno|trance|edm|electronica|dubstep|drum & bass)\\b").containsMatchIn(probe) -> "Dance/Electronic"
-            Regex("\\b(jazz|bebop|swing)\\b").containsMatchIn(probe) -> "Jazz"
-            Regex("\\b(classical|symphony|concerto|sonata|orchestra)\\b").containsMatchIn(probe) -> "Classical"
-            Regex("\\b(rock|metal|punk|grunge|indie)\\b").containsMatchIn(probe) -> "Rock"
-            Regex("\\b(country|bluegrass|folk)\\b").containsMatchIn(probe) -> "Country/Folk"
-            Regex("\\b(lofi|lo-fi|chill|ambient)\\b").containsMatchIn(probe) -> "Chill/Lo-Fi"
-            Regex("\\b(remix|remastered|sped up|slowed)\\b").containsMatchIn(probe) -> "Electronic"
-            Regex("\\b(live|acoustic|unplugged)\\b").containsMatchIn(probe) -> "Live/Acoustic"
-            Regex("\\b(carol|christmas|xmas)\\b").containsMatchIn(probe) -> "Holiday"
-            else -> "Pop"
-        }
     }
 
     private fun buildSmartDefaultQuery(track: TrackEntity): String {
