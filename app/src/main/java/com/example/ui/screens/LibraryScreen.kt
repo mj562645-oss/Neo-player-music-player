@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -700,12 +699,11 @@ fun LibraryScreen(
                         val letterAnchors = remember(filteredSongs) {
                             buildLetterAnchors(filteredSongs)
                         }
-                        // Letter of the first visible row, shown in the list's sticky header.
-                        val currentLetter by remember(songsListState) {
+                        // Letter of the first visible row, so the rail can highlight where you are.
+                        val currentLetter by remember(songsListState, filteredSongs) {
                             derivedStateOf {
                                 val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
-                                filteredSongs.getOrNull((first - 1).coerceAtLeast(0))
-                                    ?.let { letterOf(it) } ?: ""
+                                filteredSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
                             }
                         }
                         Box(
@@ -721,29 +719,6 @@ fun LibraryScreen(
                                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 186.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                // A sticky header per letter makes the fast-scroll rail feel precise:
-                                // you land exactly on the letter you tapped.
-                                stickyHeader(key = "anchor_letter") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = currentLetter.uppercase(),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "${filteredSongs.size} songs",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
                                 itemsIndexed(filteredSongs, key = { _, t -> t.id }) { idx, track ->
                                     TrackListRow(
                                         track = track,
@@ -991,6 +966,7 @@ internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String
 fun AlphabetIndexRail(
     anchors: Map<String, Int>,
     modifier: Modifier = Modifier,
+    highlight: String? = null,
     onLetterSelected: (Int) -> Unit
 ) {
     val neo = LocalNeoTheme.current
@@ -1039,7 +1015,7 @@ fun AlphabetIndexRail(
             verticalArrangement = Arrangement.Center
         ) {
             letters.forEach { letter ->
-                val isActive = letter == activeLetter
+                val isActive = letter == activeLetter || (activeLetter == null && letter.equals(highlight, true))
                 Box(
                     modifier = Modifier
                         .size(17.dp)
