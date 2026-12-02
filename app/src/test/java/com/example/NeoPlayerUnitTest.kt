@@ -524,6 +524,32 @@ class NeoPlayerUnitTest {
     // ---- Deezer-sourced metadata ---------------------------------------------------------
 
     @Test
+    fun `a deezer row hands the full song to deezer, never a ripped file`() {
+        val preview = com.example.data.media.OnlineTrack(
+            id = "deezer:3135556",
+            providerId = "deezer",
+            providerName = "Deezer",
+            title = "Harder, Better, Faster, Stronger",
+            artist = "Daft Punk",
+            permalink = "https://www.deezer.com/track/3135556",
+            cacheKey = "deezer:3135556",
+            isPreview = true
+        )
+        assertEquals("https://www.deezer.com/track/3135556", OnlineMusicRepository.deezerPageUrl(preview))
+
+        // A row without a permalink still resolves through its Deezer id.
+        val noPermalink = preview.copy(permalink = "")
+        assertEquals("https://www.deezer.com/track/3135556", OnlineMusicRepository.deezerPageUrl(noPermalink))
+
+        // No id and no permalink means no link at all, rather than a dead one.
+        assertEquals("", OnlineMusicRepository.deezerPageUrl(preview.copy(permalink = "", cacheKey = "")))
+
+        // Anything that is not Deezer never produces a Deezer link.
+        val other = preview.copy(providerId = "jamendo", permalink = "", cacheKey = "")
+        assertEquals("", OnlineMusicRepository.deezerPageUrl(other))
+    }
+
+    @Test
     fun `song description reads as one short honest line`() {
         val full = com.example.data.media.SongDescription(
             album = "Moral Instruction",

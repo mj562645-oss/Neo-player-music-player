@@ -364,6 +364,20 @@ class OnlineMusicRepository(
     )
 
     companion object {
+        /**
+         * The canonical Deezer page for this row, or "" when the row is not a Deezer track.
+         *
+         * This is the honest answer to "I want the whole song": Deezer only lets a third-party app
+         * stream its 30-second preview, so the app hands the listener to Deezer itself for the
+         * full, licensed track instead of ripping the audio out of Deezer's CDN.
+         */
+        fun deezerPageUrl(item: OnlineTrack): String {
+            if (!item.providerId.equals("deezer", ignoreCase = true)) return ""
+            item.permalink.takeIf { it.startsWith("https://") }?.let { return it }
+            val trackId = item.cacheKey.substringAfter(':', "").toLongOrNull() ?: return ""
+            return "https://www.deezer.com/track/$trackId"
+        }
+
         /** "Artist - Title (Official Video)" -> "Title". */
         fun cleanTitle(raw: String): String = raw
             .replace(Regex("""\s*[\(\[](?:official|lyrics?|audio|video|hd|4k|visuali[sz]er).*?[\)\]]""", RegexOption.IGNORE_CASE), "")

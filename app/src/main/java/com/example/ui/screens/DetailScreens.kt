@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
@@ -84,6 +85,7 @@ import com.example.data.media.OnlineMusicRepository
 import com.example.data.media.OnlineTrack
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
+import com.example.ui.components.rememberTrackLinkOpener
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
@@ -984,6 +986,10 @@ fun OnlineTrackActionRow(
     val isDownloading = activeStatus != null && activeStatus.isActive
     val downloadFailed = activeStatus == DownloadStatus.FAILED && !isDone
     val playable = item.canPlay || alreadyInLocalLibrary
+    val deezerUrl = remember(item.id, item.permalink, item.cacheKey) {
+        OnlineMusicRepository.deezerPageUrl(item)
+    }
+    val opener = rememberTrackLinkOpener()
 
     Row(
         modifier = Modifier
@@ -1017,6 +1023,7 @@ fun OnlineTrackActionRow(
                     append(item.artist)
                     if (item.durationMs > 0L) append(" · ${OnlineMusicRepository.formatDuration(item.durationMs)}")
                     append(" · ${item.displaySource}")
+                    if (deezerUrl.isNotBlank() && !isDone) append(" · full song on Deezer ↗")
                 }
             }
             Text(
@@ -1103,9 +1110,20 @@ fun OnlineTrackActionRow(
                     )
                 }
             }
+            deezerUrl.isNotBlank() -> {
+                // The licence forbids saving Deezer audio, so the row offers the licensed route
+                // to the whole song: the track page in the Deezer app or deezer.com.
+                IconButton(onClick = { opener.open(deezerUrl) }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Filled.OpenInNew,
+                        contentDescription = "Open the full track in Deezer",
+                        tint = neo.activeAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             else -> {
-                // No download button at all when the licence forbids it — the row is honest
-                // instead of offering an action that would be refused.
+                // Nothing to play or open: say so rather than offer a button that would be refused.
                 Icon(
                     Icons.Filled.Lock,
                     contentDescription = "Not downloadable",
