@@ -26,8 +26,8 @@ import okhttp3.Response
  * - routes `http(s)://` audio through [NeoOkHttpStreamDataSource], which streams the licensed
  *   catalogue media servers with a normal browser User-Agent, ranges, and identity encoding.
  *
- * All remote audio here comes from providers that permit third-party playback (Deezer previews,
- * Jamendo / Openverse Creative-Commons tracks). No stream extraction of any kind happens here.
+ * All remote audio here is Deezer's own permitted 30-second preview. No stream extraction of any
+ * kind happens here.
  */
 @OptIn(UnstableApi::class)
 class NeoHybridDataSourceFactory(
@@ -125,8 +125,7 @@ private class NeoOkHttpStreamDataSource(
         currentDataSpec = dataSpec
         val urlStr = dataSpec.uri.toString()
         currentUri = dataSpec.uri
-        // Catalogue media servers (Deezer/Akamai, Jamendo, Openverse) are plain HTTP servers that
-        // expect an ordinary browser client.
+        // Deezer's CDN endpoints are plain HTTP servers that expect an ordinary browser client.
         resolvedUserAgent = OpenCatalogRepository.UA_DESKTOP
         currentPosition = dataSpec.position
 

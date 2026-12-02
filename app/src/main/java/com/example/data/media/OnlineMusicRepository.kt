@@ -67,10 +67,10 @@ data class OnlineTrack(
  * Discovery + playback over **licensed** catalogues only.
  *
  * There is deliberately no YouTube (or other) stream extraction in here:
- *  - search results come from Deezer,
- *  - playable audio is either a provider's own permitted preview (Deezer) or a
- *    Creative-Commons track whose licence explicitly allows streaming (Jamendo/Openverse),
- *  - downloads are only offered where the licence permits saving a copy,
+ *  - search, artwork, artist portraits, discography and lyrics matching all come from Deezer,
+ *  - playable audio is Deezer's own permitted 30-second preview — Deezer never authorises saving
+ *    a copy, so this repository never offers a download,
+ *  - downloads are only ever of the user's own files,
  *  - a pasted YouTube/streaming link is used for *metadata only* (public oEmbed), then resolved
  *    to a licensed catalogue entry.
  */

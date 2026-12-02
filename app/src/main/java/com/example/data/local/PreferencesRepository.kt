@@ -65,10 +65,6 @@ data class UserPreferences(
     val radarReleaseAlerts: Boolean = true,
     val radarDeviceNotifications: Boolean = false,
     val radarRegion: String = "US",
-    /**
-     * Optional free Jamendo client id. Jamendo is one of the catalogues that actually authorises
-     * downloads, so a user-supplied key unlocks a much larger legal download library.
-     */
     val recentSearches: List<String> = emptyList()
 )
 

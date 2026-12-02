@@ -146,7 +146,7 @@ object NeoSonicCurator {
     /**
      * Multi-source track classifier combining:
      * 1. Lyrics text (LRCLIB / embedded ID3 lyrics)
-     * 2. Genre / subgenre metadata (iTunes / Deezer / ID3)
+     * 2. Genre / subgenre metadata (Deezer / ID3)
      * 3. BPM / tempo & acoustic cues (Deezer track details / duration / title tags)
      * 4. Real listening time-of-day patterns from `ListeningHistoryEntity`
      */
@@ -202,7 +202,7 @@ object NeoSonicCurator {
             scores[NeoVibeProfile.CHILL_UNWIND] = (scores[NeoVibeProfile.CHILL_UNWIND] ?: 0) + 5
         }
 
-        // Genre intelligence (iTunes / Deezer / ID3)
+        // Genre intelligence (Deezer / ID3)
         when {
             genreText.contains("hip-hop") || genreText.contains("rap") || genreText.contains("trap") || genreText.contains("drill") -> {
                 scores[NeoVibeProfile.WORKOUT_HYPE] = (scores[NeoVibeProfile.WORKOUT_HYPE] ?: 0) + 5
