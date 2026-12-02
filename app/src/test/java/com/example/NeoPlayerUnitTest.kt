@@ -566,8 +566,9 @@ class NeoPlayerUnitTest {
             track("banana")
         )
         val anchors = buildLetterAnchors(tracks)
-        assertEquals("A,#,B,Z", anchors.keys.joinToString(","))
-        // "apple pie" does not create a second A anchor.
+        // A→Z first, "#" (anything that is not a letter) always last.
+        assertEquals("A,B,Z,#", anchors.keys.joinToString(","))
+        // "apple pie" does not create a second A anchor; A keeps the index of its first row.
         assertEquals(2, anchors["A"])
     }
 
