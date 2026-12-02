@@ -377,21 +377,26 @@ fun MainAppShell(
     }
 
     /**
-     * The floating dock belongs to the main music surfaces only. Settings, the Personalization
-     * Studio, Search, Downloads, Stats and every detail page get the full screen instead of a
-     * footer floating over their content (their lists also stop reserving 186dp for it).
+     * Route-aware dock visibility.
+     *
+     * The dock is a main-tab footer, so it is shown by *default* and hidden on every screen that
+     * was launched from the drawer or a row: Settings, the Personalization Studio, Search,
+     * Downloads, Stats and all detail pages. Working from a hidden list rather than an allow list
+     * means a new tab cannot silently lose its footer.
      */
-    val showFloatingDock = listOf(
-        "HomeRoute",
-        "SongsRoute",
-        "AlbumsRoute",
-        "ArtistsRoute",
-        "PlaylistsRoute",
-        "FavouritesRoute",
-        "RecentRoute",
-        "DiscoverRoute"
-    ).any { currentRouteName.contains(it) } ||
-        (currentRouteName.isBlank() && pagerState.currentPage == 0)
+    val hideFloatingDock = listOf(
+        "SettingsRoute",
+        "PersonalizationRoute",
+        "StatsRoute",
+        "DownloadsRoute",
+        "SearchRoute",
+        "AlbumDetailRoute",
+        "ArtistDetailRoute",
+        "PlaylistDetailRoute"
+    ).any { currentRouteName.contains(it) }
+
+    val showFloatingDock = !hideFloatingDock &&
+        (currentRouteName.isNotBlank() || pagerState.currentPage == 0)
 
     fun navigateToDockTab(tab: DockTab) {
         if (tab == DockTab.SIDE) {
