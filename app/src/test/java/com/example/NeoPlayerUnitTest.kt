@@ -583,6 +583,30 @@ class NeoPlayerUnitTest {
         assertEquals("African Giant", merged.album)
     }
 
+    // ---- small-screen scaling ------------------------------------------------------------
+
+    @Test
+    fun `screen metrics shrink gutters and type only where they must`() {
+        val normal = com.example.ui.theme.ScreenMetrics(widthDp = 412, heightDp = 892)
+        assertEquals("a modern phone must not be treated as cramped", 1f, normal.factor)
+        assertFalse(normal.compactWidth)
+        assertFalse(normal.compactHeight)
+        assertEquals(16f, normal.gutter.value)
+        assertEquals(32f, normal.screenBottomPadding.value)
+
+        val small = com.example.ui.theme.ScreenMetrics(widthDp = 320, heightDp = 480, factor = 0.90f)
+        assertTrue(small.compactWidth)
+        assertTrue(small.veryCompactWidth)
+        assertTrue(small.compactHeight)
+        assertTrue(small.veryCompactHeight)
+        assertEquals(8f, small.gutter.value)
+        assertEquals(20f, small.screenBottomPadding.value)
+
+        // Type never shrinks so far that it stops being readable.
+        val shrunk = small.sp(14f)
+        assertTrue("body text stays legible", shrunk.value >= 12f)
+    }
+
     // ---- 10-band equaliser --------------------------------------------------------------
 
     @Test

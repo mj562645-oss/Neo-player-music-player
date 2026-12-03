@@ -316,7 +316,12 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            // The title takes the slack and ellipsises; the button is never squeezed
+                            // to nothing, which is what used to happen on a 320dp phone.
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     NeoStudioIcons.SlidersHorizontal,
                                     contentDescription = null,
@@ -326,14 +331,26 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "Playback, Bluetooth & Audio",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(6.dp))
                             LiquidGlassButton(
                                 onClick = onOpenEqualizer,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                contentPadding = PaddingValues(
+                                    horizontal = if (compactWidth) 9.dp else 12.dp,
+                                    vertical = 7.dp
+                                ),
+                                modifier = Modifier.testTag("open_equalizer_button")
                             ) {
-                                Text("Studio EQ & FX", fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = if (compactWidth) "EQ" else "Studio EQ & FX",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
                             }
                         }
 
