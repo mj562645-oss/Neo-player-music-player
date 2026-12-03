@@ -60,7 +60,8 @@ class NeoPlayerUnitTest {
 
     @Test
     fun `presets and palettes resolve cleanly`() {
-        assertEquals(5, EqPresets.all.size)
+        assertEquals(20, EqPresets.all.size)
+        assertEquals("Bass Boost", EqPresets.byName("bass boost").name)
         assertEquals(NeoPalettes.CrimsonGlass, NeoPalettes.resolve("crimson", 0L, 0L))
         val custom = NeoPalettes.resolve("custom", 0xFF0A84FF, 0xFF30D158)
         assertEquals("custom", custom.id)
