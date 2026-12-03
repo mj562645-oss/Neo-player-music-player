@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -134,6 +135,35 @@ fun LyricsSheet(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
+
+    // ---- Small-screen layout -------------------------------------------------------------
+    // The lyrics view is the most text-dense surface in the app, so it gets its own explicit
+    // measurements instead of fixed 24sp lines: a 320dp-wide / 480dp-tall phone has to show the
+    // header, the toolbar, several lyric lines and the transport without any of them being clipped.
+    val metrics = LocalScreenMetrics.current
+    val compactWidth = metrics.compactWidth
+    val veryCompactWidth = metrics.veryCompactWidth
+    val compactHeight = metrics.compactHeight
+    val veryCompactHeight = metrics.veryCompactHeight
+    // Vertical breathing room compresses much harder than type does: margins can go, words cannot.
+    val spaceScale = when {
+        veryCompactHeight -> 0.50f
+        compactHeight -> 0.70f
+        compactWidth -> 0.85f
+        else -> 1f
+    }
+    fun vspace(base: androidx.compose.ui.unit.Dp) =
+        (base.value * spaceScale).dp.coerceAtLeast(2.dp)
+
+    // The sung line is the headline; everything else steps down proportionally.
+    val activeLyricSp = (if (compactWidth) 20f else 26f) * metrics.factor
+    val inactiveLyricSp = (if (compactWidth) 15f else 18f) * metrics.factor
+    val lyricGap = if (compactHeight) 9.dp else 16.dp
+    val headerArtSize = if (veryCompactWidth) 34.dp else 42.dp
+    val transportButton = if (compactHeight) 34.dp else 38.dp
+    val transportBigButton = if (compactHeight) 40.dp else 42.dp
+    val playButton = if (veryCompactHeight) 42.dp else if (compactHeight) 46.dp else 52.dp
+    val playIconSize = if (veryCompactHeight) 21.dp else if (compactHeight) 24.dp else 26.dp
 
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember(track?.id) {
@@ -229,12 +259,15 @@ fun LyricsSheet(
                 )
 
                 Text(
-                    text = "Synchronized Lyrics",
+                    text = if (compactHeight) "Lyrics" else "Synchronized Lyrics",
                     style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 13.5.sp,
+                        fontSize = if (compactWidth) 12.5.sp else 13.5.sp,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f)
+                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
 
                 GlassCircleIconButton(
@@ -259,16 +292,19 @@ fun LyricsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(shape = RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(
+                            horizontal = if (compactWidth) 9.dp else 12.dp,
+                            vertical = if (compactHeight) 7.dp else 9.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NeoAlbumArtwork(
                         artworkUri = track?.artworkUri,
                         seed = "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier.size(headerArtSize),
                         cornerRadius = 10.dp
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(if (compactWidth) 8.dp else 12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track?.title ?: "No Track Selected",
@@ -278,22 +314,37 @@ fun LyricsSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (track != null) "${track.artist} · ${track.album}" else "Play a song to view synced lyrics",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = if (track != null) {
+                                // Album is the first thing to go when the pill gets narrow.
+                                if (veryCompactWidth || track.album.isBlank()) {
+                                    track.artist
+                                } else {
+                                    "${track.artist} · ${track.album}"
+                                }
+                            } else {
+                                "Play a song to view synced lyrics"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = if (compactWidth) 11.sp else 12.sp
+                            ),
                             color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    GlassCircleIconButton(
-                        icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = "Like Song",
-                        tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
-                        size = 34.dp,
-                        iconSize = 16.dp,
-                        onClick = onToggleLike
-                    )
+                    // On a narrow pill the like heart is redundant with the transport row's
+                    // actions, so the title/artist gets that space instead.
+                    if (!veryCompactWidth) {
+                        Spacer(Modifier.width(6.dp))
+                        GlassCircleIconButton(
+                            icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Like Song",
+                            tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+                            size = 34.dp,
+                            iconSize = 16.dp,
+                            onClick = onToggleLike
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
                     GlassCircleIconButton(
                         icon = Icons.Filled.Close,
@@ -337,6 +388,7 @@ fun LyricsSheet(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LyricsToolbarPill(
+                                compact = compactWidth,
                                 icon = Icons.Filled.CloudDownload,
                                 label = "Refresh",
                                 active = isFetching && !showSearch,
@@ -347,6 +399,7 @@ fun LyricsSheet(
                                 }
                             )
                             LyricsToolbarPill(
+                                compact = compactWidth,
                                 icon = Icons.Filled.Search,
                                 label = "Matches",
                                 active = showSearch,
@@ -359,12 +412,14 @@ fun LyricsSheet(
                                 }
                             )
                             LyricsToolbarPill(
+                                compact = compactWidth,
                                 icon = NeoStudioIcons.UploadArrow,
                                 label = "Import",
                                 active = false,
                                 onClick = { lrcImportLauncher.launch(arrayOf("*/*")) }
                             )
                             LyricsToolbarPill(
+                                compact = compactWidth,
                                 icon = Icons.Filled.Edit,
                                 label = "Edit",
                                 active = showEditor,
@@ -374,6 +429,7 @@ fun LyricsSheet(
                                 }
                             )
                             LyricsToolbarPill(
+                                compact = compactWidth,
                                 icon = Icons.Filled.Refresh,
                                 label = "From File",
                                 active = isReadingFile,
@@ -484,8 +540,10 @@ fun LyricsSheet(
                         parsedLines.isNotEmpty() -> {
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(vertical = 32.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                // Half the padding on a short screen means more sung lines visible;
+                                // the top slice is what keeps the active line roughly centred.
+                                contentPadding = PaddingValues(vertical = vspace(32.dp)),
+                                verticalArrangement = Arrangement.spacedBy(lyricGap),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -528,19 +586,20 @@ fun LyricsSheet(
                                             text = line.text.ifBlank { "♪" },
                                             style = if (isActive) {
                                                 MaterialTheme.typography.headlineMedium.copy(
-                                                    fontSize = 24.sp,
-                                                    lineHeight = 31.sp,
+                                                    fontSize = activeLyricSp.sp,
+                                                    // 1.28x the font size keeps descenders clear at every scale.
+                                                    lineHeight = (activeLyricSp * 1.28f).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.autoInk,
                                                     shadow = Shadow(
                                                         color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.36f),
-                                                        blurRadius = 18f
+                                                        blurRadius = if (compactHeight) 12f else 18f
                                                     )
                                                 )
                                             } else {
                                                 MaterialTheme.typography.titleMedium.copy(
-                                                    fontSize = 17.5.sp,
-                                                    lineHeight = 24.sp,
+                                                    fontSize = inactiveLyricSp.sp,
+                                                    lineHeight = (inactiveLyricSp * 1.34f).sp,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.autoInk.copy(alpha = lineAlpha)
                                                 )
@@ -548,7 +607,9 @@ fun LyricsSheet(
                                             modifier = Modifier.weight(1f)
                                         )
 
-                                        if (isActive) {
+                                        // The elapsed-time marker is a nicety: on a narrow screen the
+                                        // line itself gets that width.
+                                        if (isActive && !compactWidth) {
                                             Spacer(Modifier.width(12.dp))
                                             Text(
                                                 text = LrcParser.formatTimestamp(line.timeMs),
@@ -569,8 +630,8 @@ fun LyricsSheet(
                                     Text(
                                         text = lyrics?.plainLyrics.orEmpty(),
                                         style = MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = 18.sp,
-                                            lineHeight = 30.sp,
+                                            fontSize = ((if (compactWidth) 15.5f else 18f) * metrics.factor).sp,
+                                            lineHeight = ((if (compactWidth) 25f else 30f) * metrics.factor).sp,
                                             color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f)
                                         )
                                     )
@@ -623,7 +684,10 @@ fun LyricsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(shape = RoundedCornerShape(22.dp))
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .padding(
+                            horizontal = if (compactWidth) 10.dp else 18.dp,
+                            vertical = if (compactHeight) 8.dp else 12.dp
+                        )
                 ) {
                     FluidTrackSlider(
                         value = currentFraction,
@@ -661,14 +725,14 @@ fun LyricsSheet(
                         )
                     }
 
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(vspace(6.dp)))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(transportButton)) {
                             Icon(
                                 NeoStudioIcons.SlidersHorizontal,
                                 contentDescription = "Equalizer",
@@ -677,7 +741,7 @@ fun LyricsSheet(
                             )
                         }
 
-                        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(transportButton)) {
                             Icon(
                                 Icons.Filled.Shuffle,
                                 contentDescription = "Shuffle",
@@ -686,43 +750,44 @@ fun LyricsSheet(
                             )
                         }
 
-                        IconButton(onClick = onPrevious, modifier = Modifier.size(42.dp)) {
+                        IconButton(onClick = onPrevious, modifier = Modifier.size(transportBigButton)) {
                             Icon(
                                 Icons.Filled.SkipPrevious,
                                 contentDescription = "Previous",
                                 tint = MaterialTheme.colorScheme.autoInk,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(playButton)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.autoInk)
-                                .clickable(onClick = onTogglePlayPause),
+                                .clickable(onClick = onTogglePlayPause)
+                                .testTag("lyrics_play_pause_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
                                 tint = Color(0xFF0A0C12),
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(playIconSize)
                             )
                         }
 
-                        IconButton(onClick = onNext, modifier = Modifier.size(42.dp)) {
+                        IconButton(onClick = onNext, modifier = Modifier.size(transportBigButton)) {
                             Icon(
                                 Icons.Filled.SkipNext,
                                 contentDescription = "Next",
                                 tint = MaterialTheme.colorScheme.autoInk,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(transportButton)
                                 .clip(CircleShape)
                                 .background(
                                     if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
@@ -739,7 +804,7 @@ fun LyricsSheet(
                             )
                         }
 
-                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(transportButton)) {
                             Icon(
                                 Icons.AutoMirrored.Filled.QueueMusic,
                                 contentDescription = "Queue",
@@ -759,7 +824,8 @@ private fun LyricsToolbarPill(
     icon: ImageVector,
     label: String,
     active: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    compact: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
     Row(
@@ -772,21 +838,27 @@ private fun LyricsToolbarPill(
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 7.dp else 6.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(if (compact) 15.dp else 13.dp)
         )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
-        )
+        // Icon-only on a narrow phone: five labelled pills simply do not fit beside a status line.
+        if (!compact) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
+            )
+        }
     }
 }
