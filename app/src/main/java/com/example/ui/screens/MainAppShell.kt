@@ -1193,7 +1193,10 @@ fun MainAppShell(
                         onUpdateBand = playerViewModel::updateEqualizerBand,
                         onUpdateLoudnessGain = playerViewModel::setLoudnessGain,
                         onSelectSpeed = playerViewModel::setPlaybackSpeed,
-                        onSelectSleepTimer = playerViewModel::setSleepTimer
+                        onSelectSleepTimer = playerViewModel::setSleepTimer,
+                        onResetEqualizer = playerViewModel::resetEqualizer,
+                        onSetBassBoost = playerViewModel::setBassBoost,
+                        onSetVolumeNormalization = playerViewModel::setVolumeNormalization
                     )
                 }
 

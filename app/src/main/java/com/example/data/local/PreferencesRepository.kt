@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.playback.EqBands
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
@@ -57,7 +58,8 @@ data class UserPreferences(
     val lastPositionMs: Long = 0L,
     val equalizerEnabled: Boolean = false,
     val equalizerPreset: String = "Flat",
-    val bandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
+    /** Ten bands, index 0 = 31 Hz … index 9 = 16 kHz, in millibels. Always exactly ten. */
+    val bandLevels: List<Int> = EqBands.flat(),
     val bassBoostLevel: Int = 0,
     val loudnessGainMb: Int = 0,
     val autoEnrichOnImport: Boolean = false,
@@ -149,10 +151,13 @@ class PreferencesRepository(private val context: Context) {
             lastPositionMs = p[Keys.LAST_POSITION_MS] ?: 0L,
             equalizerEnabled = p[Keys.EQ_ENABLED] ?: false,
             equalizerPreset = p[Keys.EQ_PRESET] ?: "Flat",
-            bandLevels = (p[Keys.EQ_BANDS] ?: "0,0,0,0,0")
-                .split(",")
-                .mapNotNull { it.toIntOrNull() }
-                .takeIf { it.size == 5 } ?: listOf(0, 0, 0, 0, 0),
+            // Stored curves from older releases hold five bands; EqBands.normalise stretches any
+            // size onto the ten-band grid, so an upgrade never resets (or crashes) the setting.
+            bandLevels = EqBands.normalise(
+                (p[Keys.EQ_BANDS] ?: "")
+                    .split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+            ),
             bassBoostLevel = p[Keys.BASS_BOOST] ?: 0,
             loudnessGainMb = p[Keys.LOUDNESS_GAIN] ?: 0,
             autoEnrichOnImport = p[Keys.AUTO_ENRICH] ?: false,
@@ -209,12 +214,18 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.LAST_POSITION_MS] = positionMs.coerceAtLeast(0L)
     }
 
-    suspend fun saveEqualizer(enabled: Boolean, preset: String, bands: List<Int>, bassBoost: Int, loudnessGainMb: Int) = update {
+    suspend fun saveEqualizer(
+        enabled: Boolean,
+        preset: String,
+        bands: List<Int>,
+        bassBoost: Int,
+        loudnessGainMb: Int
+    ) = update {
         it[Keys.EQ_ENABLED] = enabled
         it[Keys.EQ_PRESET] = preset
-        it[Keys.EQ_BANDS] = bands.joinToString(",")
-        it[Keys.BASS_BOOST] = bassBoost
-        it[Keys.LOUDNESS_GAIN] = loudnessGainMb
+        it[Keys.EQ_BANDS] = EqBands.normalise(bands).joinToString(",")
+        it[Keys.BASS_BOOST] = bassBoost.coerceIn(0, 1000)
+        it[Keys.LOUDNESS_GAIN] = loudnessGainMb.coerceIn(0, 1200)
     }
 
     suspend fun setAutoEnrichOnImport(enabled: Boolean) = update { it[Keys.AUTO_ENRICH] = enabled }

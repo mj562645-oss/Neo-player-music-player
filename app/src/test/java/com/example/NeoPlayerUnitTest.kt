@@ -582,6 +582,74 @@ class NeoPlayerUnitTest {
         assertEquals("African Giant", merged.album)
     }
 
+    // ---- 10-band equaliser --------------------------------------------------------------
+
+    @Test
+    fun `ten band curve rescales old five band settings instead of resetting them`() {
+        assertEquals(10, com.example.playback.EqBands.COUNT)
+        assertEquals(10, com.example.playback.EqBands.flat().size)
+
+        // A five-band "bass up" curve from the previous release must survive the upgrade.
+        val legacy = listOf(550, 350, 0, -50, 100)
+        val ten = com.example.playback.EqBands.normalise(legacy)
+        assertEquals(10, ten.size)
+        // Low end keeps its boost, the top end keeps its cut.
+        assertTrue(ten.first() >= 500)
+        assertTrue(ten.last() <= 150)
+        // Every value stays inside the legal range.
+        assertTrue(ten.all { it in com.example.playback.EqBands.MIN_MB..com.example.playback.EqBands.MAX_MB })
+
+        // Empty / garbage never produces a wrong-sized list.
+        assertEquals(10, com.example.playback.EqBands.normalise(emptyList()).size)
+        assertEquals(10, com.example.playback.EqBands.normalise(listOf(7)).size)
+    }
+
+    @Test
+    fun `ten band curve is sampled at the device's own band frequencies`() {
+        val bassBoost = listOf(1200, 900, 300, 0, 0, 0, 0, 0, 0, 0)
+        // A device DSP with five bands at 60 / 230 / 910 / 3600 / 14000 Hz — the shape must follow.
+        val hardware = listOf(60f, 230f, 910f, 3600f, 14000f)
+        val gains = com.example.playback.EqBands.hardwareGains(bassBoost, hardware)
+        assertEquals(5, gains.size)
+        assertTrue("60Hz keeps the boost", gains[0] > 700)
+        assertTrue("14kHz stays flat", gains[4] == 0)
+
+        // Below the first band and above the last, the end values are held.
+        assertEquals(1200, com.example.playback.EqBands.valueAt(bassBoost, 10f))
+        assertEquals(0, com.example.playback.EqBands.valueAt(bassBoost, 20000f))
+    }
+
+    @Test
+    fun `equaliser presets are ten bands and a hand dragged curve matches one`() {
+        assertTrue(
+            "every preset must be drawn on the ten-band grid",
+            com.example.playback.EqPresets.all.all {
+                com.example.playback.EqBands.normalise(it.bandOffsetsMb).size == 10
+            }
+        )
+        assertEquals("Flat", com.example.playback.EqPresets.all.first().name)
+        assertTrue("Flat is silent", com.example.playback.EqPresets.Flat.bandOffsetsMb.all { it == 0 })
+
+        // Dragging onto a preset's exact curve re-selects that preset rather than showing "Custom".
+        val vocal = com.example.playback.EqPresets.VocalBoost
+        assertEquals(
+            "Vocal Boost",
+            com.example.playback.EqPresets.matchingPreset(vocal.bandOffsetsMb)?.name
+        )
+        // A genuinely hand-made curve reports Custom (no preset).
+        val custom = com.example.playback.EqBands.flat().toMutableList().apply { set(0, 111) }
+        assertEquals(null, com.example.playback.EqPresets.matchingPreset(custom))
+    }
+
+    @Test
+    fun `equaliser gain text is always signed and honest`() {
+        assertEquals("+3.0 dB", com.example.playback.EqBands.formatDb(300))
+        assertEquals("-1.5 dB", com.example.playback.EqBands.formatDb(-150))
+        assertEquals("0.0 dB", com.example.playback.EqBands.formatDb(0))
+        assertEquals("+3.0", com.example.playback.EqBands.shortDb(300))
+        assertEquals("0.0", com.example.playback.EqBands.shortDb(2))
+    }
+
     @Test
     fun `genre inference gives gospel and hip hop honest buckets`() {
         assertEquals("Gospel", EnrichmentRepository.inferGenreFromRelease("Way Maker", "Gospel Praise"))

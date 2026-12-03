@@ -247,6 +247,7 @@ class PlaybackService : MediaSessionService() {
                 audioEffectsManager.updateSettings(
                     eqEnabled = prefs.equalizerEnabled,
                     bandsMb = prefs.bandLevels,
+                    bassBoost = prefs.bassBoostLevel,
                     normalizeVolume = prefs.volumeNormalization,
                     loudnessGainMb = prefs.loudnessGainMb
                 )
@@ -771,7 +772,9 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         persistCheckpointNow()
         cancelLiveAlbumArtNotification()
-        audioEffectsManager.release()
+        // Drop the DSP handles with the session, otherwise the effects leak the old curve into the
+        // next audio session.
+        runCatching { audioEffectsManager.release() }
         mediaSession?.run {
             player.release()
             release()

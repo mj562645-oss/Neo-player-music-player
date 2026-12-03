@@ -11,10 +11,13 @@ import com.example.data.local.UserPreferences
 import com.example.data.media.LrcLibResponse
 import com.example.data.media.LrcLine
 import com.example.data.media.LrcParser
+import com.example.playback.EqBands
 import com.example.playback.EqPreset
+import com.example.playback.EqPresets
 import com.example.playback.PlaybackUiState
 import com.example.playback.SleepTimerOption
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -206,58 +210,107 @@ class PlayerViewModel(
         }
     }
 
+    /**
+     * The equaliser is written through a single debounced coroutine.
+     *
+     * Dragging a band used to fire one DataStore write (and one hardware pass) per pixel, which is
+     * what made the sliders feel sticky. The UI now updates immediately from its own state and the
+     * persisted value follows at most every [EQ_WRITE_DEBOUNCE_MS].
+     */
+    private var eqWriteJob: Job? = null
+
     fun applyEqualizerPreset(preset: EqPreset) {
         val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = true,
-                preset = preset.name,
-                bands = preset.bandOffsetsMb,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
-            )
-        }
+        commitEqualizer(
+            enabled = true,
+            preset = preset.name,
+            bands = EqBands.normalise(preset.bandOffsetsMb),
+            bassBoost = p.bassBoostLevel,
+            loudnessGainMb = p.loudnessGainMb
+        )
     }
 
     fun updateEqualizerBand(index: Int, levelMb: Int) {
         val p = preferences.value
         val next = p.bandLevels.toMutableList().apply {
-            if (index in indices) set(index, levelMb)
+            if (index in indices) set(index, levelMb.coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
         }
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = true,
-                preset = "Custom",
-                bands = next,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
-            )
-        }
+        // A hand-dragged curve is "Custom" unless it lands exactly on a preset, so the chip strip
+        // keeps telling the truth while sliding.
+        val matched = EqPresets.matchingPreset(next)
+        commitEqualizer(
+            enabled = true,
+            preset = matched?.name ?: EqPresets.Custom.name,
+            bands = next,
+            bassBoost = p.bassBoostLevel,
+            loudnessGainMb = p.loudnessGainMb
+        )
     }
+
+    /** Resets the curve to flat without switching the equaliser off. */
+    fun resetEqualizer() = applyEqualizerPreset(EqPresets.Flat)
 
     fun setEqualizerEnabled(enabled: Boolean) {
         val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = enabled,
-                preset = p.equalizerPreset,
-                bands = p.bandLevels,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
-            )
-        }
+        commitEqualizer(
+            enabled = enabled,
+            preset = p.equalizerPreset,
+            bands = p.bandLevels,
+            bassBoost = p.bassBoostLevel,
+            loudnessGainMb = p.loudnessGainMb
+        )
+    }
+
+    fun setBassBoost(strength: Int) {
+        val p = preferences.value
+        commitEqualizer(
+            enabled = p.equalizerEnabled,
+            preset = p.equalizerPreset,
+            bands = p.bandLevels,
+            bassBoost = strength.coerceIn(0, 1000),
+            loudnessGainMb = p.loudnessGainMb
+        )
     }
 
     fun setLoudnessGain(gainMb: Int) {
         val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = p.equalizerEnabled,
-                preset = p.equalizerPreset,
-                bands = p.bandLevels,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = gainMb
-            )
+        commitEqualizer(
+            enabled = p.equalizerEnabled,
+            preset = p.equalizerPreset,
+            bands = p.bandLevels,
+            bassBoost = p.bassBoostLevel,
+            loudnessGainMb = gainMb.coerceIn(0, 1200)
+        )
+    }
+
+    fun setVolumeNormalization(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVolumeNormalization(enabled) }
+    }
+
+    private companion object {
+        /** Fast enough to feel instant, slow enough that a drag is one write, not eighty. */
+        const val EQ_WRITE_DEBOUNCE_MS = 90L
+    }
+
+    private fun commitEqualizer(
+        enabled: Boolean,
+        preset: String,
+        bands: List<Int>,
+        bassBoost: Int,
+        loudnessGainMb: Int
+    ) {
+        eqWriteJob?.cancel()
+        eqWriteJob = viewModelScope.launch {
+            delay(EQ_WRITE_DEBOUNCE_MS)
+            runCatching {
+                prefsRepo.saveEqualizer(
+                    enabled = enabled,
+                    preset = preset,
+                    bands = bands,
+                    bassBoost = bassBoost,
+                    loudnessGainMb = loudnessGainMb
+                )
+            }
         }
     }
 
