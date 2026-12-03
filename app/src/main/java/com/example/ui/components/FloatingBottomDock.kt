@@ -76,6 +76,7 @@ import coil.compose.AsyncImage
 import com.example.playback.PlaybackUiState
 import com.example.ui.theme.LiveEqualizerBars
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassLensBubble
@@ -113,6 +114,7 @@ fun UnifiedFloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val neo = LocalNeoTheme.current
+    val metrics = LocalScreenMetrics.current
     val track = playbackState.currentTrack
     val progress = if (playbackState.durationMs > 0L) {
         (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -132,7 +134,7 @@ fun UnifiedFloatingBottomDock(
                     )
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = if (metrics.veryCompactWidth) 8.dp else 14.dp, vertical = 6.dp)
             .windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center
     ) {
@@ -192,7 +194,9 @@ fun UnifiedFloatingBottomDock(
                         .clickable(onClick = onOpenNowPlaying)
                         .testTag("mini_player_bar")
                 ) {
-                    val showExtendedControls = maxWidth >= 500.dp
+                    // On a narrow phone the pill keeps art + title + play; every extra icon is a
+                    // few dp stolen from the song title.
+                    val showExtendedControls = maxWidth >= 500.dp && !metrics.veryCompactWidth
 
                     // Subtle live song album art wash inside the pill so it feels alive with the song
                     if (!track.artworkUri.isNullOrBlank()) {
@@ -227,17 +231,23 @@ fun UnifiedFloatingBottomDock(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 9.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(
+                                start = if (metrics.veryCompactWidth) 7.dp else 9.dp,
+                                end = if (metrics.veryCompactWidth) 8.dp else 14.dp,
+                                top = if (metrics.compactWidth) 6.dp else 8.dp,
+                                bottom = if (metrics.compactWidth) 6.dp else 8.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val artSize = if (metrics.veryCompactWidth) 40.dp else 48.dp
                         Box(
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(artSize),
                             contentAlignment = Alignment.Center
                         ) {
                             NeoAlbumArtwork(
                                 artworkUri = track.artworkUri,
                                 seed = "${track.album}-${track.artist}",
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(artSize - 4.dp),
                                 isCircular = true
                             )
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -257,7 +267,7 @@ fun UnifiedFloatingBottomDock(
                             }
                         }
 
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(if (metrics.veryCompactWidth) 8.dp else 12.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -380,9 +390,9 @@ fun UnifiedFloatingBottomDock(
                         shape = RoundedCornerShape(50),
                         elevated = true
                     )
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .padding(horizontal = if (metrics.veryCompactWidth) 6.dp else 10.dp, vertical = 7.dp)
             ) {
-                val wideLabels = maxWidth >= 540.dp
+                val wideLabels = maxWidth >= 540.dp && !metrics.compactWidth
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -425,13 +435,18 @@ fun UnifiedFloatingBottomDock(
                                 )
                             }
                         } else {
+                            val bubbleSize = when {
+                                metrics.veryCompactWidth -> 40.dp
+                                metrics.compactWidth -> 43.dp
+                                else -> 46.dp
+                            }
                             val bubbleMod = if (active) {
                                 Modifier
-                                    .size(46.dp)
+                                    .size(bubbleSize)
                                     .liquidGlassLensBubble(shape = CircleShape)
                             } else {
                                 Modifier
-                                    .size(46.dp)
+                                    .size(bubbleSize)
                                     .clip(CircleShape)
                             }
                             Box(
@@ -447,7 +462,7 @@ fun UnifiedFloatingBottomDock(
                                     imageVector = if (active) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
                                     tint = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(if (metrics.veryCompactWidth) 20.dp else 22.dp)
                                 )
                             }
                         }

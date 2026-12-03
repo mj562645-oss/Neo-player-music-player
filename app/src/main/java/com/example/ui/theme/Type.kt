@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.example.R
 
@@ -33,82 +34,89 @@ fun fontFamilyFor(preset: FontPreset): Pair<FontFamily, FontFamily> {
     }
 }
 
-fun buildNeoTypography(preset: FontPreset): Typography {
+/**
+ * Builds the type scale.
+ *
+ * [scale] shrinks every size together on a cramped screen, so headlines and body text keep their
+ * relationship instead of only one screen's hard-coded override shrinking.
+ */
+fun buildNeoTypography(preset: FontPreset, scale: Float = 1f): Typography {
     val (displayFamily, bodyFamily) = fontFamilyFor(preset)
+    fun fs(size: Float): TextUnit = (size * scale).sp
     return Typography(
         displayLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 40.sp,
-            lineHeight = 46.sp,
+            fontSize = fs(40),
+            lineHeight = fs(46),
             letterSpacing = (-0.5).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
+            fontSize = fs(30),
+            lineHeight = fs(36),
             letterSpacing = (-0.3).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 30.sp
+            fontSize = fs(24),
+            lineHeight = fs(30)
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            lineHeight = 26.sp
+            fontSize = fs(20),
+            lineHeight = fs(26)
         ),
         titleMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp
+            fontSize = fs(16),
+            lineHeight = fs(22)
         ),
         titleSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = fs(14),
+            lineHeight = fs(20)
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 22.sp
+            fontSize = fs(15),
+            lineHeight = fs(22)
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = fs(13),
+            lineHeight = fs(18)
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp
+            fontSize = fs(12),
+            lineHeight = fs(16)
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = fs(13),
+            lineHeight = fs(18)
         ),
         labelMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp
+            fontSize = fs(11),
+            lineHeight = fs(14)
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
-            lineHeight = 12.sp
+            fontSize = fs(10),
+            lineHeight = fs(12)
         )
     )
 }

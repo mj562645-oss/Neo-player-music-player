@@ -88,6 +88,7 @@ import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import com.example.ui.theme.autoInk
@@ -256,14 +257,28 @@ fun NowPlayingScreen(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                val compactHeight = maxHeight < 620.dp
-                val maxArtSize = (maxHeight * if (compactHeight) 0.36f else 0.43f).coerceIn(180.dp, 380.dp)
+                val metrics = LocalScreenMetrics.current
+                val compactHeight = metrics.compactHeight || maxHeight < 620.dp
+                val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
+                // On a 480dp-tall screen the art has to yield to the transport row, otherwise the
+                // play button is the thing that scrolls off.
+                val artFraction = when {
+                    veryCompactHeight -> 0.30f
+                    compactHeight -> 0.36f
+                    else -> 0.43f
+                }
+                val maxArtSize = (maxHeight * artFraction).coerceIn(
+                    if (metrics.compactWidth) 150.dp else 180.dp,
+                    380.dp
+                )
 
                 Column(
                     modifier = Modifier
                         .widthIn(max = 436.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(
+                            horizontal = if (metrics.compactWidth) 14.dp else 24.dp
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Hero Album Art / Spinning Vinyl

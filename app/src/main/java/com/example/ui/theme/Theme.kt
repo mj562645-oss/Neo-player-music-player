@@ -161,14 +161,17 @@ fun NeoPlayerTheme(
         remember { mutableFloatStateOf(0f) }
     }
 
+    val metrics = rememberScreenMetrics()
+
     CompositionLocalProvider(
         LocalNeoTheme provides animatedConfig,
         LocalGlassPhaserState provides phaserState,
+        LocalScreenMetrics provides metrics,
         LocalContentColor provides colorScheme.onBackground
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildNeoTypography(animatedConfig.fontPreset),
+            typography = buildNeoTypography(animatedConfig.fontPreset, metrics.factor),
             shapes = shapes
         ) {
             CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
