@@ -84,6 +84,7 @@ import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.components.TrackListRow
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
@@ -180,6 +181,8 @@ fun LibraryScreen(
         if (sortDescending) filtered.sortedWith(comparator.reversed()) else filtered.sortedWith(comparator)
     }
 
+    val metrics = LocalScreenMetrics.current
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -193,8 +196,8 @@ fun LibraryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = metrics.gutter),
+                verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 9.dp else 12.dp)
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val wideHeader = maxWidth >= 580.dp

@@ -66,6 +66,7 @@ import com.example.data.media.LrcParser
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LiveEqualizerBars
@@ -104,6 +105,8 @@ fun DiscoverScreen(
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
 
+    val metrics = LocalScreenMetrics.current
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -112,7 +115,11 @@ fun DiscoverScreen(
             modifier = Modifier
                 .widthIn(max = 920.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
+            contentPadding = PaddingValues(
+                start = metrics.gutter,
+                end = metrics.gutter,
+                bottom = if (metrics.compactHeight) 172.dp else 186.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {

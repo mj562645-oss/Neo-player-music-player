@@ -69,6 +69,7 @@ import com.example.playback.PlaybackUiState
 import com.example.ui.components.MixCollageArtwork
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.GlassmorphicPhaserHalo
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
@@ -147,6 +148,8 @@ fun HomeScreen(
         activeTrack ?: heavyRotation.firstOrNull() ?: recentTracks.firstOrNull() ?: tracks.firstOrNull()
     }
 
+    val metrics = LocalScreenMetrics.current
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -155,8 +158,12 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 980.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 206.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            // 206dp clears the floating dock; a short phone spends that on content instead.
+            contentPadding = PaddingValues(
+                top = 6.dp,
+                bottom = if (metrics.compactHeight) 190.dp else 206.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
         ) {
             // 1. Living Greeting Header + Sonic Pulse Pill + Capsule Filter Bar
             item {
