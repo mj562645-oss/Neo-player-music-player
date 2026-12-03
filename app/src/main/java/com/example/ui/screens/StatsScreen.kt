@@ -55,6 +55,7 @@ import com.example.data.local.TrackEntity
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.LiquidGlassChip
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -178,7 +179,12 @@ fun StatsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
                 .liquidGlass(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = LocalScreenMetrics.current.gutter,
+                end = LocalScreenMetrics.current.gutter,
+                top = 18.dp,
+                bottom = LocalScreenMetrics.current.screenBottomPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header

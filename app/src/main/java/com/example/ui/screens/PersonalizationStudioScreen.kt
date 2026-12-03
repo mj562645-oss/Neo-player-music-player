@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +65,7 @@ import com.example.data.local.UserPreferences
 import com.example.ui.components.FluidTrackSlider
 import com.example.ui.components.NeoFluidSwitch
 import com.example.ui.theme.ArtworkMode
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FontPreset
@@ -100,7 +100,8 @@ fun PersonalizationStudioScreen(
     val neo = LocalNeoTheme.current
     // < 380dp usable width means a small phone: tighten gutters and drop the studio subtitle so
     // the header row and the pill grids keep their breathing room.
-    val compactWidth = LocalConfiguration.current.screenWidthDp < 380
+    val metrics = LocalScreenMetrics.current
+    val compactWidth = metrics.compactWidth
     var showCustomPaletteModal by remember { mutableStateOf(false) }
     var showArtworkMenu by remember { mutableStateOf(false) }
 
@@ -121,10 +122,10 @@ fun PersonalizationStudioScreen(
                 .widthIn(max = 900.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(
-                start = if (compactWidth) 10.dp else 16.dp,
-                end = if (compactWidth) 10.dp else 16.dp,
+                start = metrics.gutter,
+                end = metrics.gutter,
                 top = 4.dp,
-                bottom = 32.dp
+                bottom = metrics.screenBottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {

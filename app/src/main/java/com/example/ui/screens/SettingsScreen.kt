@@ -52,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +61,7 @@ import com.example.data.local.UserPreferences
 import com.example.ui.components.NeoFluidSwitch
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.ThemeMode
@@ -107,7 +107,8 @@ fun SettingsScreen(
     var showRegionMenu by remember { mutableStateOf(false) }
     // Anything under ~360dp of usable width is a small phone: shrink type, icons and padding
     // instead of letting labels clip or the mode capsule overflow.
-    val compactWidth = LocalConfiguration.current.screenWidthDp < 380
+    val metrics = LocalScreenMetrics.current
+    val compactWidth = metrics.compactWidth
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -119,10 +120,10 @@ fun SettingsScreen(
                 .fillMaxSize(),
             // Small phones get tighter gutters so cards are not squeezed into ~300dp columns.
             contentPadding = PaddingValues(
-                start = if (compactWidth) 10.dp else 16.dp,
-                end = if (compactWidth) 10.dp else 16.dp,
+                start = metrics.gutter,
+                end = metrics.gutter,
                 top = 4.dp,
-                bottom = 32.dp
+                bottom = metrics.screenBottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {
@@ -742,7 +743,7 @@ private fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val compact = LocalConfiguration.current.screenWidthDp < 380
+    val compact = LocalScreenMetrics.current.compactWidth
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

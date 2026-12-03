@@ -87,6 +87,7 @@ import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.TrackListRow
 import com.example.ui.components.rememberTrackLinkOpener
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
@@ -187,7 +188,12 @@ fun CollectionDetailScreen(
             modifier = Modifier
                 .widthIn(max = 960.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = LocalScreenMetrics.current.gutter,
+                end = LocalScreenMetrics.current.gutter,
+                top = 6.dp,
+                bottom = LocalScreenMetrics.current.screenBottomPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Live playback / stream error, right where the user tapped.
@@ -269,7 +275,10 @@ fun CollectionDetailScreen(
                             NeoAlbumArtwork(
                                 artworkUri = resolvedHeroArtwork,
                                 seed = "$title-$subtitle",
-                                modifier = Modifier.size(168.dp),
+                                // On a short phone the hero art must yield to the title and actions.
+                                modifier = Modifier.size(
+                                    if (LocalScreenMetrics.current.compactWidth) 132.dp else 168.dp
+                                ),
                                 cornerRadius = 24.dp,
                                 isCircular = isCircularArtwork
                             )
@@ -756,8 +765,8 @@ fun CollectionDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = LocalScreenMetrics.current.gutter)
+                    .padding(bottom = LocalScreenMetrics.current.screenBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -768,7 +777,9 @@ fun CollectionDetailScreen(
                     NeoAlbumArtwork(
                         artworkUri = selectedDiscographyRelease.artworkUrl,
                         seed = "${selectedDiscographyRelease.title}-${selectedDiscographyRelease.artistName}",
-                        modifier = Modifier.size(82.dp),
+                        modifier = Modifier.size(
+                            if (LocalScreenMetrics.current.veryCompactWidth) 68.dp else 82.dp
+                        ),
                         cornerRadius = 16.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
