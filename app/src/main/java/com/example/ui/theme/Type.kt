@@ -42,7 +42,7 @@ fun fontFamilyFor(preset: FontPreset): Pair<FontFamily, FontFamily> {
  */
 fun buildNeoTypography(preset: FontPreset, scale: Float = 1f): Typography {
     val (displayFamily, bodyFamily) = fontFamilyFor(preset)
-    fun fs(size: Float): TextUnit = (size * scale).sp
+    fun fs(size: Number): TextUnit = (size.toFloat() * scale).sp
     return Typography(
         displayLarge = TextStyle(
             fontFamily = displayFamily,
