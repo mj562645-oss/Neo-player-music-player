@@ -42,6 +42,7 @@ import com.example.data.local.QueueTrackRow
 import com.example.data.media.LrcParser
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.autoInk
 
@@ -75,7 +76,10 @@ fun QueueSheet(
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(0.78f)
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(
+                        horizontal = LocalScreenMetrics.current.gutter,
+                        vertical = 8.dp
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.example.playback
 
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
@@ -25,14 +26,15 @@ object EqBands {
     /** One-decimal dB text, always signed, e.g. "+3.0 dB" / "-1.5 dB" / "0.0 dB". */
     fun formatDb(mb: Int): String {
         val db = mb / 100f
-        val text = if (abs(db) < 0.05f) "0.0" else String.format("%.1f", db)
+        // Locale.US on purpose: a comma decimal separator would read as a thousands group here.
+        val text = if (abs(db) < 0.05f) "0.0" else String.format(Locale.US, "%.1f", db)
         return if (db > 0.05f) "+$text dB" else "$text dB"
     }
 
     /** Short chip label: "+3.0", "-1.5", "0.0". */
     fun shortDb(mb: Int): String {
         val db = mb / 100f
-        return if (abs(db) < 0.05f) "0.0" else String.format("%+.1f", db)
+        return if (abs(db) < 0.05f) "0.0" else String.format(Locale.US, "%+.1f", db)
     }
 
     /**

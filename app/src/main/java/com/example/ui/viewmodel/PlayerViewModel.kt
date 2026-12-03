@@ -17,6 +17,7 @@ import com.example.playback.EqPresets
 import com.example.playback.PlaybackUiState
 import com.example.playback.SleepTimerOption
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -211,107 +212,142 @@ class PlayerViewModel(
     }
 
     /**
-     * The equaliser is written through a single debounced coroutine.
+     * The equaliser lives here, not in the preference snapshot.
      *
-     * Dragging a band used to fire one DataStore write (and one hardware pass) per pixel, which is
-     * what made the sliders feel sticky. The UI now updates immediately from its own state and the
-     * persisted value follows at most every [EQ_WRITE_DEBOUNCE_MS].
+     * DataStore is a flow with latency and the hardware must not be driven from a *lagged* copy of
+     * the settings: doing that made a quick bass tweak get overwritten by the previous value a
+     * moment later (the classic "my equaliser keeps snapping back" glitch). Every change below is
+     * applied to [eqState] synchronously, persisted on a throttle, and the preference flow only
+     * seeds the state (on first load, and whenever another surface writes it).
      */
-    private var eqWriteJob: Job? = null
+    private data class EqState(
+        val enabled: Boolean,
+        val preset: String,
+        val bands: List<Int>,
+        val bassBoost: Int,
+        val loudnessGainMb: Int
+    )
 
-    fun applyEqualizerPreset(preset: EqPreset) {
+    private var eqState: EqState? = null
+    private var eqWriteJob: Job? = null
+    private var eqLastWriteAt = 0L
+
+    /** The last value this view model put into DataStore, so its own echo is not treated as news. */
+    private var eqLastPersisted: EqState? = null
+
+    init {
+        viewModelScope.launch {
+            preferences.collect { p ->
+                val stored = EqState(
+                    enabled = p.equalizerEnabled,
+                    preset = p.equalizerPreset,
+                    bands = EqBands.normalise(p.bandLevels),
+                    bassBoost = p.bassBoostLevel,
+                    loudnessGainMb = p.loudnessGainMb
+                )
+                val echo = eqLastPersisted?.sameAs(stored) == true
+                when {
+                    // First read: seed from disk.
+                    eqState == null -> eqState = stored
+                    // The echo of our own write: ignore, the local value is already newer or equal.
+                    echo -> Unit
+                    // Someone else changed it (reset from another screen, a restored backup).
+                    else -> eqState = stored
+                }
+            }
+        }
+    }
+
+    private fun EqState.sameAs(other: EqState): Boolean =
+        enabled == other.enabled &&
+            preset == other.preset &&
+            EqBands.normalise(bands) == EqBands.normalise(other.bands) &&
+            bassBoost == other.bassBoost &&
+            loudnessGainMb == other.loudnessGainMb
+
+    private fun currentEq(): EqState {
+        eqState?.let { return it }
         val p = preferences.value
-        commitEqualizer(
-            enabled = true,
-            preset = preset.name,
-            bands = EqBands.normalise(preset.bandOffsetsMb),
+        return EqState(
+            enabled = p.equalizerEnabled,
+            preset = p.equalizerPreset,
+            bands = EqBands.normalise(p.bandLevels),
             bassBoost = p.bassBoostLevel,
             loudnessGainMb = p.loudnessGainMb
-        )
+        ).also { eqState = it }
+    }
+
+    fun applyEqualizerPreset(preset: EqPreset) {
+        mutateEq { it.copy(enabled = true, preset = preset.name, bands = EqBands.normalise(preset.bandOffsetsMb)) }
     }
 
     fun updateEqualizerBand(index: Int, levelMb: Int) {
-        val p = preferences.value
-        val next = p.bandLevels.toMutableList().apply {
-            if (index in indices) set(index, levelMb.coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+        mutateEq { state ->
+            val next = state.bands.toMutableList().apply {
+                if (index in indices) set(index, levelMb.coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+            }
+            // A hand-dragged curve is "Custom" unless it lands on a preset, so the chips keep telling
+            // the truth while the finger is still moving.
+            val matched = EqPresets.matchingPreset(next)
+            state.copy(enabled = true, preset = matched?.name ?: EqPresets.Custom.name, bands = next)
         }
-        // A hand-dragged curve is "Custom" unless it lands exactly on a preset, so the chip strip
-        // keeps telling the truth while sliding.
-        val matched = EqPresets.matchingPreset(next)
-        commitEqualizer(
-            enabled = true,
-            preset = matched?.name ?: EqPresets.Custom.name,
-            bands = next,
-            bassBoost = p.bassBoostLevel,
-            loudnessGainMb = p.loudnessGainMb
-        )
     }
 
     /** Resets the curve to flat without switching the equaliser off. */
     fun resetEqualizer() = applyEqualizerPreset(EqPresets.Flat)
 
-    fun setEqualizerEnabled(enabled: Boolean) {
-        val p = preferences.value
-        commitEqualizer(
-            enabled = enabled,
-            preset = p.equalizerPreset,
-            bands = p.bandLevels,
-            bassBoost = p.bassBoostLevel,
-            loudnessGainMb = p.loudnessGainMb
-        )
-    }
+    fun setEqualizerEnabled(enabled: Boolean) = mutateEq { it.copy(enabled = enabled) }
 
-    fun setBassBoost(strength: Int) {
-        val p = preferences.value
-        commitEqualizer(
-            enabled = p.equalizerEnabled,
-            preset = p.equalizerPreset,
-            bands = p.bandLevels,
-            bassBoost = strength.coerceIn(0, 1000),
-            loudnessGainMb = p.loudnessGainMb
-        )
-    }
+    fun setBassBoost(strength: Int) = mutateEq { it.copy(bassBoost = strength.coerceIn(0, 1000)) }
 
-    fun setLoudnessGain(gainMb: Int) {
-        val p = preferences.value
-        commitEqualizer(
-            enabled = p.equalizerEnabled,
-            preset = p.equalizerPreset,
-            bands = p.bandLevels,
-            bassBoost = p.bassBoostLevel,
-            loudnessGainMb = gainMb.coerceIn(0, 1200)
-        )
-    }
+    fun setLoudnessGain(gainMb: Int) = mutateEq { it.copy(loudnessGainMb = gainMb.coerceIn(0, 1200)) }
 
     fun setVolumeNormalization(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setVolumeNormalization(enabled) }
     }
 
-    private companion object {
-        /** Fast enough to feel instant, slow enough that a drag is one write, not eighty. */
-        const val EQ_WRITE_DEBOUNCE_MS = 90L
+    private fun mutateEq(transform: (EqState) -> EqState) {
+        val next = transform(currentEq())
+        eqState = next
+        scheduleEqPersist(next)
     }
 
-    private fun commitEqualizer(
-        enabled: Boolean,
-        preset: String,
-        bands: List<Int>,
-        bassBoost: Int,
-        loudnessGainMb: Int
-    ) {
-        eqWriteJob?.cancel()
-        eqWriteJob = viewModelScope.launch {
-            delay(EQ_WRITE_DEBOUNCE_MS)
-            runCatching {
-                prefsRepo.saveEqualizer(
-                    enabled = enabled,
-                    preset = preset,
-                    bands = bands,
-                    bassBoost = bassBoost,
-                    loudnessGainMb = loudnessGainMb
-                )
+    /**
+     * Lead-edge throttle: the first change persists at once (so the DSP hears it immediately) and
+     * later ones at most every [EQ_WRITE_INTERVAL_MS], always writing the newest state.
+     */
+    private fun scheduleEqPersist(state: EqState) {
+        val now = SystemClock.elapsedRealtime()
+        val sinceLast = now - eqLastWriteAt
+        if (sinceLast >= EQ_WRITE_INTERVAL_MS) {
+            eqLastWriteAt = now
+            eqWriteJob?.cancel()
+            eqWriteJob = viewModelScope.launch { persistEq(state) }
+        } else if (eqWriteJob?.isActive != true) {
+            eqWriteJob = viewModelScope.launch {
+                delay(EQ_WRITE_INTERVAL_MS - sinceLast)
+                eqLastWriteAt = SystemClock.elapsedRealtime()
+                eqState?.let { persistEq(it) }
             }
         }
+    }
+
+    private suspend fun persistEq(state: EqState) {
+        eqLastPersisted = state
+        runCatching {
+            prefsRepo.saveEqualizer(
+                enabled = state.enabled,
+                preset = state.preset,
+                bands = state.bands,
+                bassBoost = state.bassBoost,
+                loudnessGainMb = state.loudnessGainMb
+            )
+        }
+    }
+
+    private companion object {
+        /** Fast enough to feel instant, slow enough that a drag is one write, not eighty. */
+        const val EQ_WRITE_INTERVAL_MS = 80L
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

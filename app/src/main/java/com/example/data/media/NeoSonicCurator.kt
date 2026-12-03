@@ -374,7 +374,8 @@ object NeoSonicCurator {
         val daylistPool = daylistVibes.flatMap { tracksForVibe(it) }.distinctBy { it.id }
             .ifEmpty { tracks.shuffled() }
             .take(28)
-        mixes.add(
+        // An empty library still deserves a home screen, not a crash: skip mixes with no tracks.
+        if (daylistPool.isNotEmpty()) mixes.add(
             NeoGeneratedMix(
                 id = "neo_daylist",
                 title = daylistTitle,

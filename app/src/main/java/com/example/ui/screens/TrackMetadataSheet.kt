@@ -70,6 +70,7 @@ import com.example.data.media.TagEditRequest
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoFluidSwitch
 import com.example.ui.theme.LiquidGlassButton
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
@@ -196,7 +197,7 @@ fun TrackMetadataSheet(
                     .fillMaxWidth()
                     .fillMaxHeight(0.91f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalScreenMetrics.current.gutter, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Top Header + Undo

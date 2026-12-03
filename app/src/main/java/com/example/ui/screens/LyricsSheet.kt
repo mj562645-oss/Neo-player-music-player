@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,6 +89,7 @@ import com.example.ui.components.FluidTrackSlider
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
+import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
@@ -162,10 +164,24 @@ fun LyricsSheet(
         LrcParser.findActiveIndex(parsedLines, positionMs)
     }
 
+    // Auto-follow the sung line, but never yank the list out of the user's hand: scrolling by
+    // yourself pauses following, and a resumed play or a seek re-arms it.
+    var holdAutoScroll by remember { mutableStateOf(false) }
+    var lastAutoScrollTarget by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) holdAutoScroll = true
+    }
+
     LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0 && !showEditor && !showSearch) {
-            listState.animateScrollToItem((activeIndex - 3).coerceAtLeast(0))
-        }
+        val target = (activeIndex - 3).coerceAtLeast(0)
+        if (activeIndex < 0 || showEditor || showSearch) return@LaunchedEffect
+        if (target == lastAutoScrollTarget) return@LaunchedEffect
+        if (holdAutoScroll) return@LaunchedEffect
+        lastAutoScrollTarget = target
+        // Guarded: LazyListState throws if asked to scroll before its items are laid out, which is
+        // what a fast seek onto a long lyric list used to do.
+        runCatching { listState.animateScrollToItem(target) }
     }
 
     var isScrubbing by remember { mutableStateOf(false) }
@@ -199,7 +215,10 @@ fun LyricsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .padding(
+                        horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
+                        vertical = 4.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -232,7 +251,7 @@ fun LyricsSheet(
                 modifier = Modifier
                     .widthIn(max = 780.dp)
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = LocalScreenMetrics.current.gutter),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Compact Track Header Pill Card
