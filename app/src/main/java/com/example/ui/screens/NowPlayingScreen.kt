@@ -284,7 +284,12 @@ fun NowPlayingScreen(
                     metrics.compactWidth -> 150.dp
                     else -> 180.dp
                 }
-                val maxArtSize = (maxHeight * artFraction).coerceIn(artFloor, 380.dp)
+                // Never taller than the stage it was given: on a landscape phone that stage is a few
+                // dozen dp, and a floored 150dp cover was painted straight over the title and the
+                // transport.
+                val maxArtSize = (maxHeight * artFraction)
+                    .coerceIn(minOf(artFloor, maxHeight), 380.dp)
+                    .coerceAtMost(maxHeight)
 
                 Column(
                     modifier = Modifier
@@ -608,30 +613,35 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
+                    // On a very short window (landscape) the volume row is the one control that can
+                    // go: the device's own volume keys do the same thing, and keeping the row pushed
+                    // the four utility pills off the bottom of the screen.
+                    if (!veryCompactHeight) {
+                        Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
 
-                    // Sleek Fluid Volume Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Volume",
-                            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        FluidTrackSlider(
-                            value = playbackState.mediaVolumeRatio,
-                            onValueChange = onVolumeChange,
-                            activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.96f),
-                            inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
-                            thumbColor = MaterialTheme.colorScheme.autoInk,
-                            trackHeight = 4.dp,
-                            thumbRadius = 6.dp,
-                            modifier = Modifier.weight(1f)
-                        )
+                        // Sleek Fluid Volume Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Volume",
+                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            FluidTrackSlider(
+                                value = playbackState.mediaVolumeRatio,
+                                onValueChange = onVolumeChange,
+                                activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.96f),
+                                inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
+                                thumbColor = MaterialTheme.colorScheme.autoInk,
+                                trackHeight = 4.dp,
+                                thumbRadius = 6.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
