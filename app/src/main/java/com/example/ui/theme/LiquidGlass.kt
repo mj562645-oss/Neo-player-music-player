@@ -557,8 +557,10 @@ fun AmbientChromaticCanvas(
         label = "ambientSecondaryGlow"
     )
 
+    // An art canvas keeps a dark base in BOTH themes. Falling back to the light background here put
+    // white artwork-canvas text on a near-white sheet wherever the photo did not cover the screen.
     val baseBg by animateColorAsState(
-        targetValue = if (forceNowPlayingArtwork && neo.isDark) {
+        targetValue = if (forceNowPlayingArtwork) {
             lerp(Color(0xFF07090F), neo.ambientBackdrop, 0.80f)
         } else {
             MaterialTheme.colorScheme.background
