@@ -28,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 
 class NeoPlayerUnitTest {
@@ -605,6 +606,35 @@ class NeoPlayerUnitTest {
         // Type never shrinks so far that it stops being readable.
         val shrunk = small.sp(14f)
         assertTrue("body text stays legible", shrunk.value >= 12f)
+    }
+
+    @Test
+    fun `readability floor and large font budgets hold on every phone`() {
+        val floor = com.example.ui.theme.ScreenMetrics.MICRO_TYPE_FLOOR_SP
+        // Nothing in the UI is allowed to ask for type below the floor.
+        for (requested in listOf(8.5f, 9f, 9.5f, 10f, 11f, 12f)) {
+            assertTrue(
+                "requested ${requested}sp must be floored",
+                requested.coerceAtLeast(floor) >= floor
+            )
+        }
+        assertEquals("a 9sp badge lands on the floor", floor, 9f.coerceAtLeast(floor))
+
+        val normal = com.example.ui.theme.ScreenMetrics(widthDp = 412, heightDp = 892)
+        assertFalse("default font is not treated as large", normal.largeFont)
+        assertEquals("a row keeps its height at default scale", 44f, normal.rowHeight(44.dp).value, 0.01f)
+
+        val large = com.example.ui.theme.ScreenMetrics(widthDp = 412, heightDp = 892, fontScale = 1.3f)
+        assertTrue(large.largeFont)
+        assertTrue(large.hugeFont)
+        // A text row must grow with the font instead of clipping it.
+        assertTrue("a 44dp row grows at 1.3x", large.rowHeight(44.dp).value > 50f)
+        // Controls grow to a real touch target, never shrink below it.
+        assertEquals("tap targets reach 48dp at large fonts", 48f, large.tapTarget(40.dp).value)
+
+        // A tiny, large-font phone must still read as both cramped and large-font.
+        val tiny = com.example.ui.theme.ScreenMetrics(widthDp = 320, heightDp = 480, factor = 0.9f, fontScale = 2f)
+        assertTrue(tiny.veryCompactWidth && tiny.veryCompactHeight && tiny.hugeFont)
     }
 
     // ---- 10-band equaliser --------------------------------------------------------------

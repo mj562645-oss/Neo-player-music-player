@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +64,8 @@ import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.tabularNumericStyle
+import com.example.ui.theme.LocalScreenMetrics
+import com.example.ui.theme.readableSp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -100,9 +101,11 @@ fun EqualizerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val speeds = listOf(0.75f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f)
 
-    val configuration = LocalConfiguration.current
-    val compactWidth = configuration.screenWidthDp < 380
-    val compactHeight = configuration.screenHeightDp < 640
+    // Shared metrics rather than a private LocalConfiguration read: this sheet was the last screen
+    // still judging screen size on its own, which is how it ended up disagreeing with the rest.
+    val metrics = LocalScreenMetrics.current
+    val compactWidth = metrics.compactWidth
+    val compactHeight = metrics.compactHeight
     val gutter = if (compactWidth) 10.dp else 20.dp
 
     val bands = preferences.bandLevels
@@ -120,6 +123,10 @@ fun EqualizerSheet(
         val wanted = EqBands.normalise(target.bandOffsetsMb)
         if (wanted != EqBands.normalise(liveBands)) liveBands = wanted
     }
+
+    // A hand-drawn fader bank cannot reflow, so on a large system font it gains height instead of
+    // squeezing the ten track slots until they overlap.
+    val faderBankHeight = metrics.rowHeight(if (compactHeight) 176.dp else 208.dp, grow = 0.28f)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -243,8 +250,11 @@ fun EqualizerSheet(
                             } else {
                                 Modifier.fillMaxWidth()
                             }
+                            // The faders are a fixed-height bank drawn by hand, so the one thing
+                            // that must not scale with the system font is the band label inside
+                            // them (see EqBandFader). The bank itself grows a little with it.
                             Row(
-                                modifier = rowModifier.height(if (compactHeight) 176.dp else 208.dp),
+                                modifier = rowModifier.height(faderBankHeight),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -522,7 +532,7 @@ private fun EqBandFader(
     ) {
         Text(
             text = dbText,
-            fontSize = 9.5.sp,
+            fontSize = readableSp(9.5f),
             fontWeight = FontWeight.SemiBold,
             color = if (abs(valueMb) < 5) MaterialTheme.colorScheme.onSurfaceVariant else accent,
             maxLines = 1,
@@ -595,7 +605,7 @@ private fun EqBandFader(
         Spacer(Modifier.height(4.dp))
         Text(
             text = label,
-            fontSize = 9.5.sp,
+            fontSize = readableSp(9.5f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             textAlign = TextAlign.Center

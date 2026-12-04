@@ -80,6 +80,7 @@ import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import java.util.Calendar
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
 
 private enum class HomeFilter(val label: String) {
     ALL("All"),
@@ -637,7 +638,7 @@ fun HomeScreen(
                                             )
                                             Text(
                                                 text = "BY NEO",
-                                                fontSize = 9.sp,
+                                                fontSize = readableSp(9f),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.7.sp,
                                                 color = MaterialTheme.colorScheme.autoInk,
@@ -1186,7 +1187,7 @@ private fun HomeLiveHeroStageCard(
                                 isCurrentTrack -> "READY TO RESUME"
                                 else -> "SPOTLIGHT · ${timeMixTitle.uppercase()}"
                             },
-                            fontSize = 9.5.sp,
+                            fontSize = readableSp(9.5f),
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
                             color = MaterialTheme.colorScheme.autoInk

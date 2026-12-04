@@ -58,6 +58,7 @@ import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
 
 @Composable
 fun PlaylistsContent(
@@ -176,7 +177,7 @@ fun PlaylistsContent(
                                         )
                                         Text(
                                             text = "BY NEO",
-                                            fontSize = 9.sp,
+                                            fontSize = readableSp(9f),
                                             fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.7.sp,
                                             color = MaterialTheme.colorScheme.autoInk,

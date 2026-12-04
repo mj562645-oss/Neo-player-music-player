@@ -75,6 +75,7 @@ import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
 
 val RadarRegions = listOf(
     "US" to "United States (US)",
@@ -484,7 +485,7 @@ private fun LiveMusicNotificationItem(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (playbackState.isPlaying) "LIVE NOW PLAYING" else "PAUSED",
-                        fontSize = 9.5.sp,
+                        fontSize = readableSp(9.5f),
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
                         color = MaterialTheme.colorScheme.autoInk

@@ -93,6 +93,7 @@ import com.example.ui.theme.liquidGlass
 import com.example.ui.viewmodel.AutoFixBatchState
 import com.example.ui.viewmodel.SortField
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
 
 enum class LibraryTab(val label: String) {
     SONGS("Songs"),
@@ -1030,7 +1031,7 @@ fun AlphabetIndexRail(
                 ) {
                     Text(
                         text = letter,
-                        fontSize = 8.5.sp,
+                        fontSize = readableSp(8.5f),
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                         color = if (isActive) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("alphabet_rail_$letter")

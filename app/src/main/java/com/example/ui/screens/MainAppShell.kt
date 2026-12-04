@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -969,7 +971,10 @@ fun MainAppShell(
                 }
 
                 // Unified Centered Floating Bottom Dock — main music surfaces only.
-                if (showFloatingDock && !showNowPlaying && !showLyricsSheet) {
+                // Hidden while the keyboard is open: the dock sat on top of the search field and the
+                // last results row on every phone.
+                val imeVisible = WindowInsets.isImeVisible
+                if (showFloatingDock && !showNowPlaying && !showLyricsSheet && !imeVisible) {
                     UnifiedFloatingBottomDock(
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,

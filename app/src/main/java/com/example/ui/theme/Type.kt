@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -118,6 +120,39 @@ fun buildNeoTypography(preset: FontPreset, scale: Float = 1f): Typography {
             fontSize = fs(10),
             lineHeight = fs(12)
         )
+    )
+}
+
+/**
+ * Type for a label that has to stay legible on a cheap 4.7" screen.
+ *
+ * Hard-coded `fontSize = 9.sp` badges are unreadable at arm's length, so the requested size is
+ * clamped to a legibility floor. Note the unit: this is **specified sp**, and Compose already
+ * multiplies sp by the user's system font size when it draws. The floor is therefore applied to the
+ * design value only — scaling by `fontScale` here as well would render a 19sp label at 38sp and
+ * reintroduce the clipping this is meant to prevent.
+ */
+@Composable
+@ReadOnlyComposable
+fun readableSp(sizeSp: Float, minSp: Float = ScreenMetrics.MICRO_TYPE_FLOOR_SP): TextUnit =
+    sizeSp.coerceAtLeast(minSp).sp
+
+/** [readableSp] plus a line height that keeps descenders clear of the line above. */
+@Composable
+@ReadOnlyComposable
+fun readableType(
+    sizeSp: Float,
+    weight: FontWeight = FontWeight.Medium,
+    fontFamily: FontFamily? = null,
+    minSp: Float = ScreenMetrics.MICRO_TYPE_FLOOR_SP,
+    lineHeightMultiplier: Float = 1.3f
+): TextStyle {
+    val resolved = sizeSp.coerceAtLeast(minSp)
+    return TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = weight,
+        fontSize = resolved.sp,
+        lineHeight = (resolved * lineHeightMultiplier).sp
     )
 }
 

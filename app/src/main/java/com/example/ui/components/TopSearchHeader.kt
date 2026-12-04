@@ -31,10 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
+import com.example.ui.theme.LocalScreenMetrics
 
 @Composable
 fun TopSearchHeader(
@@ -81,7 +82,9 @@ fun TopSearchHeader(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    // Grows with the system font size: a fixed 44dp bar clipped the placeholder
+                    // and the typed query as soon as the user raised their text size.
+                    .height(LocalScreenMetrics.current.rowHeight(44.dp))
                     .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
                     .clickable(onClick = onOpenSearch)
                     .padding(horizontal = 16.dp)
@@ -153,7 +156,7 @@ fun TopSearchHeader(
                         Text(
                             text = if (unreadRadarCount > 9) "9+" else unreadRadarCount.toString(),
                             color = MaterialTheme.colorScheme.autoInk,
-                            fontSize = 9.sp,
+                            fontSize = readableSp(9f),
                             fontWeight = FontWeight.Bold
                         )
                     }

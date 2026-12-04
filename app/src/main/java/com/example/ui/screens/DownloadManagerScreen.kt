@@ -58,6 +58,7 @@ import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.readableSp
 
 /**
  * Neo Player's own Download Manager: queue, progress, pause/resume, cancel, retry, file size,
@@ -386,6 +387,6 @@ private fun DownloadRow(
 @Composable
 private fun statusChip(text: String) {
     LiquidGlassChip(selected = false, insideCapsuleTrack = true, onClick = {}) {
-        Text(text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontSize = readableSp(10f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

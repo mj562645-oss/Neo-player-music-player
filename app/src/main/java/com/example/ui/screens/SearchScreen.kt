@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -148,6 +149,9 @@ fun SearchScreen(
                 .widthIn(max = 940.dp)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
+                // Without this the on-screen keyboard sat on top of the result list: the field you
+                // were typing in and the results you were choosing between were both buried.
+                .imePadding()
         ) {
 
             // Live streaming / playback status — never let a tap look like nothing happened.

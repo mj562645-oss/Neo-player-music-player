@@ -93,6 +93,7 @@ import com.example.ui.theme.LiquidGlassChip
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.glassmorphicPhaser
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.readableSp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -515,7 +516,7 @@ fun CollectionDetailScreen(
                                             }
                                             Text(
                                                 text = badgeText,
-                                                fontSize = 9.sp,
+                                                fontSize = readableSp(9f),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = Color.White,
                                                 modifier = Modifier

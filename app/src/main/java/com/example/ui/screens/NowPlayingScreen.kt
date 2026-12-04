@@ -270,15 +270,21 @@ fun NowPlayingScreen(
                 val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
                 // On a 480dp-tall screen the art has to yield to the transport row, otherwise the
                 // play button is the thing that scrolls off.
+                // Large system fonts need vertical room, and the title and controls are the part
+                // that must never be clipped: the artwork is what gives way.
                 val artFraction = when {
+                    metrics.hugeFont -> 0.26f
+                    metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
                     veryCompactHeight -> 0.30f
                     compactHeight -> 0.36f
                     else -> 0.43f
                 }
-                val maxArtSize = (maxHeight * artFraction).coerceIn(
-                    if (metrics.compactWidth) 150.dp else 180.dp,
-                    380.dp
-                )
+                val artFloor = when {
+                    metrics.hugeFont -> 120.dp
+                    metrics.compactWidth -> 150.dp
+                    else -> 180.dp
+                }
+                val maxArtSize = (maxHeight * artFraction).coerceIn(artFloor, 380.dp)
 
                 Column(
                     modifier = Modifier
@@ -386,7 +392,10 @@ fun NowPlayingScreen(
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = MaterialTheme.colorScheme.autoInk,
-                                maxLines = 1,
+                                // A raised system font would otherwise cut a long title to one
+                                // squeezed line; two lines keeps it readable without moving the
+                                // controls.
+                                maxLines = if (LocalScreenMetrics.current.largeFont) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(3.dp))
