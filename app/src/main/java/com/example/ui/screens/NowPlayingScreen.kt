@@ -365,7 +365,9 @@ fun NowPlayingScreen(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.labelMedium,
-                            color = neo.palette.accent,
+                            // Brightened for the artwork canvas: a saturated palette red sank into
+                            // the dimmed photo exactly where the message mattered most.
+                            color = Color(0xFFFF9BA8),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
@@ -494,7 +496,7 @@ fun NowPlayingScreen(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
+                                    if (playbackState.shuffleEnabled) Color.White.copy(alpha = 0.20f)
                                     else Color.Transparent
                                 )
                                 .clickable(onClick = onToggleShuffle),
@@ -503,7 +505,8 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.Shuffle,
                                 contentDescription = "Toggle Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
+                                tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.autoInk
+                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -525,12 +528,17 @@ fun NowPlayingScreen(
                             animationSpec = spring(),
                             label = "playScale"
                         )
+                        // White disc, near-black glyph — the same in both themes. Deriving the glyph
+                        // from the disc (rather than hard-coding it) is what stops light mode from
+                        // painting a black icon on a black circle.
+                        val playDiscColor = Color.White
+                        val playGlyphColor = Color(0xFF0A0C12)
                         Box(
                             modifier = Modifier
                                 .size((66 * playScale).dp)
                                 .shadow(16.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.autoInk)
+                                .background(playDiscColor)
                                 .clickable(onClick = onTogglePlayPause)
                                 .testTag("now_playing_play_pause_button"),
                             contentAlignment = Alignment.Center
@@ -539,7 +547,7 @@ fun NowPlayingScreen(
                             // play icon that looks like nothing is happening.
                             if (playbackState.isBuffering && !playbackState.isPlaying) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFF0A0C12),
+                                    color = playGlyphColor,
                                     strokeWidth = 2.5.dp,
                                     modifier = Modifier.size(26.dp)
                                 )
@@ -547,7 +555,7 @@ fun NowPlayingScreen(
                                 Icon(
                                     imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                     contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = Color(0xFF0A0C12),
+                                    tint = playGlyphColor,
                                     modifier = Modifier.size(32.dp)
                                 )
                             }
@@ -570,12 +578,12 @@ fun NowPlayingScreen(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                                    if (playbackState.repeatMode > 0) Color.White.copy(alpha = 0.22f)
                                     else Color.Transparent
                                 )
                                 .border(
                                     width = if (playbackState.repeatMode > 0) 1.dp else 0.dp,
-                                    color = if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.42f) else Color.Transparent,
+                                    color = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.45f) else Color.Transparent,
                                     shape = CircleShape
                                 )
                                 .clickable(onClick = onCycleRepeat),
@@ -584,7 +592,8 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Cycle Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
+                                tint = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk
+                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
                         }

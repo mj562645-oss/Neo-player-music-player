@@ -690,18 +690,21 @@ fun LyricsSheet(
                     }
                 }
 
-                    // Floating white play/pause, like the reference player's hover control. It
-                    // sits over the lyric stage so the thumb never has to travel to the transport.
+                    // Floating white play/pause, like the reference player's hover control. The
+                    // transport no longer repeats it, so there is exactly one play affordance and it
+                    // never sits under a glass card that would swallow the tap.
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = if (compactWidth) 6.dp else 12.dp, bottom = if (compactHeight) 6.dp else 14.dp)
-                            .size(playButton + 4.dp)
+                            .padding(end = if (compactWidth) 10.dp else 18.dp, bottom = if (compactHeight) 12.dp else 18.dp)
+                            .size(playButton + 6.dp)
                             .shadow(14.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color.White)
                             .clickable(onClick = onTogglePlayPause)
-                            .testTag("lyrics_floating_play_button"),
+                            // This is the lyrics play/pause control. The tag follows the button
+                            // rather than the slot, so instrumentation still finds one node.
+                            .testTag("lyrics_play_pause_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         if (playbackState.isBuffering && !playbackState.isPlaying) {
@@ -742,7 +745,7 @@ fun LyricsSheet(
                             isScrubbing = false
                         },
                         activeTrackColor = MaterialTheme.colorScheme.autoInk,
-                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.22f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.32f),
                         thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
                         thumbRadius = 6.dp,
@@ -787,7 +790,8 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.Shuffle,
                                 contentDescription = "Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
+                                tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.autoInk
+                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -798,23 +802,6 @@ fun LyricsSheet(
                                 contentDescription = "Previous",
                                 tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(playButton)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.autoInk)
-                                .clickable(onClick = onTogglePlayPause)
-                                .testTag("lyrics_play_pause_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF0A0C12),
-                                modifier = Modifier.size(playIconSize)
                             )
                         }
 
@@ -832,7 +819,7 @@ fun LyricsSheet(
                                 .size(transportButton)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                                    if (playbackState.repeatMode > 0) Color.White.copy(alpha = 0.22f)
                                     else Color.Transparent
                                 )
                                 .clickable(onClick = onCycleRepeat),
@@ -841,7 +828,8 @@ fun LyricsSheet(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
+                                tint = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk
+                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -870,14 +858,13 @@ private fun LyricsToolbarPill(
     onClick: () -> Unit,
     compact: Boolean = false
 ) {
-    val neo = LocalNeoTheme.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.28f))
+            .background(if (active) Color.White else Color.Black.copy(alpha = 0.32f))
             .border(
                 1.dp,
-                if (active) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
+                if (active) Color.White else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.18f),
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
@@ -890,7 +877,7 @@ private fun LyricsToolbarPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+            tint = if (active) Color(0xFF14171E) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
             modifier = Modifier.size(if (compact) 15.dp else 13.dp)
         )
         // Icon-only on a narrow phone: five labelled pills simply do not fit beside a status line.
@@ -900,7 +887,7 @@ private fun LyricsToolbarPill(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
+                color = if (active) Color(0xFF14171E) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
             )
         }
     }
