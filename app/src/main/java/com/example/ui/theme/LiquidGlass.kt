@@ -97,10 +97,12 @@ fun Modifier.liquidGlass(
                 )
             } else {
                 val topLight = lerp(Color.White, chameleonTint, 0.06f)
+                // Light mode: near-opaque white so a frosted card over a photo still reads as a
+                // card. The old 0.84 alpha washed out to the artwork behind it.
                 Brush.verticalGradient(
                     colors = listOf(
-                        topLight.copy(alpha = 0.84f),
-                        Color(0xFFEDF0F7).copy(alpha = 0.88f)
+                        topLight.copy(alpha = 0.94f),
+                        Color(0xFFEDF0F7).copy(alpha = 0.96f)
                     )
                 )
             }
@@ -117,8 +119,8 @@ fun Modifier.liquidGlass(
             } else {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.60f),
-                        Color.White.copy(alpha = 0.34f)
+                        Color.White.copy(alpha = 0.80f),
+                        Color.White.copy(alpha = 0.66f)
                     )
                 )
             }
@@ -156,11 +158,12 @@ fun Modifier.liquidGlass(
             1.0f to Color.White.copy(alpha = 0.24f)
         )
     } else {
+        // Light mode rim: white-on-white was invisible, so the edge is grey-on-white.
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color.Black.copy(alpha = 0.09f),
-                Color.White.copy(alpha = 0.72f)
+                Color.White.copy(alpha = 0.98f),
+                Color.Black.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.90f)
             )
         )
     }
@@ -523,7 +526,7 @@ fun AmbientChromaticCanvas(
     val primaryGlow by animateColorAsState(
         targetValue = when {
             forceNowPlayingArtwork ->
-                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.52f else 0.28f)
+                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.52f else 0.34f)
             useArtColors && neo.hasActiveTrackArt ->
                 neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.44f else 0.20f)
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
@@ -613,6 +616,26 @@ fun AmbientChromaticCanvas(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = artModifier
+            )
+
+            // Contrast scrim. The art-canvas screens draw WHITE controls and text on top, so the
+            // photo underneath has to be dimmed in dark mode and darkened-then-cooled in light
+            // mode — without this, light mode put white-on-white controls on a bright photo.
+            val scrimTop = if (neo.isDark) 0.34f else 0.46f
+            val scrimBottom = if (neo.isDark) 0.62f else 0.72f
+            val scrimTint = if (neo.isDark) Color(0xFF05070C) else Color(0xFF0E1219)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to scrimTint.copy(alpha = scrimTop * 0.72f),
+                                0.45f to scrimTint.copy(alpha = scrimTop),
+                                1.0f to scrimTint.copy(alpha = scrimBottom)
+                            )
+                        )
+                    }
             )
         }
 

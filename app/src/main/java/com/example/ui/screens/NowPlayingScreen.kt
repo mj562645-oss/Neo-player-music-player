@@ -52,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,7 @@ import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.LocalNeoTheme
+import com.example.ui.theme.LocalOnArtworkCanvas
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -193,14 +195,18 @@ fun NowPlayingScreen(
             gentleArtBlur = true
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        // Everything drawn on top of the artwork is WHITE in both themes ("the controls should be
+        // white"). Marking the canvas lets autoInk resolve to white even in light mode, where the
+        // colour scheme alone would have picked near-black icons on a dark photo.
+        CompositionLocalProvider(LocalOnArtworkCanvas provides true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             // Full-width adaptive top bar (matches phone & tablet screenshots)
             Row(
                 modifier = Modifier
@@ -422,11 +428,12 @@ fun NowPlayingScreen(
 
                         GlassCircleIconButton(
                             icon = Icons.Filled.MoreHoriz,
-                            contentDescription = "Track Options",
+                            contentDescription = "More options",
                             tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
                             size = 38.dp,
                             iconSize = 17.dp,
-                            onClick = onOpenTrackOptions
+                            onClick = onOpenTrackOptions,
+                            modifier = Modifier.testTag("now_playing_more_button")
                         )
                     }
 
@@ -444,7 +451,7 @@ fun NowPlayingScreen(
                             isScrubbing = false
                         },
                         activeTrackColor = MaterialTheme.colorScheme.autoInk,
-                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.22f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
                         thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
                         thumbRadius = 6.5.dp,
@@ -601,8 +608,8 @@ fun NowPlayingScreen(
                         FluidTrackSlider(
                             value = playbackState.mediaVolumeRatio,
                             onValueChange = onVolumeChange,
-                            activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
-                            inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.20f),
+                            activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.96f),
+                            inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
                             thumbColor = MaterialTheme.colorScheme.autoInk,
                             trackHeight = 4.dp,
                             thumbRadius = 6.dp,
@@ -657,6 +664,7 @@ fun NowPlayingScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -686,6 +694,13 @@ internal fun GlassCircleIconButton(
     }
 }
 
+/**
+ * Lyrics / EQ / Queue / More.
+ *
+ * Rendered as opaque white capsules with near-black glyphs in **both** themes, like the reference
+ * player. Translucent glass here was the light-mode problem: a see-through pill over a blurred,
+ * bright photo washed the icons out until they were barely visible.
+ */
 @Composable
 private fun UtilityPill(
     icon: ImageVector,
@@ -693,9 +708,13 @@ private fun UtilityPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val glyphInk = Color(0xFF14171E)
     Row(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true)
+            .shadow(6.dp, RoundedCornerShape(50), clip = false)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White)
+            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -704,15 +723,15 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
+            tint = glyphInk,
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.95f),
+            fontWeight = FontWeight.SemiBold,
+            color = glyphInk,
             maxLines = 1
         )
     }

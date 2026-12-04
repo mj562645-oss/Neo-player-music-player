@@ -54,6 +54,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -90,6 +92,7 @@ import com.example.ui.components.FluidTrackSlider
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
+import com.example.ui.theme.LocalOnArtworkCanvas
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
@@ -233,6 +236,9 @@ fun LyricsSheet(
             gentleArtBlur = false
         )
 
+        // Same contract as Now Playing: this canvas is the album art, so ink is white in both
+        // themes and the glass surfaces get the art-canvas treatment.
+        CompositionLocalProvider(LocalOnArtworkCanvas provides true) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -357,12 +363,19 @@ fun LyricsSheet(
                 }
 
                 // Main Frosted Chameleon Lyrics Stage Card
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .liquidGlass(shape = RoundedCornerShape(24.dp))
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .padding(
+                            horizontal = if (veryCompactWidth) 10.dp else 16.dp,
+                            vertical = if (compactHeight) 8.dp else 14.dp
+                        )
                 ) {
                     // Streamlined Lyrics Action Toolbar
                     FlowRow(
@@ -540,9 +553,12 @@ fun LyricsSheet(
                         parsedLines.isNotEmpty() -> {
                             LazyColumn(
                                 state = listState,
-                                // Half the padding on a short screen means more sung lines visible;
-                                // the top slice is what keeps the active line roughly centred.
-                                contentPadding = PaddingValues(vertical = vspace(32.dp)),
+                                // Room above and below so the previous and next lines stay visible:
+                                // the inspiration this is modelled on always shows the line coming up.
+                                contentPadding = PaddingValues(
+                                    top = if (compactHeight) 40.dp else 64.dp,
+                                    bottom = if (compactHeight) 72.dp else 112.dp
+                                ),
                                 verticalArrangement = Arrangement.spacedBy(lyricGap),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -564,10 +580,12 @@ fun LyricsSheet(
                                 itemsIndexed(parsedLines) { idx, line ->
                                     val isActive = idx == activeIndex
                                     val dist = if (activeIndex >= 0) abs(idx - activeIndex) else 2
+                                    // The line coming up stays clearly readable (it is what the
+                                    // listener is about to sing); everything further away recedes.
                                     val lineAlpha = when {
                                         isActive -> 1f
-                                        dist == 1 -> 0.56f
-                                        dist <= 3 -> 0.42f
+                                        dist == 1 -> 0.70f
+                                        dist == 2 -> 0.46f
                                         else -> 0.26f
                                     }
 
@@ -607,15 +625,9 @@ fun LyricsSheet(
                                             modifier = Modifier.weight(1f)
                                         )
 
-                                        // The elapsed-time marker is a nicety: on a narrow screen the
-                                        // line itself gets that width.
-                                        if (isActive && !compactWidth) {
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(
-                                                text = LrcParser.formatTimestamp(line.timeMs),
-                                                style = tabularNumericStyle(11.5f, neo.palette.accent)
-                                            )
-                                        }
+                                        // No timestamp column: the reference layout is pure lyrics,
+                                        // and the words get the full width instead.
+
                                     }
                                 }
                             }
@@ -675,6 +687,37 @@ fun LyricsSheet(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                    // Floating white play/pause, like the reference player's hover control. It
+                    // sits over the lyric stage so the thumb never has to travel to the transport.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = if (compactWidth) 6.dp else 12.dp, bottom = if (compactHeight) 6.dp else 14.dp)
+                            .size(playButton + 4.dp)
+                            .shadow(14.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(onClick = onTogglePlayPause)
+                            .testTag("lyrics_floating_play_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (playbackState.isBuffering && !playbackState.isPlaying) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF14171E),
+                                strokeWidth = 2.2.dp,
+                                modifier = Modifier.size(playIconSize - 6.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                tint = Color(0xFF14171E),
+                                modifier = Modifier.size(playIconSize)
+                            )
                         }
                     }
                 }
@@ -815,6 +858,7 @@ fun LyricsSheet(
                     }
                 }
             }
+        }
         }
     }
 }

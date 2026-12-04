@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
@@ -51,12 +52,25 @@ enum class ArtworkMode(val label: String) {
 }
 
 /**
- * Inverts text that sits directly on the app canvas. Light themes need dark ink, dark themes need
- * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
- * theme flip it automatically whenever the user changes the appearance.
+ * True when text and icons sitting directly on the canvas have to be **light** (white).
+ *
+ * Neo Player is a full-bleed artwork player: on Now Playing and Lyrics the canvas *is* the album
+ * art, not [ColorScheme.background]. That is why this cannot be derived from the colour scheme:
+ * in light mode `background` is near-white while the canvas is a dimmed photo, and trusting the
+ * scheme painted dark icons on dark artwork — the unreadable Now Playing controls this fixes.
+ *
+ * The rule is therefore explicit: dark theme → light ink; light theme → dark ink, except on the
+ * art-canvas screens, which call [CompositionLocalProvider] with this enabled (see
+ * [LocalOnArtworkCanvas]).
  */
+val LocalOnArtworkCanvas = staticCompositionLocalOf { false }
+
 val ColorScheme.autoInk: Color
-    get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
+    get() = when {
+        LocalOnArtworkCanvas.current -> Color(0xFFF6F7FB)
+        background.luminance() < 0.4f -> Color(0xFFF6F7FB)
+        else -> Color(0xFF101218)
+    }
 
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
