@@ -1,10 +1,13 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.example.R
 
@@ -33,83 +36,123 @@ fun fontFamilyFor(preset: FontPreset): Pair<FontFamily, FontFamily> {
     }
 }
 
-fun buildNeoTypography(preset: FontPreset): Typography {
+/**
+ * Builds the type scale.
+ *
+ * [scale] shrinks every size together on a cramped screen, so headlines and body text keep their
+ * relationship instead of only one screen's hard-coded override shrinking.
+ */
+fun buildNeoTypography(preset: FontPreset, scale: Float = 1f): Typography {
     val (displayFamily, bodyFamily) = fontFamilyFor(preset)
+    fun fs(size: Number): TextUnit = (size.toFloat() * scale).sp
     return Typography(
         displayLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 40.sp,
-            lineHeight = 46.sp,
+            fontSize = fs(40),
+            lineHeight = fs(46),
             letterSpacing = (-0.5).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
+            fontSize = fs(30),
+            lineHeight = fs(36),
             letterSpacing = (-0.3).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 30.sp
+            fontSize = fs(24),
+            lineHeight = fs(30)
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            lineHeight = 26.sp
+            fontSize = fs(20),
+            lineHeight = fs(26)
         ),
         titleMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp
+            fontSize = fs(16),
+            lineHeight = fs(22)
         ),
         titleSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = fs(14),
+            lineHeight = fs(20)
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 22.sp
+            fontSize = fs(15),
+            lineHeight = fs(22)
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = fs(13),
+            lineHeight = fs(18)
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp
+            fontSize = fs(12),
+            lineHeight = fs(16)
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = fs(13),
+            lineHeight = fs(18)
         ),
         labelMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp
+            fontSize = fs(11),
+            lineHeight = fs(14)
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
-            lineHeight = 12.sp
+            fontSize = fs(10),
+            lineHeight = fs(12)
         )
+    )
+}
+
+/**
+ * Type for a label that has to stay legible on a cheap 4.7" screen.
+ *
+ * Hard-coded `fontSize = 9.sp` badges are unreadable at arm's length, so the requested size is
+ * clamped to a legibility floor. Note the unit: this is **specified sp**, and Compose already
+ * multiplies sp by the user's system font size when it draws. The floor is therefore applied to the
+ * design value only — scaling by `fontScale` here as well would render a 19sp label at 38sp and
+ * reintroduce the clipping this is meant to prevent.
+ */
+@Composable
+@ReadOnlyComposable
+fun readableSp(sizeSp: Float, minSp: Float = ScreenMetrics.MICRO_TYPE_FLOOR_SP): TextUnit =
+    sizeSp.coerceAtLeast(minSp).sp
+
+/** [readableSp] plus a line height that keeps descenders clear of the line above. */
+@Composable
+@ReadOnlyComposable
+fun readableType(
+    sizeSp: Float,
+    weight: FontWeight = FontWeight.Medium,
+    fontFamily: FontFamily? = null,
+    minSp: Float = ScreenMetrics.MICRO_TYPE_FLOOR_SP,
+    lineHeightMultiplier: Float = 1.3f
+): TextStyle {
+    val resolved = sizeSp.coerceAtLeast(minSp)
+    return TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = weight,
+        fontSize = resolved.sp,
+        lineHeight = (resolved * lineHeightMultiplier).sp
     )
 }
 

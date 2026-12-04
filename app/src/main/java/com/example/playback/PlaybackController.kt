@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -16,6 +17,7 @@ import com.example.data.local.TrackDao
 import com.example.data.local.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,10 +33,10 @@ import kotlinx.coroutines.withContext
 
 enum class SleepTimerOption(val label: String, val minutes: Int) {
     OFF("Off", 0),
-    MIN_15("15m", 15),
-    MIN_30("30m", 30),
-    MIN_45("45m", 45),
-    MIN_60("60m", 60),
+    MIN_15("15 min", 15),
+    MIN_30("30 min", 30),
+    MIN_45("45 min", 45),
+    MIN_60("60 min", 60),
     END_OF_TRACK("End of Track", -1)
 }
 
@@ -49,7 +51,11 @@ data class PlaybackUiState(
     val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
     val sleepRemainingSeconds: Int = 0,
     val activeAudioOutput: String = "Phone Speaker",
-    val mediaVolumeRatio: Float = 0.75f
+    val mediaVolumeRatio: Float = 0.75f,
+    /** True while ExoPlayer is fetching/preparing audio (drives the spinner). */
+    val isBuffering: Boolean = false,
+    /** Human readable playback failure, e.g. "Stream HTTP error 403 (deezer.com)". */
+    val playbackError: String? = null
 )
 
 class PlaybackController(
@@ -64,6 +70,7 @@ class PlaybackController(
 
     private var tickerJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private val transientTracks = ConcurrentHashMap<Long, TrackEntity>()
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -109,13 +116,41 @@ class PlaybackController(
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
         }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val buffering = playbackState == Player.STATE_BUFFERING
+            _state.update { it.copy(isBuffering = buffering) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            // Never leave the UI spinning in silence: surface the underlying cause.
+            val cause = error.cause?.message?.takeIf { it.isNotBlank() }
+                ?: error.errorCodeName
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    isPlaying = false,
+                    playbackError = "Playback failed: $cause"
+                )
+            }
+        }
+    }
+
+    /** Clears a surfacing playback error once the user dismisses it / starts something new. */
+    fun clearPlaybackError() {
+        _state.update { it.copy(playbackError = null) }
     }
 
     private fun syncFromController(controller: MediaController) {
-        val trackId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        val activeItem = controller.currentMediaItem
+        val trackId = activeItem?.mediaId?.toLongOrNull()
         scope.launch {
             val track = if (trackId != null) {
-                withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) }
+                if (trackId > 0L) {
+                    withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) } ?: transientTracks[trackId]
+                } else {
+                    transientTracks[trackId] ?: activeItem.toTransientTrackEntity(trackId)
+                }
             } else null
             _state.update {
                 it.copy(
@@ -156,15 +191,61 @@ class PlaybackController(
         }
     }
 
+    private suspend fun awaitController(): MediaController? {
+        mediaController?.let { return it }
+        connect()
+        repeat(40) {
+            mediaController?.let { return it }
+            delay(100L)
+        }
+        return mediaController
+    }
+
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
         val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
+        tracks.forEach { t ->
+            if (t.id < 0L) transientTracks[t.id] = t
+        }
+        val activeTrack = tracks[safeIdx]
+        _state.update {
+            it.copy(
+                currentTrack = activeTrack,
+                positionMs = 0L,
+                durationMs = activeTrack.durationMs,
+                playbackError = null,
+                isBuffering = true,
+                isPlaying = false
+            )
+        }
         scope.launch {
-            withContext(Dispatchers.IO) {
-                queueDao.replaceQueue(tracks.map { it.id })
+            val localIds = tracks.mapNotNull { it.id.takeIf { id -> id > 0L } }
+            if (localIds.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    queueDao.replaceQueue(localIds)
+                }
             }
-            val controller = mediaController ?: return@launch
-            controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIdx, 0L)
+            val controller = awaitController()
+            if (controller == null) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        playbackError = "Playback service did not start — try again"
+                    )
+                }
+                return@launch
+            }
+            val items = tracks.map { it.toMediaItem() }
+            if (items.none { it.localConfiguration != null }) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        playbackError = "This track has no playable audio URI"
+                    )
+                }
+                return@launch
+            }
+            controller.setMediaItems(items, safeIdx, 0L)
             controller.prepare()
             controller.play()
         }
@@ -288,6 +369,15 @@ class PlaybackController(
             currentTracks.add(insertAt, track)
             withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
             controller?.addMediaItem(insertAt, track.toMediaItem())
+        }
+    }
+
+    fun enqueueEnd(track: TrackEntity) {
+        scope.launch {
+            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+            currentTracks.add(track)
+            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
+            mediaController?.addMediaItem(track.toMediaItem())
         }
     }
 

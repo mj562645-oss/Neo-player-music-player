@@ -11,18 +11,24 @@ import com.example.data.local.UserPreferences
 import com.example.data.media.LrcLibResponse
 import com.example.data.media.LrcLine
 import com.example.data.media.LrcParser
+import com.example.playback.EqBands
 import com.example.playback.EqPreset
+import com.example.playback.EqPresets
 import com.example.playback.PlaybackUiState
 import com.example.playback.SleepTimerOption
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import android.os.SystemClock
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,8 +66,67 @@ class PlayerViewModel(
     private val _isFetchingLyrics = MutableStateFlow(false)
     val isFetchingLyrics: StateFlow<Boolean> = _isFetchingLyrics.asStateFlow()
 
+    private val _embeddedLyricsNotice = MutableStateFlow<String?>(null)
+
+    /** Short status line for the Lyrics Studio, e.g. "Lyrics read from the file (ID3 USLT)". */
+    val embeddedLyricsNotice: StateFlow<String?> = _embeddedLyricsNotice.asStateFlow()
+
+    /** False until the current song's embedded lyrics have been read from disk. */
+    private val _isHydratingEmbeddedLyrics = MutableStateFlow(false)
+    val isHydratingEmbeddedLyrics: StateFlow<Boolean> = _isHydratingEmbeddedLyrics.asStateFlow()
+
+    private var hydratedTrackId: Long? = null
+
     init {
         playbackController.connect()
+        viewModelScope.launch {
+            playbackState
+                .map { it.currentTrack }
+                .distinctUntilChangedBy { it?.id }
+                .collect { track -> track?.let { hydrateEmbeddedLyricsFor(it) } }
+        }
+    }
+
+    /**
+     * Reads the lyrics that are baked into the audio file itself (ID3 `USLT` / Vorbis `LYRICS` /
+     * MP4 `©lyr`) or stored in a sidecar `.lrc`, so songs show their lyrics instantly, fully
+     * offline, without any LRCLIB round-trip.
+     */
+    fun hydrateEmbeddedLyricsFor(track: TrackEntity, force: Boolean = false) {
+        if (!force && hydratedTrackId == track.id) return
+        viewModelScope.launch {
+            _isHydratingEmbeddedLyrics.value = true
+            val existing = lyricsDao.getLyricsForTrack(track.id)
+            val hasLyrics = existing != null &&
+                (existing.plainLyrics.isNotBlank() || existing.syncedLrc.isNotBlank())
+            val resolved = if (hasLyrics && !force) {
+                existing
+            } else {
+                runCatching { container.embeddedLyricsRepository.hydrateIfMissing(track, force) }.getOrNull()
+            }
+            hydratedTrackId = track.id
+            _isHydratingEmbeddedLyrics.value = false
+            val fromFile = resolved != null && (
+                resolved.source.contains("Embedded", ignoreCase = true) ||
+                    resolved.source.contains("Sidecar", ignoreCase = true)
+                )
+            _embeddedLyricsNotice.value = when {
+                !fromFile -> null
+                resolved!!.syncedLrc.isNotBlank() -> "Synced lyrics read from the file itself"
+                else -> "Lyrics read from the file itself"
+            }
+        }
+    }
+
+    /** Re-reads the tags after an external editor changed them, and refreshes the studio. */
+    fun reloadLyricsFromFile() {
+        val track = playbackState.value.currentTrack ?: return
+        hydratedTrackId = null
+        hydrateEmbeddedLyricsFor(track, force = true)
+    }
+
+    fun clearEmbeddedLyricsNotice() {
+        _embeddedLyricsNotice.value = null
     }
 
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) =
@@ -82,6 +147,10 @@ class PlayerViewModel(
     fun setSleepTimer(option: SleepTimerOption) = playbackController.setSleepTimer(option)
     fun setMediaVolumeRatio(ratio: Float) = playbackController.setMediaVolumeRatio(ratio)
     fun enqueueNext(track: TrackEntity) = playbackController.enqueueNext(track)
+    fun enqueueEnd(track: TrackEntity) = playbackController.enqueueEnd(track)
+    fun setCrossfadeSeconds(sec: Int) {
+        viewModelScope.launch { prefsRepo.setCrossfadeSeconds(sec) }
+    }
     fun removeFromQueue(index: Int) = playbackController.removeFromQueue(index)
     fun moveQueueItem(from: Int, to: Int) = playbackController.moveQueueItem(from, to)
     fun shuffleUpcomingQueue() = playbackController.shuffleUpcomingQueue()
@@ -90,6 +159,15 @@ class PlayerViewModel(
     fun getAvailableAudioOutputs(): List<String> = playbackController.getAvailableAudioOutputs()
     fun refreshAudioOutputName() = playbackController.refreshAudioOutputName()
     fun refreshCurrentTrackMetadata() = playbackController.refreshCurrentTrackMetadata()
+
+    /** Dismisses the surfacing playback error banner. */
+    fun clearPlaybackError() = playbackController.clearPlaybackError()
+
+    /** Retries the current item (used by the error banner while streaming). */
+    fun retryCurrentPlayback() {
+        playbackController.clearPlaybackError()
+        playbackController.togglePlayPause()
+    }
 
     fun fetchLyricsForCurrentTrack() {
         val track = playbackState.value.currentTrack ?: return
@@ -111,13 +189,11 @@ class PlayerViewModel(
     fun applyLrcCandidate(candidate: LrcLibResponse) {
         val trackId = playbackState.value.currentTrack?.id ?: return
         viewModelScope.launch {
-            lyricsDao.upsertLyrics(
-                LyricsEntity(
-                    trackId = trackId,
-                    plainLyrics = candidate.plainLyrics.orEmpty(),
-                    syncedLrc = candidate.syncedLyrics.orEmpty(),
-                    source = "LRCLIB"
-                )
+            container.tagEditorRepository.embedLyricsIntoTrackFile(
+                trackId = trackId,
+                plain = candidate.plainLyrics.orEmpty(),
+                syncedLrc = candidate.syncedLyrics.orEmpty(),
+                source = "LRCLIB"
             )
             _lrcSearchResults.value = emptyList()
         }
@@ -126,70 +202,152 @@ class PlayerViewModel(
     fun saveManualLyrics(plain: String, syncedLrc: String) {
         val trackId = playbackState.value.currentTrack?.id ?: return
         viewModelScope.launch {
-            lyricsDao.upsertLyrics(
-                LyricsEntity(
-                    trackId = trackId,
-                    plainLyrics = plain,
-                    syncedLrc = syncedLrc,
-                    source = "Manual"
-                )
+            container.tagEditorRepository.embedLyricsIntoTrackFile(
+                trackId = trackId,
+                plain = plain,
+                syncedLrc = syncedLrc,
+                source = "Manual"
             )
         }
+    }
+
+    /**
+     * The equaliser lives here, not in the preference snapshot.
+     *
+     * DataStore is a flow with latency and the hardware must not be driven from a *lagged* copy of
+     * the settings: doing that made a quick bass tweak get overwritten by the previous value a
+     * moment later (the classic "my equaliser keeps snapping back" glitch). Every change below is
+     * applied to [eqState] synchronously, persisted on a throttle, and the preference flow only
+     * seeds the state (on first load, and whenever another surface writes it).
+     */
+    private data class EqState(
+        val enabled: Boolean,
+        val preset: String,
+        val bands: List<Int>,
+        val bassBoost: Int,
+        val loudnessGainMb: Int
+    )
+
+    private var eqState: EqState? = null
+    private var eqWriteJob: Job? = null
+    private var eqLastWriteAt = 0L
+
+    /** The last value this view model put into DataStore, so its own echo is not treated as news. */
+    private var eqLastPersisted: EqState? = null
+
+    init {
+        viewModelScope.launch {
+            preferences.collect { p ->
+                val stored = EqState(
+                    enabled = p.equalizerEnabled,
+                    preset = p.equalizerPreset,
+                    bands = EqBands.normalise(p.bandLevels),
+                    bassBoost = p.bassBoostLevel,
+                    loudnessGainMb = p.loudnessGainMb
+                )
+                val echo = eqLastPersisted?.sameAs(stored) == true
+                when {
+                    // First read: seed from disk.
+                    eqState == null -> eqState = stored
+                    // The echo of our own write: ignore, the local value is already newer or equal.
+                    echo -> Unit
+                    // Someone else changed it (reset from another screen, a restored backup).
+                    else -> eqState = stored
+                }
+            }
+        }
+    }
+
+    private fun EqState.sameAs(other: EqState): Boolean =
+        enabled == other.enabled &&
+            preset == other.preset &&
+            EqBands.normalise(bands) == EqBands.normalise(other.bands) &&
+            bassBoost == other.bassBoost &&
+            loudnessGainMb == other.loudnessGainMb
+
+    private fun currentEq(): EqState {
+        eqState?.let { return it }
+        val p = preferences.value
+        return EqState(
+            enabled = p.equalizerEnabled,
+            preset = p.equalizerPreset,
+            bands = EqBands.normalise(p.bandLevels),
+            bassBoost = p.bassBoostLevel,
+            loudnessGainMb = p.loudnessGainMb
+        ).also { eqState = it }
     }
 
     fun applyEqualizerPreset(preset: EqPreset) {
-        val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = true,
-                preset = preset.name,
-                bands = preset.bandOffsetsMb,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
-            )
-        }
+        mutateEq { it.copy(enabled = true, preset = preset.name, bands = EqBands.normalise(preset.bandOffsetsMb)) }
     }
 
     fun updateEqualizerBand(index: Int, levelMb: Int) {
-        val p = preferences.value
-        val next = p.bandLevels.toMutableList().apply {
-            if (index in indices) set(index, levelMb)
+        mutateEq { state ->
+            val next = state.bands.toMutableList().apply {
+                if (index in indices) set(index, levelMb.coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+            }
+            // A hand-dragged curve is "Custom" unless it lands on a preset, so the chips keep telling
+            // the truth while the finger is still moving.
+            val matched = EqPresets.matchingPreset(next)
+            state.copy(enabled = true, preset = matched?.name ?: EqPresets.Custom.name, bands = next)
         }
-        viewModelScope.launch {
+    }
+
+    /** Resets the curve to flat without switching the equaliser off. */
+    fun resetEqualizer() = applyEqualizerPreset(EqPresets.Flat)
+
+    fun setEqualizerEnabled(enabled: Boolean) = mutateEq { it.copy(enabled = enabled) }
+
+    fun setBassBoost(strength: Int) = mutateEq { it.copy(bassBoost = strength.coerceIn(0, 1000)) }
+
+    fun setLoudnessGain(gainMb: Int) = mutateEq { it.copy(loudnessGainMb = gainMb.coerceIn(0, 1200)) }
+
+    fun setVolumeNormalization(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVolumeNormalization(enabled) }
+    }
+
+    private fun mutateEq(transform: (EqState) -> EqState) {
+        val next = transform(currentEq())
+        eqState = next
+        scheduleEqPersist(next)
+    }
+
+    /**
+     * Lead-edge throttle: the first change persists at once (so the DSP hears it immediately) and
+     * later ones at most every [EQ_WRITE_INTERVAL_MS], always writing the newest state.
+     */
+    private fun scheduleEqPersist(state: EqState) {
+        val now = SystemClock.elapsedRealtime()
+        val sinceLast = now - eqLastWriteAt
+        if (sinceLast >= EQ_WRITE_INTERVAL_MS) {
+            eqLastWriteAt = now
+            eqWriteJob?.cancel()
+            eqWriteJob = viewModelScope.launch { persistEq(state) }
+        } else if (eqWriteJob?.isActive != true) {
+            eqWriteJob = viewModelScope.launch {
+                delay(EQ_WRITE_INTERVAL_MS - sinceLast)
+                eqLastWriteAt = SystemClock.elapsedRealtime()
+                eqState?.let { persistEq(it) }
+            }
+        }
+    }
+
+    private suspend fun persistEq(state: EqState) {
+        eqLastPersisted = state
+        runCatching {
             prefsRepo.saveEqualizer(
-                enabled = true,
-                preset = "Custom",
-                bands = next,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
+                enabled = state.enabled,
+                preset = state.preset,
+                bands = state.bands,
+                bassBoost = state.bassBoost,
+                loudnessGainMb = state.loudnessGainMb
             )
         }
     }
 
-    fun setEqualizerEnabled(enabled: Boolean) {
-        val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = enabled,
-                preset = p.equalizerPreset,
-                bands = p.bandLevels,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = p.loudnessGainMb
-            )
-        }
-    }
-
-    fun setLoudnessGain(gainMb: Int) {
-        val p = preferences.value
-        viewModelScope.launch {
-            prefsRepo.saveEqualizer(
-                enabled = p.equalizerEnabled,
-                preset = p.equalizerPreset,
-                bands = p.bandLevels,
-                bassBoost = p.bassBoostLevel,
-                loudnessGainMb = gainMb
-            )
-        }
+    private companion object {
+        /** Fast enough to feel instant, slow enough that a drag is one write, not eighty. */
+        const val EQ_WRITE_INTERVAL_MS = 80L
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

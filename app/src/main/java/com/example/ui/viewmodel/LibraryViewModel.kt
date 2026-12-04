@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,11 +12,23 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.ArtistRadarEntity
 import com.example.data.local.ListeningHistoryEntity
+import com.example.data.local.LyricsEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.TrackEntity
 import com.example.data.local.UserPreferences
+import com.example.data.media.ArtistDiscographyRelease
+import com.example.data.media.ArtistProfileDetails
+import com.example.data.media.DiscographyRemoteTrack
+import com.example.data.media.DownloadEntry
+import com.example.data.media.DownloadManager
+import com.example.data.media.OnlineTrack
 import com.example.data.media.EnrichmentDiff
+import com.example.data.media.EnrichmentRepository
+import com.example.data.media.NeoGeneratedMix
+import com.example.data.media.NeoSonicCurator
+import com.example.data.media.SongDescription
+import com.example.data.media.SongMatchCandidate
 import com.example.data.media.TagEditRequest
 import com.example.data.media.TagWriteResult
 import com.example.ui.theme.ArtworkMode
@@ -25,6 +39,7 @@ import com.example.ui.theme.GlassPhaserMode
 import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,10 +48,23 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+
+data class AutoFixBatchState(
+    val isRunning: Boolean = false,
+    val completed: Int = 0,
+    val total: Int = 0,
+    val fixedCount: Int = 0,
+    val currentSongTitle: String = ""
+)
 
 enum class SortField(val label: String) {
     DATE_ADDED("Date Added"),
@@ -51,6 +79,9 @@ sealed interface LibraryUiEvent {
     data class Message(val text: String) : LibraryUiEvent
     data class ExportReady(val file: File) : LibraryUiEvent
     data class WritePermissionNeeded(val intentSender: IntentSender, val pendingRequest: TagEditRequest) : LibraryUiEvent
+    data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
+    /** Android 11+ asks the system to confirm erasing files we did not create. */
+    data class DeletePermissionNeeded(val intentSender: IntentSender, val trackIds: List<Long>) : LibraryUiEvent
 }
 
 class LibraryViewModel(
@@ -62,12 +93,23 @@ class LibraryViewModel(
     private val albumDao = db.albumDao()
     private val artistDao = db.artistDao()
     private val playlistDao = db.playlistDao()
+    private val lyricsDao = db.lyricsDao()
     private val historyDao = db.listeningHistoryDao()
     private val radarDao = db.artistRadarDao()
     private val prefsRepo = container.preferencesRepository
     private val scanner = container.scanner
     private val tagEditor = container.tagEditorRepository
     private val enrichment = container.enrichmentRepository
+    private val contentResolver = container.appContext.contentResolver
+
+    private companion object {
+        /** One catalogue lookup should never hold the whole batch hostage. */
+        const val SEARCH_TIMEOUT_MS = 20_000L
+        /** A single tag/cover/lyrics write gets this long before we move to the next song. */
+        const val WRITE_TIMEOUT_MS = 45_000L
+    }
+    private val downloadManager: DownloadManager = container.downloadManager
+    private val onlineMusic = container.onlineMusicRepository
 
     val allTracks: StateFlow<List<TrackEntity>> = trackDao.observeAllTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -105,6 +147,19 @@ class LibraryViewModel(
     val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
+    /**
+     * Spotify-style "Made for you by Neo" personalized mood & real-life situation mixes!
+     */
+    val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
+        allTracks,
+        listeningHistory
+    ) { tracks, history ->
+        NeoSonicCurator.buildMadeForYouByNeoMixes(
+            tracks = tracks,
+            history = history
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -117,7 +172,77 @@ class LibraryViewModel(
     private val _enrichmentDiff = MutableStateFlow<EnrichmentDiff?>(null)
     val enrichmentDiff: StateFlow<EnrichmentDiff?> = _enrichmentDiff.asStateFlow()
 
-    private val _events = MutableSharedFlow<LibraryUiEvent>()
+    // Multi-candidate interactive song search (20–45+ options)
+    private val _candidateMatches = MutableStateFlow<List<SongMatchCandidate>>(emptyList())
+    val candidateMatches: StateFlow<List<SongMatchCandidate>> = _candidateMatches.asStateFlow()
+
+    private val _isSearchingCandidates = MutableStateFlow(false)
+    val isSearchingCandidates: StateFlow<Boolean> = _isSearchingCandidates.asStateFlow()
+
+    /** "This song is…" line for the currently open metadata sheet, filled from Deezer. */
+    private val _songDescription = MutableStateFlow(SongDescription())
+    val songDescription: StateFlow<SongDescription> = _songDescription.asStateFlow()
+
+    // Real artist portrait + full discography state
+    private val _artistProfileDetails = MutableStateFlow<ArtistProfileDetails?>(null)
+    val artistProfileDetails: StateFlow<ArtistProfileDetails?> = _artistProfileDetails.asStateFlow()
+
+    private val _isLoadingArtistProfile = MutableStateFlow(false)
+    val isLoadingArtistProfile: StateFlow<Boolean> = _isLoadingArtistProfile.asStateFlow()
+
+    // One-Tap Auto-Fix All Songs live batch state
+    private val _autoFixBatchState = MutableStateFlow(AutoFixBatchState())
+    val autoFixBatchState: StateFlow<AutoFixBatchState> = _autoFixBatchState.asStateFlow()
+    private var autoFixJob: Job? = null
+    private var pendingBatchTracks: List<TrackEntity> = emptyList()
+
+    // Interactive Artist Discography Release Tracklist + Stream/Download state
+    private val _selectedDiscographyRelease = MutableStateFlow<ArtistDiscographyRelease?>(null)
+    val selectedDiscographyRelease: StateFlow<ArtistDiscographyRelease?> = _selectedDiscographyRelease.asStateFlow()
+
+    private val _discographyReleaseTracks = MutableStateFlow<List<DiscographyRemoteTrack>>(emptyList())
+    val discographyReleaseTracks: StateFlow<List<DiscographyRemoteTrack>> = _discographyReleaseTracks.asStateFlow()
+
+    private val _isLoadingDiscographyTracks = MutableStateFlow(false)
+    val isLoadingDiscographyTracks: StateFlow<Boolean> = _isLoadingDiscographyTracks.asStateFlow()
+
+    private val _isResolvingOnlineStream = MutableStateFlow(false)
+    val isResolvingOnlineStream: StateFlow<Boolean> = _isResolvingOnlineStream.asStateFlow()
+
+    /** Which catalogue result is currently being resolved, so only its row shows a spinner. */
+    private val _resolvingVideoId = MutableStateFlow<String?>(null)
+    val resolvingVideoId: StateFlow<String?> = _resolvingVideoId.asStateFlow()
+
+    /** Per-result playback failure, shown inline on the search/artist row. */
+    private val _streamingErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val streamingErrors: StateFlow<Map<String, String>> = _streamingErrors.asStateFlow()
+
+    fun clearStreamingError(trackKey: String) {
+        _streamingErrors.update { it - trackKey }
+    }
+
+    // Catalogue discovery (licensed providers only) & Download Manager state
+    private val _onlineSearchResults = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    val onlineSearchResults: StateFlow<List<OnlineTrack>> = _onlineSearchResults.asStateFlow()
+
+    private val _isSearchingOnline = MutableStateFlow(false)
+    val isSearchingOnline: StateFlow<Boolean> = _isSearchingOnline.asStateFlow()
+
+    private val _artistOnlineResults = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    val artistOnlineResults: StateFlow<List<OnlineTrack>> = _artistOnlineResults.asStateFlow()
+
+    private val _isSearchingArtistOnline = MutableStateFlow(false)
+    val isSearchingArtistOnline: StateFlow<Boolean> = _isSearchingArtistOnline.asStateFlow()
+
+    /** Live Download Manager queue + history, keyed by stable request key. */
+    val downloadEntries: StateFlow<List<DownloadEntry>> = downloadManager.entries
+
+    /** Per-result download state for the search/artist rows. */
+    val activeDownloads: StateFlow<Map<String, DownloadEntry>> = downloadManager.entries
+        .map { list -> list.associateBy { it.requestKey } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val _events = MutableSharedFlow<LibraryUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
 
     fun observeTracksForAlbum(albumTitle: String): Flow<List<TrackEntity>> =
@@ -132,15 +257,81 @@ class LibraryViewModel(
     fun observeTracksForPlaylist(playlistId: Long): Flow<List<TrackEntity>> =
         playlistDao.observeTracksForPlaylist(playlistId)
 
+    fun observeLyricsForTrack(trackId: Long): Flow<LyricsEntity?> =
+        lyricsDao.observeLyricsForTrack(trackId)
+
+    fun observeRadarForArtist(artistName: String): Flow<List<ArtistRadarEntity>> =
+        radarDao.observeRadarForArtist(artistName)
+
+    /**
+     * Watches device music directories & MediaStore in real time so new songs dropped into folders
+     * are automatically added to the library, enriched, and curated!
+     */
+    fun enableAutoDirectoryWatching() {
+        scanner.startWatchingDirectories { summary ->
+            viewModelScope.launch {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Auto-added ${summary.newlyImportedIds.size} new song(s) from music folder"
+                    )
+                )
+                if (preferences.value.autoEnrichOnImport) {
+                    autoEnrichMissing()
+                } else {
+                    runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion) }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (trackDao.getAllTracksOnce().isNotEmpty()) {
+                val summary = runCatching { scanner.scanDirectoriesAndMediaStore() }.getOrNull()
+                if (summary != null && summary.newlyImportedIds.isNotEmpty()) {
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "Auto-detected ${summary.newlyImportedIds.size} new song(s) in your folders"
+                        )
+                    )
+                }
+                runCatching {
+                    enrichment.syncArtistPortraitsAndReleases(
+                        region = preferences.value.radarRegion,
+                        postDeviceNotification = preferences.value.radarDeviceNotifications
+                    )
+                }
+                runCatching { enrichment.curateMadeForYouPlaylists() }
+            }
+        }
+    }
+
     fun scanMediaStore() {
         if (_isScanning.value) return
         viewModelScope.launch {
             _isScanning.value = true
-            val summary = scanner.scanDeviceMediaStore()
+            val summary = scanner.scanDirectoriesAndMediaStore()
             _isScanning.value = false
-            _events.emit(LibraryUiEvent.Message("Scanned ${summary.totalScanned} audio tracks"))
+            val hydrated = runCatching {
+                scanner.hydrateEmbeddedLyrics(allTracks.value.ifEmpty { trackDao.getAllTracksOnce() })
+            }.isSuccess
+            _events.emit(
+                LibraryUiEvent.Message(
+                    "Scanned ${summary.totalScanned} audio tracks from device & folders" +
+                        if (hydrated) " · lyrics read from files" else ""
+                )
+            )
+            enableAutoDirectoryWatching()
             if (preferences.value.autoEnrichOnImport && summary.newlyImportedIds.isNotEmpty()) {
                 autoEnrichMissing()
+            } else {
+                launch(Dispatchers.IO) {
+                    runCatching {
+                        enrichment.syncArtistPortraitsAndReleases(
+                            region = preferences.value.radarRegion,
+                            postDeviceNotification = preferences.value.radarDeviceNotifications
+                        )
+                    }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
             }
         }
     }
@@ -154,6 +345,26 @@ class LibraryViewModel(
             _events.emit(LibraryUiEvent.Message("Imported ${summary.totalScanned} audio files"))
             if (preferences.value.autoEnrichOnImport && summary.newlyImportedIds.isNotEmpty()) {
                 autoEnrichMissing()
+            } else {
+                launch(Dispatchers.IO) {
+                    runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion) }
+                    runCatching { enrichment.curateMadeForYouPlaylists() }
+                }
+            }
+        }
+    }
+
+    fun importM3uPlaylist(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching { scanner.importM3uPlaylist(uri) }.getOrNull()
+            if (result != null) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Imported .m3u playlist \"${result.playlistName}\" (${result.matchedCount}/${result.totalEntries} songs matched)"
+                    )
+                )
+            } else {
+                _events.emit(LibraryUiEvent.Message("Failed to import .m3u playlist file"))
             }
         }
     }
@@ -184,6 +395,37 @@ class LibraryViewModel(
                 )
             }
             _events.emit(LibraryUiEvent.Message("Playlist \"$name\" created"))
+        }
+    }
+
+    fun saveNeoMixAsPlaylist(mix: NeoGeneratedMix) {
+        if (mix.tracks.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = playlistDao.getPlaylistByName(mix.title)
+            val cover = mix.tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
+            val pid = existing?.id ?: playlistDao.insertPlaylist(
+                PlaylistEntity(
+                    name = mix.title,
+                    description = mix.description,
+                    artworkUri = cover,
+                    isSmart = true,
+                    moodCategory = mix.moodCategory
+                )
+            )
+            playlistDao.clearPlaylistTracks(pid)
+            playlistDao.insertCrossRefs(
+                mix.tracks.mapIndexed { idx, track ->
+                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
+                }
+            )
+            _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" to your Playlists"))
+        }
+    }
+
+    fun curateMadeForYouByNeo() {
+        viewModelScope.launch {
+            val mixes = runCatching { enrichment.curateMadeForYouPlaylists() }.getOrDefault(emptyList())
+            _events.emit(LibraryUiEvent.Message("Curated ${mixes.size} \"Made for you by Neo\" mood & situation mixes"))
         }
     }
 
@@ -219,13 +461,130 @@ class LibraryViewModel(
         }
     }
 
-    fun deleteTracks(ids: List<Long>) {
+    /**
+     * Removes tracks from the library and, when [deleteFiles] is true, deletes the audio from the
+     * device as well.
+     *
+     * Deletion goes through the MediaStore row first (which is what actually owns the file on
+     * Android 10+), then falls back to the filesystem for legacy paths and app-private copies.
+     * A file the app is not allowed to remove is reported instead of being silently skipped.
+     */
+    fun deleteTracks(ids: List<Long>, deleteFiles: Boolean = false) {
         if (ids.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            val rows = ids.mapNotNull { runCatching { trackDao.getTrackById(it) }.getOrNull() }
+
+            var filesDeleted = 0
+            val failures = mutableListOf<String>()
+
+            val consentNeeded = mutableListOf<TrackEntity>()
+            if (deleteFiles) {
+                for (row in rows) {
+                    val outcome = runCatching { deleteAudioFileFor(row) }.getOrNull()
+                    when (outcome) {
+                        is FileDeleteOutcome.Deleted -> filesDeleted++
+                        is FileDeleteOutcome.Failed -> failures += "${row.title}: ${outcome.reason}"
+                        is FileDeleteOutcome.NeedsConsent -> consentNeeded += row
+                        FileDeleteOutcome.NotAFile -> Unit
+                        null -> Unit
+                    }
+                }
+            }
+
+            // Android 11+ only lets an app erase media it did not create after the system consent
+            // dialog. Ask once for the whole batch and keep the library rows until the user decides.
+            if (consentNeeded.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val uris = consentNeeded.mapNotNull {
+                    runCatching { Uri.parse(it.contentUri) }.getOrNull()
+                }
+                if (uris.isNotEmpty()) {
+                    runCatching {
+                        _events.emit(
+                            LibraryUiEvent.DeletePermissionNeeded(
+                                intentSender = MediaStore.createDeleteRequest(contentResolver, uris).intentSender,
+                                trackIds = consentNeeded.map { it.id }
+                            )
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            // Lyrics/queue rows are keyed by track id, so clear them before the tracks themselves.
+            for (row in rows) {
+                runCatching { lyricsDao.deleteLyrics(row.id) }
+            }
             trackDao.deleteTracksByIds(ids)
             scanner.rebuildAlbumsAndArtists()
-            _events.emit(LibraryUiEvent.Message("Removed ${ids.size} track(s) from library"))
+
+            val message = buildString {
+                append(if (deleteFiles) "Deleted " else "Removed ")
+                append("${ids.size} track(s)")
+                if (deleteFiles && filesDeleted > 0) append(" · $filesDeleted file(s) erased from device")
+                if (failures.isNotEmpty()) append(" · ${failures.size} could not be erased")
+            }
+            _events.emit(LibraryUiEvent.Message(message))
+            if (failures.isNotEmpty()) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "Couldn't erase: ${failures.take(2).joinToString("; ")}. " +
+                            "Files outside Music/NeoPlayer may need system permission."
+                    )
+                )
+            }
         }
+    }
+
+    private sealed interface FileDeleteOutcome {
+        data object Deleted : FileDeleteOutcome
+        data object NotAFile : FileDeleteOutcome
+        data object NeedsConsent : FileDeleteOutcome
+        data class Failed(val reason: String) : FileDeleteOutcome
+    }
+
+    /** Erases one track's audio from the device. Never throws; reports why it could not. */
+    private fun deleteAudioFileFor(track: TrackEntity): FileDeleteOutcome {
+        val uriString = track.contentUri
+        var deletedSomething = false
+
+        // 1. MediaStore owns the row on Android 10+; deleting through it removes the real file.
+        if (uriString.startsWith("content://")) {
+            val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+            if (uri != null) {
+                runCatching { contentResolver.delete(uri, null, null) }
+                    .onSuccess { deletedSomething = true }
+                    .onFailure { error ->
+                        // MediaStore refuses to erase other apps' files without user consent.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            error is SecurityException
+                        ) {
+                            return FileDeleteOutcome.NeedsConsent
+                        }
+                    }
+                // Once the MediaStore row is gone the content:// uri no longer resolves.
+                if (deletedSomething) return FileDeleteOutcome.Deleted
+            }
+        }
+
+        // 2. A real path (legacy installs, downloads we wrote ourselves).
+        val path = track.filePath.takeIf { it.isNotBlank() }
+        if (path != null) {
+            val file = runCatching { File(path) }.getOrNull()
+            if (file != null && file.isFile) {
+                val ok = runCatching { file.delete() }.getOrDefault(false)
+                if (ok) return FileDeleteOutcome.Deleted
+                return FileDeleteOutcome.Failed("read-only or permission denied")
+            }
+        }
+
+        // 3. Nothing on disk to delete: the row was library-only (e.g. an online stream entry).
+        if (track.filePath.isBlank() && !uriString.startsWith("file://")) {
+            return FileDeleteOutcome.NotAFile
+        }
+        if (!deletedSomething) {
+            return FileDeleteOutcome.Failed("file could not be located")
+        }
+        return FileDeleteOutcome.Deleted
     }
 
     fun saveTagEdit(request: TagEditRequest, writeToFile: Boolean = true, onDone: (TrackEntity?) -> Unit = {}) {
@@ -233,7 +592,12 @@ class LibraryViewModel(
             when (val res = tagEditor.applyTagEdit(request, writeToFile)) {
                 is TagWriteResult.Success -> {
                     onDone(res.updatedTrack)
-                    val note = if (res.embeddedInFile) "Saved embedded tags to audio file" else "Updated library metadata"
+                    val renamePart = if (res.renamedFile) " & renamed -> ${res.updatedTrack.currentFileName}" else ""
+                    val note = if (res.embeddedInFile) {
+                        "Embedded tags & lyrics into file$renamePart"
+                    } else {
+                        "Updated library metadata$renamePart"
+                    }
                     _events.emit(LibraryUiEvent.Message(note))
                 }
                 is TagWriteResult.PermissionRequired -> {
@@ -254,7 +618,125 @@ class LibraryViewModel(
             val restored = tagEditor.undoLastEdit(trackId)
             onRestored(restored)
             if (restored != null) {
-                _events.emit(LibraryUiEvent.Message("Reverted metadata to previous snapshot"))
+                _events.emit(LibraryUiEvent.Message("Reverted metadata & filename to previous snapshot"))
+            }
+        }
+    }
+
+    /**
+     * Searches Deezer for ALL candidate song matches (20–45+ options)
+     * so the user can browse or manually search to pick the exact song!
+     */
+    fun searchSongCandidates(track: TrackEntity, customQuery: String? = null) {
+        viewModelScope.launch {
+            _isSearchingCandidates.value = true
+            // Show the file's own description immediately, then let Deezer refine it. The line is
+            // never empty while the network call runs.
+            val local = EnrichmentRepository.describeLocalSong(track)
+            if (!local.isEmpty) _songDescription.value = local
+            val list = runCatching {
+                enrichment.searchTrackCandidates(track = track, customQuery = customQuery)
+            }.getOrDefault(emptyList())
+            _candidateMatches.value = list
+            runCatching {
+                val remote = list.firstOrNull { EnrichmentRepository.isTrustedMatch(it) }
+                if (remote != null) {
+                    _songDescription.value = SongDescription(
+                        album = remote.album.takeUnless {
+                            it.isBlank() || it.equals("Single", ignoreCase = true)
+                        }.orEmpty(),
+                        artist = remote.artist,
+                        year = remote.year,
+                        genre = remote.genre.ifBlank {
+                            EnrichmentRepository.inferGenreFromRelease(remote.title, remote.album)
+                        }
+                    ).mergedWith(local)
+                }
+            }
+            _isSearchingCandidates.value = false
+            if (list.isEmpty() && !customQuery.isNullOrBlank()) {
+                _events.emit(LibraryUiEvent.Message("No songs matched \"$customQuery\""))
+            }
+        }
+    }
+
+    /**
+     * Seeds the "this song is…" line the moment a sheet opens: the device's own tags answer
+     * instantly, and if they say nothing useful Deezer is asked once in the background.
+     */
+    fun describeTrackForSheet(track: TrackEntity) {
+        val local = EnrichmentRepository.describeLocalSong(track)
+        _songDescription.value = local
+        if (local.isEmpty) {
+            viewModelScope.launch {
+                val remote = runCatching { enrichment.describeSong(track) }.getOrNull()
+                if (remote != null && _songDescription.value.isEmpty) _songDescription.value = remote
+            }
+        }
+    }
+
+    fun clearSongCandidates() {
+        _candidateMatches.value = emptyList()
+        _songDescription.value = SongDescription()
+    }
+
+    /**
+     * Applies the chosen candidate as a complete real-file fix:
+     * downloads 600x600 cover art, fetches LRCLIB synced/plain lyrics, embeds tags + lyrics + cover
+     * into the audio file, classifies mood/situation, preserves `originalFileName`, and renames the file!
+     */
+    fun applySelectedCandidateFix(
+        track: TrackEntity,
+        candidate: SongMatchCandidate,
+        onUpdated: (TrackEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isEnriching.value = true
+            val res = enrichment.applyCandidateFixToTrack(track, candidate)
+            _isEnriching.value = false
+            when (res) {
+                is TagWriteResult.Success -> {
+                    onUpdated(res.updatedTrack)
+                    val renamePart = if (res.renamedFile) " · renamed to ${res.updatedTrack.currentFileName}" else ""
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "Fixed tags, embedded lyrics & cover (${candidate.provider})$renamePart"
+                        )
+                    )
+                }
+                is TagWriteResult.PermissionRequired -> {
+                    val fallbackReq = TagEditRequest(
+                        trackId = track.id,
+                        title = candidate.title,
+                        artist = candidate.artist,
+                        album = candidate.album,
+                        albumArtist = candidate.albumArtist.ifBlank { candidate.artist },
+                        genre = candidate.genre.ifBlank { track.genre },
+                        year = if (candidate.year > 0) candidate.year else track.year,
+                        trackNumber = if (candidate.trackNumber > 0) candidate.trackNumber else track.trackNumber,
+                        moodTag = track.moodTag,
+                        renameFile = true
+                    )
+                    _events.emit(LibraryUiEvent.WritePermissionNeeded(res.intentSender, fallbackReq))
+                }
+                is TagWriteResult.Error -> {
+                    _events.emit(LibraryUiEvent.Message(res.message))
+                    onUpdated(null)
+                }
+            }
+        }
+    }
+
+    fun fetchAndEmbedLyrics(track: TrackEntity, onResult: ((LyricsEntity?) -> Unit)? = null) {
+        viewModelScope.launch {
+            _isEnriching.value = true
+            val entity = enrichment.fetchLyricsFromLrcLib(track)
+            _isEnriching.value = false
+            onResult?.invoke(entity)
+            if (entity != null) {
+                _events.emit(LibraryUiEvent.Message("Fetched LRCLIB lyrics & embedded into audio file"))
+            } else {
+                _events.emit(LibraryUiEvent.Message("No online lyrics found for \"${track.title}\""))
             }
         }
     }
@@ -262,10 +744,14 @@ class LibraryViewModel(
     fun requestEnrichmentDiff(track: TrackEntity) {
         viewModelScope.launch {
             _isEnriching.value = true
+            _isSearchingCandidates.value = true
+            val allMatches = runCatching { enrichment.searchTrackCandidates(track) }.getOrDefault(emptyList())
+            _candidateMatches.value = allMatches
+            _isSearchingCandidates.value = false
             val diff = enrichment.fetchEnrichmentSuggestion(track)
             _isEnriching.value = false
-            if (diff == null) {
-                _events.emit(LibraryUiEvent.Message("No online match found for \"${track.title}\""))
+            if (diff == null && allMatches.isEmpty()) {
+                _events.emit(LibraryUiEvent.Message("No online match found — search manually above"))
             } else {
                 _enrichmentDiff.value = diff
             }
@@ -279,11 +765,38 @@ class LibraryViewModel(
     fun applyEnrichmentDiff(diff: EnrichmentDiff, onUpdated: (TrackEntity?) -> Unit = {}) {
         viewModelScope.launch {
             _isEnriching.value = true
-            val updated = enrichment.applyEnrichmentDiff(diff)
+            val res = enrichment.applyEnrichmentDiff(diff)
             _isEnriching.value = false
             _enrichmentDiff.value = null
-            onUpdated(updated)
-            _events.emit(LibraryUiEvent.Message("Enriched metadata & lyrics from ${diff.sourceLabel}"))
+            when (res) {
+                is TagWriteResult.Success -> {
+                    onUpdated(res.updatedTrack)
+                    val renamePart = if (res.renamedFile) " & renamed -> ${res.updatedTrack.currentFileName}" else ""
+                    _events.emit(LibraryUiEvent.Message("Fixed file tags, artwork & lyrics (${diff.sourceLabel})$renamePart"))
+                }
+                is TagWriteResult.PermissionRequired -> {
+                    val req = TagEditRequest(
+                        trackId = diff.trackId,
+                        title = diff.suggestedTitle,
+                        artist = diff.suggestedArtist,
+                        album = diff.suggestedAlbum,
+                        albumArtist = diff.suggestedArtist,
+                        genre = diff.suggestedGenre,
+                        year = diff.suggestedYear,
+                        trackNumber = diff.suggestedTrackNumber,
+                        moodTag = "",
+                        newArtworkUri = diff.suggestedArtworkUri,
+                        plainLyrics = diff.suggestedPlainLyrics,
+                        syncedLrc = diff.suggestedSyncedLrc,
+                        renameFile = true
+                    )
+                    _events.emit(LibraryUiEvent.WritePermissionNeeded(res.intentSender, req))
+                }
+                is TagWriteResult.Error -> {
+                    onUpdated(null)
+                    _events.emit(LibraryUiEvent.Message(res.message))
+                }
+            }
         }
     }
 
@@ -293,23 +806,436 @@ class LibraryViewModel(
             _isEnriching.value = true
             val count = enrichment.autoEnrichMissingTracks()
             _isEnriching.value = false
-            _events.emit(LibraryUiEvent.Message("Auto-enriched $count track(s)"))
+            _events.emit(LibraryUiEvent.Message("Fixed & embedded tags, lyrics & artwork on $count track(s)"))
         }
     }
 
     fun enrichSelectedTracks(tracks: List<TrackEntity>) {
-        if (_isEnriching.value || tracks.isEmpty()) return
+        autoFixAllSongs(tracks)
+    }
+
+    /**
+     * One-Tap "Auto-Fix All Songs" from the Library Screen Fix icon!
+     * Checks Android 11+ batch MediaStore write consent once if needed, then fixes tags,
+     * 600x600 cover art, embedded LRCLIB lyrics, mood/situation tags, and filenames across all tracks!
+     */
+    fun autoFixAllSongs(tracksOverride: List<TrackEntity>? = null) {
+        if (_autoFixBatchState.value.isRunning) {
+            viewModelScope.launch {
+                _events.emit(LibraryUiEvent.Message("Auto-Fix is already running (${_autoFixBatchState.value.completed}/${_autoFixBatchState.value.total})"))
+            }
+            return
+        }
         viewModelScope.launch {
+            val targets = tracksOverride?.takeIf { it.isNotEmpty() }
+                ?: allTracks.value.takeIf { it.isNotEmpty() }
+                ?: withContext(Dispatchers.IO) { trackDao.getAllTracksOnce() }
+
+            if (targets.isEmpty()) {
+                _events.emit(LibraryUiEvent.Message("No songs in Library yet — tap Scan Device or download songs first"))
+                return@launch
+            }
+
+            val consentSender = withContext(Dispatchers.IO) {
+                tagEditor.createBatchWriteConsentIfNeeded(targets)
+            }
+            if (consentSender != null) {
+                pendingBatchTracks = targets
+                _events.emit(LibraryUiEvent.BatchWritePermissionNeeded(consentSender))
+            } else {
+                executeAutoFixBatch(targets)
+            }
+        }
+    }
+
+    fun resumePendingBatchAutoFix() {
+        val pending = pendingBatchTracks
+        pendingBatchTracks = emptyList()
+        if (pending.isNotEmpty()) {
+            executeAutoFixBatch(pending)
+        }
+    }
+
+    fun cancelAutoFixAll() {
+        autoFixJob?.cancel()
+        autoFixJob = null
+        val prev = _autoFixBatchState.value
+        _autoFixBatchState.value = AutoFixBatchState()
+        _isEnriching.value = false
+        viewModelScope.launch {
+            _events.emit(
+                LibraryUiEvent.Message("Auto-Fix stopped after fixing ${prev.fixedCount} of ${prev.total} song(s)")
+            )
+        }
+    }
+
+    private fun executeAutoFixBatch(targets: List<TrackEntity>) {
+        autoFixJob?.cancel()
+        autoFixJob = viewModelScope.launch {
             _isEnriching.value = true
-            var count = 0
-            tracks.take(15).forEach { track ->
-                val diff = enrichment.fetchEnrichmentSuggestion(track)
-                if (diff != null && enrichment.applyEnrichmentDiff(diff) != null) {
-                    count++
+            _autoFixBatchState.value = AutoFixBatchState(
+                isRunning = true,
+                completed = 0,
+                total = targets.size,
+                fixedCount = 0,
+                currentSongTitle = targets.firstOrNull()?.title.orEmpty()
+            )
+            var fixed = 0
+            // Per-song work is wrapped so one bad file (corrupt tags, revoked permission, a
+            // metadata write that throws) can never abort the whole run or leave the UI stuck in a
+            // "running" state. Every step is also guarded with a timeout.
+            for ((index, initialTrack) in targets.withIndex()) {
+                if (!isActive) break
+                val freshTrack = withContext(Dispatchers.IO) {
+                    trackDao.getTrackById(initialTrack.id)
+                } ?: initialTrack
+
+                _autoFixBatchState.value = AutoFixBatchState(
+                    isRunning = true,
+                    completed = index,
+                    total = targets.size,
+                    fixedCount = fixed,
+                    currentSongTitle = "${freshTrack.artist} – ${freshTrack.title}"
+                )
+
+                // Trust gate: only a candidate that actually matches this song's title (and scores
+                // high enough overall) may rewrite tags. Without this, a wrong hit used to replace
+                // the title, artist and album wholesale — the "I'm Upset by Drake" bug.
+                val candidate = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                    runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                }
+                val best = candidate?.takeIf { EnrichmentRepository.isTrustedMatch(it) }
+                if (best != null) {
+                    val res = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                        runCatching { enrichment.applyCandidateFixToTrack(freshTrack, best) }.getOrNull()
+                    }
+                    if (res is TagWriteResult.Success) {
+                        fixed++
+                    }
+                } else {
+                    // Even if Deezer had no trusted match, still attempt LRCLIB lyrics embedding.
+                    val lrc = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                        runCatching { enrichment.fetchLyricsFromLrcLib(freshTrack) }.getOrNull()
+                    }
+                    if (lrc != null) fixed++
+                }
+
+                _autoFixBatchState.value = AutoFixBatchState(
+                    isRunning = true,
+                    completed = index + 1,
+                    total = targets.size,
+                    fixedCount = fixed,
+                    currentSongTitle = "${freshTrack.artist} – ${freshTrack.title}"
+                )
+            }
+
+            // Post-pass extras are best-effort and must not delay the "done" state or throw.
+            withTimeoutOrNull(60_000) { runCatching { scanner.rebuildAlbumsAndArtists() } }
+            withTimeoutOrNull(120_000) {
+                runCatching { enrichment.syncArtistPortraitsAndReleases(preferences.value.radarRegion, false) }
+            }
+            withTimeoutOrNull(60_000) { runCatching { enrichment.curateMadeForYouPlaylists() } }
+
+            val stillRunning = isActive
+            _autoFixBatchState.value = AutoFixBatchState()
+            _isEnriching.value = false
+            _events.emit(
+                LibraryUiEvent.Message(
+                    if (stillRunning) {
+                        "Auto-Fixed $fixed of ${targets.size} song(s) (Deezer tags, covers, embedded lyrics & filenames)"
+                    } else {
+                        "Auto-Fix stopped after $fixed of ${targets.size} song(s)"
+                    }
+                )
+            )
+        }
+    }
+
+    fun loadArtistProfileAndDiscography(artistName: String) {
+        viewModelScope.launch {
+            _isLoadingArtistProfile.value = true
+            _artistProfileDetails.value = null
+            _artistOnlineResults.value = emptyList()
+            val profile = runCatching { enrichment.fetchArtistDiscography(artistName) }.getOrNull()
+            _artistProfileDetails.value = profile
+            _isLoadingArtistProfile.value = false
+            // Also pre-load licenced catalogue releases for this artist — no sign-in, no key.
+            searchArtistOnline(artistName, "$artistName")
+        }
+    }
+
+    fun openDiscographyRelease(release: ArtistDiscographyRelease) {
+        _selectedDiscographyRelease.value = release
+        _discographyReleaseTracks.value = emptyList()
+        viewModelScope.launch {
+            _isLoadingDiscographyTracks.value = true
+            val list = runCatching { enrichment.fetchDiscographyReleaseTracks(release) }.getOrDefault(emptyList())
+            _discographyReleaseTracks.value = list
+            _isLoadingDiscographyTracks.value = false
+        }
+    }
+
+    fun closeDiscographyRelease() {
+        _selectedDiscographyRelease.value = null
+        _discographyReleaseTracks.value = emptyList()
+    }
+
+    fun playDiscographyRemoteTrack(
+        remoteTrack: DiscographyRemoteTrack,
+        onReadyToPlay: (List<TrackEntity>, Int) -> Unit
+    ) {
+        val existingLocal = remoteTrack.localTrack
+        if (existingLocal != null) {
+            onReadyToPlay(listOf(existingLocal), 0)
+            return
+        }
+        viewModelScope.launch {
+            _isResolvingOnlineStream.value = true
+            _events.tryEmit(LibraryUiEvent.Message("Loading \"${remoteTrack.title}\"..."))
+            val streamTrack = onlineMusic.resolveStreamableTrackForSong(
+                title = remoteTrack.title,
+                artist = remoteTrack.artistName,
+                album = remoteTrack.albumTitle,
+                artworkUri = remoteTrack.artworkUrl,
+                durationMs = remoteTrack.durationMs
+            )
+            _isResolvingOnlineStream.value = false
+            if (streamTrack != null) {
+                onReadyToPlay(listOf(streamTrack), 0)
+            } else {
+                _events.tryEmit(
+                    LibraryUiEvent.Message(
+                        "No licensed stream found for \"${remoteTrack.title}\" · " +
+                            "publishing catalogues do not permit playback of this recording"
+                    )
+                )
+            }
+        }
+    }
+
+    fun playEntireDiscographyRelease(
+        tracks: List<DiscographyRemoteTrack>,
+        onReadyToPlay: (List<TrackEntity>, Int) -> Unit
+    ) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            _isResolvingOnlineStream.value = true
+            _events.tryEmit(LibraryUiEvent.Message("Preparing release playback..."))
+            val playable = mutableListOf<TrackEntity>()
+            for (item in tracks.take(15)) {
+                val local = item.localTrack
+                if (local != null) {
+                    playable.add(local)
+                } else {
+                    val resolved = onlineMusic.resolveStreamableTrackForSong(
+                        title = item.title,
+                        artist = item.artistName,
+                        album = item.albumTitle,
+                        artworkUri = item.artworkUrl,
+                        durationMs = item.durationMs
+                    )
+                    if (resolved != null) {
+                        playable.add(resolved)
+                        if (playable.size == 1 && tracks.size > 1) {
+                            onReadyToPlay(playable.toList(), 0)
+                        }
+                    }
                 }
             }
-            _isEnriching.value = false
-            _events.emit(LibraryUiEvent.Message("Enriched $count of ${tracks.size} selected track(s)"))
+            _isResolvingOnlineStream.value = false
+            if (playable.isNotEmpty()) {
+                onReadyToPlay(playable, 0)
+            } else {
+                _events.tryEmit(LibraryUiEvent.Message("No licensed streams available for this release right now"))
+            }
+        }
+    }
+
+    /**
+     * Discography rows are Deezer previews, which its licence only allows us to stream — never to
+     * save. The button now plays the preview instead of promising a download that cannot happen.
+     */
+    fun downloadDiscographyTrackToLocalFiles(remoteTrack: DiscographyRemoteTrack) {
+        viewModelScope.launch {
+            val hits = runCatching {
+                onlineMusic.search("${remoteTrack.artistName} ${remoteTrack.title}", limit = 12)
+            }.getOrDefault(emptyList())
+            val preview = hits.firstOrNull { it.canPlay }
+            if (preview == null) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        "\"${remoteTrack.title}\" has no Deezer preview available"
+                    )
+                )
+                return@launch
+            }
+            _events.emit(
+                LibraryUiEvent.Message(
+                    "Playing the Deezer preview of \"${remoteTrack.title}\" · " +
+                        "Deezer previews stream in-app and are never saved"
+                )
+            )
+            val entry = runCatching { onlineMusic.queueDownload(preview) }.getOrNull()
+            if (entry == null || entry.status == com.example.data.media.DownloadStatus.FAILED) {
+                _events.emit(
+                    LibraryUiEvent.Message(
+                        entry?.errorMessage?.takeIf { it.isNotBlank() }
+                            ?: "Couldn't queue this download"
+                    )
+                )
+            } else {
+                _events.emit(LibraryUiEvent.Message("Streaming the preview of \"${remoteTrack.title}\" · ${entry.providerName}"))
+            }
+        }
+    }
+
+    fun downloadEntireDiscographyReleaseToLocalFiles(
+        release: ArtistDiscographyRelease,
+        tracks: List<DiscographyRemoteTrack>
+    ) {
+        val missing = tracks.filter { it.localTrack == null }
+        if (missing.isEmpty()) {
+            viewModelScope.launch {
+                _events.emit(LibraryUiEvent.Message("All tracks in \"${release.title}\" are already in Local Files"))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _events.emit(
+                LibraryUiEvent.Message(
+                    "Finding Deezer previews for ${missing.size} track(s) in \"${release.title}\"..."
+                )
+            )
+            missing.forEach { tr -> downloadDiscographyTrackToLocalFiles(tr) }
+        }
+    }
+
+
+    // ---------------------------------------------------------------------------------------------
+    // Catalogue discovery (licensed providers only)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Searches Deezer. No sign-in, no API key and no YouTube extraction: results only ever come
+     * from the one provider that permits third-party preview playback.
+     */
+    fun searchOnline(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
+            _onlineSearchResults.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _isSearchingOnline.value = true
+            val list = runCatching { onlineMusic.search(trimmed, limit = 30) }.getOrDefault(emptyList())
+            _onlineSearchResults.value = list
+            _isSearchingOnline.value = false
+            if (list.isEmpty()) {
+                _events.emit(LibraryUiEvent.Message("No Deezer results for \"$trimmed\""))
+            }
+        }
+    }
+
+    fun searchArtistOnline(artistName: String, customQuery: String) {
+        val effectiveQuery = customQuery.trim().ifBlank { "$artistName" }
+        viewModelScope.launch {
+            _isSearchingArtistOnline.value = true
+            val list = runCatching { onlineMusic.search(effectiveQuery, limit = 20) }.getOrDefault(emptyList())
+            _artistOnlineResults.value = list
+            _isSearchingArtistOnline.value = false
+        }
+    }
+
+    /** Plays a catalogue result through the existing Media3 engine. */
+    fun playOnlineTrack(
+        item: OnlineTrack,
+        onReadyToPlay: (TrackEntity) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isResolvingOnlineStream.value = true
+            _resolvingVideoId.value = item.id
+            _streamingErrors.update { it - item.id }
+            val playable = runCatching { onlineMusic.resolvePlayableTrack(item) }.getOrNull()
+            _isResolvingOnlineStream.value = false
+            _resolvingVideoId.value = null
+
+            if (playable != null) {
+                onReadyToPlay(playable)
+            } else {
+                val reason = when {
+                    item.isDiscoveryOnly || !item.canPlay ->
+                        "${item.providerName} only permits catalogue browsing here"
+                    else -> "Couldn't start \"${item.title}\""
+                }
+                _streamingErrors.update { it + (item.id to reason) }
+                _events.tryEmit(LibraryUiEvent.Message("$reason · try another result"))
+            }
+        }
+    }
+
+    /** Queues a download for a result whose licence permits it. */
+    fun downloadOnlineTrack(item: OnlineTrack) {
+        viewModelScope.launch {
+            val entry = runCatching { onlineMusic.queueDownload(item) }.getOrNull()
+            when {
+                entry == null ->
+                    _events.emit(LibraryUiEvent.Message("Couldn't queue \"${item.title}\""))
+                entry.status == com.example.data.media.DownloadStatus.FAILED ->
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            entry.errorMessage.ifBlank { "Downloads are not permitted for this source" }
+                        )
+                    )
+                entry.isDuplicate ->
+                    _events.emit(
+                        LibraryUiEvent.Message("\"${entry.title}\" is already in the download queue or library")
+                    )
+                else ->
+                    _events.emit(LibraryUiEvent.Message("Downloading ${entry.title} · ${entry.providerName}"))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Download Manager controls
+    // ---------------------------------------------------------------------------------------------
+
+    fun pauseDownload(id: Long) = viewModelScope.launch { downloadManager.pause(id) }
+
+    fun resumeDownload(id: Long) = viewModelScope.launch { downloadManager.resume(id) }
+
+    fun cancelDownload(id: Long) = viewModelScope.launch { downloadManager.cancel(id) }
+
+    fun retryDownload(id: Long) = viewModelScope.launch { downloadManager.retry(id) }
+
+    fun removeDownloadFromHistory(id: Long, deleteFile: Boolean = false) = viewModelScope.launch {
+        downloadManager.removeFromHistory(id, deleteFile)
+    }
+
+    fun clearFinishedDownloads() = viewModelScope.launch { downloadManager.clearFinished() }
+
+    fun clearAllDownloads() = viewModelScope.launch { downloadManager.clearAll() }
+
+    private val _storageSummary = MutableStateFlow(com.example.data.media.StorageSummary())
+    val storageSummary: StateFlow<com.example.data.media.StorageSummary> = _storageSummary.asStateFlow()
+
+    fun refreshStorageSummary() = viewModelScope.launch {
+        _storageSummary.value = runCatching { downloadManager.storageSummary() }
+            .getOrDefault(com.example.data.media.StorageSummary())
+    }
+
+    fun syncArtistPortraitsNow() {
+        if (_isRadarSyncing.value) return
+        viewModelScope.launch {
+            _isRadarSyncing.value = true
+            val count = runCatching {
+                enrichment.syncArtistPortraitsAndReleases(
+                    region = preferences.value.radarRegion,
+                    postDeviceNotification = preferences.value.radarDeviceNotifications
+                )
+            }.getOrDefault(0)
+            _isRadarSyncing.value = false
+            _events.emit(LibraryUiEvent.Message("Downloaded $count artist portrait(s) & checked new releases"))
         }
     }
 
@@ -317,9 +1243,12 @@ class LibraryViewModel(
         if (_isRadarSyncing.value) return
         viewModelScope.launch {
             _isRadarSyncing.value = true
-            val count = enrichment.syncMusicRadar(preferences.value.radarRegion)
+            val count = enrichment.syncMusicRadar(
+                region = preferences.value.radarRegion,
+                postNotifications = preferences.value.radarDeviceNotifications
+            )
             _isRadarSyncing.value = false
-            _events.emit(LibraryUiEvent.Message("Music Radar synced ($count updates)"))
+            _events.emit(LibraryUiEvent.Message("Music Radar & Artist Releases synced ($count updates)"))
         }
     }
 
@@ -393,6 +1322,7 @@ class LibraryViewModel(
     fun setResumeOnLaunch(enabled: Boolean) { viewModelScope.launch { prefsRepo.setResumeOnLaunch(enabled) } }
     fun setVolumeNormalization(enabled: Boolean) { viewModelScope.launch { prefsRepo.setVolumeNormalization(enabled) } }
     fun setShowRemainingTime(enabled: Boolean) { viewModelScope.launch { prefsRepo.setShowRemainingTime(enabled) } }
+    fun setCrossfadeSeconds(sec: Int) { viewModelScope.launch { prefsRepo.setCrossfadeSeconds(sec) } }
     fun setSeekStepSeconds(sec: Int) { viewModelScope.launch { prefsRepo.setSeekStepSeconds(sec) } }
     fun setAutoEnrichOnImport(enabled: Boolean) { viewModelScope.launch { prefsRepo.setAutoEnrichOnImport(enabled) } }
     fun setRadarTrendingAlerts(enabled: Boolean) { viewModelScope.launch { prefsRepo.setRadarTrendingAlerts(enabled) } }

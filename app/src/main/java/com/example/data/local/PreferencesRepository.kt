@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.playback.EqBands
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.BackgroundStyle
 import com.example.ui.theme.CornerStyle
@@ -48,6 +49,7 @@ data class UserPreferences(
     val volumeNormalization: Boolean = false,
     val showRemainingTime: Boolean = true,
     val playbackSpeed: Float = 1.0f,
+    val crossfadeSeconds: Int = 0,
     val seekStepSeconds: Int = 15,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = 0, // 0=Off, 1=All, 2=One
@@ -56,7 +58,8 @@ data class UserPreferences(
     val lastPositionMs: Long = 0L,
     val equalizerEnabled: Boolean = false,
     val equalizerPreset: String = "Flat",
-    val bandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
+    /** Ten bands, index 0 = 31 Hz … index 9 = 16 kHz, in millibels. Always exactly ten. */
+    val bandLevels: List<Int> = EqBands.flat(),
     val bassBoostLevel: Int = 0,
     val loudnessGainMb: Int = 0,
     val autoEnrichOnImport: Boolean = false,
@@ -93,6 +96,7 @@ class PreferencesRepository(private val context: Context) {
         val VOL_NORM = booleanPreferencesKey("volume_normalization")
         val REMAINING_TIME = booleanPreferencesKey("show_remaining_time")
         val SPEED = floatPreferencesKey("playback_speed")
+        val CROSSFADE = intPreferencesKey("crossfade_seconds")
         val SEEK_STEP = intPreferencesKey("seek_step_seconds")
         val SHUFFLE = booleanPreferencesKey("shuffle_enabled")
         val REPEAT = intPreferencesKey("repeat_mode")
@@ -138,6 +142,7 @@ class PreferencesRepository(private val context: Context) {
             volumeNormalization = p[Keys.VOL_NORM] ?: false,
             showRemainingTime = p[Keys.REMAINING_TIME] ?: true,
             playbackSpeed = p[Keys.SPEED] ?: 1.0f,
+            crossfadeSeconds = p[Keys.CROSSFADE] ?: 0,
             seekStepSeconds = p[Keys.SEEK_STEP] ?: 15,
             shuffleEnabled = p[Keys.SHUFFLE] ?: false,
             repeatMode = p[Keys.REPEAT] ?: 0,
@@ -146,10 +151,13 @@ class PreferencesRepository(private val context: Context) {
             lastPositionMs = p[Keys.LAST_POSITION_MS] ?: 0L,
             equalizerEnabled = p[Keys.EQ_ENABLED] ?: false,
             equalizerPreset = p[Keys.EQ_PRESET] ?: "Flat",
-            bandLevels = (p[Keys.EQ_BANDS] ?: "0,0,0,0,0")
-                .split(",")
-                .mapNotNull { it.toIntOrNull() }
-                .takeIf { it.size == 5 } ?: listOf(0, 0, 0, 0, 0),
+            // Stored curves from older releases hold five bands; EqBands.normalise stretches any
+            // size onto the ten-band grid, so an upgrade never resets (or crashes) the setting.
+            bandLevels = EqBands.normalise(
+                (p[Keys.EQ_BANDS] ?: "")
+                    .split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+            ),
             bassBoostLevel = p[Keys.BASS_BOOST] ?: 0,
             loudnessGainMb = p[Keys.LOUDNESS_GAIN] ?: 0,
             autoEnrichOnImport = p[Keys.AUTO_ENRICH] ?: false,
@@ -195,6 +203,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setVolumeNormalization(enabled: Boolean) = update { it[Keys.VOL_NORM] = enabled }
     suspend fun setShowRemainingTime(enabled: Boolean) = update { it[Keys.REMAINING_TIME] = enabled }
     suspend fun setPlaybackSpeed(speed: Float) = update { it[Keys.SPEED] = speed.coerceIn(0.5f, 2.5f) }
+    suspend fun setCrossfadeSeconds(sec: Int) = update { it[Keys.CROSSFADE] = sec.coerceIn(0, 12) }
     suspend fun setSeekStepSeconds(sec: Int) = update { it[Keys.SEEK_STEP] = sec }
     suspend fun setShuffleEnabled(enabled: Boolean) = update { it[Keys.SHUFFLE] = enabled }
     suspend fun setRepeatMode(mode: Int) = update { it[Keys.REPEAT] = mode.coerceIn(0, 2) }
@@ -205,12 +214,18 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.LAST_POSITION_MS] = positionMs.coerceAtLeast(0L)
     }
 
-    suspend fun saveEqualizer(enabled: Boolean, preset: String, bands: List<Int>, bassBoost: Int, loudnessGainMb: Int) = update {
+    suspend fun saveEqualizer(
+        enabled: Boolean,
+        preset: String,
+        bands: List<Int>,
+        bassBoost: Int,
+        loudnessGainMb: Int
+    ) = update {
         it[Keys.EQ_ENABLED] = enabled
         it[Keys.EQ_PRESET] = preset
-        it[Keys.EQ_BANDS] = bands.joinToString(",")
-        it[Keys.BASS_BOOST] = bassBoost
-        it[Keys.LOUDNESS_GAIN] = loudnessGainMb
+        it[Keys.EQ_BANDS] = EqBands.normalise(bands).joinToString(",")
+        it[Keys.BASS_BOOST] = bassBoost.coerceIn(0, 1000)
+        it[Keys.LOUDNESS_GAIN] = loudnessGainMb.coerceIn(0, 1200)
     }
 
     suspend fun setAutoEnrichOnImport(enabled: Boolean) = update { it[Keys.AUTO_ENRICH] = enabled }
@@ -218,6 +233,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setRadarReleaseAlerts(enabled: Boolean) = update { it[Keys.RADAR_RELEASES] = enabled }
     suspend fun setRadarDeviceNotifications(enabled: Boolean) = update { it[Keys.RADAR_PUSH] = enabled }
     suspend fun setRadarRegion(region: String) = update { it[Keys.RADAR_REGION] = region }
+
 
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim()

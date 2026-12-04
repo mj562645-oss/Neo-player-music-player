@@ -3,20 +3,33 @@ package com.example
 import android.app.Application
 import com.example.data.local.NeoPlayerDatabase
 import com.example.data.local.PreferencesRepository
+import com.example.data.media.EmbeddedLyricsRepository
 import com.example.data.media.EnrichmentRepository
 import com.example.data.media.MediaStoreScanner
 import com.example.data.media.TagEditorRepository
+import com.example.data.media.DownloadManager
+import com.example.data.media.OnlineMusicRepository
+import com.example.data.media.OpenCatalogRepository
 import com.example.playback.PlaybackController
 import com.example.playback.QueueManager
 
 class AppContainer(application: Application) {
+    /** Kept so ViewModels can reach ContentResolver for MediaStore deletions. */
+    val appContext: android.content.Context = application.applicationContext
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(application)
     val scanner: MediaStoreScanner = MediaStoreScanner(
         context = application,
         trackDao = database.trackDao(),
         albumDao = database.albumDao(),
-        artistDao = database.artistDao()
+        artistDao = database.artistDao(),
+        lyricsDao = database.lyricsDao(),
+        playlistDao = database.playlistDao()
+    )
+    val embeddedLyricsRepository: EmbeddedLyricsRepository = EmbeddedLyricsRepository(
+        context = application,
+        trackDao = database.trackDao(),
+        lyricsDao = database.lyricsDao()
     )
     val tagEditorRepository: TagEditorRepository = TagEditorRepository(
         context = application,
@@ -30,7 +43,29 @@ class AppContainer(application: Application) {
         lyricsDao = database.lyricsDao(),
         artistDao = database.artistDao(),
         radarDao = database.artistRadarDao(),
-        tagEditor = tagEditorRepository
+        playlistDao = database.playlistDao(),
+        historyDao = database.listeningHistoryDao(),
+        tagEditor = tagEditorRepository,
+        scanner = scanner
+    )
+    /**
+     * The Download Manager owns every save-to-disk operation (queue, pause/resume, history,
+     * duplicate detection) and refuses any provider that does not authorise downloads.
+     */
+    val downloadManager: DownloadManager = DownloadManager(
+        context = application,
+        downloadDao = database.downloadDao(),
+        trackDao = database.trackDao(),
+        lyricsDao = database.lyricsDao(),
+        mediaStoreScanner = scanner,
+        enrichmentRepository = enrichmentRepository
+    )
+
+    /** Discovery + playback over licensed, key-free public catalogues. */
+    val onlineMusicRepository: OnlineMusicRepository = OnlineMusicRepository(
+        catalog = OpenCatalogRepository(),
+        downloads = downloadManager,
+        trackDao = database.trackDao()
     )
     val queueManager: QueueManager = QueueManager(database.queueDao())
     val playbackController: PlaybackController = PlaybackController(
