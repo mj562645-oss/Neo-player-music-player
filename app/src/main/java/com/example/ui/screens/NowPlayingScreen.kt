@@ -52,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +88,7 @@ import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.LocalNeoTheme
-import com.example.ui.theme.LocalOnArtworkCanvas
+import com.example.ui.theme.ArtworkSurfaceScope
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -196,9 +195,9 @@ fun NowPlayingScreen(
         )
 
         // Everything drawn on top of the artwork is WHITE in both themes ("the controls should be
-        // white"). Marking the canvas lets autoInk resolve to white even in light mode, where the
-        // colour scheme alone would have picked near-black icons on a dark photo.
-        CompositionLocalProvider(LocalOnArtworkCanvas provides true) {
+        // white"). This scope makes ink and glass resolve as they do in dark mode, even when the
+        // rest of the app is in light mode.
+        ArtworkSurfaceScope {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

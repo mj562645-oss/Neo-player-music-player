@@ -84,9 +84,13 @@ fun Modifier.liquidGlass(
     val secondary = neo.palette.secondary
     val chameleonTint = neo.chameleonSurfaceTint
 
+    // On an artwork canvas the light-mode white glass would carry white text; keep it smoked.
+    val onArtwork = LocalArtworkSurface.current
+    val glassIsLight = !neo.isDark && !onArtwork
+
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
-            if (neo.isDark) {
+            if (!glassIsLight) {
                 val topGlass = lerp(Color(0xFF282D3B), chameleonTint, if (neo.hasActiveTrackArt) 0.18f else 0.06f)
                 val midGlass = lerp(Color(0xFF171A24), neo.ambientBackdrop, if (neo.hasActiveTrackArt) 0.24f else 0.08f)
                 val botGlass = lerp(Color(0xFF1E2230), chameleonTint, if (neo.hasActiveTrackArt) 0.16f else 0.06f)
@@ -108,7 +112,7 @@ fun Modifier.liquidGlass(
             }
         }
         GlassStyle.CLEAR -> {
-            if (neo.isDark) {
+            if (!glassIsLight) {
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.12f),
@@ -128,13 +132,13 @@ fun Modifier.liquidGlass(
         GlassStyle.TINTED -> {
             Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (neo.isDark) 0.26f else 0.16f),
-                    (if (neo.isDark) Color(0xFF161922) else Color.White).copy(alpha = 0.68f)
+                    accent.copy(alpha = if (!glassIsLight) 0.26f else 0.16f),
+                    (if (!glassIsLight) Color(0xFF161922) else Color.White).copy(alpha = 0.68f)
                 )
             )
         }
         GlassStyle.SOLID -> {
-            val solidColor = if (neo.isDark) {
+            val solidColor = if (!glassIsLight) {
                 lerp(Color(0xFF181B24), chameleonTint, if (neo.hasActiveTrackArt) 0.12f else 0f)
             } else Color(0xFFFFFFFF)
             Brush.linearGradient(listOf(solidColor, solidColor))
@@ -149,7 +153,7 @@ fun Modifier.liquidGlass(
                 secondary.copy(alpha = 0.55f)
             )
         )
-    } else if (neo.isDark) {
+    } else if (!glassIsLight) {
         Brush.linearGradient(
             0.0f to Color.White.copy(alpha = 0.32f),
             0.30f to accent.copy(alpha = 0.16f),

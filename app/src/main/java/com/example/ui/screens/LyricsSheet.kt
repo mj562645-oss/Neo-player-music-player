@@ -54,7 +54,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -92,7 +91,7 @@ import com.example.ui.components.FluidTrackSlider
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
-import com.example.ui.theme.LocalOnArtworkCanvas
+import com.example.ui.theme.ArtworkSurfaceScope
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
@@ -237,8 +236,8 @@ fun LyricsSheet(
         )
 
         // Same contract as Now Playing: this canvas is the album art, so ink is white in both
-        // themes and the glass surfaces get the art-canvas treatment.
-        CompositionLocalProvider(LocalOnArtworkCanvas provides true) {
+        // themes and the glass surfaces stay smoked instead of turning white.
+        ArtworkSurfaceScope {
         Column(
             modifier = Modifier
                 .fillMaxSize()

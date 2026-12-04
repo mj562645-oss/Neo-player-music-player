@@ -52,29 +52,28 @@ enum class ArtworkMode(val label: String) {
 }
 
 /**
- * True when text and icons sitting directly on the canvas have to be **light** (white).
+ * Inverts text that sits directly on the app canvas. Light themes need dark ink, dark themes need
+ * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
+ * theme flip it automatically whenever the user changes the appearance.
  *
- * Neo Player is a full-bleed artwork player: on Now Playing and Lyrics the canvas *is* the album
- * art, not [ColorScheme.background]. That is why this cannot be derived from the colour scheme:
- * in light mode `background` is near-white while the canvas is a dimmed photo, and trusting the
- * scheme painted dark icons on dark artwork — the unreadable Now Playing controls this fixes.
- *
- * The rule is therefore explicit: dark theme → light ink; light theme → dark ink, except on the
- * art-canvas screens, which call [CompositionLocalProvider] with this enabled (see
- * [LocalOnArtworkCanvas]).
+ * Screens that draw on album art wrap their content in [com.example.ui.theme.ArtworkSurfaceScope],
+ * which re-provides a dark background colour, so this resolves to white there in both themes.
  */
-val LocalOnArtworkCanvas = staticCompositionLocalOf { false }
-
 val ColorScheme.autoInk: Color
-    get() = when {
-        LocalOnArtworkCanvas.current -> Color(0xFFF6F7FB)
-        background.luminance() < 0.4f -> Color(0xFFF6F7FB)
-        else -> Color(0xFF101218)
-    }
+    get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
 
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
     get() = autoInk.copy(alpha = 0.72f)
+
+/**
+ * True inside [com.example.ui.theme.ArtworkSurfaceScope].
+ *
+ * Glass surfaces read this so that a card sitting on album art is smoked glass in **both** themes:
+ * a white card would have carried white artwork-canvas text and been unreadable, which is exactly
+ * the light-mode failure this scope exists to prevent.
+ */
+val LocalArtworkSurface = staticCompositionLocalOf { false }
 
 enum class BackgroundStyle(val label: String) {
     PALETTE_MESH("Palette Mesh"),
