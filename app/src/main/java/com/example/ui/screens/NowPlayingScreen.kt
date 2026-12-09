@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,7 +89,6 @@ import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
 import com.example.ui.theme.LocalNeoTheme
-import com.example.ui.theme.ArtworkSurfaceScope
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
@@ -194,10 +194,9 @@ fun NowPlayingScreen(
             gentleArtBlur = true
         )
 
-        // Everything drawn on top of the artwork is WHITE in both themes ("the controls should be
-        // white"). This scope makes ink and glass resolve as they do in dark mode, even when the
-        // rest of the app is in light mode.
-        ArtworkSurfaceScope {
+        // The original glass design, in whichever theme is active: no artwork-specific ink or
+        // surface override on this screen any more.
+        run {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -376,9 +375,7 @@ fun NowPlayingScreen(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.labelMedium,
-                            // Brightened for the artwork canvas: a saturated palette red sank into
-                            // the dimmed photo exactly where the message mattered most.
-                            color = Color(0xFFFF9BA8),
+                            color = neo.palette.accent,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
@@ -510,7 +507,7 @@ fun NowPlayingScreen(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.shuffleEnabled) Color.White.copy(alpha = 0.20f)
+                                    if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
                                     else Color.Transparent
                                 )
                                 .clickable(onClick = onToggleShuffle),
@@ -519,7 +516,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.Shuffle,
                                 contentDescription = "Toggle Shuffle",
-                                tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.autoInk
+                                tint = if (playbackState.shuffleEnabled) neo.palette.accent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -542,11 +539,15 @@ fun NowPlayingScreen(
                             animationSpec = spring(),
                             label = "playScale"
                         )
-                        // White disc, near-black glyph — the same in both themes. Deriving the glyph
-                        // from the disc (rather than hard-coding it) is what stops light mode from
-                        // painting a black icon on a black circle.
-                        val playDiscColor = Color.White
-                        val playGlyphColor = Color(0xFF0A0C12)
+                        // Glass look kept: the disc is autoInk. The glyph is derived from the disc
+                        // instead of hard-coded, so light mode cannot paint a near-black icon on a
+                        // near-black circle.
+                        val playDiscColor = MaterialTheme.colorScheme.autoInk
+                        val playGlyphColor = if (playDiscColor.luminance() > 0.5f) {
+                            Color(0xFF0A0C12)
+                        } else {
+                            Color.White
+                        }
                         Box(
                             modifier = Modifier
                                 .size((66 * playScale).dp)
@@ -592,12 +593,12 @@ fun NowPlayingScreen(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.repeatMode > 0) Color.White.copy(alpha = 0.22f)
+                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
                                     else Color.Transparent
                                 )
                                 .border(
                                     width = if (playbackState.repeatMode > 0) 1.dp else 0.dp,
-                                    color = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.45f) else Color.Transparent,
+                                    color = if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.42f) else Color.Transparent,
                                     shape = CircleShape
                                 )
                                 .clickable(onClick = onCycleRepeat),
@@ -606,7 +607,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Cycle Repeat",
-                                tint = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk
+                                tint = if (playbackState.repeatMode > 0) neo.palette.accent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -721,13 +722,6 @@ internal fun GlassCircleIconButton(
     }
 }
 
-/**
- * Lyrics / EQ / Queue / More.
- *
- * Rendered as opaque white capsules with near-black glyphs in **both** themes, like the reference
- * player. Translucent glass here was the light-mode problem: a see-through pill over a blurred,
- * bright photo washed the icons out until they were barely visible.
- */
 @Composable
 private fun UtilityPill(
     icon: ImageVector,
@@ -735,13 +729,9 @@ private fun UtilityPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val glyphInk = Color(0xFF14171E)
     Row(
         modifier = modifier
-            .shadow(6.dp, RoundedCornerShape(50), clip = false)
-            .clip(RoundedCornerShape(50))
-            .background(Color.White)
-            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(50))
+            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -750,15 +740,15 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = glyphInk,
+            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = glyphInk,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.95f),
             maxLines = 1
         )
     }

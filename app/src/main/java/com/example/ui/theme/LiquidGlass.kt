@@ -84,13 +84,9 @@ fun Modifier.liquidGlass(
     val secondary = neo.palette.secondary
     val chameleonTint = neo.chameleonSurfaceTint
 
-    // On an artwork canvas the light-mode white glass would carry white text; keep it smoked.
-    val onArtwork = LocalArtworkSurface.current
-    val glassIsLight = !neo.isDark && !onArtwork
-
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
-            if (!glassIsLight) {
+            if (neo.isDark) {
                 val topGlass = lerp(Color(0xFF282D3B), chameleonTint, if (neo.hasActiveTrackArt) 0.18f else 0.06f)
                 val midGlass = lerp(Color(0xFF171A24), neo.ambientBackdrop, if (neo.hasActiveTrackArt) 0.24f else 0.08f)
                 val botGlass = lerp(Color(0xFF1E2230), chameleonTint, if (neo.hasActiveTrackArt) 0.16f else 0.06f)
@@ -101,18 +97,16 @@ fun Modifier.liquidGlass(
                 )
             } else {
                 val topLight = lerp(Color.White, chameleonTint, 0.06f)
-                // Light mode: near-opaque white so a frosted card over a photo still reads as a
-                // card. The old 0.84 alpha washed out to the artwork behind it.
                 Brush.verticalGradient(
                     colors = listOf(
-                        topLight.copy(alpha = 0.94f),
-                        Color(0xFFEDF0F7).copy(alpha = 0.96f)
+                        topLight.copy(alpha = 0.84f),
+                        Color(0xFFEDF0F7).copy(alpha = 0.88f)
                     )
                 )
             }
         }
         GlassStyle.CLEAR -> {
-            if (!glassIsLight) {
+            if (neo.isDark) {
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.12f),
@@ -123,8 +117,8 @@ fun Modifier.liquidGlass(
             } else {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.80f),
-                        Color.White.copy(alpha = 0.66f)
+                        Color.White.copy(alpha = 0.60f),
+                        Color.White.copy(alpha = 0.34f)
                     )
                 )
             }
@@ -132,13 +126,13 @@ fun Modifier.liquidGlass(
         GlassStyle.TINTED -> {
             Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (!glassIsLight) 0.26f else 0.16f),
-                    (if (!glassIsLight) Color(0xFF161922) else Color.White).copy(alpha = 0.68f)
+                    accent.copy(alpha = if (neo.isDark) 0.26f else 0.16f),
+                    (if (neo.isDark) Color(0xFF161922) else Color.White).copy(alpha = 0.68f)
                 )
             )
         }
         GlassStyle.SOLID -> {
-            val solidColor = if (!glassIsLight) {
+            val solidColor = if (neo.isDark) {
                 lerp(Color(0xFF181B24), chameleonTint, if (neo.hasActiveTrackArt) 0.12f else 0f)
             } else Color(0xFFFFFFFF)
             Brush.linearGradient(listOf(solidColor, solidColor))
@@ -153,7 +147,7 @@ fun Modifier.liquidGlass(
                 secondary.copy(alpha = 0.55f)
             )
         )
-    } else if (!glassIsLight) {
+    } else if (neo.isDark) {
         Brush.linearGradient(
             0.0f to Color.White.copy(alpha = 0.32f),
             0.30f to accent.copy(alpha = 0.16f),
@@ -162,12 +156,11 @@ fun Modifier.liquidGlass(
             1.0f to Color.White.copy(alpha = 0.24f)
         )
     } else {
-        // Light mode rim: white-on-white was invisible, so the edge is grey-on-white.
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.98f),
-                Color.Black.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.90f)
+                Color.White.copy(alpha = 0.92f),
+                Color.Black.copy(alpha = 0.09f),
+                Color.White.copy(alpha = 0.72f)
             )
         )
     }
@@ -530,7 +523,7 @@ fun AmbientChromaticCanvas(
     val primaryGlow by animateColorAsState(
         targetValue = when {
             forceNowPlayingArtwork ->
-                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.52f else 0.34f)
+                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.52f else 0.28f)
             useArtColors && neo.hasActiveTrackArt ->
                 neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.44f else 0.20f)
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
@@ -557,10 +550,8 @@ fun AmbientChromaticCanvas(
         label = "ambientSecondaryGlow"
     )
 
-    // An art canvas keeps a dark base in BOTH themes. Falling back to the light background here put
-    // white artwork-canvas text on a near-white sheet wherever the photo did not cover the screen.
     val baseBg by animateColorAsState(
-        targetValue = if (forceNowPlayingArtwork) {
+        targetValue = if (forceNowPlayingArtwork && neo.isDark) {
             lerp(Color(0xFF07090F), neo.ambientBackdrop, 0.80f)
         } else {
             MaterialTheme.colorScheme.background
@@ -624,25 +615,6 @@ fun AmbientChromaticCanvas(
                 modifier = artModifier
             )
 
-            // Contrast scrim. The art-canvas screens draw WHITE controls and text on top, so the
-            // photo underneath has to be dimmed in dark mode and darkened-then-cooled in light
-            // mode — without this, light mode put white-on-white controls on a bright photo.
-            val scrimTop = if (neo.isDark) 0.34f else 0.46f
-            val scrimBottom = if (neo.isDark) 0.62f else 0.72f
-            val scrimTint = if (neo.isDark) Color(0xFF05070C) else Color(0xFF0E1219)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to scrimTint.copy(alpha = scrimTop * 0.72f),
-                                0.45f to scrimTint.copy(alpha = scrimTop),
-                                1.0f to scrimTint.copy(alpha = scrimBottom)
-                            )
-                        )
-                    }
-            )
         }
 
         val phaserState = LocalGlassPhaserState.current

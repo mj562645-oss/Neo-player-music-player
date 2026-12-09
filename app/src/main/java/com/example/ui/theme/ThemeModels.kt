@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.ColorScheme
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
@@ -56,8 +55,10 @@ enum class ArtworkMode(val label: String) {
  * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
  * theme flip it automatically whenever the user changes the appearance.
  *
- * Screens that draw on album art wrap their content in [com.example.ui.theme.ArtworkSurfaceScope],
- * which re-provides a dark background colour, so this resolves to white there in both themes.
+ * Now Playing and Lyrics draw on album art rather than on this colour, so when the photo runs dark
+ * under light ink they are the two screens where this can read low-contrast. Controls on those
+ * screens pair a fill with a glyph derived from that fill (see NowPlayingScreen) rather than
+ * assuming an ink colour.
  */
 val ColorScheme.autoInk: Color
     get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
@@ -65,15 +66,6 @@ val ColorScheme.autoInk: Color
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
     get() = autoInk.copy(alpha = 0.72f)
-
-/**
- * True inside [com.example.ui.theme.ArtworkSurfaceScope].
- *
- * Glass surfaces read this so that a card sitting on album art is smoked glass in **both** themes:
- * a white card would have carried white artwork-canvas text and been unreadable, which is exactly
- * the light-mode failure this scope exists to prevent.
- */
-val LocalArtworkSurface = staticCompositionLocalOf { false }
 
 enum class BackgroundStyle(val label: String) {
     PALETTE_MESH("Palette Mesh"),

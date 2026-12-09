@@ -64,7 +64,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -72,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -91,7 +91,6 @@ import com.example.ui.components.FluidTrackSlider
 import com.example.ui.components.NeoAlbumArtwork
 import com.example.ui.components.NeoStudioIcons
 import com.example.ui.theme.AmbientChromaticCanvas
-import com.example.ui.theme.ArtworkSurfaceScope
 import com.example.ui.theme.LocalScreenMetrics
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
@@ -157,15 +156,20 @@ fun LyricsSheet(
     fun vspace(base: androidx.compose.ui.unit.Dp) =
         (base.value * spaceScale).dp.coerceAtLeast(2.dp)
 
-    // The sung line is the headline; everything else steps down proportionally.
-    val activeLyricSp = (if (compactWidth) 20f else 26f) * metrics.factor
-    val inactiveLyricSp = (if (compactWidth) 15f else 18f) * metrics.factor
-    val lyricGap = if (compactHeight) 9.dp else 16.dp
+    // The sung line is the headline; everything else steps down proportionally. Roughly a fifth
+    // larger than the first pass: the words are the whole point of this screen.
+    val activeLyricSp = (if (compactWidth) 25f else 32f) * metrics.factor
+    val inactiveLyricSp = (if (compactWidth) 19f else 23f) * metrics.factor
+    val lyricGap = if (compactHeight) 10.dp else 18.dp
     val headerArtSize = if (veryCompactWidth) 34.dp else 42.dp
     val transportButton = if (compactHeight) 34.dp else 38.dp
     val transportBigButton = if (compactHeight) 40.dp else 42.dp
     val playButton = if (veryCompactHeight) 42.dp else if (compactHeight) 46.dp else 52.dp
     val playIconSize = if (veryCompactHeight) 21.dp else if (compactHeight) 24.dp else 26.dp
+
+    // The disc stays autoInk (the glass design); its glyph is the inverse so it can never collide.
+    val lyricsDiscColor = MaterialTheme.colorScheme.autoInk
+    val playGlyphColor = if (lyricsDiscColor.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
 
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember(track?.id) {
@@ -206,7 +210,10 @@ fun LyricsSheet(
     }
 
     LaunchedEffect(activeIndex) {
-        val target = (activeIndex - 3).coerceAtLeast(0)
+        // The sung line sits at the TOP of the viewport, with what is coming up underneath it. It
+        // used to be scrolled to a third of the way down, which meant opening the sheet landed you
+        // before the current line and you had to scroll to find it.
+        val target = activeIndex.coerceAtLeast(0)
         if (activeIndex < 0 || showEditor || showSearch) return@LaunchedEffect
         if (target == lastAutoScrollTarget) return@LaunchedEffect
         if (holdAutoScroll) return@LaunchedEffect
@@ -235,9 +242,6 @@ fun LyricsSheet(
             gentleArtBlur = false
         )
 
-        // Same contract as Now Playing: this canvas is the album art, so ink is white in both
-        // themes and the glass surfaces stay smoked instead of turning white.
-        ArtworkSurfaceScope {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -362,14 +366,10 @@ fun LyricsSheet(
                 }
 
                 // Main Frosted Chameleon Lyrics Stage Card
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
                         .liquidGlass(shape = RoundedCornerShape(24.dp))
                         .padding(
                             horizontal = if (veryCompactWidth) 10.dp else 16.dp,
@@ -552,11 +552,12 @@ fun LyricsSheet(
                         parsedLines.isNotEmpty() -> {
                             LazyColumn(
                                 state = listState,
-                                // Room above and below so the previous and next lines stay visible:
-                                // the inspiration this is modelled on always shows the line coming up.
+                                // The current line is pinned to the top, so the space above it is a
+                                // small header gap, not a viewport third. The bottom keeps room for
+                                // the lines coming up.
                                 contentPadding = PaddingValues(
-                                    top = if (compactHeight) 40.dp else 64.dp,
-                                    bottom = if (compactHeight) 72.dp else 112.dp
+                                    top = if (compactHeight) 6.dp else 10.dp,
+                                    bottom = if (compactHeight) 56.dp else 80.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(lyricGap),
                                 modifier = Modifier
@@ -567,9 +568,10 @@ fun LyricsSheet(
                                         drawContent()
                                         drawRect(
                                             brush = Brush.verticalGradient(
-                                                0.0f to Color.Transparent,
-                                                0.08f to Color.Black,
-                                                0.90f to Color.Black,
+                                                // Fully opaque at the top so the pinned current
+                                                // line is never faded out by the mask.
+                                                0.0f to Color.Black,
+                                                0.72f to Color.Black,
                                                 1.0f to Color.Transparent
                                             ),
                                             blendMode = BlendMode.DstIn
@@ -690,38 +692,6 @@ fun LyricsSheet(
                     }
                 }
 
-                    // Floating white play/pause, like the reference player's hover control. The
-                    // transport no longer repeats it, so there is exactly one play affordance and it
-                    // never sits under a glass card that would swallow the tap.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = if (compactWidth) 10.dp else 18.dp, bottom = if (compactHeight) 12.dp else 18.dp)
-                            .size(playButton + 6.dp)
-                            .shadow(14.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable(onClick = onTogglePlayPause)
-                            // This is the lyrics play/pause control. The tag follows the button
-                            // rather than the slot, so instrumentation still finds one node.
-                            .testTag("lyrics_play_pause_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (playbackState.isBuffering && !playbackState.isPlaying) {
-                            CircularProgressIndicator(
-                                color = Color(0xFF14171E),
-                                strokeWidth = 2.2.dp,
-                                modifier = Modifier.size(playIconSize - 6.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF14171E),
-                                modifier = Modifier.size(playIconSize)
-                            )
-                        }
-                    }
                 }
 
                 // Bottom Frosted Transport Card
@@ -790,7 +760,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.Shuffle,
                                 contentDescription = "Shuffle",
-                                tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.autoInk
+                                tint = if (playbackState.shuffleEnabled) neo.palette.accent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -803,6 +773,32 @@ fun LyricsSheet(
                                 tint = MaterialTheme.colorScheme.autoInk,
                                 modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
                             )
+                        }
+
+                        // Play/pause back in its original place, centred in the transport.
+                        Box(
+                            modifier = Modifier
+                                .size(playButton)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.autoInk)
+                                .clickable(onClick = onTogglePlayPause)
+                                .testTag("lyrics_play_pause_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (playbackState.isBuffering && !playbackState.isPlaying) {
+                                CircularProgressIndicator(
+                                    color = playGlyphColor,
+                                    strokeWidth = 2.2.dp,
+                                    modifier = Modifier.size(playIconSize - 6.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                    tint = playGlyphColor,
+                                    modifier = Modifier.size(playIconSize)
+                                )
+                            }
                         }
 
                         IconButton(onClick = onNext, modifier = Modifier.size(transportBigButton)) {
@@ -819,7 +815,7 @@ fun LyricsSheet(
                                 .size(transportButton)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.repeatMode > 0) Color.White.copy(alpha = 0.22f)
+                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
                                     else Color.Transparent
                                 )
                                 .clickable(onClick = onCycleRepeat),
@@ -828,7 +824,7 @@ fun LyricsSheet(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Repeat",
-                                tint = if (playbackState.repeatMode > 0) MaterialTheme.colorScheme.autoInk
+                                tint = if (playbackState.repeatMode > 0) neo.palette.accent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -845,8 +841,6 @@ fun LyricsSheet(
                     }
                 }
             }
-        }
-        }
     }
 }
 
@@ -858,13 +852,14 @@ private fun LyricsToolbarPill(
     onClick: () -> Unit,
     compact: Boolean = false
 ) {
+    val neo = LocalNeoTheme.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) Color.White else Color.Black.copy(alpha = 0.32f))
+            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.28f))
             .border(
                 1.dp,
-                if (active) Color.White else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.18f),
+                if (active) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
@@ -877,7 +872,7 @@ private fun LyricsToolbarPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color(0xFF14171E) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+            tint = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
             modifier = Modifier.size(if (compact) 15.dp else 13.dp)
         )
         // Icon-only on a narrow phone: five labelled pills simply do not fit beside a status line.
@@ -887,7 +882,7 @@ private fun LyricsToolbarPill(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (active) Color(0xFF14171E) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
+                color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
             )
         }
     }
