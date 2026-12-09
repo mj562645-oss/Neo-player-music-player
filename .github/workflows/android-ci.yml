@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_apk:
+        description: "Publish the debug APK as a public GitHub Release asset (installable download link)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -163,3 +168,53 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+  # Publishes the APK built above as a GitHub Release asset. A CI artifact needs a GitHub login and
+  # arrives as a zip, so it cannot be handed to someone as a link to install from a phone. A release
+  # asset is a plain public URL.
+  publish_apk:
+    name: Publish installable APK
+    needs: build_and_test
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_apk == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: neo-player-debug-apk
+          path: apk
+
+      - name: Name the asset
+        id: asset
+        run: |
+          set -euo pipefail
+          built=$(find apk -name '*.apk' | head -n 1)
+          asset="neo-player-${GITHUB_SHA::7}.apk"
+          cp "$built" "$asset"
+          ls -lh "$asset"
+          echo "path=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.0-debug
+          ASSET: ${{ steps.asset.outputs.path }}
+        run: |
+          set -euo pipefail
+          notes="Neo Player debug build (${GITHUB_SHA::7}) from ${GITHUB_REF_NAME}.
+
+          Install: download the APK, allow installs from unknown sources, open it.
+          This is signed with the standard Android debug key - it installs and runs on a device, but
+          it is not a Play Store build."
+
+          # Re-running replaces the asset instead of failing.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "Neo Player $TAG" --notes "$notes"
+          fi
+          gh release view "$TAG" --json url -q .url
