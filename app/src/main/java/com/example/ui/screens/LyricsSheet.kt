@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -201,12 +202,30 @@ fun LyricsSheet(
     }
 
     // Auto-follow the sung line, but never yank the list out of the user's hand: scrolling by
-    // yourself pauses following, and a resumed play or a seek re-arms it.
+    // yourself pauses following, and a seek or track change re-arms it.
     var holdAutoScroll by remember { mutableStateOf(false) }
     var lastAutoScrollTarget by remember { mutableIntStateOf(-1) }
 
+    // A jump in the position means the listener seeked (or the track restarted): take the top back
+    // even if they had scrolled away. Ordinary playback must never trip this.
+    var previousPositionMs by remember { mutableLongStateOf(positionMs) }
+    LaunchedEffect(track?.id) { holdAutoScroll = false }
+    LaunchedEffect(positionMs) {
+        val jump = positionMs - previousPositionMs
+        previousPositionMs = positionMs
+        if (jump > 2_000L || jump < -2_000L) {
+            holdAutoScroll = false
+            lastAutoScrollTarget = -1
+        }
+    }
+
+    // True only while *we* are moving the list, so a follow-scroll is not mistaken for the user
+    // dragging it. Without this, opening the sheet (which animates its own layout) switched
+    // following off before the first line could take the top.
+    var isAutoScrolling by remember { mutableStateOf(false) }
+
     LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) holdAutoScroll = true
+        if (listState.isScrollInProgress && !isAutoScrolling) holdAutoScroll = true
     }
 
     LaunchedEffect(activeIndex) {
@@ -220,7 +239,14 @@ fun LyricsSheet(
         lastAutoScrollTarget = target
         // Guarded: LazyListState throws if asked to scroll before its items are laid out, which is
         // what a fast seek onto a long lyric list used to do.
-        runCatching { listState.animateScrollToItem(target) }
+        isAutoScrolling = true
+        try {
+            listState.animateScrollToItem(target)
+        } catch (_: IllegalStateException) {
+            // Not laid out yet; the next position tick tries again.
+        } finally {
+            isAutoScrolling = false
+        }
     }
 
     var isScrubbing by remember { mutableStateOf(false) }
@@ -559,6 +585,10 @@ fun LyricsSheet(
                                     top = if (compactHeight) 6.dp else 10.dp,
                                     bottom = if (compactHeight) 56.dp else 80.dp
                                 ),
+                                // Lines above the sung one (only reachable by scrolling back) tuck
+                                // under it; the ones after it queue beneath with a little more air,
+                                // so the current line reads as the head of the list and the rest as
+                                // what is coming.
                                 verticalArrangement = Arrangement.spacedBy(lyricGap),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -593,6 +623,10 @@ fun LyricsSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            // The sung line gets extra air beneath it that the
+                                            // others do not, which is what makes it read as the head
+                                            // of the list rather than just another row.
+                                            .padding(bottom = if (isActive) (lyricGap.value * 0.6f).dp else 0.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .clickable {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
