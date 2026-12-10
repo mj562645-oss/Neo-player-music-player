@@ -201,51 +201,55 @@ fun LyricsSheet(
         LrcParser.findActiveIndex(parsedLines, positionMs)
     }
 
-    // Auto-follow the sung line, but never yank the list out of the user's hand: scrolling by
-    // yourself pauses following, and a seek or track change re-arms it.
-    var holdAutoScroll by remember { mutableStateOf(false) }
+    // Auto-follow, unconditionally. If you scroll away, the next sung line brings the current line
+    // back to the top — including while you are mid-drag, so the list never argues with the song.
     var lastAutoScrollTarget by remember { mutableIntStateOf(-1) }
 
-    // A jump in the position means the listener seeked (or the track restarted): take the top back
-    // even if they had scrolled away. Ordinary playback must never trip this.
+    // A jump in the position means the listener seeked (or the track restarted). Re-take the top at
+    // once, even if the sung line index has not changed yet.
     var previousPositionMs by remember { mutableLongStateOf(positionMs) }
-    LaunchedEffect(track?.id) { holdAutoScroll = false }
+    var resnapTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(positionMs) {
         val jump = positionMs - previousPositionMs
         previousPositionMs = positionMs
         if (jump > 2_000L || jump < -2_000L) {
-            holdAutoScroll = false
             lastAutoScrollTarget = -1
+            resnapTick++
         }
     }
 
-    // True only while *we* are moving the list, so a follow-scroll is not mistaken for the user
-    // dragging it. Without this, opening the sheet (which animates its own layout) switched
-    // following off before the first line could take the top.
-    var isAutoScrolling by remember { mutableStateOf(false) }
-
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress && !isAutoScrolling) holdAutoScroll = true
-    }
-
-    LaunchedEffect(activeIndex) {
-        // The sung line sits at the TOP of the viewport, with what is coming up underneath it. It
-        // used to be scrolled to a third of the way down, which meant opening the sheet landed you
-        // before the current line and you had to scroll to find it.
+    LaunchedEffect(activeIndex, resnapTick) {
+        // The sung line sits at the TOP of the viewport, with what is coming up underneath it:
+        // each line takes that slot in turn as it is sung.
         val target = activeIndex.coerceAtLeast(0)
         if (activeIndex < 0 || showEditor || showSearch) return@LaunchedEffect
         if (target == lastAutoScrollTarget) return@LaunchedEffect
-        if (holdAutoScroll) return@LaunchedEffect
+        // A manual scroll does not switch following off, but it can leave the viewport somewhere
+        // else for the *current* line; snapping back to it is instant rather than animated, because
+        // an animation racing a finger produces a tug-of-war.
+        val needsSnap = listState.firstVisibleItemIndex != target ||
+            listState.firstVisibleItemScrollOffset > 0
         lastAutoScrollTarget = target
         // Guarded: LazyListState throws if asked to scroll before its items are laid out, which is
         // what a fast seek onto a long lyric list used to do.
-        isAutoScrolling = true
-        try {
-            listState.animateScrollToItem(target)
-        } catch (_: IllegalStateException) {
-            // Not laid out yet; the next position tick tries again.
-        } finally {
-            isAutoScrolling = false
+        runCatching {
+            if (needsSnap) {
+                listState.scrollToItem(target)
+            } else {
+                listState.animateScrollToItem(target)
+            }
+        }
+    }
+
+    // The instant the finger lifts, if the list was left somewhere other than the sung line, bring
+    // it back — waiting for the next line to be sung would leave the lyrics parked where you dragged
+    // them. This also covers a cancelled follow animation.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) return@LaunchedEffect
+        val target = activeIndex
+        if (target < 0) return@LaunchedEffect
+        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset > 0) {
+            runCatching { listState.scrollToItem(target) }
         }
     }
 
