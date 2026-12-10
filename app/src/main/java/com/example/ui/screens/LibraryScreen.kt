@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,7 +66,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -143,33 +140,19 @@ fun LibraryScreen(
     // Deleting a track is irreversible when the device file goes with it, so it is always confirmed.
     var pendingDeleteIds by remember { mutableStateOf<List<Long>?>(null) }
     val scope = rememberCoroutineScope()
-    var filterQuery by remember { mutableStateOf("") }
-    var selectedGenre by remember { mutableStateOf("All Genres") }
     var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
     var sortDescending by remember { mutableStateOf(true) }
     var isGridView by remember { mutableStateOf(false) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showGenreMenu by remember { mutableStateOf(false) }
 
-    val genres = remember(tracks) {
-        listOf("All Genres") + tracks.map { it.genre }.filter { it.isNotBlank() }.distinct().sorted()
-    }
-
-    val filteredSongs = remember(tracks, favourites, activeTab, filterQuery, selectedGenre, sortField, sortDescending) {
+    // The header filter container is gone, so this only orders the list now.
+    val sortedSongs = remember(tracks, favourites, activeTab, sortField, sortDescending) {
         val base = when (activeTab) {
             LibraryTab.FAVOURITES -> favourites
             LibraryTab.RECENT -> tracks.sortedByDescending { it.dateAdded }
             else -> tracks
-        }
-        val filtered = base.filter { t ->
-            val matchText = filterQuery.isBlank() ||
-                t.title.contains(filterQuery, true) ||
-                t.artist.contains(filterQuery, true) ||
-                t.album.contains(filterQuery, true)
-            val matchGenre = selectedGenre == "All Genres" || t.genre.equals(selectedGenre, true)
-            matchText && matchGenre
         }
         val comparator: Comparator<TrackEntity> = when (sortField) {
             SortField.DATE_ADDED -> compareBy { it.dateAdded }
@@ -179,7 +162,7 @@ fun LibraryScreen(
             SortField.DURATION -> compareBy { it.durationMs }
             SortField.PLAY_COUNT -> compareBy { it.playCount }
         }
-        if (sortDescending) filtered.sortedWith(comparator.reversed()) else filtered.sortedWith(comparator)
+        if (sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
     }
 
     val metrics = LocalScreenMetrics.current
@@ -360,91 +343,7 @@ fun LibraryScreen(
                     }
                 }
 
-                // Sleek Glass Filter + Genre + Sort + List/Grid Toolbar
                 if (activeTab == LibraryTab.SONGS || activeTab == LibraryTab.FAVOURITES || activeTab == LibraryTab.RECENT) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (filterQuery.isEmpty()) {
-                                    Text(
-                                        text = "Filter songs...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                BasicTextField(
-                                    value = filterQuery,
-                                    onValueChange = { filterQuery = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(neo.palette.accent),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (filterQuery.isNotEmpty()) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear Filter",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable { filterQuery = "" }
-                                )
-                            }
-                        }
-
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .liquidGlass(shape = RoundedCornerShape(14.dp))
-                                    .clickable { showGenreMenu = true }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedGenre,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            DropdownMenu(expanded = showGenreMenu, onDismissRequest = { showGenreMenu = false }) {
-                                genres.forEach { g ->
-                                    DropdownMenuItem(
-                                        text = { Text(g) },
-                                        onClick = { selectedGenre = g; showGenreMenu = false }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -676,10 +575,10 @@ fun LibraryScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(filteredSongs, key = { it.id }) { track ->
+                            items(sortedSongs, key = { it.id }) { track ->
                                 LiquidGlassCard(
                                     shape = RoundedCornerShape(20.dp),
-                                    onClick = { onPlayTracks(filteredSongs, filteredSongs.indexOf(track).coerceAtLeast(0)) },
+                                    onClick = { onPlayTracks(sortedSongs, sortedSongs.indexOf(track).coerceAtLeast(0)) },
                                     contentPadding = PaddingValues(11.dp)
                                 ) {
                                     Column {
@@ -700,14 +599,14 @@ fun LibraryScreen(
                         // Unified Chameleon Glass Song Table Card (matching Screenshot 8)
                         val songsListState = rememberLazyListState()
                         // letter -> index of its first song, for the fast-scroll rail
-                        val letterAnchors = remember(filteredSongs) {
-                            buildLetterAnchors(filteredSongs)
+                        val letterAnchors = remember(sortedSongs) {
+                            buildLetterAnchors(sortedSongs)
                         }
                         // Letter of the first visible row, so the rail can highlight where you are.
-                        val currentLetter by remember(songsListState, filteredSongs) {
+                        val currentLetter by remember(songsListState, sortedSongs) {
                             derivedStateOf {
                                 val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
-                                filteredSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
+                                sortedSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
                             }
                         }
                         Box(
@@ -723,7 +622,7 @@ fun LibraryScreen(
                                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 186.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                itemsIndexed(filteredSongs, key = { _, t -> t.id }) { idx, track ->
+                                itemsIndexed(sortedSongs, key = { _, t -> t.id }) { idx, track ->
                                     TrackListRow(
                                         track = track,
                                         indexNumber = idx + 1,
@@ -733,7 +632,7 @@ fun LibraryScreen(
                                         onToggleSelect = {
                                             selectedIds = if (track.id in selectedIds) selectedIds - track.id else selectedIds + track.id
                                         },
-                                        onClick = { onPlayTracks(filteredSongs, idx) },
+                                        onClick = { onPlayTracks(sortedSongs, idx) },
                                         onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
                                         onPlayNext = { onPlayNext(track) },
                                         onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
