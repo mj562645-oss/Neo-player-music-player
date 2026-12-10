@@ -712,4 +712,104 @@ class NeoPlayerUnitTest {
         assertEquals("Afrobeats", EnrichmentRepository.inferGenreFromRelease("City Boys", "Afrobeats Hits"))
         assertEquals("Pop", EnrichmentRepository.inferGenreFromRelease("Blinding Lights", "After Hours"))
     }
+
+    // ---- Neo Wrapped ---------------------------------------------------------------------
+
+    private fun wrappedPlay(
+        title: String,
+        artist: String,
+        genre: String = "Amapiano",
+        minutes: Int = 3,
+        playedAt: Long
+    ) = com.example.data.local.ListeningHistoryEntity(
+        trackId = (title + artist).hashCode().toLong(),
+        trackTitle = title,
+        artistName = artist,
+        albumName = "Album",
+        genre = genre,
+        durationListenedMs = minutes * 60_000L,
+        playedAt = playedAt
+    )
+
+    @Test
+    fun `wrapped counts time listened rather than plays`() {
+        val now = System.currentTimeMillis()
+        // Ten quick skips of one song must not beat one full listen of another.
+        val skips = (1..10).map { wrappedPlay("Skipped", "A", minutes = 1, playedAt = now - it * 1_000L) }
+        val full = listOf(wrappedPlay("Loved", "B", minutes = 30, playedAt = now))
+        val summary = com.example.ui.wrapped.WrappedSummary.build(skips + full, year = null)
+
+        assertEquals("Loved", summary.topTrackTitle)
+        assertEquals(30, summary.topTrackMinutes)
+        assertEquals(11, summary.plays)
+        assertEquals(40, summary.totalMinutes)
+        assertFalse(summary.isEmpty)
+    }
+
+    @Test
+    fun `wrapped reports the genre that took most of the time`() {
+        val now = System.currentTimeMillis()
+        val history = listOf(
+            wrappedPlay("A", "X", genre = "Amapiano", minutes = 20, playedAt = now),
+            wrappedPlay("B", "Y", genre = "Amapiano", minutes = 20, playedAt = now - 1),
+            wrappedPlay("C", "Z", genre = "Pop", minutes = 10, playedAt = now - 2)
+        )
+        val summary = com.example.ui.wrapped.WrappedSummary.build(history, year = null)
+        assertEquals("Amapiano", summary.topGenre)
+        assertEquals("Amapiano took 40 of the 50 minutes", 80, summary.topGenrePercent)
+    }
+
+    @Test
+    fun `wrapped refuses to tell a story from a couple of plays`() {
+        val now = System.currentTimeMillis()
+        val history = (1..3).map { wrappedPlay("T$it", "A", playedAt = now - it * 1_000L) }
+        val summary = com.example.ui.wrapped.WrappedSummary.build(history, year = null)
+        assertTrue("three plays is not a year in music", summary.isEmpty)
+        // The numbers are still accurate; only the story is withheld.
+        assertEquals(3, summary.plays)
+
+        val empty = com.example.ui.wrapped.WrappedSummary.build(emptyList(), year = 2026)
+        assertTrue(empty.isEmpty)
+        assertEquals(2026, empty.year)
+    }
+
+    @Test
+    fun `wrapped streak counts consecutive days only`() {
+        val day = 86_400_000L
+        val days = java.util.TreeSet(listOf(0L, day, day * 2, day * 4, day * 5, day * 6, day * 7))
+        assertEquals(4, com.example.ui.wrapped.WrappedSummary.longestStreak(days))
+        assertEquals(0, com.example.ui.wrapped.WrappedSummary.longestStreak(java.util.TreeSet()))
+    }
+
+    @Test
+    fun `wrapped filters to the requested year`() {
+        val now = System.currentTimeMillis()
+        val thisYear = com.example.ui.wrapped.WrappedSummary.yearOf(now)
+        val history = listOf(
+            wrappedPlay("Now", "A", minutes = 5, playedAt = now),
+            // One year back: outside the window.
+            wrappedPlay("Old", "B", minutes = 500, playedAt = now - 366L * 86_400_000L)
+        )
+        val summary = com.example.ui.wrapped.WrappedSummary.build(history, year = thisYear)
+        assertEquals(1, summary.plays)
+        assertEquals("Now", summary.topTrackTitle)
+        assertEquals(thisYear, summary.year)
+    }
+
+    @Test
+    fun `wrapped slides keep the numbers and the words in step`() {
+        val now = System.currentTimeMillis()
+        val history = (1..6).map {
+            wrappedPlay("Song", "Artist", genre = "Pop", minutes = 10, playedAt = now - it * 60_000L)
+        }
+        val summary = com.example.ui.wrapped.WrappedSummary.build(history, year = null)
+        val slides = com.example.ui.screens.wrappedSlides(summary)
+
+        assertTrue("a story needs several slides", slides.size >= 4)
+        assertEquals("1 h", com.example.ui.screens.formatMinutes(60))
+        assertEquals("1 h 05", com.example.ui.screens.formatMinutes(65))
+        assertEquals("0 min", com.example.ui.screens.formatMinutes(0))
+        // The first slide must carry the headline total, not a hard-coded string.
+        assertTrue(slides.first().bigNumber!!.isNotBlank())
+    }
 }

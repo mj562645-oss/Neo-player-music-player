@@ -19,4 +19,5 @@ sealed interface NeoRoute {
     @Serializable data object PersonalizationRoute : NeoRoute
     @Serializable data object StatsRoute : NeoRoute
     @Serializable data object DownloadsRoute : NeoRoute
+    @Serializable data object WrappedRoute : NeoRoute
 }

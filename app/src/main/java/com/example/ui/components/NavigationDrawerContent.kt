@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Close
@@ -71,6 +72,7 @@ fun NeoDrawerContent(
     onOpenQueue: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onNavigateStats: () -> Unit,
+    onNavigateWrapped: () -> Unit = {},
     onNavigateDownloads: () -> Unit = {},
     onNavigateRadar: () -> Unit,
     onOpenLyrics: () -> Unit,
@@ -183,6 +185,12 @@ fun NeoDrawerContent(
                     label = "Listening stats",
                     selected = activeRouteKey == "stats",
                     onClick = { onClose(); onNavigateStats() }
+                )
+                DrawerRowItem(
+                    icon = Icons.Filled.AutoAwesome,
+                    label = "Neo Wrapped",
+                    selected = activeRouteKey == "wrapped",
+                    onClick = { onClose(); onNavigateWrapped() }
                 )
                 DrawerRowItem(
                     icon = Icons.Filled.Radar,

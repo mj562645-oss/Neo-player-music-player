@@ -80,6 +80,7 @@ import com.example.ui.theme.NeoPlayerTheme
 import com.example.ui.theme.NeoThemeConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.autoInk
+import com.example.ui.wrapped.WrappedSummary
 import com.example.ui.viewmodel.LibraryUiEvent
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
@@ -118,6 +119,15 @@ fun MainAppShell(
     val recentTracks by libraryViewModel.recentTracks.collectAsStateWithLifecycle()
     val heavyRotation by libraryViewModel.heavyRotationTracks.collectAsStateWithLifecycle()
     val history by libraryViewModel.listeningHistory.collectAsStateWithLifecycle()
+    // Wrapped is a per-year story; the summary is a pure function of the history, so it is cheap to
+    // recompute only when the history actually changes.
+    val wrappedSummary = remember(history) {
+        WrappedSummary.build(
+            history = history,
+            year = WrappedSummary.yearOf(System.currentTimeMillis()),
+            allHistory = history
+        )
+    }
     val madeForYouMixes by libraryViewModel.madeForYouMixes.collectAsStateWithLifecycle()
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
     val unreadRadarCount by libraryViewModel.unreadRadarCount.collectAsStateWithLifecycle()
@@ -382,24 +392,18 @@ fun MainAppShell(
     /**
      * Route-aware dock visibility.
      *
-     * The dock is a main-tab footer, so it is shown by *default* and hidden on every screen that
-     * was launched from the drawer or a row: Settings, the Personalization Studio, Search,
-     * Downloads, Stats and all detail pages. Working from a hidden list rather than an allow list
-     * means a new tab cannot silently lose its footer.
+     * The player pill is the way back to the music from anywhere, so it is visible on every screen
+     * **except the settings form**. It used to be hidden across Search, Downloads, Stats and all the
+     * detail pages, which meant losing the player the moment you opened one of them.
+     *
+     * Two exceptions remain, both covered separately below: it hides while the keyboard is open
+     * (otherwise it covers the field being typed into) and while Now Playing or Lyrics is up (they
+     * have their own transport).
      */
-    val hideFloatingDock = listOf(
-        "SettingsRoute",
-        "PersonalizationRoute",
-        "StatsRoute",
-        "DownloadsRoute",
-        "SearchRoute",
-        "AlbumDetailRoute",
-        "ArtistDetailRoute",
-        "PlaylistDetailRoute"
-    ).any { currentRouteName.contains(it) }
+    val hideFloatingDock = currentRouteName.contains("SettingsRoute")
 
-    val showFloatingDock = !hideFloatingDock &&
-        (currentRouteName.isNotBlank() || pagerState.currentPage == 0)
+    // Every route now keeps the pill, including a blank route name (the pager's first page).
+    val showFloatingDock = !hideFloatingDock
 
     fun navigateToDockTab(tab: DockTab) {
         if (tab == DockTab.SIDE) {
@@ -439,6 +443,7 @@ fun MainAppShell(
                             currentRouteName.contains("Personalization") -> "settings"
                         currentRouteName.contains("Discover") -> "discover"
                         currentRouteName.contains("Downloads") -> "downloads"
+                        currentRouteName.contains("Wrapped") -> "wrapped"
                         currentRouteName.contains("Stats") -> "stats"
                         currentRouteName.contains("FavouritesRoute") ||
                             currentRouteName.contains("RecentRoute") ||
@@ -451,6 +456,7 @@ fun MainAppShell(
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { showEqualizerSheet = true },
                     onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                    onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
                     onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
                     onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
                     onOpenLyrics = { showLyricsSheet = true },
@@ -908,6 +914,13 @@ fun MainAppShell(
                                     onBack = { navController.popBackStack() },
                                     onClearHistory = libraryViewModel::clearHistory,
                                     onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) }
+                                )
+                            }
+
+                            composable<NeoRoute.WrappedRoute> {
+                                WrappedScreen(
+                                    summary = wrappedSummary,
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 

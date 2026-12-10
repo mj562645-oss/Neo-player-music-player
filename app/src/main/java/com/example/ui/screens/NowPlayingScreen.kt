@@ -505,7 +505,9 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
+                                // Glassmorphic disc; the active state is a tinted wash inside it, not
+                                // a flat accent fill.
+                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                                 .background(
                                     if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
                                     else Color.Transparent
@@ -524,7 +526,9 @@ fun NowPlayingScreen(
 
                         IconButton(
                             onClick = onPrevious,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipPrevious,
@@ -553,6 +557,9 @@ fun NowPlayingScreen(
                                 .size((66 * playScale).dp)
                                 .shadow(16.dp, CircleShape)
                                 .clip(CircleShape)
+                                // Solid ink disc with a glass rim over it: the primary control stays
+                                // unmistakable while reading as part of the glass family.
+                                .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
                                 .background(playDiscColor)
                                 .clickable(onClick = onTogglePlayPause)
                                 .testTag("now_playing_play_pause_button"),
@@ -578,7 +585,9 @@ fun NowPlayingScreen(
 
                         IconButton(
                             onClick = onNext,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
@@ -591,15 +600,10 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
+                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                                 .background(
                                     if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
                                     else Color.Transparent
-                                )
-                                .border(
-                                    width = if (playbackState.repeatMode > 0) 1.dp else 0.dp,
-                                    color = if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.42f) else Color.Transparent,
-                                    shape = CircleShape
                                 )
                                 .clickable(onClick = onCycleRepeat),
                             contentAlignment = Alignment.Center
