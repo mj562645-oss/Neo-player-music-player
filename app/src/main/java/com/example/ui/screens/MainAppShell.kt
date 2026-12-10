@@ -393,14 +393,17 @@ fun MainAppShell(
      * Route-aware dock visibility.
      *
      * The player pill is the way back to the music from anywhere, so it is visible on every screen
-     * **except the settings form**. It used to be hidden across Search, Downloads, Stats and all the
-     * detail pages, which meant losing the player the moment you opened one of them.
+     * **except the settings area** — Settings and the Personalization Studio, which is reached from
+     * Settings and is part of the same configuration flow. It used to be hidden across Search,
+     * Downloads, Stats and all the detail pages too, which meant losing the player the moment you
+     * opened one of them.
      *
      * Two exceptions remain, both covered separately below: it hides while the keyboard is open
      * (otherwise it covers the field being typed into) and while Now Playing or Lyrics is up (they
      * have their own transport).
      */
-    val hideFloatingDock = currentRouteName.contains("SettingsRoute")
+    val hideFloatingDock = currentRouteName.contains("SettingsRoute") ||
+        currentRouteName.contains("PersonalizationRoute")
 
     // Every route now keeps the pill, including a blank route name (the pager's first page).
     val showFloatingDock = !hideFloatingDock
