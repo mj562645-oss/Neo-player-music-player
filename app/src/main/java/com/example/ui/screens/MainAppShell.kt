@@ -157,6 +157,8 @@ fun MainAppShell(
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
+    // A genre/browse tile hands its term to Search by setting this; Search reads it as its seed.
+    var searchSeed by remember { mutableStateOf("") }
     var showTrackOptionsModal by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
@@ -835,6 +837,7 @@ fun MainAppShell(
 
                             composable<NeoRoute.SearchRoute> {
                                 SearchScreen(
+                                    initialQuery = searchSeed,
                                     tracks = tracks,
                                     albums = albums,
                                     artists = artists,
@@ -872,6 +875,16 @@ fun MainAppShell(
                                         libraryViewModel.requestEnrichmentDiff(it)
                                     },
                                     onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } },
+                                    onOpenGenre = { genre ->
+                                        // A genre tile is simply a search for that genre: it fills
+                                        // this field and shows the same results as typing would.
+                                        searchSeed = genre
+                                    },
+                                    onImportFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                    onOpenDownloads = {
+                                        navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
+                                    },
+                                    onOpenPlayer = { showNowPlaying = true },
                                     onSearchOnline = libraryViewModel::searchOnline,
                                     onPlayOnlineItem = { onlineItem ->
                                         libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.readableType
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.PlaylistEntity
@@ -77,6 +79,7 @@ fun SearchScreen(
     artists: List<ArtistEntity>,
     playlists: List<PlaylistEntity>,
     recentSearches: List<String>,
+    initialQuery: String = "",
     currentTrackId: Long?,
     onlineResults: List<OnlineTrack> = emptyList(),
     isSearchingOnline: Boolean = false,
@@ -94,6 +97,10 @@ fun SearchScreen(
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
     onDeleteTrack: (Long) -> Unit,
+    onOpenGenre: (String) -> Unit = {},
+    onImportFiles: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenPlayer: () -> Unit = {},
     onSearchOnline: (String) -> Unit = {},
     onPlayOnlineItem: (OnlineTrack) -> Unit = {},
     onDownloadOnlineItem: (OnlineTrack) -> Unit = {},
@@ -105,9 +112,15 @@ fun SearchScreen(
     onRetryPlayback: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
-    var rawQuery by remember { mutableStateOf("") }
+    var rawQuery by remember { mutableStateOf(initialQuery) }
     var debouncedQuery by remember { mutableStateOf("") }
     var searchScopeTab by remember { mutableIntStateOf(0) } // 0 = All (Local + Online), 1 = Online catalogues, 2 = Local Only
+
+    // A genre tile elsewhere in the app arrives as a seed query, so it lands in this same field and
+    // this same result list rather than in a page of its own.
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank() && initialQuery != rawQuery) rawQuery = initialQuery
+    }
 
     LaunchedEffect(rawQuery) {
         delay(150L)
@@ -201,15 +214,18 @@ fun SearchScreen(
                     }
                 }
             }
+            // Hero search field. The reference makes the field the loudest thing on the page, and
+            // that is right: this screen exists to be typed into. Back sits above it as a quiet
+            // glass circle rather than competing for the same row.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.Center
@@ -217,93 +233,117 @@ fun SearchScreen(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(50), highlightBorder = true, elevated = true)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Search, null, tint = neo.palette.accent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (rawQuery.isEmpty()) {
-                            Text(
-                                "Search your library or any licensed online catalogue...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = rawQuery,
-                            onValueChange = { rawQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(neo.palette.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (rawQuery.isNotBlank()) {
-                                        onRecordSearch(rawQuery.trim())
-                                        onSearchOnline(rawQuery.trim())
-                                    }
+                Text(
+                    text = "Search",
+                    style = readableType(26f, FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 4.dp)
+                    // Tall and heavy: this is the one control on the page that should look pressable
+                    // from a metre away. The glass keeps it part of the app rather than a white slab.
+                    .heightIn(min = 56.dp)
+                    .liquidGlass(shape = RoundedCornerShape(18.dp), highlightBorder = true, elevated = true)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.autoInk,
+                    modifier = Modifier.size(21.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (rawQuery.isEmpty()) {
+                        Text(
+                            "What do you want to listen to?",
+                            style = readableType(15.5f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = rawQuery,
+                        onValueChange = { rawQuery = it },
+                        singleLine = true,
+                        textStyle = readableType(15.5f, FontWeight.Medium).copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(neo.palette.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (rawQuery.isNotBlank()) {
+                                    onRecordSearch(rawQuery.trim())
+                                    onSearchOnline(rawQuery.trim())
                                 }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("search_input_field")
-                        )
-                    }
-                    if (isSearchingOnline) {
-                        CircularProgressIndicator(
-                            color = neo.activeAccent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .size(15.dp)
-                        )
-                    }
-                    if (rawQuery.isNotEmpty()) {
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_input_field")
+                    )
+                }
+                if (isSearchingOnline) {
+                    CircularProgressIndicator(
+                        color = neo.activeAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(16.dp)
+                    )
+                }
+                if (rawQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .liquidGlass(shape = CircleShape, borderWidth = 0.8.dp)
+                            .clickable { rawQuery = "" },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             Icons.Filled.Close,
                             contentDescription = "Clear",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable { rawQuery = "" }
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
 
-            // Scope capsule: everything | licensed online catalogues | local files only
-            Row(
-                modifier = Modifier
-                    .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf("All + Online", "Online Catalogue", "Local Files").forEachIndexed { index, label ->
-                    val active = searchScopeTab == index
-                    LiquidGlassChip(
-                        selected = active,
-                        insideCapsuleTrack = true,
-                        onClick = { searchScopeTab = index }
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
-                        )
+            // Scope capsule: everything | licensed online catalogues | local files only.
+            // Only once there is something to scope - before that it is three labels about nothing.
+            if (debouncedQuery.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("All + Online", "Online Catalogue", "Local Files").forEachIndexed { index, label ->
+                        val active = searchScopeTab == index
+                        LiquidGlassChip(
+                            selected = active,
+                            insideCapsuleTrack = true,
+                            onClick = { searchScopeTab = index }
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -316,6 +356,28 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (debouncedQuery.isBlank()) {
+                    // Browse first: what you already own is a better starting point than an empty box.
+                    // It scrolls with the list rather than sitting in its own scroll container, so
+                    // there is one continuous surface to scroll on a small phone.
+                    item {
+                        SearchBrowseSection(
+                            tracks = tracks,
+                            albums = albums,
+                            artists = artists,
+                            playlists = playlists,
+                            onOpenGenre = onOpenGenre,
+                            onOpenPlaylist = { id -> playlists.firstOrNull { it.id == id }?.let(onOpenPlaylist) },
+                            onOpenArtist = { name ->
+                                artists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                                    ?.let(onOpenArtist)
+                            },
+                            onOpenLibrary = onBack,
+                            onOpenImport = onImportFiles,
+                            onOpenPlayer = onOpenPlayer,
+                            onOpenDownloads = onOpenDownloads
+                        )
+                    }
+
                     if (recentSearches.isNotEmpty()) {
                         item {
                             Row(
