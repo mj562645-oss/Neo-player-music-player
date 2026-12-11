@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,14 +71,22 @@ data class BrowseTile(
  * palette edit. Hues are pushed away from the muddy middle band (yellow-green reads as "unwell"
  * behind white text) and kept deep enough that white type stays legible on top.
  */
+/**
+ * The hues a tile may use.
+ *
+ * A raw hash across 360 degrees only spreads tiles by luck: in practice "Pop" and "R&B" both landed
+ * on the same green. This is a fixed wheel of hues that are distinguishable from each other, all deep
+ * enough for white type, and none in the olive/mustard band that looks like a mistake behind a label.
+ * Indexing it by hash keeps each tile's colour stable between launches.
+ */
+private val tileHueWheel = listOf(346f, 268f, 212f, 176f, 24f, 300f, 196f, 8f, 240f, 152f)
+
 fun browseTileColors(key: String): Pair<Color, Color> {
     var h = 0
     key.forEach { c -> h = (h * 31 + c.code) and 0x7FFFFFFF }
-    val hue = (h % 360).toFloat()
-    // Steer clear of 45-95 degrees: that band lands on olive/mustard, which looks like a mistake.
-    val safeHue = if (hue in 40f..100f) (hue + 150f) % 360f else hue
-    val primary = hslToColor(safeHue, 0.62f, 0.36f)
-    val secondary = hslToColor((safeHue + 26f) % 360f, 0.70f, 0.22f)
+    val hue = tileHueWheel[h % tileHueWheel.size]
+    val primary = hslToColor(hue, 0.60f, 0.34f)
+    val secondary = hslToColor((hue + 26f) % 360f, 0.68f, 0.20f)
     return primary to secondary
 }
 
@@ -175,9 +184,14 @@ fun BrowseTileCard(
     val (primary, secondary) = browseTileColors(tile.key)
     val shape = RoundedCornerShape(18.dp)
 
+    BoxWithConstraints(modifier = modifier.height(height)) {
+    // On a narrow card the artwork spill leaves roughly 60dp for a two-word genre, so below this
+    // width the label takes the whole tile: legibility beats the flourish.
+    val showArt = !tile.artworkUri.isNullOrBlank() && maxWidth >= 150.dp
+
     Box(
-        modifier = modifier
-            .height(height)
+        modifier = Modifier
+            .fillMaxSize()
             .clip(shape)
             // A coloured wash first, then the glass on top of it: the colour is what identifies the
             // tile, the glass is what makes it part of this app rather than a flat Spotify panel.
@@ -187,7 +201,7 @@ fun BrowseTileCard(
     ) {
         // Artwork spill: a square of the tile's own cover, rotated and clipped by the card, sitting
         // behind the label. Drawn as a plain box so it costs nothing beyond drawing the image.
-        if (!tile.artworkUri.isNullOrBlank()) {
+        if (showArt) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -218,7 +232,7 @@ fun BrowseTileCard(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
-                .fillMaxWidth(if (tile.artworkUri.isNullOrBlank()) 1f else 0.62f)
+                .fillMaxWidth(if (showArt) 0.62f else 1f)
         ) {
             Text(
                 text = tile.title,
@@ -236,6 +250,7 @@ fun BrowseTileCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
     }
 }
 
