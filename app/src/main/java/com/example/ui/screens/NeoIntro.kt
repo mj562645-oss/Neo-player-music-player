@@ -18,9 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -126,15 +127,12 @@ fun NeoIntro(
                 val headCenter = pt(45f, 67f)
                 val headRx = x(13.5f) * headScale
                 val headRy = y(10.5f) * headScale
-                drawIntoCanvas { canvas ->
-                    canvas.save()
-                    canvas.rotate(20f, headCenter.x, headCenter.y)
+                rotate(degrees = 20f, pivot = headCenter) {
                     drawOval(
                         color = markColor.copy(alpha = alpha * headP),
                         topLeft = Offset(headCenter.x - headRx, headCenter.y - headRy),
-                        size = androidx.compose.ui.geometry.Size(headRx * 2f, headRy * 2f)
+                        size = Size(headRx * 2f, headRy * 2f)
                     )
-                    canvas.restore()
                 }
             }
 
