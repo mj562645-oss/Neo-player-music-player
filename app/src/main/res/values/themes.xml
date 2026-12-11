@@ -1,6 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.NeoPlayer" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <!-- Cold start: the window is already the app's navy with the mark on it, so the handoff to
+             the Compose intro is invisible instead of a white flash. -->
+        <item name="android:windowBackground">@drawable/splash_window_background</item>
+        <item name="android:statusBarColor">#0B0F18</item>
+        <item name="android:navigationBarColor">#0B0F18</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

@@ -308,15 +308,21 @@ class LibraryViewModel(
         if (_isScanning.value) return
         viewModelScope.launch {
             _isScanning.value = true
-            val summary = scanner.scanDirectoriesAndMediaStore()
-            _isScanning.value = false
-            val hydrated = runCatching {
-                scanner.hydrateEmbeddedLyrics(allTracks.value.ifEmpty { trackDao.getAllTracksOnce() })
-            }.isSuccess
+            val summary = try {
+                scanner.scanDirectoriesAndMediaStore()
+            } finally {
+                // The spinner is the thing the listener is waiting on; it must clear even if the
+                // scan throws, otherwise the library looks stuck until the app restarts.
+                _isScanning.value = false
+            }
+            // Say how many tracks are in the library now, a number that means something, rather than
+            // how many rows happened to be rewritten by this pass.
             _events.emit(
                 LibraryUiEvent.Message(
-                    "Scanned ${summary.totalScanned} audio tracks from device & folders" +
-                        if (hydrated) " · lyrics read from files" else ""
+                    "Scan complete · ${summary.totalScanned} tracks in your library" +
+                        if (summary.newlyImportedIds.isNotEmpty()) {
+                            " · ${summary.newlyImportedIds.size} new"
+                        } else ""
                 )
             )
             enableAutoDirectoryWatching()

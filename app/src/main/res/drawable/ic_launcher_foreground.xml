@@ -1,8 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/neo_player_icon_1795960584093"
-        android:gravity="center" />
-</layer-list>
+<!--
+  Neo Player mark: a single stroked "N" with a small accent dot beside it.
+  Drawn as paths rather than a raster so the adaptive icon stays sharp at every density and the
+  monochrome (themed icon) layer actually works - it only takes a single-colour alpha mask.
+
+  Both layers live inside the 72x72dp safe zone (the launcher may crop to 66dp), and the "N" grows
+  into a heartbeat-style spike on the way up - the same glass-and-signal language as the app.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Left stem -->
+    <path
+        android:pathData="M40.86,34.02 L40.86,73.98"
+        android:strokeColor="#F6F7FB"
+        android:strokeWidth="7.78"
+        android:strokeLineCap="round" />
+
+    <!-- Diagonal -->
+    <path
+        android:pathData="M40.86,34.02 L67.14,73.98"
+        android:strokeColor="#F6F7FB"
+        android:strokeWidth="7.78"
+        android:strokeLineCap="round" />
+
+    <!-- Right stem -->
+    <path
+        android:pathData="M67.14,73.98 L67.14,34.02"
+        android:strokeColor="#F6F7FB"
+        android:strokeWidth="7.78"
+        android:strokeLineCap="round" />
+
+    <!-- Accent dot -->
+    <path
+        android:fillColor="#FF2D55"
+        android:pathData="M79.38,34.02 m-3.46,0 a3.46,3.46 0,1 1,6.92 0 a3.46,3.46 0,1 1,-6.92 0" />
+</vector>

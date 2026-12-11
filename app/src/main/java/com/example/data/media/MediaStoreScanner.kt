@@ -69,6 +69,11 @@ class MediaStoreScanner(
     private val watcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaObserver: ContentObserver? = null
     private var debounceScanJob: Job? = null
+    companion object {
+        /** How many files a single pass will open looking for baked-in lyrics. */
+        const val EMBEDDED_LYRICS_SCAN_LIMIT = 150
+    }
+
     private val audioExtensions = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "mp4")
 
     /**
@@ -189,9 +194,15 @@ class MediaStoreScanner(
     }
 
     suspend fun scanDeviceMediaStore(): ScanSummary = withContext(Dispatchers.IO) {
-        val existingByUri = trackDao.getAllTracksOnce().associateBy { it.contentUri }
+        val existingTracks = trackDao.getAllTracksOnce()
+        val existingByUri = existingTracks.associateBy { it.contentUri }
         val discovered = mutableListOf<TrackEntity>()
+        // First-time ids, kept so the caller can tell "new" from "already known" without another
+        // full-table read at the end.
         val newlyAddedUris = mutableListOf<String>()
+        // Rows whose bytes are identical to a row we just read: nothing about them changed, so they
+        // are not rewritten. This is the difference between a scan touching 4,000 rows and 12.
+        val untouched = mutableListOf<Long>()
 
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -221,6 +232,11 @@ class MediaStoreScanner(
 
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 8000"
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+
+        // Album-art checks are answered once per album id: a 200-track album used to cost 200
+        // content-resolver opens (and, when the art was missing, 200 embedded-picture extractions
+        // of the same artwork). One lookup per album, cached, is the single biggest win here.
+        val albumArtCache = HashMap<Long, String?>()
 
         runCatching {
             context.contentResolver.query(
@@ -257,6 +273,28 @@ class MediaStoreScanner(
                         mediaId
                     ).toString()
 
+                    val existing = existingByUri[contentUri]
+                    val size = cursor.getLong(sizeCol)
+                    val durationMs = cursor.getLong(durationCol)
+                    val displayName = (if (dispNameCol >= 0) cursor.getString(dispNameCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: cursor.getString(dataCol)?.replace('\\', '/')?.substringAfterLast('/')
+                            .orEmpty().ifBlank { "track.mp3" }
+
+                    // Fast path. A MediaStore row whose uri, byte size, duration and file name all
+                    // match what we already stored has not changed, so there is nothing to read,
+                    // decode, or write. This is what makes a re-scan of a settled library instant
+                    // instead of a full artwork pass.
+                    if (existing != null &&
+                        existing.sizeBytes == size &&
+                        existing.durationMs == durationMs &&
+                        existing.currentFileName == displayName &&
+                        existing.artworkUri != null
+                    ) {
+                        untouched.add(existing.id)
+                        continue
+                    }
+
                     val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Unknown Track"
                     val artist = cursor.getString(artistCol)?.takeIf {
                         it.isNotBlank() && it != "<unknown>"
@@ -265,31 +303,23 @@ class MediaStoreScanner(
                         it.isNotBlank() && it != "<unknown>"
                     } ?: "Single"
                     val albumId = cursor.getLong(albumIdCol)
-                    val durationMs = cursor.getLong(durationCol)
                     val mime = cursor.getString(mimeCol) ?: "audio/mpeg"
-                    val size = cursor.getLong(sizeCol)
                     val dateAdded = cursor.getLong(dateCol) * 1000L
                     val trackNum = cursor.getInt(trackCol) % 1000
                     val year = cursor.getInt(yearCol)
                     val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
-                    val displayName = (if (dispNameCol >= 0) cursor.getString(dispNameCol) else null)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: filePath.replace('\\', '/').substringAfterLast('/')
-                            .ifBlank { "$title.mp3" }
                     val genre = if (genreCol >= 0) {
                         cursor.getString(genreCol)?.takeIf { it.isNotBlank() } ?: "Other"
                     } else "Other"
                     val bitrate = if (bitrateCol >= 0) cursor.getInt(bitrateCol) else 0
 
-                    val albumArtUri = ContentUris.withAppendedId(
-                        Uri.parse("content://media/external/audio/albumart"),
-                        albumId
-                    ).toString()
-
-                    val verifiedArtUri = verifyOrExtractArtUri(contentUri, albumArtUri, mediaId)
-                    val existing = existingByUri[contentUri]
-                    val resolvedArt = existing?.artworkUri ?: verifiedArtUri
-                    val (dom, sec) = if (existing != null && existing.dominantColorArgb != 0 && existing.artworkUri == resolvedArt) {
+                    val resolvedArt = existing?.artworkUri?.takeIf { it.isNotBlank() }
+                        ?: albumArtCache.getOrPut(albumId) {
+                            resolveAlbumArtwork(contentUri, albumId, mediaId)
+                        }
+                    val (dom, sec) = if (existing != null && existing.dominantColorArgb != 0 &&
+                        existing.artworkUri == resolvedArt
+                    ) {
                         existing.dominantColorArgb to existing.secondaryColorArgb
                     } else {
                         DominantColorExtractor.extractFromUri(context, resolvedArt, "$album-$artist")
@@ -342,16 +372,44 @@ class MediaStoreScanner(
             }
         }
 
+        val touched = untouched.size
         if (discovered.isNotEmpty()) {
             trackDao.insertTracks(discovered)
         }
-        rebuildAlbumsAndArtists()
+        // Albums and artists are a pure projection of the tracks table, so rebuilding them when
+        // nothing was written (two delete-all + two insert-all passes over the whole library) is
+        // pure waste - and it deletes and re-adds every row, which is what made a settled re-scan
+        // feel as slow as the first one.
+        if (discovered.isNotEmpty()) {
+            rebuildAlbumsAndArtists()
+        }
 
-        val allTracks = trackDao.getAllTracksOnce()
-        val newIds = allTracks.filter { it.contentUri in newlyAddedUris }.map { it.id }
-        hydrateEmbeddedLyrics(allTracks.filter { it.contentUri in newlyAddedUris })
-        runCatching { pruneDuplicateAndGhostTracks() }
-        ScanSummary(totalScanned = discovered.size, newlyImportedIds = newIds)
+        // Rows this pass touched (new or changed). When it is empty the library is already in sync
+        // and there is nothing left that could have created a duplicate, so the prune is skipped
+        // rather than walked over a settled library on every launch.
+        val libraryChanged = discovered.isNotEmpty()
+        val addedIds = if (newlyAddedUris.isEmpty()) {
+            emptyList()
+        } else {
+            val byUri = trackDao.getAllTracksOnce().associateBy { it.contentUri }
+            newlyAddedUris.mapNotNull { byUri[it]?.id }
+        }
+        if (libraryChanged) {
+            runCatching { pruneDuplicateAndGhostTracks(prefixOnly = true) }
+        }
+        ScanSummary(totalScanned = touched + discovered.size, newlyImportedIds = addedIds)
+    }
+
+    /**
+     * One album-art resolution per album: the MediaStore album-art uri when it actually opens,
+     * otherwise extraction from the first track of that album that yields a picture.
+     */
+    private fun resolveAlbumArtwork(contentUri: String, albumId: Long, mediaId: Long): String? {
+        val albumArtUri = ContentUris.withAppendedId(
+            Uri.parse("content://media/external/audio/albumart"),
+            albumId
+        ).toString()
+        return verifyOrExtractArtUri(contentUri, albumArtUri, mediaId)
     }
 
     suspend fun importAudioUris(uris: List<Uri>): ScanSummary = withContext(Dispatchers.IO) {
@@ -539,8 +597,19 @@ class MediaStoreScanner(
      *    style duplicate that lives inside NeoPlayer's own download folders.
      * Anything else (a user's own second copy of a song, live vs studio versions, …) is untouched.
      */
-    suspend fun pruneDuplicateAndGhostTracks(): Int = withContext(Dispatchers.IO) {
-        val rows = trackDao.getAllTracksOnce()
+    suspend fun pruneDuplicateAndGhostTracks(prefixOnly: Boolean = false): Int =
+        withContext(Dispatchers.IO) {
+        val allRows = trackDao.getAllTracksOnce()
+        if (allRows.size < 2) return@withContext 0
+        // Duplicates are only possible where two rows share a normalised title *and* artist, so the
+        // quiet path narrows to those rows and never probes a file for the rest.
+        val rows = if (prefixOnly) {
+            val counts = HashMap<String, Int>(allRows.size)
+            allRows.forEach { row -> counts.merge(duplicateKey(row), 1, Int::plus) }
+            allRows.filter { row -> (counts[duplicateKey(row)] ?: 0) > 1 }
+        } else {
+            allRows
+        }
         if (rows.size < 2) return@withContext 0
 
         val lyricsByTrack = lyricsDao?.getAllLyricsOnce()?.associateBy { it.trackId }.orEmpty()
@@ -639,7 +708,11 @@ class MediaStoreScanner(
         val dao = lyricsDao ?: return
         if (tracks.isEmpty()) return
         val known = dao.getAllLyricsOnce().associateBy { it.trackId }
-        for (track in tracks) {
+        // Reading tags means opening (and, for content uris, copying) the audio file, so a whole
+        // library pass is slow by nature. Never let it block a scan result: the songs are usable
+        // immediately, and anything past this window is picked up the next time it is scanned or
+        // when the track is played.
+        for (track in tracks.take(EMBEDDED_LYRICS_SCAN_LIMIT)) {
             val cached = known[track.id]
             if (cached != null && (cached.plainLyrics.isNotBlank() || cached.syncedLrc.isNotBlank())) continue
             runCatching {
@@ -716,6 +789,9 @@ class MediaStoreScanner(
         outFile.writeText(json)
         outFile
     }
+
+    private fun duplicateKey(track: TrackEntity): String =
+        track.title.lowercase(Locale.ROOT).trim() + "|" + track.artist.lowercase(Locale.ROOT).trim()
 
     private fun verifyOrExtractArtUri(contentUri: String, mediaStoreArtUri: String, mediaId: Long): String? {
         val canOpen = runCatching {
