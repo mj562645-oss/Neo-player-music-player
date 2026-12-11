@@ -19,9 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -103,57 +104,74 @@ fun NeoIntro(
                 .size(120.dp)
         ) {
             val unit = size.minDimension
-            val stroke = unit * 0.072f
             val progress = drawProgress.value.coerceIn(0f, 1f)
             val alpha = markAlpha.value * veilAlpha.value
             val markColor = ink.copy(alpha = alpha)
-            val accentColor = accent.copy(alpha = alpha)
 
-            // Same geometry as the launcher icon, so the icon and the intro are visibly the same
-            // mark rather than two people's guesses at a logo.
-            val x0 = unit * 0.365f
-            val x1 = unit * 0.635f
-            val y0 = unit * 0.315f
-            val y1 = unit * 0.685f
+            // Same geometry as the launcher icon (a 108 unit viewport scaled to the canvas), so the
+            // icon and the intro are visibly the same mark rather than two guesses at a logo.
+            fun x(v: Float) = unit * (v / 108f)
+            fun y(v: Float) = unit * (v / 108f)
+            fun pt(vx: Float, vy: Float) = Offset(x(vx), y(vy))
 
-            fun segment(from: Offset, to: Offset, portion: Float) {
-                if (portion <= 0f) return
+            // The note draws the way it is written: head, then the stem up, then the flag.
+            val headP = (progress / 0.30f).coerceIn(0f, 1f)
+            val stemP = ((progress - 0.28f) / 0.38f).coerceIn(0f, 1f)
+            val flagP = ((progress - 0.62f) / 0.38f).coerceIn(0f, 1f)
+
+            if (headP > 0f) {
+                // The head overshoots very slightly as it lands, which is what gives it a bit of
+                // weight instead of just fading in.
+                val headScale = if (headP >= 1f) 1f else 0.72f + 0.28f * headP
+                val headCenter = pt(45f, 67f)
+                val headRx = x(13.5f) * headScale
+                val headRy = y(10.5f) * headScale
+                drawIntoCanvas { canvas ->
+                    canvas.save()
+                    canvas.rotate(20f, headCenter.x, headCenter.y)
+                    drawOval(
+                        color = markColor.copy(alpha = alpha * headP),
+                        topLeft = Offset(headCenter.x - headRx, headCenter.y - headRy),
+                        size = androidx.compose.ui.geometry.Size(headRx * 2f, headRy * 2f)
+                    )
+                    canvas.restore()
+                }
+            }
+
+            if (stemP > 0f) {
+                val stemBottom = pt(59.3f, 67f)
+                val stemTop = pt(59.3f, 67f - 36f * stemP)
                 drawLine(
                     color = markColor,
-                    start = from,
-                    end = Offset(
-                        from.x + (to.x - from.x) * portion,
-                        from.y + (to.y - from.y) * portion
-                    ),
-                    strokeWidth = stroke,
+                    start = stemBottom,
+                    end = stemTop,
+                    strokeWidth = x(6.6f),
                     cap = StrokeCap.Round
                 )
             }
 
-            // Left stem, diagonal, right stem - traced the way the mark reads.
-            segment(Offset(x0, y1), Offset(x0, y0), (progress / 0.34f).coerceIn(0f, 1f))
-            segment(Offset(x0, y0), Offset(x1, y1), ((progress - 0.34f) / 0.36f).coerceIn(0f, 1f))
-            segment(Offset(x1, y1), Offset(x1, y0), ((progress - 0.70f) / 0.30f).coerceIn(0f, 1f))
-
-            // The accent dot lands last, with a faint ring that expands away from it.
-            val dotP = ((progress - 0.86f) / 0.14f).coerceIn(0f, 1f)
-            if (dotP > 0f) {
-                val dotCenter = Offset(unit * 0.735f, unit * 0.345f)
-                val dotRadius = unit * 0.032f
-                val landed = 0.6f + 0.4f * dotP
-                drawCircle(
-                    color = accentColor,
-                    radius = dotRadius * landed,
-                    center = dotCenter
+            if (flagP > 0f) {
+                // The flag sweeps out from the stem: a partial polygon, clipped by the progress.
+                val corners = listOf(
+                    pt(56f, 31f), pt(75.5f, 40.8f), pt(71f, 52.5f), pt(56f, 45f)
                 )
-                if (dotP < 1f) {
-                    drawCircle(
-                        color = accentColor.copy(alpha = alpha * (1f - dotP) * 0.5f),
-                        radius = dotRadius * (1f + 1.6f * dotP),
-                        center = dotCenter,
-                        style = Stroke(width = unit * 0.006f)
+                val path = Path().apply {
+                    moveTo(corners[0].x, corners[0].y)
+                    // Interpolate the far edge so the flag appears to grow rather than pop.
+                    val a = Offset(
+                        corners[0].x + (corners[1].x - corners[0].x) * flagP,
+                        corners[0].y + (corners[1].y - corners[0].y) * flagP
                     )
+                    val b = Offset(
+                        corners[0].x + (corners[2].x - corners[0].x) * flagP,
+                        corners[0].y + (corners[2].y - corners[0].y) * flagP
+                    )
+                    lineTo(a.x, a.y)
+                    lineTo(b.x, b.y)
+                    lineTo(corners[3].x, corners[3].y)
+                    close()
                 }
+                drawPath(path, markColor)
             }
         }
     }

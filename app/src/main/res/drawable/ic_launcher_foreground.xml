@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Neo Player mark: a single stroked "N" with a small accent dot beside it.
-  Drawn as paths rather than a raster so the adaptive icon stays sharp at every density and the
-  monochrome (themed icon) layer actually works - it only takes a single-colour alpha mask.
+  Neo Player mark: an eighth note - the one thing that reads as "music player" at 40dp, which is
+  about the size a launcher actually gives it.
 
-  Both layers live inside the 72x72dp safe zone (the launcher may crop to 66dp), and the "N" grows
-  into a heartbeat-style spike on the way up - the same glass-and-signal language as the app.
+  Drawn as paths, not a raster, so the adaptive icon stays sharp at every density and the monochrome
+  layer works for themed icons. Everything sits inside the 66dp safe circle the launcher may crop to.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -13,29 +12,19 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Left stem -->
+    <!-- Stem -->
     <path
-        android:pathData="M40.86,34.02 L40.86,73.98"
+        android:pathData="M59.3,31.0 L59.3,67.0"
         android:strokeColor="#F6F7FB"
-        android:strokeWidth="7.78"
-        android:strokeLineCap="round" />
+        android:strokeWidth="6.6" />
 
-    <!-- Diagonal -->
+    <!-- Flag -->
     <path
-        android:pathData="M40.86,34.02 L67.14,73.98"
-        android:strokeColor="#F6F7FB"
-        android:strokeWidth="7.78"
-        android:strokeLineCap="round" />
+        android:pathData="M56.0,31.0 L75.5,40.8 L71.0,52.5 L56.0,45.0 Z"
+        android:fillColor="#F6F7FB" />
 
-    <!-- Right stem -->
+    <!-- Note head (ellipse rotated 20 degrees, so it reads as a hand-written note) -->
     <path
-        android:pathData="M67.14,73.98 L67.14,34.02"
-        android:strokeColor="#F6F7FB"
-        android:strokeWidth="7.78"
-        android:strokeLineCap="round" />
-
-    <!-- Accent dot -->
-    <path
-        android:fillColor="#FF2D55"
-        android:pathData="M79.38,34.02 m-3.46,0 a3.46,3.46 0,1 1,6.92 0 a3.46,3.46 0,1 1,-6.92 0" />
+        android:pathData="M32.314,62.383 A13.5,10.5 20 0 1 57.686,71.617 A13.5,10.5 20 0 1 32.314,62.383 Z"
+        android:fillColor="#F6F7FB" />
 </vector>
