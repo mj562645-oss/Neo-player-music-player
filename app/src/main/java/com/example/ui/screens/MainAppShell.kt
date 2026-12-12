@@ -49,6 +49,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -173,6 +177,9 @@ fun MainAppShell(
     // Delete confirmation + Android 11 media-consent bookkeeping.
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
     var pendingDeleteTrackIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    // Bumped on every resume so the audio-permission grant is re-read from the system - it can be
+    // granted or revoked in Settings while the app is in the background.
+    var permissionCheckTick by remember { mutableIntStateOf(0) }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -184,11 +191,15 @@ fun MainAppShell(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            libraryViewModel.enableAutoDirectoryWatching()
-            libraryViewModel.scanMediaStore()
+            // The whole point: the songs are indexed the instant access is allowed, with no extra
+            // tap, and the watcher keeps picking up anything added afterwards.
+            libraryViewModel.onAudioAccessGranted()
         } else {
+            libraryViewModel.onAudioAccessDenied()
             scope.launch {
-                snackbarHostState.showSnackbar("Audio permission denied. You can still pick songs via SAF Import.")
+                snackbarHostState.showSnackbar(
+                    "No audio access, so the library cannot auto-fill. You can still pick songs via Import."
+                )
             }
         }
     }
@@ -258,30 +269,70 @@ fun MainAppShell(
     fun triggerAudioScanWithPermission() {
         val granted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            libraryViewModel.scanMediaStore()
+            libraryViewModel.onAudioAccessGranted()
         } else {
+            // Asking for notification permission here as well used to stack two system dialogs on
+            // top of each other before a single song had appeared. Notifications are now requested
+            // once, quietly, after the library has been filled.
             audioPermissionLauncher.launch(audioPermission)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            if (!notifGranted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) {
-            libraryViewModel.enableAutoDirectoryWatching()
-            if (tracks.isEmpty()) {
-                libraryViewModel.scanMediaStore()
-            }
+    // First run: ask. Every later run: fill the library if we may, and re-sweep on every return to
+    // the app, because songs get added while the app is in the background and they should be there
+    // by the time it is looked at.
+    val audioGranted = remember(permissionCheckTick) {
+        ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+    }
+    val audioAsked = prefs.audioPermissionAsked
+
+    LaunchedEffect(audioGranted, audioAsked) {
+        if (audioGranted) {
+            libraryViewModel.onAudioAccessGranted()
+        } else if (!audioAsked) {
+            // Exactly one prompt, on the first launch, rather than a dialog in the middle of using
+            // the app. Declining is remembered and never repeated by itself.
+            libraryViewModel.rememberAudioPermissionAsked()
+            audioPermissionLauncher.launch(audioPermission)
         }
+    }
+
+    // Re-check the grant when the app comes back: Settings can revoke it, and a grant can be made
+    // there too.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionCheckTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // The quiet sweep: no spinner, no snackbar, just "is the library still the truth?".
+    var resumeSweepArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(audioGranted, permissionCheckTick) {
+        if (!audioGranted) return@LaunchedEffect
+        if (!resumeSweepArmed) {
+            resumeSweepArmed = true
+            return@LaunchedEffect
+        }
+        libraryViewModel.refreshLibraryQuietly()
     }
 
     LaunchedEffect(Unit) {
         libraryViewModel.events.collect { event ->
             when (event) {
+                is LibraryUiEvent.RequestNotificationPermission -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val notifGranted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!notifGranted) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
                 is LibraryUiEvent.Message -> {
                     scope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()

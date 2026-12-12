@@ -39,6 +39,7 @@ import com.example.ui.theme.GlassPhaserMode
 import com.example.ui.theme.GlassStyle
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -82,6 +83,8 @@ sealed interface LibraryUiEvent {
     data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
     /** Android 11+ asks the system to confirm erasing files we did not create. */
     data class DeletePermissionNeeded(val intentSender: IntentSender, val trackIds: List<Long>) : LibraryUiEvent
+    /** Ask for notifications once the library has been filled, never before. */
+    data object RequestNotificationPermission : LibraryUiEvent
 }
 
 class LibraryViewModel(
@@ -159,6 +162,9 @@ class LibraryViewModel(
             history = history
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Only ever nudge for the notification grant once per process. */
+    private var notificationsNudged = false
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -267,6 +273,56 @@ class LibraryViewModel(
      * Watches device music directories & MediaStore in real time so new songs dropped into folders
      * are automatically added to the library, enriched, and curated!
      */
+    /**
+     * Called the moment audio access is granted - from the permission result, or on any launch where
+     * the grant is already held.
+     *
+     * This is the whole "my songs just appear" flow: index what is on the device now, then keep
+     * watching for anything added later. It is idempotent, so being called on every resume costs a
+     * cursor walk over a settled library and nothing more.
+     */
+    fun onAudioAccessGranted() {
+        viewModelScope.launch { prefsRepo.setAudioPermissionAllowed(true) }
+        enableAutoDirectoryWatching()
+        scanMediaStore()
+        notificationPermissionNudge()
+    }
+
+    /** Records a refusal so the prompt is not repeated on every launch. */
+    fun onAudioAccessDenied() {
+        viewModelScope.launch { prefsRepo.setAudioPermissionAsked(true) }
+    }
+
+    suspend fun rememberAudioPermissionAsked() {
+        prefsRepo.setAudioPermissionAsked(true)
+    }
+
+    /**
+     * A quiet background sweep: the same reconciliation as a manual scan, without the spinner or the
+     * completion message. Used when the app returns to the foreground, where a snackbar saying
+     * "scanned 40 tracks" every time would be noise.
+     */
+    fun refreshLibraryQuietly() {
+        if (_isScanning.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { scanner.scanDirectoriesAndMediaStore() }
+        }
+    }
+
+    /**
+     * The notification permission is worth having (the media notification is how playback is
+     * controlled from outside the app), but it must not be the second dialog someone sees before
+     * they have heard a single song. It is asked for once, after the library has been filled.
+     */
+    private fun notificationPermissionNudge() {
+        if (notificationsNudged) return
+        notificationsNudged = true
+        viewModelScope.launch {
+            delay(2_500L)
+            _events.emit(LibraryUiEvent.RequestNotificationPermission)
+        }
+    }
+
     fun enableAutoDirectoryWatching() {
         scanner.startWatchingDirectories { summary ->
             viewModelScope.launch {

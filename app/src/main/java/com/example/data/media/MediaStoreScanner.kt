@@ -84,14 +84,43 @@ class MediaStoreScanner(
         if (mediaObserver != null) return
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
+                // A MediaStore change is only a hint *that* something moved; the row itself may not
+                // be committed the instant the callback fires. Sweeping in a burst is what makes a
+                // download picked up in the same second rather than on the next launch.
                 debounceScanJob?.cancel()
                 debounceScanJob = watcherScope.launch {
-                    delay(1_400L)
-                    val summary = runCatching { scanDirectoriesAndMediaStore() }.getOrNull()
-                    if (summary != null && summary.newlyImportedIds.isNotEmpty()) {
-                        onNewSongsDetected?.invoke(summary)
+                    delay(400L)
+                    var summary: ScanSummary? = null
+                    // Up to three sweeps over ~4 seconds: pick up a single file, then a folder that
+                    // was copied in and indexed in pieces, without rescanning a large library more
+                    // than a handful of times.
+                    repeat(3) { attempt ->
+                        val found = runCatching { scanDirectoriesAndMediaStore() }.getOrNull()
+                        if (found != null && found.newlyImportedIds.isNotEmpty()) {
+                            summary = found
+                            onNewSongsDetected?.invoke(found)
+                            return@launch
+                        }
+                        if (attempt < 2) delay(1_600L)
                     }
                 }
+            }
+        }
+        // Two registrations on purpose:
+        //  - the whole external volume, so a song dropped anywhere MediaStore indexes is caught,
+        //    not only inside the handful of folders we know to walk;
+        //  - the audio table itself, for the ordinary case.
+        // The observer had only ever been attached to the audio table, which is why files added by
+        // some apps and by USB transfers went unnoticed until the next manual scan.
+        var registered = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                context.contentResolver.registerContentObserver(
+                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                    true,
+                    observer
+                )
+                registered = true
             }
         }
         runCatching {
@@ -100,8 +129,9 @@ class MediaStoreScanner(
                 true,
                 observer
             )
-            mediaObserver = observer
+            registered = true
         }
+        if (registered) mediaObserver = observer
     }
 
     fun stopWatchingDirectories() {

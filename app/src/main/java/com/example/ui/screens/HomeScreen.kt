@@ -306,12 +306,15 @@ fun HomeScreen(
                                 modifier = Modifier.size(48.dp)
                             )
                             Text(
-                                text = "Your Neo Studio Library is Empty",
+                                text = "No songs here yet",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Scan your device for MP3, FLAC, M4A, WAV, or OGG tracks, or pick editable audio files directly.",
+                                // Say what will happen, not what the button is called. The old copy
+                                // asked people to "scan", which sounds like work; nothing here is.
+                                text = "Allow access to your files and your music appears here automatically — " +
+                                    "and stays up to date as you add more. MP3, FLAC, M4A, WAV, OGG.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -324,7 +327,10 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isScanning) "Scanning..." else "Scan Device", color = MaterialTheme.colorScheme.autoInk)
+                                    Text(
+                                        if (isScanning) "Adding your songs..." else "Allow Access",
+                                        color = MaterialTheme.colorScheme.autoInk
+                                    )
                                 }
                                 LiquidGlassButton(
                                     onClick = onPickSafFiles,

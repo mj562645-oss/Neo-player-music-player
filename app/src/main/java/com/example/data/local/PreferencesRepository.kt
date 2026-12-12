@@ -40,6 +40,10 @@ data class UserPreferences(
     val nowPlayingArtBackground: Boolean = true,
     val bottomMediaPill: Boolean = true,
     val reducedMotion: Boolean = false,
+    /** The audio-permission prompt has been shown once; it should never ambush a launch again. */
+    val audioPermissionAsked: Boolean = false,
+    /** We currently hold READ_MEDIA_AUDIO (re-checked against the system on every launch). */
+    val audioPermissionAllowed: Boolean = false,
     val hapticFeedback: Boolean = true,
     val keepScreenAwake: Boolean = true,
     val autoPauseBluetooth: Boolean = true,
@@ -93,6 +97,11 @@ class PreferencesRepository(private val context: Context) {
         val BROADCAST_BT = booleanPreferencesKey("broadcast_bluetooth_art")
         val LIVE_PILL = booleanPreferencesKey("live_notification_pill")
         val RESUME_LAUNCH = booleanPreferencesKey("resume_on_launch")
+        // Set the first time the listener has been through the audio-permission prompt, whatever
+        // they answered. `asked` means "never prompt on launch again"; `allowed` means "we hold
+        // READ_MEDIA_AUDIO and can therefore scan without asking".
+        val AUDIO_ASKED = booleanPreferencesKey("audio_permission_asked")
+        val AUDIO_ALLOWED = booleanPreferencesKey("audio_permission_allowed")
         val VOL_NORM = booleanPreferencesKey("volume_normalization")
         val REMAINING_TIME = booleanPreferencesKey("show_remaining_time")
         val SPEED = floatPreferencesKey("playback_speed")
@@ -133,6 +142,8 @@ class PreferencesRepository(private val context: Context) {
             nowPlayingArtBackground = p[Keys.NP_ART_BG] ?: true,
             bottomMediaPill = p[Keys.BOTTOM_PILL] ?: true,
             reducedMotion = p[Keys.REDUCED_MOTION] ?: false,
+            audioPermissionAsked = p[Keys.AUDIO_ASKED] ?: false,
+            audioPermissionAllowed = p[Keys.AUDIO_ALLOWED] ?: false,
             hapticFeedback = p[Keys.HAPTICS] ?: true,
             keepScreenAwake = p[Keys.KEEP_AWAKE] ?: true,
             autoPauseBluetooth = p[Keys.AUTO_PAUSE_BT] ?: true,
@@ -194,6 +205,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setNowPlayingArtBackground(enabled: Boolean) = update { it[Keys.NP_ART_BG] = enabled }
     suspend fun setBottomMediaPill(enabled: Boolean) = update { it[Keys.BOTTOM_PILL] = enabled }
     suspend fun setReducedMotion(enabled: Boolean) = update { it[Keys.REDUCED_MOTION] = enabled }
+    suspend fun setAudioPermissionAsked(asked: Boolean) = update { it[Keys.AUDIO_ASKED] = asked }
+    suspend fun setAudioPermissionAllowed(allowed: Boolean) =
+        update {
+            it[Keys.AUDIO_ASKED] = true
+            it[Keys.AUDIO_ALLOWED] = allowed
+        }
     suspend fun setHapticFeedback(enabled: Boolean) = update { it[Keys.HAPTICS] = enabled }
     suspend fun setKeepScreenAwake(enabled: Boolean) = update { it[Keys.KEEP_AWAKE] = enabled }
     suspend fun setAutoPauseBluetooth(enabled: Boolean) = update { it[Keys.AUTO_PAUSE_BT] = enabled }
