@@ -121,7 +121,9 @@ fun DownloadManagerScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = LocalScreenMetrics.current.screenBottomPadding),
+                contentPadding = PaddingValues(
+                    bottom = LocalScreenMetrics.current.bottomContentPadding()
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {

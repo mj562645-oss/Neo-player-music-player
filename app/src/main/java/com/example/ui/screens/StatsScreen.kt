@@ -183,7 +183,7 @@ fun StatsScreen(
                 start = LocalScreenMetrics.current.gutter,
                 end = LocalScreenMetrics.current.gutter,
                 top = 18.dp,
-                bottom = LocalScreenMetrics.current.screenBottomPadding
+                bottom = LocalScreenMetrics.current.bottomContentPadding()
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {

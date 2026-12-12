@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -103,7 +104,10 @@ fun TrackMetadataSheet(
     onFetchLyricsOnline: (TrackEntity) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
+    // Full height, not half: a form you cannot reach the bottom of is the same as a form
+    // with missing fields.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.94f).dp
 
     // 0 = Online Song Matcher (20+ options + search), 1 = Manual Tags, Lyrics & File Rename
     var activeTab by remember(track.id, initialTabIndex) { mutableIntStateOf(initialTabIndex) }
@@ -188,7 +192,9 @@ fun TrackMetadataSheet(
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(

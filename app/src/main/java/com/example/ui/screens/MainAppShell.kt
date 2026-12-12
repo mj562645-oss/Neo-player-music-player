@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -84,6 +86,7 @@ import com.example.ui.theme.NeoPlayerTheme
 import com.example.ui.theme.NeoThemeConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.autoInk
+import com.example.ui.theme.LocalBottomBarHeight
 import com.example.ui.wrapped.WrappedSummary
 import com.example.ui.viewmodel.LibraryUiEvent
 import com.example.ui.viewmodel.LibraryViewModel
@@ -180,6 +183,23 @@ fun MainAppShell(
     // Bumped on every resume so the audio-permission grant is re-read from the system - it can be
     // granted or revoked in Settings while the app is in the background.
     var permissionCheckTick by remember { mutableIntStateOf(0) }
+    // The dock's own measured height, in pixels, so page content can reserve exactly that much.
+    // Screens used to reserve a guessed 32dp, which is why the pill sat on top of the last rows of
+    // every list and the bottom of every form.
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    // One rule, read by both the overlay and the content beneath it, so the two can never disagree
+    // about whether the pill is on screen.
+    //
+    // A sheet, dialog or editor is a form someone is filling in: the pill belongs to the navigation
+    // layer, not on top of a form, so it steps aside for all of them. It also goes when the keyboard
+    // is up, where it would cover the field being typed into.
+    val imeVisibleNow = WindowInsets.isImeVisible
+    val formIsOpen = showTrackOptionsModal || showQueueSheet || showEqualizerSheet ||
+        showRadarDialog || showAudioOutputDialog || showCreatePlaylistDialog ||
+        showAboutDialog || editingTrack != null || pendingPlaylistTrackIds != null ||
+        shellTrackPendingDelete != null
+    val pillIsOnScreen = showFloatingDock && !showNowPlaying && !showLyricsSheet &&
+        !imeVisibleNow && !formIsOpen
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -484,7 +504,13 @@ fun MainAppShell(
         }
     }
 
+    // The height the pill actually occupies, and only while it is on screen. Declared before the
+    // theme so every screen beneath it can read it.
+    val dockSpacePx = if (pillIsOnScreen) dockHeightPx else 0
+
     NeoPlayerTheme(config = themeConfig) {
+        // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
+        CompositionLocalProvider(LocalBottomBarHeight provides dockSpacePx) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -1055,7 +1081,7 @@ fun MainAppShell(
                 // Hidden while the keyboard is open: the dock sat on top of the search field and the
                 // last results row on every phone.
                 val imeVisible = WindowInsets.isImeVisible
-                if (showFloatingDock && !showNowPlaying && !showLyricsSheet && !imeVisible) {
+                if (pillIsOnScreen) {
                     UnifiedFloatingBottomDock(
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,
@@ -1074,7 +1100,9 @@ fun MainAppShell(
                         onToggleLike = playerViewModel::toggleCurrentFavourite,
                         onCycleRepeat = playerViewModel::cycleRepeat,
                         onOpenQueue = { showQueueSheet = true },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { dockHeightPx = it.height }
                     )
                 }
 
@@ -1446,6 +1474,7 @@ fun MainAppShell(
                     )
                 }
             }
+        }
         }
     }
 }

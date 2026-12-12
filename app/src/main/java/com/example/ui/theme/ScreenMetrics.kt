@@ -4,11 +4,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.min
+
+/**
+ * Live height, in pixels, of the floating player dock when it is on screen - zero when it is not.
+ *
+ * Provided by the shell and measured from the dock itself. Any screen with its own scroll can read
+ * this and reserve it at the bottom rather than guessing, which is what stops the pill from sitting
+ * on top of the last row of a list.
+ */
+val LocalBottomBarHeight = androidx.compose.runtime.compositionLocalOf { 0 }
 
 /**
  * One description of how cramped the current window is.
@@ -65,6 +75,25 @@ data class ScreenMetrics(
 
     /** Bottom padding for a scrolling screen (dock-visible screens still add their own). */
     val screenBottomPadding: Dp get() = if (compactHeight) 20.dp else 32.dp
+
+    /**
+     * Space a scrolling screen must leave at the bottom so its last row is not under the floating
+     * player pill.
+     *
+     * The pill is a measured overlay, not part of the layout, so a guessed number is always wrong by
+     * however much the pill grew - which at large system font sizes is a lot. [dockHeightPx] is the
+     * dock's real measured height, handed to every screen through [LocalBottomBarHeight]; when no
+     * dock is on screen it is zero and this is just the ordinary gutter.
+     *
+     * Pixels rather than dp on purpose: the dock's height already accounts for the user's font size,
+     * so converting it to dp would divide that out again and under-reserve exactly where it matters.
+     */
+    @Composable
+    fun bottomContentPadding(): Dp {
+        val dockPx = LocalBottomBarHeight.current
+        val dock = with(LocalDensity.current) { dockPx.toDp() }
+        return dock + screenBottomPadding
+    }
 
     /**
      * The smallest legible type in the app.

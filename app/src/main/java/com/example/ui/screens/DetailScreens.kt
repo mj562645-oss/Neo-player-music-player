@@ -193,7 +193,7 @@ fun CollectionDetailScreen(
                 start = LocalScreenMetrics.current.gutter,
                 end = LocalScreenMetrics.current.gutter,
                 top = 6.dp,
-                bottom = LocalScreenMetrics.current.screenBottomPadding
+                bottom = LocalScreenMetrics.current.bottomContentPadding()
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -767,7 +767,7 @@ fun CollectionDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LocalScreenMetrics.current.gutter)
-                    .padding(bottom = LocalScreenMetrics.current.screenBottomPadding),
+                    .padding(bottom = LocalScreenMetrics.current.bottomContentPadding()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(

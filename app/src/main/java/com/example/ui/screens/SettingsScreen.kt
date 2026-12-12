@@ -123,7 +123,7 @@ fun SettingsScreen(
                 start = metrics.gutter,
                 end = metrics.gutter,
                 top = 4.dp,
-                bottom = metrics.screenBottomPadding
+                bottom = metrics.bottomContentPadding()
             ),
             verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {

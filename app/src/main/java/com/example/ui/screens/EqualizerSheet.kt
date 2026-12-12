@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -98,7 +100,10 @@ fun EqualizerSheet(
     onSetVolumeNormalization: (Boolean) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
+    // Full height, not half: a form you cannot reach the bottom of is the same as a form
+    // with missing fields.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.94f).dp
     val speeds = listOf(0.75f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f)
 
     // Shared metrics rather than a private LocalConfiguration read: this sheet was the last screen
@@ -135,7 +140,9 @@ fun EqualizerSheet(
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
