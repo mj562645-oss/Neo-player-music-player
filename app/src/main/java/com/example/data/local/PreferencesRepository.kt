@@ -33,7 +33,7 @@ data class UserPreferences(
     val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
     val glassBlurPx: Float = 28f,
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
-    val fontPreset: FontPreset = FontPreset.JAKARTA_SANS,
+    val fontPreset: FontPreset = FontPreset.FIGTREE,
     val artworkMode: ArtworkMode = ArtworkMode.ALBUM_COVER,
     val appBackgroundStyle: BackgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
     val customBackgroundUri: String = "",
@@ -135,7 +135,8 @@ class PreferencesRepository(private val context: Context) {
             glassPhaserMode = runCatching { GlassPhaserMode.valueOf(p[Keys.GLASS_PHASER] ?: "PRISM") }.getOrDefault(GlassPhaserMode.PRISM),
             glassBlurPx = p[Keys.GLASS_BLUR] ?: 28f,
             cornerStyle = runCatching { CornerStyle.valueOf(p[Keys.CORNER_STYLE] ?: "BALANCED") }.getOrDefault(CornerStyle.BALANCED),
-            fontPreset = runCatching { FontPreset.valueOf(p[Keys.FONT_PRESET] ?: "JAKARTA_SANS") }.getOrDefault(FontPreset.JAKARTA_SANS),
+            fontPreset = runCatching { FontPreset.valueOf(p[Keys.FONT_PRESET] ?: "FIGTREE") }
+                .getOrDefault(FontPreset.FIGTREE),
             artworkMode = runCatching { ArtworkMode.valueOf(p[Keys.ARTWORK_MODE] ?: "ALBUM_COVER") }.getOrDefault(ArtworkMode.ALBUM_COVER),
             appBackgroundStyle = runCatching { BackgroundStyle.valueOf(p[Keys.BG_STYLE] ?: "NOW_PLAYING_ART") }.getOrDefault(BackgroundStyle.NOW_PLAYING_ART),
             customBackgroundUri = p[Keys.CUSTOM_BG_URI] ?: "",
@@ -273,7 +274,7 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.GLASS_PHASER] = GlassPhaserMode.PRISM.name
         it[Keys.GLASS_BLUR] = 28f
         it[Keys.CORNER_STYLE] = CornerStyle.BALANCED.name
-        it[Keys.FONT_PRESET] = FontPreset.JAKARTA_SANS.name
+        it[Keys.FONT_PRESET] = FontPreset.FIGTREE.name
         it[Keys.ARTWORK_MODE] = ArtworkMode.ALBUM_COVER.name
         it[Keys.BG_STYLE] = BackgroundStyle.NOW_PLAYING_ART.name
         it[Keys.NP_ART_BG] = true

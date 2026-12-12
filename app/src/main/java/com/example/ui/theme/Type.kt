@@ -12,6 +12,27 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 object NeoFontFamilies {
+    /**
+     * Figtree - the default face.
+     *
+     * The Spotify look is a geometric sans with a large lowercase and open counters. Their own face
+     * (Spotify Mix) is exclusive and cannot be licensed at all, and the Circular it replaced is a
+     * commercial Lineto typeface, so neither can ship inside an app. Figtree is the closest freely
+     * licensed equivalent (SIL Open Font License 1.1): same family of shapes, same friendly
+     * geometry, same willingness to be set small on a phone screen. The licence travels with it in
+     * `assets/licenses/figtree_OFL.txt`, which the OFL requires.
+     *
+     * Registered at four real weights from instanced static files, because a variable font resolved
+     * from one file makes Compose synthesise the bold weights by smearing the regular - which is
+     * exactly where a "Spotify-like" look falls apart in small labels.
+     */
+    val Figtree = FontFamily(
+        Font(R.font.figtree_regular, FontWeight.Normal),
+        Font(R.font.figtree_medium, FontWeight.Medium),
+        Font(R.font.figtree_semibold, FontWeight.SemiBold),
+        Font(R.font.figtree_bold, FontWeight.Bold)
+    )
+
     val JakartaSans = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
     val Playfair = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
     val Outfit = FontFamily(Font(R.font.outfit, FontWeight.Normal))
@@ -24,6 +45,7 @@ object NeoFontFamilies {
 
 fun fontFamilyFor(preset: FontPreset): Pair<FontFamily, FontFamily> {
     return when (preset) {
+        FontPreset.FIGTREE -> NeoFontFamilies.Figtree to NeoFontFamilies.Figtree
         FontPreset.JAKARTA_SANS -> NeoFontFamilies.JakartaSans to NeoFontFamilies.JakartaSans
         FontPreset.PLAYFAIR -> NeoFontFamilies.Playfair to NeoFontFamilies.JakartaSans
         FontPreset.MATERIAL_EXPRESSIVE -> NeoFontFamilies.Outfit to NeoFontFamilies.DmSans

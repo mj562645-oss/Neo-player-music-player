@@ -34,6 +34,8 @@ enum class CornerStyle(val label: String, val cardRadius: Dp, val pillRadius: Dp
 }
 
 enum class FontPreset(val label: String, val subtitle: String) {
+    /** The default. Closest freely licensed match to Spotify's geometric sans. */
+    FIGTREE("Figtree", "Clean geometric sans - the Spotify-like default"),
     JAKARTA_SANS("Jakarta Sans", "Modern & balanced studio UI"),
     PLAYFAIR("Playfair Editorial", "Curatorial serif display & clean sans"),
     MATERIAL_EXPRESSIVE("Material Expressive", "Latest Material 3 Expressive type"),
@@ -118,7 +120,7 @@ data class NeoThemeConfig(
     val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
     val glassBlurPx: Float = 28f,
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
-    val fontPreset: FontPreset = FontPreset.JAKARTA_SANS,
+    val fontPreset: FontPreset = FontPreset.FIGTREE,
     val artworkMode: ArtworkMode = ArtworkMode.ALBUM_COVER,
     val backgroundStyle: BackgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
     val customBackgroundUri: String = "",
