@@ -41,6 +41,9 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE contentUri = :uri LIMIT 1")
     suspend fun getTrackByUri(uri: String): TrackEntity?
 
+    @Query("SELECT * FROM tracks WHERE artworkUri = :artworkUri LIMIT 1")
+    suspend fun getTrackByArtworkUri(artworkUri: String): TrackEntity?
+
     @Query("SELECT * FROM tracks WHERE isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
     fun observeFavouriteTracks(): Flow<List<TrackEntity>>
 
@@ -57,7 +60,7 @@ interface TrackDao {
     fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
 
     @Query(
-        "SELECT * FROM tracks WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' ORDER BY playCount DESC, title ASC"
+        "SELECT * FROM tracks WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' OR moodTag LIKE '%' || :query || '%' OR situationTag LIKE '%' || :query || '%' ORDER BY playCount DESC, title ASC"
     )
     fun searchTracks(query: String): Flow<List<TrackEntity>>
 
@@ -70,11 +73,17 @@ interface TrackDao {
     @Update
     suspend fun updateTrack(track: TrackEntity)
 
+    @Query("UPDATE tracks SET moodTag = :moodTag, situationTag = :situationTag WHERE id = :trackId")
+    suspend fun updateMoodAndSituation(trackId: Long, moodTag: String, situationTag: String)
+
     @Query("UPDATE tracks SET isFavourite = :isFav WHERE id = :trackId")
     suspend fun setFavourite(trackId: Long, isFav: Boolean)
 
     @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :playedAt WHERE id = :trackId")
     suspend fun recordPlay(trackId: Long, playedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM tracks WHERE id IN (:ids)")
+    suspend fun getTrackByIds(ids: List<Long>): List<TrackEntity>
 
     @Query("DELETE FROM tracks WHERE id IN (:ids)")
     suspend fun deleteTracksByIds(ids: List<Long>)
@@ -103,6 +112,9 @@ interface ArtistDao {
     @Query("SELECT * FROM artists ORDER BY trackCount DESC, name ASC")
     fun observeAllArtists(): Flow<List<ArtistEntity>>
 
+    @Query("SELECT * FROM artists ORDER BY trackCount DESC, name ASC")
+    suspend fun getAllArtistsOnce(): List<ArtistEntity>
+
     @Query("SELECT * FROM artists WHERE isFollowed = 1 ORDER BY name ASC")
     fun observeFollowedArtists(): Flow<List<ArtistEntity>>
 
@@ -118,6 +130,9 @@ interface ArtistDao {
     @Query("UPDATE artists SET isFollowed = :followed WHERE name = :artistName")
     suspend fun setFollowed(artistName: String, followed: Boolean)
 
+    @Query("UPDATE artists SET artworkUri = :artworkUri, deezerArtistId = :deezerId, bio = :bio WHERE name = :artistName")
+    suspend fun updateArtistProfile(artistName: String, artworkUri: String?, deezerId: Long, bio: String)
+
     @Query("DELETE FROM artists")
     suspend fun deleteAllArtists()
 }
@@ -126,6 +141,12 @@ interface ArtistDao {
 interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observeAllPlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    suspend fun getAllPlaylistsOnce(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlists WHERE name = :name LIMIT 1")
+    suspend fun getPlaylistByName(name: String): PlaylistEntity?
 
     @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
     fun observePlaylistById(playlistId: Long): Flow<PlaylistEntity?>
@@ -207,6 +228,9 @@ interface LyricsDao {
     @Query("SELECT * FROM lyrics WHERE trackId = :trackId LIMIT 1")
     suspend fun getLyricsForTrack(trackId: Long): LyricsEntity?
 
+    @Query("SELECT * FROM lyrics")
+    suspend fun getAllLyricsOnce(): List<LyricsEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLyrics(lyrics: LyricsEntity)
 
@@ -218,6 +242,9 @@ interface LyricsDao {
 interface ListeningHistoryDao {
     @Query("SELECT * FROM listening_history ORDER BY playedAt DESC LIMIT 5000")
     fun observeHistory(): Flow<List<ListeningHistoryEntity>>
+
+    @Query("SELECT * FROM listening_history ORDER BY playedAt DESC LIMIT 5000")
+    suspend fun getAllHistoryOnce(): List<ListeningHistoryEntity>
 
     @Query("SELECT * FROM listening_history WHERE playedAt >= :sinceMillis ORDER BY playedAt DESC")
     fun observeHistorySince(sinceMillis: Long): Flow<List<ListeningHistoryEntity>>
@@ -234,6 +261,9 @@ interface ArtistRadarDao {
     @Query("SELECT * FROM artist_radar ORDER BY isRead ASC, isTrending DESC, chartRank ASC, discoveredAt DESC")
     fun observeAllRadarItems(): Flow<List<ArtistRadarEntity>>
 
+    @Query("SELECT * FROM artist_radar WHERE artistName = :artistName ORDER BY releaseDate DESC, discoveredAt DESC")
+    fun observeRadarForArtist(artistName: String): Flow<List<ArtistRadarEntity>>
+
     @Query("SELECT COUNT(*) FROM artist_radar WHERE isRead = 0")
     fun observeUnreadCount(): Flow<Int>
 
@@ -247,5 +277,38 @@ interface ArtistRadarDao {
     suspend fun markAllRead()
 
     @Query("DELETE FROM artist_radar")
+    suspend fun clearAll()
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM download_records ORDER BY createdAt DESC LIMIT 300")
+    fun observeRecords(): Flow<List<DownloadRecordEntity>>
+
+    @Query("SELECT * FROM download_records ORDER BY createdAt DESC LIMIT 300")
+    suspend fun getRecordsOnce(): List<DownloadRecordEntity>
+
+    @Query("SELECT * FROM download_records WHERE requestKey = :requestKey LIMIT 1")
+    suspend fun getByRequestKey(requestKey: String): DownloadRecordEntity?
+
+    @Query("SELECT * FROM download_records WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DownloadRecordEntity?
+
+    @Query("SELECT * FROM download_records WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED') ORDER BY createdAt ASC")
+    suspend fun getPendingRecords(): List<DownloadRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(record: DownloadRecordEntity): Long
+
+    @Query("UPDATE download_records SET status = :status, progressPercent = :progress, statusMessage = :message, updatedAt = :now WHERE id = :id")
+    suspend fun updateProgress(id: Long, status: String, progress: Int, message: String, now: Long)
+
+    @Query("DELETE FROM download_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM download_records WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    suspend fun clearFinished()
+
+    @Query("DELETE FROM download_records")
     suspend fun clearAll()
 }

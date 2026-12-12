@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -26,11 +29,13 @@ enum class GlassPhaserMode(val label: String) {
 
 enum class CornerStyle(val label: String, val cardRadius: Dp, val pillRadius: Dp) {
     SHARP("Sharp", 12.dp, 10.dp),
-    BALANCED("Balanced", 24.dp, 16.dp),
-    PILLOWY("Pillowy", 32.dp, 24.dp)
+    BALANCED("Balanced", 22.dp, 14.dp),
+    PILLOWY("Pillowy", 30.dp, 22.dp)
 }
 
 enum class FontPreset(val label: String, val subtitle: String) {
+    /** The default. Closest freely licensed match to Spotify's geometric sans. */
+    FIGTREE("Figtree", "Clean geometric sans - the Spotify-like default"),
     JAKARTA_SANS("Jakarta Sans", "Modern & balanced studio UI"),
     PLAYFAIR("Playfair Editorial", "Curatorial serif display & clean sans"),
     MATERIAL_EXPRESSIVE("Material Expressive", "Latest Material 3 Expressive type"),
@@ -46,6 +51,23 @@ enum class ArtworkMode(val label: String) {
     ALBUM_COVER("Album Cover"),
     SPINNING_VINYL("Spinning Vinyl")
 }
+
+/**
+ * Inverts text that sits directly on the app canvas. Light themes need dark ink, dark themes need
+ * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
+ * theme flip it automatically whenever the user changes the appearance.
+ *
+ * Now Playing and Lyrics draw on album art rather than on this colour, so when the photo runs dark
+ * under light ink they are the two screens where this can read low-contrast. Controls on those
+ * screens pair a fill with a glyph derived from that fill (see NowPlayingScreen) rather than
+ * assuming an ink colour.
+ */
+val ColorScheme.autoInk: Color
+    get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
+
+/** Softer variant of [autoInk] for secondary labels and inactive icons. */
+val ColorScheme.autoInkMuted: Color
+    get() = autoInk.copy(alpha = 0.72f)
 
 enum class BackgroundStyle(val label: String) {
     PALETTE_MESH("Palette Mesh"),
@@ -98,13 +120,38 @@ data class NeoThemeConfig(
     val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
     val glassBlurPx: Float = 28f,
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
-    val fontPreset: FontPreset = FontPreset.JAKARTA_SANS,
+    val fontPreset: FontPreset = FontPreset.FIGTREE,
     val artworkMode: ArtworkMode = ArtworkMode.ALBUM_COVER,
     val backgroundStyle: BackgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
     val customBackgroundUri: String = "",
     val nowPlayingArtBackground: Boolean = true,
     val bottomMediaPill: Boolean = true,
     val reducedMotion: Boolean = false,
-    val ambientPrimary: Color = Color(0xFF2B1B24),
-    val ambientSecondary: Color = Color(0xFF1A1E2E)
-)
+    val ambientPrimary: Color = Color(0xFF223C4A),
+    val ambientSecondary: Color = Color(0xFF1A2234),
+    val ambientBackdrop: Color = Color(0xFF0A0D14),
+    val chameleonAccent: Color = Color(0xFFFF2D55),
+    val hasActiveTrackArt: Boolean = false
+) {
+    /**
+     * Harmonizes the user's chosen Neo Player palette accent with the playing song's
+     * extracted Chameleon color so buttons, active pills, and sliders subtly adapt
+     * to the music while keeping crisp visual contrast.
+     */
+    val activeAccent: Color
+        get() = if (hasActiveTrackArt && (backgroundStyle == BackgroundStyle.NOW_PLAYING_ART || nowPlayingArtBackground)) {
+            lerp(palette.accent, chameleonAccent, 0.34f)
+        } else {
+            palette.accent
+        }
+
+    /**
+     * Soft atmospheric surface tint derived from the active song's cover art.
+     */
+    val chameleonSurfaceTint: Color
+        get() = if (hasActiveTrackArt && (backgroundStyle == BackgroundStyle.NOW_PLAYING_ART || nowPlayingArtBackground)) {
+            lerp(ambientPrimary, ambientSecondary, 0.42f)
+        } else {
+            palette.secondary
+        }
+}

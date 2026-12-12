@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Drawn by the window before Compose has its first frame, so a cold start is the app's navy rather
+  than a white flash. Deliberately just the colour: the animated mark takes over the instant the
+  first frame lands, so there is no static logo to jump away from.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#0B0F18" />
+</shape>

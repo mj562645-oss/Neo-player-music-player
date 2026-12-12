@@ -1,9 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,14 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.QueuePlayNext
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -41,11 +40,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,15 +75,51 @@ fun NeoAlbumArtwork(
         modifier = modifier
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(c1), Color(c2))))
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape),
+            .border(0.75.dp, Color.White.copy(alpha = 0.12f), shape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Filled.Album,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxSize(0.45f)
-        )
+        // Concentric studio disc line-art emblem matching Neo Player screenshots
+        Canvas(modifier = Modifier.fillMaxSize(0.50f)) {
+            val r = size.minDimension / 2f
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val stroke = (size.minDimension * 0.075f).coerceIn(1.5f, 4.5f)
+            val ink = Color.White.copy(alpha = 0.44f)
+
+            drawCircle(
+                color = ink,
+                radius = r * 0.92f,
+                center = center,
+                style = Stroke(width = stroke)
+            )
+            val grooveR = r * 0.56f
+            val grooveTl = Offset(center.x - grooveR, center.y - grooveR)
+            val grooveSz = Size(grooveR * 2f, grooveR * 2f)
+            drawArc(
+                color = ink,
+                startAngle = 200f,
+                sweepAngle = 72f,
+                useCenter = false,
+                topLeft = grooveTl,
+                size = grooveSz,
+                style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = ink,
+                startAngle = 20f,
+                sweepAngle = 72f,
+                useCenter = false,
+                topLeft = grooveTl,
+                size = grooveSz,
+                style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round)
+            )
+            drawCircle(
+                color = ink,
+                radius = r * 0.24f,
+                center = center,
+                style = Stroke(width = stroke * 0.9f)
+            )
+        }
+
         if (!artworkUri.isNullOrBlank()) {
             AsyncImage(
                 model = artworkUri,
@@ -137,8 +177,8 @@ fun TrackListRow(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val rowBg = when {
-        isSelected -> neo.palette.accent.copy(alpha = 0.16f)
-        isActive -> neo.palette.accent.copy(alpha = 0.12f)
+        isSelected -> neo.activeAccent.copy(alpha = 0.18f)
+        isActive -> neo.activeAccent.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
@@ -160,7 +200,7 @@ fun TrackListRow(
             .clickable {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -170,17 +210,19 @@ fun TrackListRow(
             Text(
                 text = indexNumber.toString(),
                 style = tabularNumericStyle(
-                    13f,
-                    if (isActive) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant
+                    12.5f,
+                    if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                 ),
-                modifier = Modifier.width(28.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(30.dp)
             )
+            Spacer(Modifier.width(4.dp))
         }
 
         NeoAlbumArtwork(
             artworkUri = track.artworkUri,
             seed = "${track.album}-${track.artist}",
-            modifier = Modifier.size(46.dp),
+            modifier = Modifier.size(44.dp),
             cornerRadius = 10.dp
         )
 
@@ -191,46 +233,64 @@ fun TrackListRow(
                 text = track.title,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isActive) neo.palette.accent else MaterialTheme.colorScheme.onSurface
+                    color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
+            val moodSnippet = track.moodTag.substringBefore(" ·").takeIf { it.isNotBlank() }
             Text(
-                text = "${track.artist} · ${track.album} · $codec",
+                text = buildString {
+                    append("${track.artist} · ${track.album} · $codec")
+                    if (moodSnippet != null) append(" · $moodSnippet")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (track.originalFileName.isNotBlank() &&
+                track.currentFileName.isNotBlank() &&
+                track.originalFileName != track.currentFileName
+            ) {
+                Text(
+                    text = "Prev file: ${track.originalFileName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = neo.activeAccent.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
-        IconButton(
-            onClick = onToggleFavourite,
-            modifier = Modifier.size(40.dp)
-        ) {
-            Icon(
-                imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = "Toggle Favourite",
-                tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+        if (track.isFavourite) {
+            IconButton(
+                onClick = onToggleFavourite,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = "Liked",
+                    tint = neo.palette.accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
 
         Text(
             text = LrcParser.formatTimestamp(track.durationMs),
             style = tabularNumericStyle(12f, MaterialTheme.colorScheme.onSurfaceVariant),
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(horizontal = 6.dp)
         )
 
         Box {
             IconButton(
                 onClick = { menuExpanded = true },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MoreVert,
+                    imageVector = Icons.Filled.MoreHoriz,
                     contentDescription = "Track Options",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
@@ -241,6 +301,20 @@ fun TrackListRow(
                 onDismissRequest = { menuExpanded = false }
             ) {
                 DropdownMenuItem(
+                    text = { Text(if (track.isFavourite) "Remove from Liked Songs" else "Like Song") },
+                    leadingIcon = {
+                        Icon(
+                            if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            null,
+                            tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onToggleFavourite()
+                    }
+                )
+                DropdownMenuItem(
                     text = { Text("Play Next") },
                     leadingIcon = { Icon(Icons.Outlined.QueuePlayNext, null) },
                     onClick = {
@@ -250,7 +324,7 @@ fun TrackListRow(
                 )
                 DropdownMenuItem(
                     text = { Text("Add to Playlist") },
-                    leadingIcon = { Icon(Icons.Outlined.PlaylistAdd, null) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null) },
                     onClick = {
                         menuExpanded = false
                         onAddToPlaylist()

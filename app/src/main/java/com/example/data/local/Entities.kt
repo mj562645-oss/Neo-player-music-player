@@ -27,6 +27,8 @@ data class TrackEntity(
     val durationMs: Long = 0L,
     val contentUri: String,
     val filePath: String = "",
+    val originalFileName: String = "",
+    val currentFileName: String = "",
     val artworkUri: String? = null,
     val mimeType: String = "audio/mpeg",
     val bitrate: Int = 0,
@@ -37,6 +39,7 @@ data class TrackEntity(
     val lastPlayedAt: Long = 0L,
     val isFavourite: Boolean = false,
     val moodTag: String = "",
+    val situationTag: String = "",
     val dominantColorArgb: Int = 0xFF2B1B24.toInt(),
     val secondaryColorArgb: Int = 0xFF1A1E2E.toInt()
 )
@@ -67,7 +70,9 @@ data class ArtistEntity(
     val trackCount: Int = 0,
     val albumCount: Int = 0,
     val artworkUri: String? = null,
-    val isFollowed: Boolean = false
+    val isFollowed: Boolean = false,
+    val bio: String = "",
+    val deezerArtistId: Long = 0L
 )
 
 @Serializable
@@ -146,4 +151,53 @@ data class ArtistRadarEntity(
     val chartRank: Int = 0,
     val isRead: Boolean = false,
     val discoveredAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * One row per download Neo Player has ever attempted, so the Download Manager can show real
+ * history, file size, format, storage location and duplicate detection across app restarts.
+ *
+ * [status] is one of: QUEUED, RUNNING, PAUSED, COMPLETED, FAILED, CANCELLED.
+ */
+@Entity(
+    tableName = "download_records",
+    indices = [Index(value = ["requestKey"], unique = true), Index("createdAt")]
+)
+data class DownloadRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    /** Stable identity of the request (provider + catalogue id) so duplicates are detectable. */
+    val requestKey: String,
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val providerId: String = "",
+    val providerName: String = "",
+    val licenseLabel: String = "",
+    val licenseUrl: String = "",
+    val permalink: String = "",
+    val artworkUrl: String = "",
+    /** The exact audio address that was queued, so pause/resume/retry never need the catalogue. */
+    val audioUrl: String = "",
+    /**
+     * Opaque hint used to re-derive an address when the queued one expires
+     * (`saavn:<songId>` for JioSaavn catalogue items, blank otherwise).
+     */
+    val refreshToken: String = "",
+    val status: String = "QUEUED",
+    val progressPercent: Int = 0,
+    val statusMessage: String = "Queued",
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val fileExtension: String = "",
+    val mimeType: String = "",
+    val savedFileName: String = "",
+    val savedUri: String = "",
+    val savedPath: String = "",
+    val collectionLabel: String = "Music/NeoPlayer",
+    val trackId: Long = 0L,
+    val isDuplicate: Boolean = false,
+    val errorMessage: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long = 0L
 )

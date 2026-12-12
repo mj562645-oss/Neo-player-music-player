@@ -20,27 +20,21 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,16 +44,20 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -78,22 +76,26 @@ import com.example.ui.components.UnifiedFloatingBottomDock
 import com.example.ui.navigation.NeoRoute
 import com.example.ui.theme.AmbientChromaticCanvas
 import com.example.ui.theme.ArtworkMode
+import com.example.ui.theme.DominantColorExtractor
 import com.example.ui.theme.LiquidGlassButton
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.NeoPalettes
 import com.example.ui.theme.NeoPlayerTheme
 import com.example.ui.theme.NeoThemeConfig
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.autoInk
+import com.example.ui.wrapped.WrappedSummary
 import com.example.ui.viewmodel.LibraryUiEvent
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.launch
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MainAppShell(
     playerViewModel: PlayerViewModel,
     libraryViewModel: LibraryViewModel,
-    isWideScreen: Boolean,
+    @Suppress("UNUSED_PARAMETER") isWideScreen: Boolean,
     initialOpenNowPlaying: Boolean,
     launchSignal: Int = 0
 ) {
@@ -110,6 +112,8 @@ fun MainAppShell(
     val parsedLrc by playerViewModel.parsedLrcLines.collectAsStateWithLifecycle()
     val lrcSearchResults by playerViewModel.lrcSearchResults.collectAsStateWithLifecycle()
     val isFetchingLyrics by playerViewModel.isFetchingLyrics.collectAsStateWithLifecycle()
+    val isReadingFileLyrics by playerViewModel.isHydratingEmbeddedLyrics.collectAsStateWithLifecycle()
+    val fileLyricsNotice by playerViewModel.embeddedLyricsNotice.collectAsStateWithLifecycle()
 
     val tracks by libraryViewModel.allTracks.collectAsStateWithLifecycle()
     val albums by libraryViewModel.allAlbums.collectAsStateWithLifecycle()
@@ -119,15 +123,47 @@ fun MainAppShell(
     val recentTracks by libraryViewModel.recentTracks.collectAsStateWithLifecycle()
     val heavyRotation by libraryViewModel.heavyRotationTracks.collectAsStateWithLifecycle()
     val history by libraryViewModel.listeningHistory.collectAsStateWithLifecycle()
+    // Wrapped is a per-year story; the summary is a pure function of the history, so it is cheap to
+    // recompute only when the history actually changes.
+    val wrappedSummary = remember(history) {
+        WrappedSummary.build(
+            history = history,
+            year = WrappedSummary.yearOf(System.currentTimeMillis()),
+            allHistory = history
+        )
+    }
+    val madeForYouMixes by libraryViewModel.madeForYouMixes.collectAsStateWithLifecycle()
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
     val unreadRadarCount by libraryViewModel.unreadRadarCount.collectAsStateWithLifecycle()
     val isScanning by libraryViewModel.isScanning.collectAsStateWithLifecycle()
     val isEnriching by libraryViewModel.isEnriching.collectAsStateWithLifecycle()
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
+    val candidateMatches by libraryViewModel.candidateMatches.collectAsStateWithLifecycle()
+    val songDescription by libraryViewModel.songDescription.collectAsStateWithLifecycle()
+    val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
+    val artistProfileDetails by libraryViewModel.artistProfileDetails.collectAsStateWithLifecycle()
+    val isLoadingArtistProfile by libraryViewModel.isLoadingArtistProfile.collectAsStateWithLifecycle()
+    val autoFixBatchState by libraryViewModel.autoFixBatchState.collectAsStateWithLifecycle()
+    val selectedDiscographyRelease by libraryViewModel.selectedDiscographyRelease.collectAsStateWithLifecycle()
+    val discographyReleaseTracks by libraryViewModel.discographyReleaseTracks.collectAsStateWithLifecycle()
+    val isLoadingDiscographyTracks by libraryViewModel.isLoadingDiscographyTracks.collectAsStateWithLifecycle()
+    val isResolvingOnlineStream by libraryViewModel.isResolvingOnlineStream.collectAsStateWithLifecycle()
+    val resolvingVideoId by libraryViewModel.resolvingVideoId.collectAsStateWithLifecycle()
+    val streamingErrors by libraryViewModel.streamingErrors.collectAsStateWithLifecycle()
+    val onlineSearchResults by libraryViewModel.onlineSearchResults.collectAsStateWithLifecycle()
+    val isSearchingOnline by libraryViewModel.isSearchingOnline.collectAsStateWithLifecycle()
+    val artistOnlineResults by libraryViewModel.artistOnlineResults.collectAsStateWithLifecycle()
+    val isSearchingArtistOnline by libraryViewModel.isSearchingArtistOnline.collectAsStateWithLifecycle()
+    val activeDownloads by libraryViewModel.activeDownloads.collectAsStateWithLifecycle()
+    val downloadEntries by libraryViewModel.downloadEntries.collectAsStateWithLifecycle()
+    val storageSummary by libraryViewModel.storageSummary.collectAsStateWithLifecycle()
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     var showLyricsSheet by remember { mutableStateOf(false) }
+    // A genre/browse tile hands its term to Search by setting this; Search reads it as its seed.
+    var searchSeed by remember { mutableStateOf("") }
+    var showTrackOptionsModal by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
     var showRadarDialog by remember { mutableStateOf(false) }
@@ -136,7 +172,14 @@ fun MainAppShell(
     var showAboutDialog by remember { mutableStateOf(false) }
     var pendingPlaylistTrackIds by remember { mutableStateOf<List<Long>?>(null) }
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var editingSheetInitialTab by remember { mutableIntStateOf(0) }
     var pendingWriteTagRequest by remember { mutableStateOf<TagEditRequest?>(null) }
+    // Delete confirmation + Android 11 media-consent bookkeeping.
+    var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
+    var pendingDeleteTrackIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    // Bumped on every resume so the audio-permission grant is re-read from the system - it can be
+    // granted or revoked in Settings while the app is in the background.
+    var permissionCheckTick by remember { mutableIntStateOf(0) }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -148,10 +191,15 @@ fun MainAppShell(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            libraryViewModel.scanMediaStore()
+            // The whole point: the songs are indexed the instant access is allowed, with no extra
+            // tap, and the watcher keeps picking up anything added afterwards.
+            libraryViewModel.onAudioAccessGranted()
         } else {
+            libraryViewModel.onAudioAccessDenied()
             scope.launch {
-                snackbarHostState.showSnackbar("Audio permission denied. You can still pick songs via SAF Import.")
+                snackbarHostState.showSnackbar(
+                    "No audio access, so the library cannot auto-fill. You can still pick songs via Import."
+                )
             }
         }
     }
@@ -165,6 +213,14 @@ fun MainAppShell(
     ) { uris ->
         if (uris.isNotEmpty()) {
             libraryViewModel.importAudioUris(uris)
+        }
+    }
+
+    val m3uImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            libraryViewModel.importM3uPlaylist(uri)
         }
     }
 
@@ -183,31 +239,106 @@ fun MainAppShell(
         }
     }
 
-    fun triggerAudioScanWithPermission() {
-        val granted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            libraryViewModel.scanMediaStore()
+    val deleteConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pendingIds = pendingDeleteTrackIds
+        pendingDeleteTrackIds = emptyList()
+        if (result.resultCode == Activity.RESULT_OK && pendingIds.isNotEmpty()) {
+            // The system has now granted the erase, so the normal delete path can finish the job.
+            libraryViewModel.deleteTracks(pendingIds, deleteFiles = true)
         } else {
-            audioPermissionLauncher.launch(audioPermission)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            if (!notifGranted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            scope.launch {
+                snackbarHostState.showSnackbar("Deletion cancelled — the file was kept on this device")
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED && tracks.isEmpty()) {
-            libraryViewModel.scanMediaStore()
+    val batchWriteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            libraryViewModel.resumePendingBatchAutoFix()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("File write permission cancelled — Auto-Fix skipped")
+            }
         }
+    }
+
+    fun triggerAudioScanWithPermission() {
+        val granted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            libraryViewModel.onAudioAccessGranted()
+        } else {
+            // Asking for notification permission here as well used to stack two system dialogs on
+            // top of each other before a single song had appeared. Notifications are now requested
+            // once, quietly, after the library has been filled.
+            audioPermissionLauncher.launch(audioPermission)
+        }
+    }
+
+    // First run: ask. Every later run: fill the library if we may, and re-sweep on every return to
+    // the app, because songs get added while the app is in the background and they should be there
+    // by the time it is looked at.
+    val audioGranted = remember(permissionCheckTick) {
+        ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+    }
+    val audioAsked = prefs.audioPermissionAsked
+
+    LaunchedEffect(audioGranted, audioAsked) {
+        if (audioGranted) {
+            libraryViewModel.onAudioAccessGranted()
+        } else if (!audioAsked) {
+            // Exactly one prompt, on the first launch, rather than a dialog in the middle of using
+            // the app. Declining is remembered and never repeated by itself.
+            libraryViewModel.rememberAudioPermissionAsked()
+            audioPermissionLauncher.launch(audioPermission)
+        }
+    }
+
+    // Re-check the grant when the app comes back: Settings can revoke it, and a grant can be made
+    // there too.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionCheckTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // The quiet sweep: no spinner, no snackbar, just "is the library still the truth?".
+    var resumeSweepArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(audioGranted, permissionCheckTick) {
+        if (!audioGranted) return@LaunchedEffect
+        if (!resumeSweepArmed) {
+            resumeSweepArmed = true
+            return@LaunchedEffect
+        }
+        libraryViewModel.refreshLibraryQuietly()
     }
 
     LaunchedEffect(Unit) {
         libraryViewModel.events.collect { event ->
             when (event) {
-                is LibraryUiEvent.Message -> snackbarHostState.showSnackbar(event.text)
+                is LibraryUiEvent.RequestNotificationPermission -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val notifGranted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!notifGranted) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+                is LibraryUiEvent.Message -> {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(event.text)
+                    }
+                }
                 is LibraryUiEvent.ExportReady -> {
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", event.file)
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -221,7 +352,49 @@ fun MainAppShell(
                     pendingWriteTagRequest = event.pendingRequest
                     writeRequestLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
+                is LibraryUiEvent.BatchWritePermissionNeeded -> {
+                    batchWriteRequestLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
+                is LibraryUiEvent.DeletePermissionNeeded -> {
+                    pendingDeleteTrackIds = event.trackIds
+                    deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
             }
+        }
+    }
+
+    var notifPromptedThisSession by remember { mutableStateOf(false) }
+    LaunchedEffect(playbackState.isPlaying) {
+        if (playbackState.isPlaying && !notifPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPromptedThisSession = true
+            val notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!notifGranted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Dynamic Chameleon Fluid Glass extraction from the active or featured track's artwork
+    val currentTrack = playbackState.currentTrack
+    val visualSeedTrack = currentTrack ?: heavyRotation.firstOrNull() ?: recentTracks.firstOrNull() ?: tracks.firstOrNull()
+    var liveChameleon by remember(visualSeedTrack?.id, visualSeedTrack?.artworkUri) {
+        mutableStateOf(
+            DominantColorExtractor.fallbackChameleonSwatches(
+                fallbackSeed = "${visualSeedTrack?.album}-${visualSeedTrack?.artist}",
+                hintPrimaryArgb = visualSeedTrack?.dominantColorArgb,
+                hintSecondaryArgb = visualSeedTrack?.secondaryColorArgb
+            )
+        )
+    }
+    LaunchedEffect(visualSeedTrack?.id, visualSeedTrack?.artworkUri) {
+        if (visualSeedTrack != null) {
+            liveChameleon = DominantColorExtractor.extractChameleonFromUri(
+                context = context,
+                artworkUri = visualSeedTrack.artworkUri,
+                fallbackSeed = "${visualSeedTrack.album}-${visualSeedTrack.artist}",
+                hintPrimaryArgb = visualSeedTrack.dominantColorArgb,
+                hintSecondaryArgb = visualSeedTrack.secondaryColorArgb
+            )
         }
     }
 
@@ -232,7 +405,6 @@ fun MainAppShell(
         ThemeMode.SYSTEM -> isSystemDark
     }
     val resolvedPalette = NeoPalettes.resolve(prefs.paletteId, prefs.customAccentHex, prefs.customSecondaryHex)
-    val currentTrack = playbackState.currentTrack
     val themeConfig = NeoThemeConfig(
         isDark = resolvedDark,
         palette = resolvedPalette,
@@ -247,8 +419,11 @@ fun MainAppShell(
         nowPlayingArtBackground = prefs.nowPlayingArtBackground,
         bottomMediaPill = prefs.bottomMediaPill,
         reducedMotion = prefs.reducedMotion,
-        ambientPrimary = Color(currentTrack?.dominantColorArgb ?: 0xFF2B1B24.toInt()),
-        ambientSecondary = Color(currentTrack?.secondaryColorArgb ?: 0xFF1A1E2E.toInt())
+        ambientPrimary = Color(liveChameleon.primaryArgb),
+        ambientSecondary = Color(liveChameleon.secondaryArgb),
+        ambientBackdrop = Color(liveChameleon.deepBackdropArgb),
+        chameleonAccent = Color(liveChameleon.vibrantAccentArgb),
+        hasActiveTrackArt = visualSeedTrack != null
     )
 
     val pagerDockTabs = remember {
@@ -267,12 +442,46 @@ fun MainAppShell(
         else -> pagerDockTabs.getOrElse(pagerState.currentPage) { DockTab.HOME }
     }
 
+    /**
+     * Route-aware dock visibility.
+     *
+     * The player pill is the way back to the music from anywhere, so it is visible on every screen
+     * **except the settings area** — Settings and the Personalization Studio, which is reached from
+     * Settings and is part of the same configuration flow. It used to be hidden across Search,
+     * Downloads, Stats and all the detail pages too, which meant losing the player the moment you
+     * opened one of them.
+     *
+     * Two exceptions remain, both covered separately below: it hides while the keyboard is open
+     * (otherwise it covers the field being typed into) and while Now Playing or Lyrics is up (they
+     * have their own transport).
+     */
+    val hideFloatingDock = currentRouteName.contains("SettingsRoute") ||
+        currentRouteName.contains("PersonalizationRoute")
+
+    // Every route now keeps the pill, including a blank route name (the pager's first page).
+    val showFloatingDock = !hideFloatingDock
+
     fun navigateToDockTab(tab: DockTab) {
+        if (tab == DockTab.SIDE) {
+            scope.launch {
+                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+            }
+            return
+        }
         val targetPage = pagerDockTabs.indexOf(tab).coerceAtLeast(0)
         if (!currentRouteName.contains("HomeRoute")) {
             navController.popBackStack(NeoRoute.HomeRoute, inclusive = false)
         }
         scope.launch { pagerState.animateScrollToPage(targetPage) }
+    }
+
+    // Layered BackHandler for full-screen overlays
+    BackHandler(enabled = showLyricsSheet || showNowPlaying) {
+        if (showLyricsSheet) {
+            showLyricsSheet = false
+        } else if (showNowPlaying) {
+            showNowPlaying = false
+        }
     }
 
     NeoPlayerTheme(config = themeConfig) {
@@ -286,8 +495,11 @@ fun MainAppShell(
                     unreadRadarCount = unreadRadarCount,
                     themeMode = prefs.themeMode,
                     activeRouteKey = when {
-                        currentRouteName.contains("Settings") -> "settings"
+                        currentRouteName.contains("Settings") ||
+                            currentRouteName.contains("Personalization") -> "settings"
                         currentRouteName.contains("Discover") -> "discover"
+                        currentRouteName.contains("Downloads") -> "downloads"
+                        currentRouteName.contains("Wrapped") -> "wrapped"
                         currentRouteName.contains("Stats") -> "stats"
                         currentRouteName.contains("FavouritesRoute") ||
                             currentRouteName.contains("RecentRoute") ||
@@ -300,6 +512,8 @@ fun MainAppShell(
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { showEqualizerSheet = true },
                     onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                    onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
+                    onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
                     onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
                     onOpenLyrics = { showLyricsSheet = true },
                     onScanMedia = { triggerAudioScanWithPermission() },
@@ -312,395 +526,547 @@ fun MainAppShell(
             Box(modifier = Modifier.fillMaxSize()) {
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize(),
-                    artworkUri = currentTrack?.artworkUri
+                    artworkUri = visualSeedTrack?.artworkUri
                 )
 
-                Row(modifier = Modifier.fillMaxSize()) {
-                    if (isWideScreen) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxHeight().statusBarsPadding()
-                        ) {
-                            DockTab.entries.forEach { tab ->
-                                val selected = tab == selectedDockTab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { navigateToDockTab(tab) },
-                                    icon = {
-                                        Icon(
-                                            if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
-                                        )
-                                    },
-                                    label = { Text(tab.label) }
-                                )
-                            }
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        if (!currentRouteName.contains("SearchRoute")) {
+                            TopSearchHeader(
+                                unreadRadarCount = unreadRadarCount,
+                                isMusicPlaying = playbackState.isPlaying,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
+                                onOpenAudioOutput = {
+                                    playerViewModel.refreshAudioOutputName()
+                                    showAudioOutputDialog = true
+                                },
+                                onOpenRadarAlerts = { showRadarDialog = true }
+                            )
                         }
                     }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
+                            when (newTab) {
+                                LibraryTab.SONGS -> navigateToDockTab(DockTab.SONGS)
+                                LibraryTab.ALBUMS -> navigateToDockTab(DockTab.ALBUMS)
+                                LibraryTab.ARTISTS -> navigateToDockTab(DockTab.ARTISTS)
+                                LibraryTab.PLAYLISTS -> navigateToDockTab(DockTab.PLAYLISTS)
+                                LibraryTab.FAVOURITES -> navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true }
+                                LibraryTab.RECENT -> navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true }
+                            }
+                        }
 
-                    Scaffold(
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        topBar = {
-                            if (!currentRouteName.contains("SearchRoute")) {
-                                TopSearchHeader(
-                                    unreadRadarCount = unreadRadarCount,
-                                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                                    onOpenSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
-                                    onOpenAudioOutput = {
-                                        playerViewModel.refreshAudioOutputName()
-                                        showAudioOutputDialog = true
+                        @Composable
+                        fun RenderLibraryTabPage(tab: LibraryTab, modifier: Modifier = Modifier) {
+                            Box(modifier = modifier.fillMaxSize()) {
+                                LibraryScreen(
+                                    initialTab = tab,
+                                    tracks = tracks,
+                                    albums = albums,
+                                    artists = artists,
+                                    playlists = playlists,
+                                    favourites = favourites,
+                                    madeForYouMixes = madeForYouMixes,
+                                    autoFixBatchState = autoFixBatchState,
+                                    currentTrackId = currentTrack?.id,
+                                    isScanning = isScanning,
+                                    onSelectTab = onLibraryTabSelect,
+                                    onScanDevice = { triggerAudioScanWithPermission() },
+                                    onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                    onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
                                     },
-                                    onOpenRadarAlerts = { showRadarDialog = true }
+                                    onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
+                                    onEnrichBatch = libraryViewModel::enrichSelectedTracks,
+                                    onAutoFixAllSongs = { libraryViewModel.autoFixAllSongs() },
+                                    onCancelAutoFixAll = libraryViewModel::cancelAutoFixAll,
+                                    onDeleteTracks = { ids, deleteFiles -> libraryViewModel.deleteTracks(ids, deleteFiles) },
+                                    onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                    onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                    onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                    onImportM3uPlaylist = {
+                                        m3uImportLauncher.launch(
+                                            arrayOf(
+                                                "audio/x-mpegurl",
+                                                "audio/mpegurl",
+                                                "application/vnd.apple.mpegurl",
+                                                "application/x-mpegurl",
+                                                "text/plain",
+                                                "*/*"
+                                            )
+                                        )
+                                    },
+                                    onCurateByNeo = libraryViewModel::curateMadeForYouByNeo,
+                                    onSaveNeoMix = libraryViewModel::saveNeoMixAsPlaylist,
+                                    onSyncArtistPortraits = libraryViewModel::syncArtistPortraitsNow
                                 )
                             }
                         }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = NeoRoute.HomeRoute
                         ) {
-                            val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
-                                when (newTab) {
-                                    LibraryTab.SONGS -> navigateToDockTab(DockTab.SONGS)
-                                    LibraryTab.ALBUMS -> navigateToDockTab(DockTab.ALBUMS)
-                                    LibraryTab.ARTISTS -> navigateToDockTab(DockTab.ARTISTS)
-                                    LibraryTab.PLAYLISTS -> navigateToDockTab(DockTab.PLAYLISTS)
-                                    LibraryTab.FAVOURITES -> navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true }
-                                    LibraryTab.RECENT -> navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true }
+                            composable<NeoRoute.HomeRoute> {
+                                BackHandler(enabled = pagerState.currentPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
+                                    scope.launch { pagerState.animateScrollToPage(0) }
+                                }
+                                HorizontalPager(
+                                    state = pagerState,
+                                    beyondViewportPageCount = 1,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    when (pagerDockTabs[page]) {
+                                        DockTab.HOME -> HomeScreen(
+                                            tracks = tracks,
+                                            albums = albums,
+                                            artists = artists,
+                                            playlists = playlists,
+                                            favourites = favourites,
+                                            recentTracks = recentTracks,
+                                            heavyRotation = heavyRotation,
+                                            history = history,
+                                            madeForYouMixes = madeForYouMixes,
+                                            isScanning = isScanning,
+                                            playbackState = playbackState,
+                                            onScanDevice = { triggerAudioScanWithPermission() },
+                                            onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                            onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                            onTogglePlayPause = playerViewModel::togglePlayPause,
+                                            onNext = playerViewModel::skipNext,
+                                            onToggleLike = playerViewModel::toggleCurrentFavourite,
+                                            onOpenNowPlaying = { showNowPlaying = true },
+                                            onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                            onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                            onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                            onNavigateSongs = { navigateToDockTab(DockTab.SONGS) },
+                                            onNavigateAlbums = { navigateToDockTab(DockTab.ALBUMS) },
+                                            onNavigateArtists = { navigateToDockTab(DockTab.ARTISTS) },
+                                            onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
+                                            onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
+                                            onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
+                                            onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } }
+                                        )
+                                        DockTab.ALBUMS -> RenderLibraryTabPage(LibraryTab.ALBUMS)
+                                        DockTab.SONGS -> RenderLibraryTabPage(LibraryTab.SONGS)
+                                        DockTab.PLAYLISTS -> RenderLibraryTabPage(LibraryTab.PLAYLISTS)
+                                        DockTab.ARTISTS -> RenderLibraryTabPage(LibraryTab.ARTISTS)
+                                        DockTab.SIDE -> RenderLibraryTabPage(LibraryTab.SONGS)
+                                    }
                                 }
                             }
 
-                            @Composable
-                            fun RenderLibraryTabPage(tab: LibraryTab, modifier: Modifier = Modifier) {
-                                Box(modifier = modifier.fillMaxSize()) {
-                                    LibraryScreen(
-                                        initialTab = tab,
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        favourites = favourites,
-                                        currentTrackId = currentTrack?.id,
-                                        isScanning = isScanning,
-                                        onSelectTab = onLibraryTabSelect,
-                                        onScanDevice = { triggerAudioScanWithPermission() },
-                                        onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = { editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
-                                        onEnrichBatch = libraryViewModel::enrichSelectedTracks,
-                                        onDeleteTracks = libraryViewModel::deleteTracks,
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true }
-                                    )
-                                }
+                            composable<NeoRoute.SongsRoute> { RenderLibraryTabPage(LibraryTab.SONGS) }
+                            composable<NeoRoute.AlbumsRoute> { RenderLibraryTabPage(LibraryTab.ALBUMS) }
+                            composable<NeoRoute.ArtistsRoute> { RenderLibraryTabPage(LibraryTab.ARTISTS) }
+                            composable<NeoRoute.PlaylistsRoute> { RenderLibraryTabPage(LibraryTab.PLAYLISTS) }
+
+                            composable<NeoRoute.FavouritesRoute> {
+                                var swipeAccum = 0f
+                                RenderLibraryTabPage(
+                                    tab = LibraryTab.FAVOURITES,
+                                    modifier = Modifier.pointerInput(Unit) {
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = {
+                                                if (swipeAccum < -95f) onLibraryTabSelect(LibraryTab.RECENT)
+                                                else if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.ARTISTS)
+                                                swipeAccum = 0f
+                                            },
+                                            onDragCancel = { swipeAccum = 0f },
+                                            onHorizontalDrag = { _, d -> swipeAccum += d }
+                                        )
+                                    }
+                                )
                             }
 
-                            NavHost(
-                                navController = navController,
-                                startDestination = NeoRoute.HomeRoute
-                            ) {
-                                composable<NeoRoute.HomeRoute> {
-                                    BackHandler(enabled = pagerState.currentPage != 0 && !showNowPlaying && !drawerState.isOpen) {
-                                        scope.launch { pagerState.animateScrollToPage(0) }
+                            composable<NeoRoute.RecentRoute> {
+                                var swipeAccum = 0f
+                                RenderLibraryTabPage(
+                                    tab = LibraryTab.RECENT,
+                                    modifier = Modifier.pointerInput(Unit) {
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = {
+                                                if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.FAVOURITES)
+                                                swipeAccum = 0f
+                                            },
+                                            onDragCancel = { swipeAccum = 0f },
+                                            onHorizontalDrag = { _, d -> swipeAccum += d }
+                                        )
                                     }
-                                    HorizontalPager(
-                                        state = pagerState,
-                                        beyondViewportPageCount = 1,
-                                        modifier = Modifier.fillMaxSize()
-                                    ) { page ->
-                                        when (pagerDockTabs[page]) {
-                                            DockTab.HOME -> HomeScreen(
-                                                tracks = tracks,
-                                                albums = albums,
-                                                artists = artists,
-                                                playlists = playlists,
-                                                favourites = favourites,
-                                                recentTracks = recentTracks,
-                                                heavyRotation = heavyRotation,
-                                                history = history,
-                                                isScanning = isScanning,
-                                                onScanDevice = { triggerAudioScanWithPermission() },
-                                                onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                                onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                                onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                                onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                                onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                                onNavigateSongs = { navigateToDockTab(DockTab.SONGS) },
-                                                onNavigateAlbums = { navigateToDockTab(DockTab.ALBUMS) },
-                                                onNavigateArtists = { navigateToDockTab(DockTab.ARTISTS) },
-                                                onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
-                                                onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) },
-                                                onOpenStats = { navController.navigate(NeoRoute.StatsRoute) }
-                                            )
-                                            DockTab.ALBUMS -> RenderLibraryTabPage(LibraryTab.ALBUMS)
-                                            DockTab.SONGS -> RenderLibraryTabPage(LibraryTab.SONGS)
-                                            DockTab.PLAYLISTS -> RenderLibraryTabPage(LibraryTab.PLAYLISTS)
-                                            DockTab.ARTISTS -> RenderLibraryTabPage(LibraryTab.ARTISTS)
+                                )
+                            }
+
+                            composable<NeoRoute.AlbumDetailRoute> { entry ->
+                                val route = entry.toRoute<NeoRoute.AlbumDetailRoute>()
+                                val albumTracks by libraryViewModel.observeTracksForAlbum(route.albumTitle)
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                                CollectionDetailScreen(
+                                    title = route.albumTitle,
+                                    subtitle = route.artistName,
+                                    artworkUri = albumTracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
+                                    tracks = albumTracks,
+                                    currentTrackId = currentTrack?.id,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = { editingTrack = it },
+                                    onEnrichTrack = {
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
+                                    onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } }
+                                )
+                            }
+
+                            composable<NeoRoute.ArtistDetailRoute> { entry ->
+                                val route = entry.toRoute<NeoRoute.ArtistDetailRoute>()
+                                val artistTracks by libraryViewModel.observeTracksForArtist(route.artistName)
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                                val artistRadarReleases by libraryViewModel.observeRadarForArtist(route.artistName)
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                                val artistEntity = artists.firstOrNull { it.name == route.artistName }
+                                LaunchedEffect(route.artistName) {
+                                    libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                }
+                                CollectionDetailScreen(
+                                    title = route.artistName,
+                                    subtitle = "Artist",
+                                    artworkUri = artistEntity?.artworkUri,
+                                    isCircularArtwork = true,
+                                    tracks = artistTracks,
+                                    currentTrackId = currentTrack?.id,
+                                    isArtistFollowed = artistEntity?.isFollowed ?: false,
+                                    artistProfileDetails = artistProfileDetails?.takeIf {
+                                        it.artistName.equals(route.artistName, ignoreCase = true)
+                                    },
+                                    isLoadingArtistProfile = isLoadingArtistProfile,
+                                    artistRadarReleases = artistRadarReleases,
+                                    selectedDiscographyRelease = selectedDiscographyRelease?.takeIf {
+                                        it.artistName.equals(route.artistName, ignoreCase = true)
+                                    },
+                                    discographyReleaseTracks = discographyReleaseTracks,
+                                    isLoadingDiscographyTracks = isLoadingDiscographyTracks,
+                                    isResolvingOnlineStream = isResolvingOnlineStream,
+                                    artistOnlineResults = artistOnlineResults,
+                                    isSearchingArtistOnline = isSearchingArtistOnline,
+                                    activeDownloads = activeDownloads,
+                                    resolvingVideoId = resolvingVideoId,
+                                    streamingErrors = streamingErrors,
+                                    playbackError = playbackState.playbackError,
+                                    onDismissPlaybackError = playerViewModel::clearPlaybackError,
+                                    onRetryPlayback = playerViewModel::retryCurrentPlayback,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onToggleFollowArtist = {
+                                        libraryViewModel.toggleArtistFollow(route.artistName, artistEntity?.isFollowed ?: false)
+                                    },
+                                    onRefreshArtistProfile = {
+                                        libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                    },
+                                    onOpenAlbumFromDiscography = { albTitle, artName ->
+                                        navController.navigate(NeoRoute.AlbumDetailRoute(albTitle, artName))
+                                    },
+                                    onOpenDiscographyRelease = libraryViewModel::openDiscographyRelease,
+                                    onCloseDiscographyRelease = libraryViewModel::closeDiscographyRelease,
+                                    onPlayDiscographyTrack = { remoteTrack ->
+                                        libraryViewModel.playDiscographyRemoteTrack(remoteTrack) { list, idx ->
+                                            playerViewModel.playTracks(list, idx)
                                         }
+                                    },
+                                    onPlayEntireDiscographyRelease = { releaseTracks ->
+                                        libraryViewModel.playEntireDiscographyRelease(releaseTracks) { playable, idx ->
+                                            playerViewModel.playTracks(playable, idx)
+                                        }
+                                    },
+                                    onDownloadDiscographyTrack = libraryViewModel::downloadDiscographyTrackToLocalFiles,
+                                    onDownloadEntireDiscographyRelease = libraryViewModel::downloadEntireDiscographyReleaseToLocalFiles,
+                                    onSearchArtistOnline = { q ->
+                                        libraryViewModel.searchArtistOnline(route.artistName, q)
+                                    },
+                                    onPlayOnlineItem = { onlineItem ->
+                                        libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->
+                                            playerViewModel.playTracks(listOf(streamTrack), 0)
+                                        }
+                                    },
+                                    onDownloadOnlineItem = libraryViewModel::downloadOnlineTrack,
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                    },
+                                    onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
+                                    onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } }
+                                )
+                            }
+
+                            composable<NeoRoute.PlaylistDetailRoute> { entry ->
+                                val route = entry.toRoute<NeoRoute.PlaylistDetailRoute>()
+                                val pl by libraryViewModel.observePlaylist(route.playlistId)
+                                    .collectAsStateWithLifecycle(initialValue = null)
+                                val plTracks by libraryViewModel.observeTracksForPlaylist(route.playlistId)
+                                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                                CollectionDetailScreen(
+                                    title = pl?.name ?: "Playlist",
+                                    subtitle = pl?.moodCategory?.takeIf { it.isNotBlank() } ?: "Playlist",
+                                    artworkUri = pl?.artworkUri,
+                                    tracks = plTracks,
+                                    currentTrackId = currentTrack?.id,
+                                    playlist = pl,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onRenamePlaylist = { name, art ->
+                                        pl?.let { libraryViewModel.renamePlaylist(it, name, art) }
+                                    },
+                                    onDeletePlaylist = {
+                                        pl?.let { libraryViewModel.deletePlaylist(it) }
+                                        navController.popBackStack()
+                                    },
+                                    onRemoveFromPlaylist = { trackId ->
+                                        libraryViewModel.removeTrackFromPlaylist(route.playlistId, trackId)
+                                    },
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = { editingTrack = it },
+                                    onEnrichTrack = {
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
+                                    onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } }
+                                )
+                            }
+
+                            composable<NeoRoute.DiscoverRoute> {
+                                DiscoverScreen(
+                                    artists = artists,
+                                    tracks = tracks,
+                                    radarItems = radarItems,
+                                    selectedRegion = prefs.radarRegion,
+                                    isSyncing = isRadarSyncing,
+                                    onSelectRegion = libraryViewModel::setRadarRegion,
+                                    onSyncRadar = libraryViewModel::syncMusicRadar,
+                                    onToggleFollowArtist = libraryViewModel::toggleArtistFollow,
+                                    onPlaySmartMix = { list -> playerViewModel.playTracks(list, 0) },
+                                    onMarkRadarRead = libraryViewModel::markRadarItemRead,
+                                    onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) }
+                                )
+                            }
+
+                            composable<NeoRoute.SearchRoute> {
+                                SearchScreen(
+                                    initialQuery = searchSeed,
+                                    tracks = tracks,
+                                    albums = albums,
+                                    artists = artists,
+                                    playlists = playlists,
+                                    recentSearches = prefs.recentSearches,
+                                    currentTrackId = currentTrack?.id,
+                                    onlineResults = onlineSearchResults,
+                                    isSearchingOnline = isSearchingOnline,
+                                    activeDownloads = activeDownloads,
+                                    resolvingVideoId = resolvingVideoId,
+                                    isResolvingStream = isResolvingOnlineStream,
+                                    streamingErrors = streamingErrors,
+                                    playbackError = playbackState.playbackError,
+                                    onDismissPlaybackError = playerViewModel::clearPlaybackError,
+                                    onRetryPlayback = playerViewModel::retryCurrentPlayback,
+                                    onBack = { navController.popBackStack() },
+                                    onRecordSearch = libraryViewModel::addRecentSearch,
+                                    onClearHistory = libraryViewModel::clearRecentSearches,
+                                    onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                    onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                    onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                    onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = {
+                                        editingSheetInitialTab = 1
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                    },
+                                    onEnrichTrack = {
+                                        editingSheetInitialTab = 0
+                                        libraryViewModel.clearSongCandidates()
+                                        editingTrack = it
+                                        libraryViewModel.requestEnrichmentDiff(it)
+                                    },
+                                    onDeleteTrack = { trackId -> shellTrackPendingDelete = tracks.firstOrNull { it.id == trackId } },
+                                    onOpenGenre = { genre ->
+                                        // A genre tile is simply a search for that genre: it fills
+                                        // this field and shows the same results as typing would.
+                                        searchSeed = genre
+                                    },
+                                    onImportFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                    onOpenDownloads = {
+                                        navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
+                                    },
+                                    onOpenPlayer = { showNowPlaying = true },
+                                    onSearchOnline = libraryViewModel::searchOnline,
+                                    onPlayOnlineItem = { onlineItem ->
+                                        libraryViewModel.playOnlineTrack(onlineItem) { streamTrack ->
+                                            playerViewModel.playTracks(listOf(streamTrack), 0)
+                                        }
+                                    },
+                                    onDownloadOnlineItem = libraryViewModel::downloadOnlineTrack
+                                )
+                            }
+
+                            composable<NeoRoute.DownloadsRoute> {
+                                androidx.compose.runtime.LaunchedEffect(Unit) {
+                                    libraryViewModel.refreshStorageSummary()
+                                }
+                                DownloadManagerScreen(
+                                    entries = downloadEntries,
+                                    storage = storageSummary,
+                                    onBack = { navController.popBackStack() },
+                                    onPause = { id -> libraryViewModel.pauseDownload(id) },
+                                    onResume = { id -> libraryViewModel.resumeDownload(id) },
+                                    onCancel = { id -> libraryViewModel.cancelDownload(id) },
+                                    onRetry = { id -> libraryViewModel.retryDownload(id) },
+                                    onRemove = { id, deleteFile ->
+                                        libraryViewModel.removeDownloadFromHistory(id, deleteFile)
+                                    },
+                                    onClearFinished = { libraryViewModel.clearFinishedDownloads() },
+                                    onPlayDownloaded = { id ->
+                                        downloadEntries.firstOrNull { it.id == id && it.trackId > 0L }
+                                            ?.let { entry ->
+                                                tracks.firstOrNull { it.id == entry.trackId }?.let { tr ->
+                                                    playerViewModel.playTracks(listOf(tr), 0)
+                                                }
+                                            }
                                     }
-                                }
+                                )
+                            }
 
-                                composable<NeoRoute.SongsRoute> { RenderLibraryTabPage(LibraryTab.SONGS) }
-                                composable<NeoRoute.AlbumsRoute> { RenderLibraryTabPage(LibraryTab.ALBUMS) }
-                                composable<NeoRoute.ArtistsRoute> { RenderLibraryTabPage(LibraryTab.ARTISTS) }
-                                composable<NeoRoute.PlaylistsRoute> { RenderLibraryTabPage(LibraryTab.PLAYLISTS) }
+                            composable<NeoRoute.StatsRoute> {
+                                StatsScreen(
+                                    history = history,
+                                    allTracks = tracks,
+                                    currentTrackId = currentTrack?.id,
+                                    onBack = { navController.popBackStack() },
+                                    onClearHistory = libraryViewModel::clearHistory,
+                                    onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) }
+                                )
+                            }
 
-                                composable<NeoRoute.FavouritesRoute> {
-                                    var swipeAccum = 0f
-                                    RenderLibraryTabPage(
-                                        tab = LibraryTab.FAVOURITES,
-                                        modifier = Modifier.pointerInput(Unit) {
-                                            detectHorizontalDragGestures(
-                                                onDragEnd = {
-                                                    if (swipeAccum < -95f) onLibraryTabSelect(LibraryTab.RECENT)
-                                                    else if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.ARTISTS)
-                                                    swipeAccum = 0f
-                                                },
-                                                onDragCancel = { swipeAccum = 0f },
-                                                onHorizontalDrag = { _, d -> swipeAccum += d }
-                                            )
-                                        }
-                                    )
-                                }
+                            composable<NeoRoute.WrappedRoute> {
+                                WrappedScreen(
+                                    summary = wrappedSummary,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
 
-                                composable<NeoRoute.RecentRoute> {
-                                    var swipeAccum = 0f
-                                    RenderLibraryTabPage(
-                                        tab = LibraryTab.RECENT,
-                                        modifier = Modifier.pointerInput(Unit) {
-                                            detectHorizontalDragGestures(
-                                                onDragEnd = {
-                                                    if (swipeAccum > 95f) onLibraryTabSelect(LibraryTab.FAVOURITES)
-                                                    swipeAccum = 0f
-                                                },
-                                                onDragCancel = { swipeAccum = 0f },
-                                                onHorizontalDrag = { _, d -> swipeAccum += d }
-                                            )
-                                        }
-                                    )
-                                }
+                            composable<NeoRoute.SettingsRoute> {
+                                SettingsScreen(
+                                    preferences = prefs,
+                                    activeAudioOutput = playbackState.activeAudioOutput,
+                                    isEnriching = isEnriching,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenPersonalization = { navController.navigate(NeoRoute.PersonalizationRoute) },
+                                    onOpenEqualizer = { showEqualizerSheet = true },
+                                    onSetThemeMode = libraryViewModel::setThemeMode,
+                                    onSetReducedMotion = libraryViewModel::setReducedMotion,
+                                    onSetAutoPauseBt = libraryViewModel::setAutoPauseBluetooth,
+                                    onSetBroadcastBtArt = libraryViewModel::setBroadcastBluetoothArt,
+                                    onSetLivePill = libraryViewModel::setLiveNotificationPill,
+                                    onSetBottomPill = libraryViewModel::setBottomMediaPill,
+                                    onSetResumeOnLaunch = libraryViewModel::setResumeOnLaunch,
+                                    onSetVolumeNormalization = libraryViewModel::setVolumeNormalization,
+                                    onSetShowRemainingTime = libraryViewModel::setShowRemainingTime,
+                                    onScanMusic = { triggerAudioScanWithPermission() },
+                                    onClearCache = libraryViewModel::clearCache,
+                                    onExportJson = libraryViewModel::exportMetadataJson,
+                                    onResetHistory = libraryViewModel::clearHistory,
+                                    onClearLibrary = libraryViewModel::clearAllLibraryData,
+                                    onSetAutoEnrich = libraryViewModel::setAutoEnrichOnImport,
+                                    onAutoEnrichMissing = libraryViewModel::autoEnrichMissing,
+                                    onSyncRadar = libraryViewModel::syncMusicRadar,
+                                    onSetRadarTrending = libraryViewModel::setRadarTrendingAlerts,
+                                    onSetRadarReleases = libraryViewModel::setRadarReleaseAlerts,
+                                    onSetRadarDeviceNotifs = libraryViewModel::setRadarDeviceNotifications,
+                                    onSelectRadarRegion = libraryViewModel::setRadarRegion,
+                                    onSetHaptics = libraryViewModel::setHapticFeedback,
+                                    onSetKeepAwake = libraryViewModel::setKeepScreenAwake,
+                                    onOpenDownloads = {
+                                        navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
+                                    },
+                                )
+                            }
 
-                                composable<NeoRoute.AlbumDetailRoute> { entry ->
-                                    val route = entry.toRoute<NeoRoute.AlbumDetailRoute>()
-                                    val albumTracks by libraryViewModel.observeTracksForAlbum(route.albumTitle)
-                                        .collectAsStateWithLifecycle(initialValue = emptyList())
-                                    CollectionDetailScreen(
-                                        title = route.albumTitle,
-                                        subtitle = route.artistName,
-                                        artworkUri = albumTracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
-                                        tracks = albumTracks,
-                                        currentTrackId = currentTrack?.id,
-                                        onBack = { navController.popBackStack() },
-                                        onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = {
-                                            editingTrack = it
-                                            libraryViewModel.requestEnrichmentDiff(it)
-                                        },
-                                        onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) }
-                                    )
-                                }
-
-                                composable<NeoRoute.ArtistDetailRoute> { entry ->
-                                    val route = entry.toRoute<NeoRoute.ArtistDetailRoute>()
-                                    val artistTracks by libraryViewModel.observeTracksForArtist(route.artistName)
-                                        .collectAsStateWithLifecycle(initialValue = emptyList())
-                                    val artistEntity = artists.firstOrNull { it.name == route.artistName }
-                                    CollectionDetailScreen(
-                                        title = route.artistName,
-                                        subtitle = "Artist",
-                                        artworkUri = artistEntity?.artworkUri,
-                                        isCircularArtwork = true,
-                                        tracks = artistTracks,
-                                        currentTrackId = currentTrack?.id,
-                                        isArtistFollowed = artistEntity?.isFollowed ?: false,
-                                        onBack = { navController.popBackStack() },
-                                        onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
-                                        onToggleFollowArtist = {
-                                            libraryViewModel.toggleArtistFollow(route.artistName, artistEntity?.isFollowed ?: false)
-                                        },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = {
-                                            editingTrack = it
-                                            libraryViewModel.requestEnrichmentDiff(it)
-                                        },
-                                        onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) }
-                                    )
-                                }
-
-                                composable<NeoRoute.PlaylistDetailRoute> { entry ->
-                                    val route = entry.toRoute<NeoRoute.PlaylistDetailRoute>()
-                                    val pl by libraryViewModel.observePlaylist(route.playlistId)
-                                        .collectAsStateWithLifecycle(initialValue = null)
-                                    val plTracks by libraryViewModel.observeTracksForPlaylist(route.playlistId)
-                                        .collectAsStateWithLifecycle(initialValue = emptyList())
-                                    CollectionDetailScreen(
-                                        title = pl?.name ?: "Playlist",
-                                        subtitle = pl?.moodCategory?.takeIf { it.isNotBlank() } ?: "Playlist",
-                                        artworkUri = pl?.artworkUri,
-                                        tracks = plTracks,
-                                        currentTrackId = currentTrack?.id,
-                                        playlist = pl,
-                                        onBack = { navController.popBackStack() },
-                                        onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
-                                        onRenamePlaylist = { name, art ->
-                                            pl?.let { libraryViewModel.renamePlaylist(it, name, art) }
-                                        },
-                                        onDeletePlaylist = {
-                                            pl?.let { libraryViewModel.deletePlaylist(it) }
-                                            navController.popBackStack()
-                                        },
-                                        onRemoveFromPlaylist = { trackId ->
-                                            libraryViewModel.removeTrackFromPlaylist(route.playlistId, trackId)
-                                        },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = {
-                                            editingTrack = it
-                                            libraryViewModel.requestEnrichmentDiff(it)
-                                        },
-                                        onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) }
-                                    )
-                                }
-
-                                composable<NeoRoute.DiscoverRoute> {
-                                    DiscoverScreen(
-                                        artists = artists,
-                                        tracks = tracks,
-                                        radarItems = radarItems,
-                                        selectedRegion = prefs.radarRegion,
-                                        isSyncing = isRadarSyncing,
-                                        onSelectRegion = libraryViewModel::setRadarRegion,
-                                        onSyncRadar = libraryViewModel::syncMusicRadar,
-                                        onToggleFollowArtist = libraryViewModel::toggleArtistFollow,
-                                        onPlaySmartMix = { list -> playerViewModel.playTracks(list, 0) },
-                                        onMarkRadarRead = libraryViewModel::markRadarItemRead,
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) }
-                                    )
-                                }
-
-                                composable<NeoRoute.SearchRoute> {
-                                    SearchScreen(
-                                        tracks = tracks,
-                                        albums = albums,
-                                        artists = artists,
-                                        playlists = playlists,
-                                        recentSearches = prefs.recentSearches,
-                                        currentTrackId = currentTrack?.id,
-                                        onBack = { navController.popBackStack() },
-                                        onRecordSearch = libraryViewModel::addRecentSearch,
-                                        onClearHistory = libraryViewModel::clearRecentSearches,
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                        onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                        onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                        onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                        onToggleFavourite = libraryViewModel::toggleFavourite,
-                                        onPlayNext = playerViewModel::enqueueNext,
-                                        onAddToPlaylist = { pendingPlaylistTrackIds = it },
-                                        onEditMetadata = { editingTrack = it },
-                                        onEnrichTrack = {
-                                            editingTrack = it
-                                            libraryViewModel.requestEnrichmentDiff(it)
-                                        },
-                                        onDeleteTrack = { libraryViewModel.deleteTracks(listOf(it)) }
-                                    )
-                                }
-
-                                composable<NeoRoute.StatsRoute> {
-                                    StatsScreen(
-                                        history = history,
-                                        allTracks = tracks,
-                                        onBack = { navController.popBackStack() },
-                                        onClearHistory = libraryViewModel::clearHistory,
-                                        onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) }
-                                    )
-                                }
-
-                                composable<NeoRoute.SettingsRoute> {
-                                    SettingsScreen(
-                                        preferences = prefs,
-                                        activeAudioOutput = playbackState.activeAudioOutput,
-                                        isEnriching = isEnriching,
-                                        onBack = { navController.popBackStack() },
-                                        onOpenPersonalization = { navController.navigate(NeoRoute.PersonalizationRoute) },
-                                        onOpenEqualizer = { showEqualizerSheet = true },
-                                        onSetThemeMode = libraryViewModel::setThemeMode,
-                                        onSetReducedMotion = libraryViewModel::setReducedMotion,
-                                        onSetAutoPauseBt = libraryViewModel::setAutoPauseBluetooth,
-                                        onSetBroadcastBtArt = libraryViewModel::setBroadcastBluetoothArt,
-                                        onSetLivePill = libraryViewModel::setLiveNotificationPill,
-                                        onSetBottomPill = libraryViewModel::setBottomMediaPill,
-                                        onSetResumeOnLaunch = libraryViewModel::setResumeOnLaunch,
-                                        onSetVolumeNormalization = libraryViewModel::setVolumeNormalization,
-                                        onSetShowRemainingTime = libraryViewModel::setShowRemainingTime,
-                                        onScanMusic = { triggerAudioScanWithPermission() },
-                                        onClearCache = libraryViewModel::clearCache,
-                                        onExportJson = libraryViewModel::exportMetadataJson,
-                                        onResetHistory = libraryViewModel::clearHistory,
-                                        onClearLibrary = libraryViewModel::clearAllLibraryData,
-                                        onSetAutoEnrich = libraryViewModel::setAutoEnrichOnImport,
-                                        onAutoEnrichMissing = libraryViewModel::autoEnrichMissing,
-                                        onSyncRadar = libraryViewModel::syncMusicRadar,
-                                        onSetRadarTrending = libraryViewModel::setRadarTrendingAlerts,
-                                        onSetRadarReleases = libraryViewModel::setRadarReleaseAlerts,
-                                        onSetRadarDeviceNotifs = libraryViewModel::setRadarDeviceNotifications,
-                                        onSetHaptics = libraryViewModel::setHapticFeedback,
-                                        onSetKeepAwake = libraryViewModel::setKeepScreenAwake
-                                    )
-                                }
-
-                                composable<NeoRoute.PersonalizationRoute> {
-                                    PersonalizationStudioScreen(
-                                        preferences = prefs,
-                                        onBack = { navController.popBackStack() },
-                                        onReset = libraryViewModel::resetThemeDefaults,
-                                        onSelectPalette = libraryViewModel::setPalette,
-                                        onSaveCustomPalette = libraryViewModel::setCustomPalette,
-                                        onSetNowPlayingArtBg = libraryViewModel::setNowPlayingArtBackground,
-                                        onSetBottomPill = libraryViewModel::setBottomMediaPill,
-                                        onSetBackgroundStyle = libraryViewModel::setBackgroundStyle,
-                                        onSetCustomBackgroundUri = libraryViewModel::setCustomBackgroundUri,
-                                        onSetGlassStyle = libraryViewModel::setGlassStyle,
-                                        onSetGlassPhaserMode = libraryViewModel::setGlassPhaserMode,
-                                        onSetGlassBlur = libraryViewModel::setGlassBlur,
-                                        onSetCornerStyle = libraryViewModel::setCornerStyle,
-                                        onSetArtworkMode = libraryViewModel::setArtworkMode,
-                                        onSetFontPreset = libraryViewModel::setFontPreset
-                                    )
-                                }
+                            composable<NeoRoute.PersonalizationRoute> {
+                                PersonalizationStudioScreen(
+                                    preferences = prefs,
+                                    onBack = { navController.popBackStack() },
+                                    onReset = libraryViewModel::resetThemeDefaults,
+                                    onSelectPalette = libraryViewModel::setPalette,
+                                    onSaveCustomPalette = libraryViewModel::setCustomPalette,
+                                    onSetNowPlayingArtBg = libraryViewModel::setNowPlayingArtBackground,
+                                    onSetBottomPill = libraryViewModel::setBottomMediaPill,
+                                    onSetBackgroundStyle = libraryViewModel::setBackgroundStyle,
+                                    onSetCustomBackgroundUri = libraryViewModel::setCustomBackgroundUri,
+                                    onSetGlassStyle = libraryViewModel::setGlassStyle,
+                                    onSetGlassPhaserMode = libraryViewModel::setGlassPhaserMode,
+                                    onSetGlassBlur = libraryViewModel::setGlassBlur,
+                                    onSetCornerStyle = libraryViewModel::setCornerStyle,
+                                    onSetArtworkMode = libraryViewModel::setArtworkMode,
+                                    onSetFontPreset = libraryViewModel::setFontPreset
+                                )
                             }
                         }
                     }
                 }
 
-                // Unified Floating Bottom Dock
-                if (!showNowPlaying && !isWideScreen) {
+                // Unified Centered Floating Bottom Dock — main music surfaces only.
+                // Hidden while the keyboard is open: the dock sat on top of the search field and the
+                // last results row on every phone.
+                val imeVisible = WindowInsets.isImeVisible
+                if (showFloatingDock && !showNowPlaying && !showLyricsSheet && !imeVisible) {
                     UnifiedFloatingBottomDock(
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,
                         selectedTab = selectedDockTab,
+                        isDrawerOpen = drawerState.isOpen,
                         onSelectTab = ::navigateToDockTab,
+                        onOpenDrawer = {
+                            scope.launch {
+                                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                            }
+                        },
                         onOpenNowPlaying = { showNowPlaying = true },
                         onTogglePlayPause = playerViewModel::togglePlayPause,
                         onPrevious = playerViewModel::skipPrevious,
@@ -710,31 +1076,39 @@ fun MainAppShell(
                         onOpenQueue = { showQueueSheet = true },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
-                } else if (!showNowPlaying && isWideScreen && prefs.bottomMediaPill && currentTrack != null) {
-                    // On wide screens with NavigationRail, float compact mini player at bottom center
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 96.dp, end = 24.dp, bottom = 12.dp)
-                            .navigationBarsPadding()
-                    ) {
-                        UnifiedFloatingBottomDock(
-                            playbackState = playbackState,
-                            showMiniPlayer = true,
-                            selectedTab = selectedDockTab,
-                            onSelectTab = ::navigateToDockTab,
-                            onOpenNowPlaying = { showNowPlaying = true },
-                            onTogglePlayPause = playerViewModel::togglePlayPause,
-                            onPrevious = playerViewModel::skipPrevious,
-                            onNext = playerViewModel::skipNext,
-                            onToggleLike = playerViewModel::toggleCurrentFavourite,
-                            onCycleRepeat = playerViewModel::cycleRepeat,
-                            onOpenQueue = { showQueueSheet = true }
-                        )
-                    }
                 }
 
-                // Full-screen Now Playing Modal
+                // Ask before touching device storage for per-track deletes coming from detail
+                // screens, so a delete always offers "delete the real file" as a choice.
+                shellTrackPendingDelete?.let { pending ->
+                    AlertDialog(
+                        onDismissRequest = { shellTrackPendingDelete = null },
+                        title = { Text("Delete \"${pending.title}\"?") },
+                        text = {
+                            Text(
+                                "Deleting from the phone removes the audio file from your device storage. " +
+                                    "Removing from the library only forgets it here and keeps the file."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                libraryViewModel.deleteTracks(listOf(pending.id), deleteFiles = true)
+                                shellTrackPendingDelete = null
+                            }) { Text("Delete from phone") }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = {
+                                    libraryViewModel.deleteTracks(listOf(pending.id), deleteFiles = false)
+                                    shellTrackPendingDelete = null
+                                }) { Text("Remove from library") }
+                                TextButton(onClick = { shellTrackPendingDelete = null }) { Text("Cancel") }
+                            }
+                        }
+                    )
+                }
+
+                // Full-screen Chameleon Now Playing Screen
                 AnimatedVisibility(
                     visible = showNowPlaying,
                     enter = slideInVertically(spring()) { it } + fadeIn(),
@@ -745,7 +1119,11 @@ fun MainAppShell(
                         showRemainingTime = prefs.showRemainingTime,
                         artworkMode = prefs.artworkMode,
                         onToggleArtworkMode = {
-                            val next = if (prefs.artworkMode == ArtworkMode.ALBUM_COVER) ArtworkMode.SPINNING_VINYL else ArtworkMode.ALBUM_COVER
+                            val next = if (prefs.artworkMode == ArtworkMode.ALBUM_COVER) {
+                                ArtworkMode.SPINNING_VINYL
+                            } else {
+                                ArtworkMode.ALBUM_COVER
+                            }
                             libraryViewModel.setArtworkMode(next)
                         },
                         onDismiss = { showNowPlaying = false },
@@ -760,6 +1138,7 @@ fun MainAppShell(
                         onOpenLyrics = { showLyricsSheet = true },
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
+                        onOpenTrackOptions = { showTrackOptionsModal = true },
                         onOpenEditMetadata = { editingTrack = it },
                         onOpenAudioOutput = {
                             playerViewModel.refreshAudioOutputName()
@@ -768,10 +1147,16 @@ fun MainAppShell(
                     )
                 }
 
-                // Sheets & Modals
-                if (showLyricsSheet) {
+                // Full-screen Chameleon Synchronized Lyrics Overlay
+                AnimatedVisibility(
+                    visible = showLyricsSheet,
+                    enter = slideInVertically(spring()) { it } + fadeIn(),
+                    exit = slideOutVertically(spring()) { it } + fadeOut()
+                ) {
                     LyricsSheet(
                         track = currentTrack,
+                        playbackState = playbackState,
+                        showRemainingTime = prefs.showRemainingTime,
                         lyrics = lyrics,
                         parsedLines = parsedLrc,
                         positionMs = playbackState.positionMs,
@@ -779,10 +1164,93 @@ fun MainAppShell(
                         searchResults = lrcSearchResults,
                         onDismiss = { showLyricsSheet = false },
                         onSeekTo = playerViewModel::seekTo,
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious,
+                        onNext = playerViewModel::skipNext,
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeat = playerViewModel::cycleRepeat,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onOpenEqualizer = { showEqualizerSheet = true },
+                        onOpenQueue = { showQueueSheet = true },
+                        onOpenTrackOptions = { showTrackOptionsModal = true },
                         onAutoFetchLrcLib = playerViewModel::fetchLyricsForCurrentTrack,
                         onSearchLrcLib = playerViewModel::searchLrcLib,
                         onApplyCandidate = playerViewModel::applyLrcCandidate,
-                        onSaveManualLyrics = playerViewModel::saveManualLyrics
+                        onSaveManualLyrics = playerViewModel::saveManualLyrics,
+                        onReloadEmbeddedLyrics = playerViewModel::reloadLyricsFromFile,
+                        isReadingFile = isReadingFileLyrics,
+                        fileLyricsNotice = fileLyricsNotice
+                    )
+                }
+
+                // Track & Playback Options Chameleon Glass Modal
+                if (showTrackOptionsModal) {
+                    val artistFollowed = artists.firstOrNull {
+                        it.name.equals(currentTrack?.artist, ignoreCase = true)
+                    }?.isFollowed ?: false
+
+                    TrackOptionsModal(
+                        playbackState = playbackState,
+                        playlists = playlists,
+                        isArtistFollowed = artistFollowed,
+                        crossfadeSeconds = prefs.crossfadeSeconds,
+                        nowPlayingArtBackground = prefs.nowPlayingArtBackground,
+                        artworkMode = prefs.artworkMode,
+                        onDismiss = { showTrackOptionsModal = false },
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeat = playerViewModel::cycleRepeat,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onToggleFollowArtist = {
+                            currentTrack?.let { tr ->
+                                libraryViewModel.toggleArtistFollow(tr.artist, artistFollowed)
+                            }
+                        },
+                        onPlayNext = { tr ->
+                            playerViewModel.enqueueNext(tr)
+                            scope.launch { snackbarHostState.showSnackbar("Queued to play next") }
+                        },
+                        onAddToQueue = { tr ->
+                            playerViewModel.enqueueEnd(tr)
+                            scope.launch { snackbarHostState.showSnackbar("Added to end of queue") }
+                        },
+                        onFetchLyrics = {
+                            playerViewModel.fetchLyricsForCurrentTrack()
+                            showLyricsSheet = true
+                        },
+                        onSelectSpeed = playerViewModel::setPlaybackSpeed,
+                        onSetCrossfadeSeconds = playerViewModel::setCrossfadeSeconds,
+                        onSelectSleepTimer = playerViewModel::setSleepTimer,
+                        onAddTrackToPlaylist = { playlistId, trackId ->
+                            libraryViewModel.addTracksToPlaylist(playlistId, listOf(trackId))
+                        },
+                        onCreatePlaylistForTrack = { trackId ->
+                            pendingPlaylistTrackIds = listOf(trackId)
+                            showCreatePlaylistDialog = true
+                        },
+                        onSetNowPlayingArtBg = libraryViewModel::setNowPlayingArtBackground,
+                        onToggleArtworkMode = {
+                            val next = if (prefs.artworkMode == ArtworkMode.ALBUM_COVER) {
+                                ArtworkMode.SPINNING_VINYL
+                            } else {
+                                ArtworkMode.ALBUM_COVER
+                            }
+                            libraryViewModel.setArtworkMode(next)
+                        },
+                        onOpenAudioOutput = {
+                            playerViewModel.refreshAudioOutputName()
+                            showAudioOutputDialog = true
+                        },
+                        onAutoFixTags = { tr ->
+                            editingSheetInitialTab = 0
+                            libraryViewModel.clearSongCandidates()
+                            editingTrack = tr
+                            libraryViewModel.requestEnrichmentDiff(tr)
+                        },
+                        onEditTrackInfo = { tr ->
+                            editingSheetInitialTab = 1
+                            libraryViewModel.clearSongCandidates()
+                            editingTrack = tr
+                        }
                     )
                 }
 
@@ -811,22 +1279,36 @@ fun MainAppShell(
                         onUpdateBand = playerViewModel::updateEqualizerBand,
                         onUpdateLoudnessGain = playerViewModel::setLoudnessGain,
                         onSelectSpeed = playerViewModel::setPlaybackSpeed,
-                        onSelectSleepTimer = playerViewModel::setSleepTimer
+                        onSelectSleepTimer = playerViewModel::setSleepTimer,
+                        onResetEqualizer = playerViewModel::resetEqualizer,
+                        onSetBassBoost = playerViewModel::setBassBoost,
+                        onSetVolumeNormalization = playerViewModel::setVolumeNormalization
                     )
                 }
 
                 val targetTrack = editingTrack
                 if (targetTrack != null) {
+                    val editingTrackLyrics by libraryViewModel.observeLyricsForTrack(targetTrack.id)
+                        .collectAsStateWithLifecycle(initialValue = null)
                     TrackMetadataSheet(
                         track = targetTrack,
                         isEnriching = isEnriching,
                         enrichmentDiff = enrichmentDiff,
                         canUndo = libraryViewModel.hasUndoSnapshot(targetTrack.id),
-                        onDismiss = { editingTrack = null },
+                        candidateMatches = candidateMatches,
+                        isSearchingCandidates = isSearchingCandidates,
+                        songDescription = songDescription,
+                        existingLyrics = editingTrackLyrics,
+                        initialTabIndex = editingSheetInitialTab,
+                        onDismiss = {
+                            editingTrack = null
+                            libraryViewModel.clearSongCandidates()
+                        },
                         onSave = { req ->
                             libraryViewModel.saveTagEdit(req) { updated ->
                                 if (updated != null) {
                                     editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
@@ -835,7 +1317,8 @@ fun MainAppShell(
                         onApplyEnrichDiff = { diff ->
                             libraryViewModel.applyEnrichmentDiff(diff) { updated ->
                                 if (updated != null) {
-                                    editingTrack = updated
+                                    editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
@@ -848,6 +1331,20 @@ fun MainAppShell(
                                     playerViewModel.refreshCurrentTrackMetadata()
                                 }
                             }
+                        },
+                        onSearchCandidates = libraryViewModel::searchSongCandidates,
+                        onDescribeTrack = libraryViewModel::describeTrackForSheet,
+                        onApplyCandidateFix = { tr, cand ->
+                            libraryViewModel.applySelectedCandidateFix(tr, cand) { updated ->
+                                if (updated != null) {
+                                    editingTrack = null
+                                    libraryViewModel.clearSongCandidates()
+                                    playerViewModel.refreshCurrentTrackMetadata()
+                                }
+                            }
+                        },
+                        onFetchLyricsOnline = { tr ->
+                            libraryViewModel.fetchAndEmbedLyrics(tr)
                         }
                     )
                 }
@@ -856,9 +1353,15 @@ fun MainAppShell(
                     RadarNotificationsDialog(
                         items = radarItems,
                         tracks = tracks,
+                        playbackState = playbackState,
                         onDismiss = { showRadarDialog = false },
                         onMarkAllRead = libraryViewModel::markAllRadarRead,
                         onOpenRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious,
+                        onNext = playerViewModel::skipNext,
+                        onToggleLike = playerViewModel::toggleCurrentFavourite,
+                        onOpenNowPlaying = { showNowPlaying = true },
                         onTuneIn = { item, matchingTracks ->
                             libraryViewModel.markRadarItemRead(item.id)
                             if (matchingTracks.isNotEmpty()) {
@@ -918,7 +1421,7 @@ fun MainAppShell(
                                 showAudioOutputDialog = false
                                 runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                             }) {
-                                Text("Bluetooth Settings", color = Color.White)
+                                Text("Bluetooth Settings", color = MaterialTheme.colorScheme.autoInk)
                             }
                         },
                         dismissButton = {
@@ -933,7 +1436,7 @@ fun MainAppShell(
                         title = { Text("Neo Player") },
                         text = {
                             Text(
-                                "Native Kotlin + Jetpack Compose + AndroidX Media3 local music player featuring the Neo Liquid Glass design system, 5-band hardware EQ, synced LRCLIB lyrics, JAudioTagger ID3 editing, and a 4x1 frosted home screen widget.",
+                                "Native Kotlin + Jetpack Compose + AndroidX Media3 local music player featuring the Dynamic Chameleon Fluid Glass design system, 5-band hardware EQ, full-screen synchronized LRCLIB lyrics, JAudioTagger ID3 editing, and a 4x1 frosted home screen widget.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },

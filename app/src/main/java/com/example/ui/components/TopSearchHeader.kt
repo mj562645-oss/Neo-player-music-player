@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,17 +28,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalNeoTheme
 import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.autoInk
+import com.example.ui.theme.readableSp
+import com.example.ui.theme.LocalScreenMetrics
 
 @Composable
 fun TopSearchHeader(
     unreadRadarCount: Int,
+    isMusicPlaying: Boolean = false,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenAudioOutput: () -> Unit,
@@ -44,96 +48,126 @@ fun TopSearchHeader(
     modifier: Modifier = Modifier
 ) {
     val neo = LocalNeoTheme.current
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .statusBarsPadding(),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .liquidGlass(shape = CircleShape)
-                .clickable(onClick = onOpenDrawer)
-                .testTag("open_drawer_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Menu,
-                contentDescription = "Open Menu",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        Spacer(Modifier.width(10.dp))
-
         Row(
             modifier = Modifier
-                .weight(1f)
-                .liquidGlass(shape = RoundedCornerShape(50))
-                .clickable(onClick = onOpenSearch)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("top_search_bar"),
+                .widthIn(max = 980.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = "Search",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Search your music",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(
-                onClick = onOpenAudioOutput,
-                modifier = Modifier.size(24.dp)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .liquidGlass(shape = CircleShape, elevated = true)
+                    .clickable(onClick = onOpenDrawer)
+                    .testTag("open_drawer_button"),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Cast,
-                    contentDescription = "Audio Output Device",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Filled.Menu,
+                    contentDescription = "Open Menu",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(19.dp)
                 )
             }
-        }
 
-        Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(10.dp))
 
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .liquidGlass(shape = CircleShape)
-                .clickable(onClick = onOpenRadarAlerts)
-                .testTag("radar_bell_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Notifications,
-                contentDescription = "Radar Notifications",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-            if (unreadRadarCount > 0) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    // Grows with the system font size: a fixed 44dp bar clipped the placeholder
+                    // and the typed query as soon as the user raised their text size.
+                    .height(LocalScreenMetrics.current.rowHeight(44.dp))
+                    .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                    .clickable(onClick = onOpenSearch)
+                    .padding(horizontal = 16.dp)
+                    .testTag("top_search_bar"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "Search",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    text = "Search your music",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-2).dp, y = 2.dp)
-                        .clip(CircleShape)
-                        .background(neo.palette.accent)
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .width(1.dp)
+                        .height(16.dp)
+                        .background(MaterialTheme.colorScheme.outline)
+                )
+                Spacer(Modifier.width(10.dp))
+                IconButton(
+                    onClick = onOpenAudioOutput,
+                    modifier = Modifier.size(24.dp)
                 ) {
-                    Text(
-                        text = if (unreadRadarCount > 9) "9+" else unreadRadarCount.toString(),
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Filled.Cast,
+                        contentDescription = "Audio Output Device",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        highlightBorder = isMusicPlaying,
+                        elevated = true
+                    )
+                    .clickable(onClick = onOpenRadarAlerts)
+                    .testTag("radar_bell_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = "Radar Notifications",
+                    tint = if (isMusicPlaying) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(19.dp)
+                )
+                if (unreadRadarCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-1).dp, y = 1.dp)
+                            .clip(CircleShape)
+                            .background(neo.palette.accent)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = if (unreadRadarCount > 9) "9+" else unreadRadarCount.toString(),
+                            color = MaterialTheme.colorScheme.autoInk,
+                            fontSize = readableSp(9f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else if (isMusicPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-3).dp, y = 3.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(neo.activeAccent)
                     )
                 }
             }

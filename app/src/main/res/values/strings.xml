@@ -9,7 +9,10 @@
     <string name="widget_description_vinyl">Square turntable vinyl disc card with liquid glass playback controls</string>
     <string name="widget_description_studio">Full studio glass player with shuffle, repeat, favourites, and library access</string>
     <string name="notification_channel_playback">Music Playback</string>
+    <string name="notification_channel_live_pill">Live Now Playing Card</string>
     <string name="notification_channel_radar">Music Radar Alerts</string>
+    <string name="notif_live_now_playing">● LIVE</string>
+    <string name="notif_paused_badge">PAUSED</string>
     <string name="action_toggle_like">Toggle Favourite</string>
     <string name="action_toggle_shuffle">Toggle Shuffle</string>
     <string name="action_cycle_repeat">Cycle Repeat</string>

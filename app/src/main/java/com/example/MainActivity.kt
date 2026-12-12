@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
+import com.example.ui.screens.IntroHost
 import com.example.ui.screens.MainAppShell
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
@@ -40,13 +41,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
-            MainAppShell(
-                playerViewModel = playerViewModel,
-                libraryViewModel = libraryViewModel,
-                isWideScreen = isWide,
-                initialOpenNowPlaying = openNowPlayingOnLaunch,
-                launchSignal = widgetLaunchNonce
-            )
+            // The intro draws over the shell rather than before it, so the library is already
+            // reading its first frame while the mark plays and the first screen is never a spinner.
+            IntroHost {
+                MainAppShell(
+                    playerViewModel = playerViewModel,
+                    libraryViewModel = libraryViewModel,
+                    isWideScreen = isWide,
+                    initialOpenNowPlaying = openNowPlayingOnLaunch,
+                    launchSignal = widgetLaunchNonce
+                )
+            }
         }
     }
 
