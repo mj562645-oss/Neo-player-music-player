@@ -711,7 +711,6 @@ fun NowPlayingScreen(
     }
 }
 
-@Composable
 /**
  * The one-tap fix control.
  *

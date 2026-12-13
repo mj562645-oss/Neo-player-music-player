@@ -42,6 +42,7 @@ import com.example.ui.theme.readableType
  * deliberately short - three rows, no scrolling - because it exists to get someone out of trouble,
  * not to be a settings page.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FixOptionsSheet(
     track: TrackEntity?,
