@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +95,8 @@ import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.tabularNumericStyle
 import com.example.ui.theme.autoInk
 import kotlin.math.abs
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.AutoFixHigh
 
 @Composable
 fun NowPlayingScreen(
@@ -114,6 +117,12 @@ fun NowPlayingScreen(
     onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenTrackOptions: () -> Unit,
+    /** One tap: look the track up and fix it. The result is announced by the shell. */
+    onAutoFix: () -> Unit = {},
+    /** Long press: the undo and the manual search, without cluttering the tap. */
+    onOpenFixSheet: () -> Unit = {},
+    isAutoFixing: Boolean = false,
+    canUndoFix: Boolean = false,
     onOpenEditMetadata: (TrackEntity) -> Unit,
     onOpenAudioOutput: () -> Unit,
     modifier: Modifier = Modifier
@@ -438,14 +447,16 @@ fun NowPlayingScreen(
 
                         Spacer(Modifier.width(8.dp))
 
-                        GlassCircleIconButton(
-                            icon = Icons.Filled.MoreHoriz,
-                            contentDescription = "More options",
-                            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
-                            size = 38.dp,
-                            iconSize = 17.dp,
-                            onClick = onOpenTrackOptions,
-                            modifier = Modifier.testTag("now_playing_more_button")
+                        // The fix button. Now Playing had the same three-dot twice - once in the
+                        // header and once here - so this slot does the thing people actually reach
+                        // for: one tap fixes the song that is playing, and a long press opens the
+                        // undo and the manual search instead of hiding them behind the tap.
+                        AutoFixGlassButton(
+                            isWorking = isAutoFixing,
+                            canUndo = canUndoFix,
+                            onClick = onAutoFix,
+                            onLongClick = onOpenFixSheet,
+                            modifier = Modifier.testTag("now_playing_autofix_button")
                         )
                     }
 
@@ -701,6 +712,63 @@ fun NowPlayingScreen(
 }
 
 @Composable
+/**
+ * The one-tap fix control.
+ *
+ * A tap runs the fix; a long press opens the sheet with undo and manual search. Both are on the
+ * same target, so the label has to say so - a button that does two different things with no hint is
+ * a button people are afraid to press. It also reports its own state: spinning while a lookup is
+ * running, and a small accent dot when there is an edit that can still be undone.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun AutoFixGlassButton(
+    isWorking: Boolean,
+    canUndo: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val neo = LocalNeoTheme.current
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = "Fix options: undo or search"
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isWorking) {
+            CircularProgressIndicator(
+                color = neo.activeAccent,
+                strokeWidth = 1.8.dp,
+                modifier = Modifier.size(15.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.AutoFixHigh,
+                contentDescription = "Fix tags for this song. Long press for undo and search.",
+                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        // An edit that can still be undone: a dot, not a badge, so it does not shout.
+        if (canUndo && !isWorking) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(neo.activeAccent)
+            )
+        }
+    }
+}
+
 internal fun GlassCircleIconButton(
     icon: ImageVector,
     contentDescription: String,

@@ -824,8 +824,77 @@ class LibraryViewModel(
         _enrichmentDiff.value = null
     }
 
-    fun applyEnrichmentDiff(diff: EnrichmentDiff, onUpdated: (TrackEntity?) -> Unit = {}) {
+    /**
+     * Bumped whenever a fix rewrote tracks in place.
+     *
+     * Fixes edit rows and rename files while music may be playing, so whatever is playing is now
+     * displaying stale tags. The player is told to re-read the row rather than be restarted - which
+     * is the difference between the title updating under the art and the song jumping.
+     */
+    private val _tracksRewritten = MutableStateFlow(0)
+    val tracksRewritten: StateFlow<Int> = _tracksRewritten.asStateFlow()
+
+    /** True while a one-tap fix from Now Playing is in flight, so the button can show it. */
+    private val _isAutoFixingTrack = MutableStateFlow(false)
+    val isAutoFixingTrack: StateFlow<Boolean> = _isAutoFixingTrack.asStateFlow()
+
+    /**
+     * One-tap fix for the song that is playing.
+     *
+     * The tap is the whole instruction: it looks the track up (Apple first, Deezer second), applies
+     * the result only if it clears the catalogue's trust thresholds, and reports what happened. The
+     * undo and the manual search stay behind the long press, so choosing those is still possible
+     * without them being in the way of the common case.
+     *
+     * Two deliberate refusals:
+     *  - it will not write an identity it is not sure about. A wrong title is worse than a missing
+     *    one, because it renames the file as well.
+     *  - it does not fail when the file itself cannot be written. The permission flow is raised
+     *    instead, so the result is still "fixed" once the system dialog is accepted.
+     */
+    fun autoFixTrack(
+        track: TrackEntity,
+        onUpdated: (TrackEntity?) -> Unit = {},
+        onNeedsSearch: () -> Unit = {}
+    ) {
+        if (_isAutoFixingTrack.value) return
         viewModelScope.launch {
+            _isAutoFixingTrack.value = true
+            try {
+                val diff = runCatching { enrichment.fetchEnrichmentSuggestion(track) }.getOrNull()
+                if (diff == null) {
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "No confident match for \"${track.title}\" — long-press Fix to search manually"
+                        )
+                    )
+                    onNeedsSearch()
+                    return@launch
+                }
+                if (!diff.titleVerified) {
+                    _events.emit(
+                        LibraryUiEvent.Message(
+                            "Only a partial match for \"${track.title}\" — long-press Fix to choose the right one"
+                        )
+                    )
+                    onNeedsSearch()
+                    return@launch
+                }
+                applyEnrichmentDiffInternal(diff, onUpdated)
+            } finally {
+                _isAutoFixingTrack.value = false
+            }
+        }
+    }
+
+    fun applyEnrichmentDiff(diff: EnrichmentDiff, onUpdated: (TrackEntity?) -> Unit = {}) {
+        viewModelScope.launch { applyEnrichmentDiffInternal(diff, onUpdated) }
+    }
+
+    private suspend fun applyEnrichmentDiffInternal(
+        diff: EnrichmentDiff,
+        onUpdated: (TrackEntity?) -> Unit
+    ) {
             _isEnriching.value = true
             val res = enrichment.applyEnrichmentDiff(diff)
             _isEnriching.value = false
@@ -833,6 +902,8 @@ class LibraryViewModel(
             when (res) {
                 is TagWriteResult.Success -> {
                     onUpdated(res.updatedTrack)
+                    // One more track whose tags changed under the player.
+                    _tracksRewritten.value += 1
                     val renamePart = if (res.renamedFile) " & renamed -> ${res.updatedTrack.currentFileName}" else ""
                     _events.emit(LibraryUiEvent.Message("Fixed file tags, artwork & lyrics (${diff.sourceLabel})$renamePart"))
                 }
@@ -859,7 +930,6 @@ class LibraryViewModel(
                     _events.emit(LibraryUiEvent.Message(res.message))
                 }
             }
-        }
     }
 
     fun autoEnrichMissing() {
@@ -1001,10 +1071,12 @@ class LibraryViewModel(
             val stillRunning = isActive
             _autoFixBatchState.value = AutoFixBatchState()
             _isEnriching.value = false
+            // Let whatever is playing pick up its new tags without interrupting playback.
+            _tracksRewritten.value += 1
             _events.emit(
                 LibraryUiEvent.Message(
                     if (stillRunning) {
-                        "Auto-Fixed $fixed of ${targets.size} song(s) (Deezer tags, covers, embedded lyrics & filenames)"
+                        "Auto-Fixed $fixed of ${targets.size} song(s) (Apple Music tags, covers, embedded lyrics & filenames)"
                     } else {
                         "Auto-Fix stopped after $fixed of ${targets.size} song(s)"
                     }

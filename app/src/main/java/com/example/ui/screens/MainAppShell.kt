@@ -142,6 +142,8 @@ fun MainAppShell(
     val isEnriching by libraryViewModel.isEnriching.collectAsStateWithLifecycle()
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
+    val isAutoFixingTrack by libraryViewModel.isAutoFixingTrack.collectAsStateWithLifecycle()
+    val tracksRewritten by libraryViewModel.tracksRewritten.collectAsStateWithLifecycle()
     val candidateMatches by libraryViewModel.candidateMatches.collectAsStateWithLifecycle()
     val songDescription by libraryViewModel.songDescription.collectAsStateWithLifecycle()
     val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
@@ -172,6 +174,8 @@ fun MainAppShell(
     var showRadarDialog by remember { mutableStateOf(false) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    // Long press on Now Playing's fix button: undo and manual search.
+    var showFixOptionsSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var pendingPlaylistTrackIds by remember { mutableStateOf<List<Long>?>(null) }
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
@@ -476,8 +480,8 @@ fun MainAppShell(
     val imeVisibleNow = WindowInsets.isImeVisible
     val formIsOpen = showTrackOptionsModal || showQueueSheet || showEqualizerSheet ||
         showRadarDialog || showAudioOutputDialog || showCreatePlaylistDialog ||
-        showAboutDialog || editingTrack != null || pendingPlaylistTrackIds != null ||
-        shellTrackPendingDelete != null
+        showAboutDialog || showFixOptionsSheet || editingTrack != null ||
+        pendingPlaylistTrackIds != null || shellTrackPendingDelete != null
     val pillIsOnScreen = showFloatingDock && !showNowPlaying && !showLyricsSheet &&
         !imeVisibleNow && !formIsOpen
 
@@ -493,6 +497,13 @@ fun MainAppShell(
             navController.popBackStack(NeoRoute.HomeRoute, inclusive = false)
         }
         scope.launch { pagerState.animateScrollToPage(targetPage) }
+    }
+
+    // After any fix, the song that is playing is showing stale tags. Re-read its row from the
+    // database; the audio is never reloaded, so playback continues exactly where it was while the
+    // title, artist and artwork update underneath it.
+    LaunchedEffect(tracksRewritten) {
+        if (tracksRewritten > 0) playerViewModel.refreshCurrentTrackMetadata()
     }
 
     // Layered BackHandler for full-screen overlays
@@ -1166,6 +1177,19 @@ fun MainAppShell(
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
                         onOpenTrackOptions = { showTrackOptionsModal = true },
+                        onAutoFix = {
+                            val fixTarget = currentTrack ?: return@NowPlayingScreen
+                            libraryViewModel.autoFixTrack(
+                                track = fixTarget,
+                                onUpdated = { playerViewModel.refreshCurrentTrackMetadata() },
+                                // No confident match: open the manual picker rather than leaving
+                                // the tap looking like it did nothing.
+                                onNeedsSearch = { editingTrack = fixTarget }
+                            )
+                        },
+                        onOpenFixSheet = { showFixOptionsSheet = true },
+                        isAutoFixing = isAutoFixingTrack,
+                        canUndoFix = currentTrack?.let { libraryViewModel.hasUndoSnapshot(it.id) } == true,
                         onOpenEditMetadata = { editingTrack = it },
                         onOpenAudioOutput = {
                             playerViewModel.refreshAudioOutputName()
@@ -1278,6 +1302,50 @@ fun MainAppShell(
                             libraryViewModel.clearSongCandidates()
                             editingTrack = tr
                         }
+                    )
+                }
+
+                if (showFixOptionsSheet) {
+                    FixOptionsSheet(
+                        track = currentTrack,
+                        canUndo = currentTrack?.let { libraryViewModel.hasUndoSnapshot(it.id) } == true,
+                        isFixing = isAutoFixingTrack,
+                        onFixNow = {
+                            val fixTarget = currentTrack
+                            showFixOptionsSheet = false
+                            if (fixTarget != null) {
+                                libraryViewModel.autoFixTrack(
+                                    track = fixTarget,
+                                    onUpdated = { playerViewModel.refreshCurrentTrackMetadata() },
+                                    onNeedsSearch = { editingTrack = fixTarget }
+                                )
+                            }
+                        },
+                        onSearchManually = {
+                            val fixTarget = currentTrack
+                            showFixOptionsSheet = false
+                            if (fixTarget != null) {
+                                editingSheetInitialTab = 0
+                                libraryViewModel.clearSongCandidates()
+                                editingTrack = fixTarget
+                                libraryViewModel.requestEnrichmentDiff(fixTarget)
+                            }
+                        },
+                        onUndo = {
+                            val fixTarget = currentTrack
+                            showFixOptionsSheet = false
+                            if (fixTarget != null) {
+                                libraryViewModel.undoTagEdit(fixTarget.id) { restored ->
+                                    playerViewModel.refreshCurrentTrackMetadata()
+                                    if (restored != null) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Tags restored")
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onDismiss = { showFixOptionsSheet = false }
                     )
                 }
 
