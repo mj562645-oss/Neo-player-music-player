@@ -768,6 +768,7 @@ internal fun AutoFixGlassButton(
     }
 }
 
+@Composable
 internal fun GlassCircleIconButton(
     icon: ImageVector,
     contentDescription: String,
