@@ -142,7 +142,7 @@ fun TrackMetadataSheet(
     var manualSearchQuery by remember(track.id) { mutableStateOf(defaultQuery) }
 
     // Describe the file straight away, then auto-load all candidate matches when the Matcher tab
-    // opens. The description is seeded locally so the line is never blank while Deezer answers.
+    // opens. The description is seeded locally so the line is never blank while Apple answers.
     LaunchedEffect(track.id) {
         onDescribeTrack(track)
     }
@@ -419,7 +419,8 @@ fun TrackMetadataSheet(
 
                     Text(
                         text = when {
-                            isSearchingCandidates -> "Searching Deezer for every matching edition..."
+                            isSearchingCandidates ->
+                                "Searching Apple Music, then Deezer, for every matching edition..."
                             candidateMatches.isNotEmpty() ->
                                 "${candidateMatches.size} candidate songs found — pick the exact match to embed tags, cover art, synced lyrics & rename the file:"
                             else -> "Type the song or artist name above and tap Search to browse all matches."

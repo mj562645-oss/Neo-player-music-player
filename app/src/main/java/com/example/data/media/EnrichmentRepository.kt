@@ -29,6 +29,9 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -117,6 +120,42 @@ interface LrcLibApi {
 }
 
 
+/**
+ * Apple's public iTunes Search catalogue - the metadata behind Apple Music.
+ *
+ * It is the primary tag source: key-free, no account, and it answers with the fields a tag fixer
+ * actually needs (title, artist, album, track number, year, genre, 600x600 artwork). Previews are
+ * here too, but Neo never treats them as playable: 30-second previews are for album and artist
+ * discovery, and tags are what this is for.
+ */
+interface ITunesApi {
+    /** `media=music` + `entity=song` is what brings back tracks rather than apps or podcasts. */
+    @GET("search")
+    suspend fun searchSongs(
+        @Query("term") term: String,
+        @Query("media") media: String = "music",
+        @Query("entity") entity: String = "song",
+        @Query("limit") limit: Int = 25
+    ): ITunesSearchResponse
+}
+
+data class ITunesSearchResponse(
+    @Json(name = "results") val results: List<ITunesTrackItem> = emptyList()
+)
+
+data class ITunesTrackItem(
+    @Json(name = "trackId") val trackId: Long? = null,
+    @Json(name = "trackName") val trackName: String? = null,
+    @Json(name = "artistName") val artistName: String? = null,
+    @Json(name = "collectionName") val collectionName: String? = null,
+    @Json(name = "artistId") val artistId: Long? = null,
+    @Json(name = "trackNumber") val trackNumber: Int? = null,
+    @Json(name = "releaseDate") val releaseDate: String? = null,
+    @Json(name = "primaryGenreName") val primaryGenreName: String? = null,
+    @Json(name = "trackTimeMillis") val trackTimeMillis: Long? = null,
+    @Json(name = "artworkUrl100") val artworkUrl100: String? = null
+)
+
 interface DeezerApi {
     @GET("chart/0/tracks")
     suspend fun getGlobalChart(@Query("limit") limit: Int = 20): DeezerTracksResponse
@@ -176,6 +215,8 @@ data class SongMatchCandidate(
     val durationDeltaSec: Int,
     val deezerTrackId: Long? = null,
     val deezerArtistId: Long? = null,
+    /** Apple's catalogue id, when this candidate came from Apple Music. */
+    val appleTrackId: Long? = null,
     val artistPictureUrl: String? = null,
     /** 0..100 confidence that this candidate really is the user's file, from title/artist/duration. */
     val matchScore: Int = 0,
@@ -216,13 +257,13 @@ data class ArtistProfileDetails(
     val releases: List<ArtistDiscographyRelease>
 )
 
-/** A plain-language "this song is…" description, sourced from Deezer's own release data. */
+/** A plain-language "this song is…" description, sourced from Apple Music's release data. */
 data class SongDescription(
     val album: String = "",
     val artist: String = "",
     val year: Int = 0,
     val genre: String = "",
-    val sourceLabel: String = "Deezer"
+    val sourceLabel: String = "Apple Music"
 ) {
     /** True when nothing worth describing was found, so the UI can stay quiet. */
     val isEmpty: Boolean
@@ -322,15 +363,27 @@ class EnrichmentRepository(
 
         /**
          * Builds the descriptive line from whatever is already on the device — used before (and
-         * when) the Deezer lookup has nothing better to say.
+         * when) the Apple Music lookup has nothing better to say. Local tags stay labelled "Your
+         * Tags" so the line never claims an outside source filled it in.
          */
+        /**
+         * Apple encodes the artwork size in the URL (`.../100x100bb.jpg`). 600 square is what a
+         * cover needs to be to embed in a file and still look right on a tablet.
+         */
+        fun upgradeAppleArtworkUrl(url: String?): String? = url
+            ?.replace("100x100bb", "600x600bb")
+            ?.replace("60x60bb", "600x600bb")
+            ?.replace("30x30bb", "600x600bb")
+            ?.replace("http://", "https://")
+
         fun describeLocalSong(track: TrackEntity): SongDescription = SongDescription(
             album = track.album.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }.orEmpty(),
             artist = track.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }.orEmpty(),
             year = track.year,
             genre = track.genre.takeUnless {
                 it.isBlank() || it.equals("Other", ignoreCase = true) || it.equals("Unknown", ignoreCase = true)
-            }.orEmpty()
+            }.orEmpty(),
+            sourceLabel = "Your Tags"
         )
 
         /** Words that carry no identity in a song title and must be ignored when comparing. */
@@ -415,6 +468,13 @@ class EnrichmentRepository(
         .build()
         .create(LrcLibApi::class.java)
 
+    private val iTunes: ITunesApi = Retrofit.Builder()
+        .baseUrl("https://itunes.apple.com/")
+        .client(client)
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build()
+        .create(ITunesApi::class.java)
+
     private val deezer: DeezerApi = Retrofit.Builder()
         .baseUrl("https://api.deezer.com/")
         .client(client)
@@ -422,16 +482,42 @@ class EnrichmentRepository(
         .build()
         .create(DeezerApi::class.java)
 
+    /**
+     * Apple's public search endpoint allows roughly twenty requests a minute per address and answers
+     * with 403 (or an empty body) when that is exceeded. "Fix All Songs" would sail past it on the
+     * first album, and the failure would look like "Apple has no match" rather than "we asked too
+     * often" - so the calls are spaced just inside the limit. The lock is on the shared repository,
+     * so concurrent fixers queue behind each other instead of racing.
+     */
+    private val appleCallLock = Mutex()
+    private val appleMinGapMs = 3_100L
+    private var appleLastCallAt = 0L
+
+    private suspend fun searchApple(query: String, limit: Int = 25): List<ITunesTrackItem> =
+        withContext(Dispatchers.IO) {
+            appleCallLock.withLock {
+                val wait = appleMinGapMs - (System.currentTimeMillis() - appleLastCallAt)
+                if (wait > 0L) delay(wait)
+                appleLastCallAt = System.currentTimeMillis()
+                runCatching { iTunes.searchSongs(term = query, limit = limit).results }
+                    .getOrDefault(emptyList())
+            }
+        }
+
     private val enrichedCoverDir = File(context.filesDir, "enriched_covers").apply { mkdirs() }
     private val artistPhotoDir = File(context.filesDir, "artist_photos").apply { mkdirs() }
 
     /**
-     * Song matcher backed by **Deezer only** — one catalogue, one set of metadata rules, so the
-     * title, artist, album, cover and lyrics all come from the same source and never disagree.
+     * Song matcher backed by **Apple Music's iTunes catalogue first, Deezer second**.
      *
-     * Three targeted Deezer passes are merged (title+artist, artist-only, title-only) so singles,
-     * remixes and alternate editions still all show up, then everything is scored and ranked by
-     * confidence. `customQuery` runs a manual search instead.
+     * Apple is the primary tag source: its results carry album artist, track number, release year
+     * and a real genre, which is what a tag fix is for. Deezer is kept as the second pass so a song
+     * Apple does not carry can still be fixed rather than left alone - and because Deezer is where
+     * BPM and artist portraits come from.
+     *
+     * Three targeted queries are merged (title+artist, artist-only, title-only) so singles, remixes
+     * and alternate editions still all show up, then everything is scored and ranked by confidence.
+     * `customQuery` runs a manual search instead.
      */
     suspend fun searchTrackCandidates(
         track: TrackEntity,
@@ -457,6 +543,44 @@ class EnrichmentRepository(
         val localSec = (track.durationMs / 1000L).toInt()
 
         for (query in queries) {
+            // Apple's catalogue answers first: this is the tag source, so its titles, artists,
+            // albums, track numbers and genres are what a fix should normally carry. Paced, because
+            // Apple rate-limits and a rate-limited answer is indistinguishable from "no match".
+            val appleItems = searchApple(query)
+
+            for (it_ in appleItems) {
+                val title = it_.trackName?.trim().orEmpty()
+                val artist = it_.artistName?.trim().orEmpty()
+                if (title.isBlank() || artist.isBlank()) continue
+                val album = it_.collectionName?.trim().orEmpty().ifBlank { "Single" }
+                val year = it_.releaseDate?.take(4)?.toIntOrNull() ?: 0
+                val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+                if (!seenKeys.add(key)) continue
+
+                val candMs = it_.trackTimeMillis ?: 0L
+                val candSec = (candMs / 1000L).toInt()
+                val delta = if (localSec > 0 && candSec > 0) abs(localSec - candSec) else 999
+                results.add(
+                    SongMatchCandidate(
+                        id = "ap_${it_.trackId ?: key.hashCode()}",
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = artist,
+                        // Apple is the one source here that reliably states a genre, so it is handed
+                        // straight through instead of being guessed from the release title.
+                        genre = it_.primaryGenreName?.takeIf { g -> g.isNotBlank() && g != "Music" }.orEmpty(),
+                        year = year,
+                        trackNumber = it_.trackNumber ?: 0,
+                        durationMs = candMs,
+                        artworkUrl = upgradeAppleArtwork(it_.artworkUrl100),
+                        provider = "Apple Music",
+                        durationDeltaSec = delta,
+                        appleTrackId = it_.trackId
+                    )
+                )
+            }
+
             val deezerItems = runCatching {
                 deezer.searchTracks(query = query, limit = 25).data
             }.getOrDefault(emptyList())
@@ -523,6 +647,12 @@ class EnrichmentRepository(
                     .thenBy { it.durationDeltaSec }
             )
     }
+
+    /**
+     * Apple returns artwork at a size encoded in the URL (`.../100x100bb.jpg`). Asking for 600 keeps
+     * the cover sharp enough to embed in a file, which is the point of fetching it at all.
+     */
+    private fun upgradeAppleArtwork(url: String?): String? = upgradeAppleArtworkUrl(url)
 
     private fun buildSmartDefaultQuery(track: TrackEntity): String {
         val rawTitle = if (track.title.startsWith("Unknown", ignoreCase = true) || track.title.isBlank()) {
@@ -695,7 +825,7 @@ class EnrichmentRepository(
             artist = best.artist,
             year = best.year,
             genre = best.genre.ifBlank { inferGenreFromRelease(best.title, best.album) },
-            sourceLabel = "Deezer"
+            sourceLabel = best.provider
         )
         remote.mergedWith(local)
     }

@@ -812,4 +812,24 @@ class NeoPlayerUnitTest {
         // The first slide must carry the headline total, not a hard-coded string.
         assertTrue(slides.first().bigNumber!!.isNotBlank())
     }
+
+    @Test
+    fun `apple artwork is asked for at cover size, not thumbnail size`() {
+        val upgrade = com.example.data.media.EnrichmentRepository.Companion::upgradeAppleArtworkUrl
+        // Apple encodes the size in the filename; 100px is a list thumbnail, 600px is a cover.
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg",
+            upgrade("https://is1-ssl.mzstatic.com/image/thumb/x/100x100bb.jpg")
+        )
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg",
+            upgrade("https://is1-ssl.mzstatic.com/image/thumb/x/60x60bb.jpg")
+        )
+        // Plain http would be blocked by the app's network security config.
+        assertTrue(
+            "artwork must be https",
+            upgrade("http://is1-ssl.mzstatic.com/x/100x100bb.jpg")!!.startsWith("https://")
+        )
+        assertNull("no artwork is not an error", upgrade(null))
+    }
 }
