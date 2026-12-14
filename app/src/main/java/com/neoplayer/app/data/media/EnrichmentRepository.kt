@@ -29,9 +29,6 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -58,7 +55,7 @@ data class LrcLibResponse(
 
 @JsonClass(generateAdapter = true)
 data class DeezerTracksResponse(
-    val data: List<DeezerTrackItem> = emptyList()
+    val data: List<DeezerTrackItem>
 )
 
 @JsonClass(generateAdapter = true)
@@ -141,7 +138,8 @@ interface ITunesApi {
 
 @JsonClass(generateAdapter = true)
 data class ITunesSearchResponse(
-    @Json(name = "results") val results: List<ITunesTrackItem> = emptyList()
+    @Json(name = "results") val results: List<ITunesTrackItem>,
+    @Json(name = "resultCount") val resultCount: Int? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -318,7 +316,8 @@ class EnrichmentRepository(
     private val playlistDao: PlaylistDao,
     private val historyDao: ListeningHistoryDao,
     private val tagEditor: TagEditorRepository,
-    private val scanner: MediaStoreScanner
+    private val scanner: MediaStoreScanner,
+    catalogSource: TagCatalogSource? = null
 ) {
     companion object {
         const val CHANNEL_ARTIST_RADAR = "neo_artist_radar_alerts"
@@ -484,27 +483,7 @@ class EnrichmentRepository(
         .build()
         .create(DeezerApi::class.java)
 
-    /**
-     * Apple's public search endpoint allows roughly twenty requests a minute per address and answers
-     * with 403 (or an empty body) when that is exceeded. "Fix All Songs" would sail past it on the
-     * first album, and the failure would look like "Apple has no match" rather than "we asked too
-     * often" - so the calls are spaced just inside the limit. The lock is on the shared repository,
-     * so concurrent fixers queue behind each other instead of racing.
-     */
-    private val appleCallLock = Mutex()
-    private val appleMinGapMs = 3_100L
-    private var appleLastCallAt = 0L
-
-    private suspend fun searchApple(query: String, limit: Int = 25): List<ITunesTrackItem> =
-        withContext(Dispatchers.IO) {
-            appleCallLock.withLock {
-                val wait = appleMinGapMs - (System.currentTimeMillis() - appleLastCallAt)
-                if (wait > 0L) delay(wait)
-                appleLastCallAt = System.currentTimeMillis()
-                runCatching { iTunes.searchSongs(term = query, limit = limit).results }
-                    .getOrDefault(emptyList())
-            }
-        }
+    private val tagCatalog = TagCatalogLookup(catalogSource ?: RetrofitTagCatalogSource(iTunes, deezer))
 
     private val enrichedCoverDir = File(context.filesDir, "enriched_covers").apply { mkdirs() }
     private val artistPhotoDir = File(context.filesDir, "artist_photos").apply { mkdirs() }
@@ -524,7 +503,13 @@ class EnrichmentRepository(
     suspend fun searchTrackCandidates(
         track: TrackEntity,
         customQuery: String? = null
-    ): List<SongMatchCandidate> = withContext(Dispatchers.IO) {
+    ): List<SongMatchCandidate> = searchTrackCandidatesReport(track, customQuery).candidates
+
+    /** Includes provider failures, including partial searches; used by all interactive fix flows. */
+    suspend fun searchTrackCandidatesReport(
+        track: TrackEntity,
+        customQuery: String? = null
+    ): CandidateSearchReport = withContext(Dispatchers.IO) {
         val manual = customQuery?.trim()?.takeIf { it.isNotBlank() }
         val queries = if (manual != null) {
             listOf(manual)
@@ -538,90 +523,80 @@ class EnrichmentRepository(
                 )
             ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct()
         }
-        if (queries.isEmpty()) return@withContext emptyList()
+        if (queries.isEmpty()) return@withContext CandidateSearchReport(emptyList())
 
         val results = mutableListOf<SongMatchCandidate>()
         val seenKeys = hashSetOf<String>()
         val localSec = (track.durationMs / 1000L).toInt()
 
-        for (query in queries) {
-            // Apple's catalogue answers first: this is the tag source, so its titles, artists,
-            // albums, track numbers and genres are what a fix should normally carry. Paced, because
-            // Apple rate-limits and a rate-limited answer is indistinguishable from "no match".
-            val appleItems = searchApple(query)
+        val lookup = tagCatalog.search(queries)
+        // Merge every Apple query before Deezer so fallback cannot replace a later Apple hit.
+        for (it_ in lookup.apple) {
+            val title = it_.trackName?.trim().orEmpty()
+            val artist = it_.artistName?.trim().orEmpty()
+            if (title.isBlank() || artist.isBlank()) continue
+            val album = it_.collectionName?.trim().orEmpty().ifBlank { "Single" }
+            val year = it_.releaseDate?.take(4)?.toIntOrNull() ?: 0
+            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+            if (!seenKeys.add(key)) continue
 
-            for (it_ in appleItems) {
-                val title = it_.trackName?.trim().orEmpty()
-                val artist = it_.artistName?.trim().orEmpty()
-                if (title.isBlank() || artist.isBlank()) continue
-                val album = it_.collectionName?.trim().orEmpty().ifBlank { "Single" }
-                val year = it_.releaseDate?.take(4)?.toIntOrNull() ?: 0
-                val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
-                if (!seenKeys.add(key)) continue
-
-                val candMs = it_.trackTimeMillis ?: 0L
-                val candSec = (candMs / 1000L).toInt()
-                val delta = if (localSec > 0 && candSec > 0) abs(localSec - candSec) else 999
-                results.add(
-                    SongMatchCandidate(
-                        id = "ap_${it_.trackId ?: key.hashCode()}",
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        albumArtist = artist,
-                        // Apple is the one source here that reliably states a genre, so it is handed
-                        // straight through instead of being guessed from the release title.
-                        genre = it_.primaryGenreName?.takeIf { g -> g.isNotBlank() && g != "Music" }.orEmpty(),
-                        year = year,
-                        trackNumber = it_.trackNumber ?: 0,
-                        durationMs = candMs,
-                        artworkUrl = upgradeAppleArtwork(it_.artworkUrl100),
-                        provider = "Apple Music",
-                        durationDeltaSec = delta,
-                        appleTrackId = it_.trackId
-                    )
+            val candMs = it_.trackTimeMillis ?: 0L
+            val candSec = (candMs / 1000L).toInt()
+            val delta = if (localSec > 0 && candSec > 0) abs(localSec - candSec) else 999
+            results.add(
+                SongMatchCandidate(
+                    id = "ap_${it_.trackId ?: key.hashCode()}",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    albumArtist = artist,
+                    // Apple is the one source here that reliably states a genre, so it is handed
+                    // straight through instead of being guessed from the release title.
+                    genre = it_.primaryGenreName?.takeIf { g -> g.isNotBlank() && g != "Music" }.orEmpty(),
+                    year = year,
+                    trackNumber = it_.trackNumber ?: 0,
+                    durationMs = candMs,
+                    artworkUrl = upgradeAppleArtwork(it_.artworkUrl100),
+                    provider = "Apple Music",
+                    durationDeltaSec = delta,
+                    appleTrackId = it_.trackId
                 )
-            }
+            )
+        }
 
-            val deezerItems = runCatching {
-                deezer.searchTracks(query = query, limit = 25).data
-            }.getOrDefault(emptyList())
+        for (dz in lookup.deezer) {
+            val title = dz.title?.trim().orEmpty()
+            val artist = dz.artist?.name?.trim().orEmpty()
+            if (title.isBlank() || artist.isBlank()) continue
+            val album = dz.album?.title?.trim().orEmpty().ifBlank { "Single" }
+            val year = (dz.releaseDate ?: dz.album?.releaseDate)?.take(4)?.toIntOrNull() ?: 0
+            val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
+            if (!seenKeys.add(key)) continue
 
-            for (dz in deezerItems) {
-                val title = dz.title?.trim().orEmpty()
-                val artist = dz.artist?.name?.trim().orEmpty()
-                if (title.isBlank() || artist.isBlank()) continue
-                val album = dz.album?.title?.trim().orEmpty().ifBlank { "Single" }
-                val year = (dz.releaseDate ?: dz.album?.releaseDate)?.take(4)?.toIntOrNull() ?: 0
-                val key = "${artist.lowercase(Locale.ROOT)}|${title.lowercase(Locale.ROOT)}|${album.lowercase(Locale.ROOT)}|$year"
-                if (!seenKeys.add(key)) continue
+            val candMs = dz.duration * 1000L
+            val delta = if (localSec > 0 && dz.duration > 0) abs(localSec - dz.duration) else 999
+            val artUrl = (dz.album?.coverXl ?: dz.album?.coverBig ?: dz.album?.coverMedium)?.replace("http://", "https://")
+            val artistPic = (dz.artist?.pictureXl ?: dz.artist?.pictureBig ?: dz.artist?.pictureMedium)?.replace("http://", "https://")
 
-                val candMs = dz.duration * 1000L
-                val delta = if (localSec > 0 && dz.duration > 0) abs(localSec - dz.duration) else 999
-                val artUrl = (dz.album?.coverXl ?: dz.album?.coverBig ?: dz.album?.coverMedium)?.replace("http://", "https://")
-                val artistPic = (dz.artist?.pictureXl ?: dz.artist?.pictureBig ?: dz.artist?.pictureMedium)?.replace("http://", "https://")
-
-                results.add(
-                    SongMatchCandidate(
-                        id = "dz_${dz.id}",
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        albumArtist = artist,
-                        genre = "",
-                        year = year,
-                        trackNumber = dz.trackPosition ?: 0,
-                        durationMs = candMs,
-                        artworkUrl = artUrl,
-                        provider = "Deezer",
-                        durationDeltaSec = delta,
-                        deezerTrackId = dz.id,
-                        deezerArtistId = dz.artist?.id,
-                        artistPictureUrl = artistPic
-                    )
+            results.add(
+                SongMatchCandidate(
+                    id = "dz_${dz.id}",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    albumArtist = artist,
+                    genre = "",
+                    year = year,
+                    trackNumber = dz.trackPosition ?: 0,
+                    durationMs = candMs,
+                    artworkUrl = artUrl,
+                    provider = "Deezer",
+                    durationDeltaSec = delta,
+                    deezerTrackId = dz.id,
+                    deezerArtistId = dz.artist?.id,
+                    artistPictureUrl = artistPic
                 )
-            }
-            if (results.size >= 25 && manual == null) break
+            )
         }
 
         // Score every hit against the file we actually have, then rank by confidence. Duration is
@@ -635,7 +610,7 @@ class EnrichmentRepository(
                 cleanMessyTag(track.title).ifBlank { track.title }
             }
         }
-        results
+        val ranked = results
             .map { candidate ->
                 val score = scoreCandidate(requestedTitle, track.artist, candidate)
                 candidate.copy(
@@ -648,6 +623,7 @@ class EnrichmentRepository(
                     .thenByDescending { it.titleMatches }
                     .thenBy { it.durationDeltaSec }
             )
+        CandidateSearchReport(ranked, lookup.failures)
     }
 
     /**
@@ -844,8 +820,11 @@ class EnrichmentRepository(
      * duration) and rewrote title + artist + album together, so an unrelated track of similar
      * length could rename a perfectly good file.
      */
-    suspend fun fetchEnrichmentSuggestion(track: TrackEntity): EnrichmentDiff? = withContext(Dispatchers.IO) {
-        val ranked = searchTrackCandidates(track)
+    suspend fun fetchEnrichmentSuggestion(
+        track: TrackEntity,
+        rankedCandidates: List<SongMatchCandidate>? = null
+    ): EnrichmentDiff? = withContext(Dispatchers.IO) {
+        val ranked = rankedCandidates ?: searchTrackCandidates(track)
         // Trust threshold: a candidate must corroborate the title before it may rename anything.
         val bestCandidate = ranked.firstOrNull { isTrustedMatch(it) }
 

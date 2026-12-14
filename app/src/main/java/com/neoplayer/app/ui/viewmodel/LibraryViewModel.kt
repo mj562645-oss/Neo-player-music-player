@@ -39,6 +39,8 @@ import com.neoplayer.app.ui.theme.GlassPhaserMode
 import com.neoplayer.app.ui.theme.GlassStyle
 import com.neoplayer.app.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -181,6 +183,8 @@ class LibraryViewModel(
     // Multi-candidate interactive song search (20–45+ options)
     private val _candidateMatches = MutableStateFlow<List<SongMatchCandidate>>(emptyList())
     val candidateMatches: StateFlow<List<SongMatchCandidate>> = _candidateMatches.asStateFlow()
+    private val _candidateSearchNotice = MutableStateFlow<String?>(null)
+    val candidateSearchNotice: StateFlow<String?> = _candidateSearchNotice.asStateFlow()
 
     private val _isSearchingCandidates = MutableStateFlow(false)
     val isSearchingCandidates: StateFlow<Boolean> = _isSearchingCandidates.asStateFlow()
@@ -686,21 +690,37 @@ class LibraryViewModel(
     }
 
     /**
-     * Searches Deezer for ALL candidate song matches (20–45+ options)
+     * Searches Apple first, then Deezer, without treating provider failure as no match
      * so the user can browse or manually search to pick the exact song!
      */
+    private var candidateSearchJob: Job? = null
+    private var candidateSearchGeneration = 0L
+    private var candidateDiffInProgress = false
+
+    private fun beginCandidateSearch(): Long {
+        val generation = ++candidateSearchGeneration
+        candidateSearchJob?.cancel()
+        if (candidateDiffInProgress) _isEnriching.value = false
+        candidateDiffInProgress = false
+        return generation
+    }
+
     fun searchSongCandidates(track: TrackEntity, customQuery: String? = null) {
-        viewModelScope.launch {
+        val generation = beginCandidateSearch()
+        candidateSearchJob = viewModelScope.launch {
             _isSearchingCandidates.value = true
-            // Show the file's own description immediately, then let Deezer refine it. The line is
-            // never empty while the network call runs.
-            val local = EnrichmentRepository.describeLocalSong(track)
-            if (!local.isEmpty) _songDescription.value = local
-            val list = runCatching {
-                enrichment.searchTrackCandidates(track = track, customQuery = customQuery)
-            }.getOrDefault(emptyList())
-            _candidateMatches.value = list
-            runCatching {
+            _candidateMatches.value = emptyList()
+            _candidateSearchNotice.value = null
+            _enrichmentDiff.value = null
+            try {
+                val local = EnrichmentRepository.describeLocalSong(track)
+                if (!local.isEmpty) _songDescription.value = local
+                val report = enrichment.searchTrackCandidatesReport(track, customQuery)
+                currentCoroutineContext().ensureActive()
+                val list = report.candidates
+                _candidateMatches.value = list
+                _candidateSearchNotice.value = report.notice ?: if (list.isEmpty())
+                    "No matches found in Apple Music or Deezer. Try another search." else null
                 val remote = list.firstOrNull { EnrichmentRepository.isTrustedMatch(it) }
                 if (remote != null) {
                     _songDescription.value = SongDescription(
@@ -714,10 +734,12 @@ class LibraryViewModel(
                         }
                     ).mergedWith(local)
                 }
-            }
-            _isSearchingCandidates.value = false
-            if (list.isEmpty() && !customQuery.isNullOrBlank()) {
-                _events.emit(LibraryUiEvent.Message("No songs matched \"$customQuery\""))
+                report.notice?.let { _events.emit(LibraryUiEvent.Message(it)) }
+                if (report.isComplete && list.isEmpty() && !customQuery.isNullOrBlank()) {
+                    _events.emit(LibraryUiEvent.Message("No songs matched \"$customQuery\""))
+                }
+            } finally {
+                if (generation == candidateSearchGeneration) _isSearchingCandidates.value = false
             }
         }
     }
@@ -738,6 +760,9 @@ class LibraryViewModel(
     }
 
     fun clearSongCandidates() {
+        beginCandidateSearch()
+        _isSearchingCandidates.value = false
+        _candidateSearchNotice.value = null
         _candidateMatches.value = emptyList()
         _songDescription.value = SongDescription()
     }
@@ -804,18 +829,33 @@ class LibraryViewModel(
     }
 
     fun requestEnrichmentDiff(track: TrackEntity) {
-        viewModelScope.launch {
+        val generation = beginCandidateSearch()
+        candidateSearchJob = viewModelScope.launch {
+            candidateDiffInProgress = true
             _isEnriching.value = true
             _isSearchingCandidates.value = true
-            val allMatches = runCatching { enrichment.searchTrackCandidates(track) }.getOrDefault(emptyList())
-            _candidateMatches.value = allMatches
-            _isSearchingCandidates.value = false
-            val diff = enrichment.fetchEnrichmentSuggestion(track)
-            _isEnriching.value = false
-            if (diff == null && allMatches.isEmpty()) {
-                _events.emit(LibraryUiEvent.Message("No online match found — search manually above"))
-            } else {
-                _enrichmentDiff.value = diff
+            _candidateSearchNotice.value = null
+            _enrichmentDiff.value = null
+            try {
+                val report = enrichment.searchTrackCandidatesReport(track)
+                _candidateMatches.value = report.candidates
+                _candidateSearchNotice.value = report.notice
+                report.notice?.let { _events.emit(LibraryUiEvent.Message(it)) }
+                if (report.candidates.isEmpty() && !report.isComplete) return@launch
+                // Reuse the ranked search: another lookup doubles rate-limit pressure and can
+                // disagree with the candidates already shown in the sheet.
+                val diff = enrichment.fetchEnrichmentSuggestion(track, report.candidates)
+                if (diff == null && report.candidates.isEmpty()) {
+                    _events.emit(LibraryUiEvent.Message("No online match found — search manually above"))
+                } else {
+                    _enrichmentDiff.value = diff
+                }
+            } finally {
+                if (generation == candidateSearchGeneration) {
+                    candidateDiffInProgress = false
+                    _isSearchingCandidates.value = false
+                    _isEnriching.value = false
+                }
             }
         }
     }
@@ -861,7 +901,14 @@ class LibraryViewModel(
         viewModelScope.launch {
             _isAutoFixingTrack.value = true
             try {
-                val diff = runCatching { enrichment.fetchEnrichmentSuggestion(track) }.getOrNull()
+                val report = enrichment.searchTrackCandidatesReport(track)
+                report.notice?.let { _events.emit(LibraryUiEvent.Message(it)) }
+                if (report.candidates.isEmpty() && !report.isComplete) {
+                    onNeedsSearch()
+                    return@launch
+                }
+                val diff = enrichment.fetchEnrichmentSuggestion(track, report.candidates)
+                currentCoroutineContext().ensureActive()
                 if (diff == null) {
                     _events.emit(
                         LibraryUiEvent.Message(
@@ -1013,6 +1060,7 @@ class LibraryViewModel(
                 currentSongTitle = targets.firstOrNull()?.title.orEmpty()
             )
             var fixed = 0
+            var incompleteCatalogues = 0
             // Per-song work is wrapped so one bad file (corrupt tags, revoked permission, a
             // metadata write that throws) can never abort the whole run or leave the UI stuck in a
             // "running" state. Every step is also guarded with a timeout.
@@ -1033,9 +1081,11 @@ class LibraryViewModel(
                 // Trust gate: only a candidate that actually matches this song's title (and scores
                 // high enough overall) may rewrite tags. Without this, a wrong hit used to replace
                 // the title, artist and album wholesale — the "I'm Upset by Drake" bug.
-                val candidate = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                    runCatching { enrichment.searchTrackCandidates(freshTrack).firstOrNull() }.getOrNull()
+                val report = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                    enrichment.searchTrackCandidatesReport(freshTrack)
                 }
+                if (report == null || !report.isComplete) incompleteCatalogues++
+                val candidate = report?.candidates?.firstOrNull()
                 val best = candidate?.takeIf { EnrichmentRepository.isTrustedMatch(it) }
                 if (best != null) {
                     val res = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
@@ -1076,7 +1126,8 @@ class LibraryViewModel(
             _events.emit(
                 LibraryUiEvent.Message(
                     if (stillRunning) {
-                        "Auto-Fixed $fixed of ${targets.size} song(s) (Apple Music tags, covers, embedded lyrics & filenames)"
+                        "Auto-Fixed $fixed of ${targets.size} song(s) (catalogue tags, covers, embedded lyrics & filenames)" +
+                            if (incompleteCatalogues > 0) "; $incompleteCatalogues catalogue lookup(s) incomplete — connection, timeout or provider error; retry later" else ""
                     } else {
                         "Auto-Fix stopped after $fixed of ${targets.size} song(s)"
                     }

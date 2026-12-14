@@ -145,6 +145,7 @@ fun MainAppShell(
     val isAutoFixingTrack by libraryViewModel.isAutoFixingTrack.collectAsStateWithLifecycle()
     val tracksRewritten by libraryViewModel.tracksRewritten.collectAsStateWithLifecycle()
     val candidateMatches by libraryViewModel.candidateMatches.collectAsStateWithLifecycle()
+    val candidateSearchNotice by libraryViewModel.candidateSearchNotice.collectAsStateWithLifecycle()
     val songDescription by libraryViewModel.songDescription.collectAsStateWithLifecycle()
     val isSearchingCandidates by libraryViewModel.isSearchingCandidates.collectAsStateWithLifecycle()
     val artistProfileDetails by libraryViewModel.artistProfileDetails.collectAsStateWithLifecycle()
@@ -1392,6 +1393,7 @@ fun MainAppShell(
                         canUndo = libraryViewModel.hasUndoSnapshot(targetTrack.id),
                         candidateMatches = candidateMatches,
                         isSearchingCandidates = isSearchingCandidates,
+                        candidateSearchNotice = candidateSearchNotice,
                         songDescription = songDescription,
                         existingLyrics = editingTrackLyrics,
                         initialTabIndex = editingSheetInitialTab,

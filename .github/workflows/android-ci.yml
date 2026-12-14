@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      verify_catalog:
+        description: "Opt-in live Apple Music tag catalogue acceptance check (network-dependent)"
+        required: false
+        default: false
+        type: boolean
       export_schemas:
         description: "Build, export the Room schema JSON to app/schemas and commit it to this branch"
         required: false
@@ -33,6 +38,45 @@ env:
   GRADLE_VERSION: "9.3.1"
 
 jobs:
+  verify_tag_catalog:
+    name: Live Apple tag catalogue check
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_catalog == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Query the live Apple song catalogue
+        run: |
+          set -euo pipefail
+          # Public audit acceptance query; never send local-library/user data from CI.
+          code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
+            --get 'https://itunes.apple.com/search' \
+            --data-urlencode 'term=Young Thug Digits' \
+            --data-urlencode 'media=music' --data-urlencode 'entity=song' \
+            --data-urlencode 'limit=5' --output /tmp/apple-catalog.json --write-out '%{http_code}')
+          if [ "$code" != 200 ]; then
+            echo "::error::Apple Music live catalogue returned HTTP $code; live acceptance is not verified"
+            exit 1
+          fi
+          python3 - <<'PY_CHECK'
+          import json, os
+          with open('/tmp/apple-catalog.json') as response:
+              body = json.load(response)
+          rows = body.get('results')
+          if not isinstance(rows, list) or body.get('resultCount') != len(rows):
+              raise SystemExit('Apple Music live response did not match the expected song envelope')
+          matches = [row for row in rows if isinstance(row, dict)
+                     and 'digits' in str(row.get('trackName', '')).casefold()
+                     and 'young thug' in str(row.get('artistName', '')).casefold()]
+          if not matches:
+              raise SystemExit('No expected Apple Music song found; live acceptance remains unverified')
+          print(f'::notice::Apple Music live catalogue: {len(rows)} result(s); expected song title and artist verified')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('### Live Apple tag catalogue check\n'
+                            'HTTP 200; song envelope and known title/artist verified.\n'
+                            'This is an API check, not device/UI or airplane-mode verification.\n')
+          PY_CHECK
+
   build_and_test:
     name: Test, Lint & Debug APK
     runs-on: ubuntu-latest

@@ -89,6 +89,7 @@ fun TrackMetadataSheet(
     canUndo: Boolean,
     candidateMatches: List<SongMatchCandidate> = emptyList(),
     isSearchingCandidates: Boolean = false,
+    candidateSearchNotice: String? = null,
     songDescription: SongDescription = SongDescription(),
     existingLyrics: LyricsEntity? = null,
     initialTabIndex: Int = 0,
@@ -421,6 +422,7 @@ fun TrackMetadataSheet(
                         text = when {
                             isSearchingCandidates ->
                                 "Searching Apple Music, then Deezer, for every matching edition..."
+                            candidateSearchNotice != null -> candidateSearchNotice
                             candidateMatches.isNotEmpty() ->
                                 "${candidateMatches.size} candidate songs found — pick the exact match to embed tags, cover art, synced lyrics & rename the file:"
                             else -> "Type the song or artist name above and tap Search to browse all matches."
