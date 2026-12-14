@@ -110,10 +110,10 @@ jobs:
           from pathlib import Path
           from ci.check_catalog import inspect_catalog
           probes = (
-              ("reverse_order", "Digits Young Thug", "25", ()),
-              ("larger_window", "Young Thug Digits", "200", ()),
-              ("gb_storefront", "Young Thug Digits", "25", ("--data-urlencode", "country=GB")),
-              ("album_index", "Slime Season 3", "25", ("--data-urlencode", "attribute=albumTerm")),
+              ("lowercase_explicit", "Young Thug Digits", "25", ("--data-urlencode", "explicit=yes")),
+              ("numeric_explicit", "Young Thug Digits", "25", ("--data-urlencode", "explicit=1")),
+              ("version_two", "Young Thug Digits", "25", ("--data-urlencode", "version=2", "--data-urlencode", "country=us", "--data-urlencode", "explicit=yes")),
+              ("song_attribute", "Digits", "200", ("--data-urlencode", "attribute=songTerm", "--data-urlencode", "explicit=yes")),
           )
           for label, term, limit, extra in probes:
               time.sleep(3.1)
@@ -125,6 +125,26 @@ jobs:
                   capture_output=True, text=True)
               result = inspect_catalog(path.read_bytes() if path.exists() else b"", call.stdout, call.returncode)
               print(f"::notice title=Index comparison ({label})::" + json.dumps(result), flush=True)
+          # Follow the provider's own artist identifier, not a guessed track ID.
+          time.sleep(3.1)
+          call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
+              "--get", "https://itunes.apple.com/search", "--data-urlencode", "term=Young Thug",
+              "--data-urlencode", "entity=musicArtist", "--data-urlencode", "limit=25"], capture_output=True)
+          try:
+              artists = [row for row in json.loads(call.stdout)["results"] if row.get("artistName", "").casefold() == "young thug"]
+              ids = [row["artistId"] for row in artists if type(row.get("artistId")) is int][:1]
+              print("::notice title=Artist index::Exact expected artist count=" + str(len(artists)), flush=True)
+              for artist_id in ids:
+                  time.sleep(3.1)
+                  call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
+                      "--get", "https://itunes.apple.com/lookup", "--data-urlencode", "id=" + str(artist_id),
+                      "--data-urlencode", "entity=song", "--data-urlencode", "limit=200", "--data-urlencode", "explicit=yes"], capture_output=True)
+                  root = json.loads(call.stdout)
+                  songs = [row for row in root["results"] if row.get("wrapperType") == "track"]
+                  result = inspect_catalog(json.dumps({"resultCount":len(songs), "results":songs}))
+                  print("::notice title=Artist lookup comparison::" + json.dumps(result), flush=True)
+          except (ValueError, KeyError, TypeError):
+              print("::notice::Artist lookup diagnostic unavailable")
           PY
 
       - name: Upload live check diagnostics
