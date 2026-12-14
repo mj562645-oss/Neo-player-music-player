@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadRecordEntity::class
     ],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
@@ -49,8 +49,10 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
         }
 
         /**
-         * Only adds a brand-new table, so existing libraries are untouched. Destructive fallback
-         * still covers users who skipped a version.
+         * Only adds a brand-new table, so existing libraries are untouched.
+         *
+         * There is deliberately no destructive fallback on upgrade: a missing migration must fail
+         * loudly (see the builder below) rather than silently drop the user's library.
          */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -98,6 +100,12 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Every migration the app can currently apply, in order. Kept in one place so the runtime
+         * builder and the migration tests can never drift apart.
+         */
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -105,8 +113,13 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
                     NeoPlayerDatabase::class.java,
                     "neo_player.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                    .fallbackToDestructiveMigration(true)
+                    .addMigrations(*ALL_MIGRATIONS)
+                    // Never drop user data on an upgrade. A missing migration path must throw
+                    // (IllegalStateException from Room) so it is caught in CI/dev instead of
+                    // silently wiping every track, playlist, lyric and play history row.
+                    // Downgrades are still allowed to reset, because an older APK cannot read a
+                    // newer schema and the user can simply reinstall the newer build.
+                    .fallbackToDestructiveMigrationOnDowngrade(true)
                     .build()
                     .also { INSTANCE = it }
             }

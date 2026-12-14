@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      export_schemas:
+        description: "Build, export the Room schema JSON to app/schemas and commit it to this branch"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -168,6 +173,76 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+  # Room exports its schema to app/schemas on every compile, but the compiler only runs inside a
+  # real Android toolchain. This job runs it, then commits the generated JSON back so the files
+  # that migration tests and reviewers rely on actually exist in the repository.
+  export_room_schemas:
+    name: Export Room schemas
+    needs: build_and_test
+    if: github.event_name == 'workflow_dispatch' && inputs.export_schemas == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Compile debug (runs KSP and exports app/schemas)
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Show exported schemas
+        run: find app/schemas -type f -name '*.json' -print | sort
+
+      - name: Commit exported schemas
+        run: |
+          set -euo pipefail
+          if [ ! -d app/schemas ]; then
+            echo "::error::app/schemas was not produced by KSP"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas
+          if git diff --cached --quiet; then
+            echo "Schemas already committed for version on disk; nothing to do."
+            exit 0
+          fi
+          git commit -m "chore(db): export Room schema ${GITHUB_SHA::7}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
   # Publishes the APK built above as a GitHub Release asset. A CI artifact needs a GitHub login and
   # arrives as a zip, so it cannot be handed to someone as a link to install from a phone. A release
