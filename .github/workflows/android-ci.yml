@@ -101,23 +101,25 @@ jobs:
             --comparison-body /tmp/apple-catalog-five.json --comparison-http-status "$comparison_code" \
             --comparison-curl-exit "$comparison_rc"
 
-      # Temporary diagnosis of this fixed PUBLIC query only; never user-library data.
-      - name: Diagnose missing public acceptance song
+      # Controlled comparison, diagnostic only: cannot make the acceptance step pass.
+      - name: Diagnose Apple content filtering
         if: failure()
         run: |
-          python3 - <<'PY'
-          import json
+          sleep 3.1
+          rc=0
+          code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
+            --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
+            --data-urlencode 'term=Young Thug Digits' --data-urlencode 'media=music' \
+            --data-urlencode 'entity=song' --data-urlencode 'limit=25' \
+            --data-urlencode 'explicit=Yes' \
+            --output /tmp/apple-explicit.json --write-out '%{http_code}') || rc=$?
+          python3 - "$code" "$rc" <<'PY'
+          import json, sys
           from pathlib import Path
-          for label, filename in (("combined", "apple-catalog.json"), ("artist", "apple-catalog-artist.json"), ("title", "apple-catalog-title.json")):
-              try:
-                  root = json.loads((Path("/tmp") / filename).read_bytes())
-                  rows = root["results"]
-                  selected = [{k: row.get(k) for k in ("trackName", "artistName", "country", "trackExplicitness")}
-                              for row in rows if "digits" in row.get("trackName", "").casefold()][:3]
-                  text = json.dumps(selected, ensure_ascii=True).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                  print(f"::notice title=Public acceptance identity ({label})::{text}")
-              except (OSError, ValueError, KeyError, TypeError):
-                  print("::notice::Public acceptance identity unavailable")
+          from ci.check_catalog import inspect_catalog
+          path = Path("/tmp/apple-explicit.json")
+          result = inspect_catalog(path.read_bytes() if path.exists() else b"", sys.argv[1], int(sys.argv[2]))
+          print("::notice title=Explicit inclusion comparison::" + json.dumps(result))
           PY
 
       - name: Upload live check diagnostics
