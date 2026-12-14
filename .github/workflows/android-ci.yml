@@ -122,6 +122,55 @@ jobs:
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
 
+      - name: Publish test results as annotations and job summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          if not files:
+              print("::warning title=Tests::No JUnit XML results were produced for this run.")
+              raise SystemExit(0)
+
+          total = failures = errors = skipped = 0
+          rows, migration_cases, failed_cases = [], 0, []
+          for path in files:
+              suite = ET.parse(path).getroot()
+              name = suite.attrib.get("name", path)
+              t = int(suite.attrib.get("tests", 0))
+              f = int(suite.attrib.get("failures", 0))
+              e = int(suite.attrib.get("errors", 0))
+              s = int(suite.attrib.get("skipped", 0))
+              total += t; failures += f; errors += e; skipped += s
+              cases = suite.findall("testcase")
+              mig = [c for c in cases if "Migration" in (c.attrib.get("classname") or "")]
+              migration_cases += len(mig)
+              rows.append((name.split(".")[-1], t, f, e, s, len(mig)))
+              for c in cases:
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      failed_cases.append(name.split(".")[-1] + "." + c.attrib.get("name", "?"))
+
+          lines = ["| Suite | Tests | Failures | Errors | Skipped | Migration cases |",
+                   "| --- | --- | --- | --- | --- | --- |"]
+          for r in rows:
+              lines.append("| {} | {} | {} | {} | {} | {} |".format(*r))
+          lines.append("")
+          lines.append("Totals: tests={} failures={} errors={} skipped={}".format(
+              total, failures, errors, skipped))
+          lines.append("NeoPlayerDatabaseMigrationTest cases run: {}".format(migration_cases))
+
+          for line in lines:
+              print("::notice title=Test results::" + line)
+          for case in failed_cases:
+              print("::error title=Failed test::" + case)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a") as fh:
+                  fh.write("### Unit test results\n\n" + "\n".join(lines) + "\n")
+          PY
+
   build_release:
     name: Signed Release APK & AAB
     needs: build_and_test
