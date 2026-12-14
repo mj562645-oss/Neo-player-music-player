@@ -57,7 +57,7 @@ jobs:
     name: Live Apple tag catalogue check
     if: github.event_name == 'workflow_dispatch' && inputs.verify_catalog == true
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -101,25 +101,30 @@ jobs:
             --comparison-body /tmp/apple-catalog-five.json --comparison-http-status "$comparison_code" \
             --comparison-curl-exit "$comparison_rc"
 
-      # Controlled comparison, diagnostic only: cannot make the acceptance step pass.
-      - name: Diagnose Apple content filtering
+      # Controlled comparisons only: never used to override a failed acceptance check.
+      - name: Diagnose Apple search indexing
         if: failure()
         run: |
-          sleep 3.1
-          rc=0
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
-            --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
-            --data-urlencode 'term=Young Thug Digits' --data-urlencode 'media=music' \
-            --data-urlencode 'entity=song' --data-urlencode 'limit=25' \
-            --data-urlencode 'explicit=Yes' \
-            --output /tmp/apple-explicit.json --write-out '%{http_code}') || rc=$?
-          python3 - "$code" "$rc" <<'PY'
-          import json, sys
+          python3 - <<'PY'
+          import json, subprocess, time
           from pathlib import Path
           from ci.check_catalog import inspect_catalog
-          path = Path("/tmp/apple-explicit.json")
-          result = inspect_catalog(path.read_bytes() if path.exists() else b"", sys.argv[1], int(sys.argv[2]))
-          print("::notice title=Explicit inclusion comparison::" + json.dumps(result))
+          probes = (
+              ("reverse_order", "Digits Young Thug", "25", ()),
+              ("larger_window", "Young Thug Digits", "200", ()),
+              ("gb_storefront", "Young Thug Digits", "25", ("--data-urlencode", "country=GB")),
+              ("album_index", "Slime Season 3", "25", ("--data-urlencode", "attribute=albumTerm")),
+          )
+          for label, term, limit, extra in probes:
+              time.sleep(3.1)
+              path = Path("/tmp") / ("apple-diagnostic-" + label + ".json")
+              call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
+                  "--max-filesize", "2000000", "--get", "https://itunes.apple.com/search",
+                  "--data-urlencode", "term=" + term, "--data-urlencode", "media=music", "--data-urlencode", "entity=song",
+                  "--data-urlencode", "limit=" + limit, *extra, "--output", str(path), "--write-out", "%{http_code}"],
+                  capture_output=True, text=True)
+              result = inspect_catalog(path.read_bytes() if path.exists() else b"", call.stdout, call.returncode)
+              print(f"::notice title=Index comparison ({label})::" + json.dumps(result), flush=True)
           PY
 
       - name: Upload live check diagnostics
