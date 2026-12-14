@@ -8,6 +8,16 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: "Optional full pushed commit SHA; fail if the selected ref resolves elsewhere"
+        required: false
+        default: ''
+        type: string
+      verify_minification:
+        description: "Verify R8 with a throwaway key, independently of release signing secrets"
+        required: false
+        default: false
+        type: boolean
       build_release:
         description: "Also build signed release APK & AAB (requires signing secrets)"
         required: false
@@ -33,7 +43,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
+  EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  REQUESTED_SHA: ${{ inputs.expected_sha || '' }}
   JAVA_VERSION: "21"
   GRADLE_VERSION: "9.3.1"
 
@@ -43,47 +58,59 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.verify_catalog == true
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify checkout equals event and requested head
+        id: revision
+        run: python3 ci/verify_checkout.py
+
       - name: Query the live Apple song catalogue
         run: |
           set -euo pipefail
           # Public audit acceptance query; never send local-library/user data from CI.
+          curl_rc=0
           code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
-            --get 'https://itunes.apple.com/search' \
+            --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
             --data-urlencode 'term=Young Thug Digits' \
             --data-urlencode 'media=music' --data-urlencode 'entity=song' \
-            --data-urlencode 'limit=5' --output /tmp/apple-catalog.json --write-out '%{http_code}')
-          if [ "$code" != 200 ]; then
-            echo "::error::Apple Music live catalogue returned HTTP $code; live acceptance is not verified"
-            exit 1
-          fi
-          python3 - <<'PY_CHECK'
-          import json, os
-          with open('/tmp/apple-catalog.json') as response:
-              body = json.load(response)
-          rows = body.get('results')
-          if not isinstance(rows, list) or body.get('resultCount') != len(rows):
-              raise SystemExit('Apple Music live response did not match the expected song envelope')
-          matches = [row for row in rows if isinstance(row, dict)
-                     and 'digits' in str(row.get('trackName', '')).casefold()
-                     and 'young thug' in str(row.get('artistName', '')).casefold()]
-          if not matches:
-              raise SystemExit('No expected Apple Music song found; live acceptance remains unverified')
-          print(f'::notice::Apple Music live catalogue: {len(rows)} result(s); expected song title and artist verified')
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('### Live Apple tag catalogue check\n'
-                            'HTTP 200; song envelope and known title/artist verified.\n'
-                            'This is an API check, not device/UI or airplane-mode verification.\n')
-          PY_CHECK
+            --data-urlencode 'limit=5' --output /tmp/apple-catalog.json --write-out '%{http_code}') || curl_rc=$?
+          python3 ci/check_catalog.py --body /tmp/apple-catalog.json --http-status "$code" --curl-exit "$curl_rc"
+
+      - name: Upload live check diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-catalogue-evidence
+          path: ci-evidence/
+          if-no-files-found: warn
 
   build_and_test:
     name: Test, Lint & Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      tested_sha: ${{ steps.revision.outputs.tested_sha }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout exact source revision
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify checkout equals event and requested head
+        id: revision
+        run: python3 ci/verify_checkout.py
+
+      - name: Test CI verification tools
+        run: python3 -m unittest discover -s ci/tests -v
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -119,49 +146,25 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Pre-fetch the Robolectric Android SDK jar
-        run: |
-          set -euo pipefail
-          # Robolectric downloads its android-all jar from Maven Central the first time a test
-          # runs. A transient network error there fails the whole suite in MavenArtifactFetcher
-          # before a single test executes, so fetch it up front, with a checksum.
-          # Version comes from Robolectric's DefaultSdkProvider (SDK 36 = BAKLAVA,
-          # "16-robolectric-13921718-2" + preinstrumented "i7") and robolectric-bazel's list.
-          version="16-robolectric-13921718-2-i7"
-          sha256="1dbb8f78966631f0483b7e625f279c3b33931de573660645fb2c41d130732a9b"
-          dir="$HOME/.robolectric-deps"
-          mkdir -p "$dir"
-          jar="$dir/android-all-instrumented-${version}.jar"
-          if [ ! -s "$jar" ]; then
-            url="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${version}/android-all-instrumented-${version}.jar"
-            for attempt in 1 2 3 4 5; do
-              if curl -fsSL --retry 3 --retry-delay 5 -o "$jar" "$url"; then break; fi
-              echo "attempt $attempt failed; retrying"
-              sleep 10
-            done
-          fi
-          if [ ! -s "$jar" ]; then
-            echo "::warning::could not pre-fetch the Robolectric SDK jar; tests will download it themselves"
-            exit 0
-          fi
-          echo "${sha256}  ${jar}" | sha256sum -c -
-          ls -lh "$jar"
-          echo "ROBOLECTRIC_DEPS_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Pre-fetch and verify the pinned offline Robolectric SDK
+        run: bash ci/prefetch_robolectric.sh
 
       - name: Run unit & Robolectric tests
-        env:
-          ROBOLECTRIC_DEPS_DIR: ${{ env.ROBOLECTRIC_DEPS_DIR }}
         run: |
+          set -euo pipefail
+          # Never accept restored/stale XML as evidence of this run.
+          rm -rf app/build/test-results/testDebugUnitTest app/build/reports/tests/testDebugUnitTest
           set +e
-          if [ -n "${ROBOLECTRIC_DEPS_DIR:-}" ] && [ -d "$ROBOLECTRIC_DEPS_DIR" ]; then
-            export GRADLE_OPTS="${GRADLE_OPTS:-} -Drobolectric.dependency.dir=$ROBOLECTRIC_DEPS_DIR"
-          fi
-          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          gradle :app:testDebugUnitTest --rerun-tasks --no-build-cache --stacktrace 2>&1 | tee /tmp/gradle-test.log
           rc=${PIPESTATUS[0]}
           if [ $rc -ne 0 ]; then
             grep -E "^e: |FAILED|FAILURE:|Caused by:|What went wrong:" -A 2 /tmp/gradle-test.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
             exit $rc
           fi
+
+      - name: Validate and publish complete test evidence
+        if: always() && steps.revision.outcome == 'success'
+        run: python3 ci/report_tests.py
 
       - name: Run Android Lint
         run: |
@@ -187,7 +190,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: neo-player-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            ci-evidence/checkout.json
+            ci-evidence/test-results.json
           if-no-files-found: error
 
       - name: Upload test and lint reports
@@ -198,56 +204,10 @@ jobs:
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+            ci-evidence/
           if-no-files-found: ignore
 
-      - name: Publish test results as annotations and job summary
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob, os, xml.etree.ElementTree as ET
-
-          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
-          if not files:
-              print("::warning title=Tests::No JUnit XML results were produced for this run.")
-              raise SystemExit(0)
-
-          total = failures = errors = skipped = 0
-          rows, migration_cases, failed_cases = [], 0, []
-          for path in files:
-              suite = ET.parse(path).getroot()
-              name = suite.attrib.get("name", path)
-              t = int(suite.attrib.get("tests", 0))
-              f = int(suite.attrib.get("failures", 0))
-              e = int(suite.attrib.get("errors", 0))
-              s = int(suite.attrib.get("skipped", 0))
-              total += t; failures += f; errors += e; skipped += s
-              cases = suite.findall("testcase")
-              mig = [c for c in cases if "Migration" in (c.attrib.get("classname") or "")]
-              migration_cases += len(mig)
-              rows.append((name.split(".")[-1], t, f, e, s, len(mig)))
-              for c in cases:
-                  if c.find("failure") is not None or c.find("error") is not None:
-                      failed_cases.append(name.split(".")[-1] + "." + c.attrib.get("name", "?"))
-
-          lines = ["| Suite | Tests | Failures | Errors | Skipped | Migration cases |",
-                   "| --- | --- | --- | --- | --- | --- |"]
-          for r in rows:
-              lines.append("| {} | {} | {} | {} | {} | {} |".format(*r))
-          lines.append("")
-          lines.append("Totals: tests={} failures={} errors={} skipped={}".format(
-              total, failures, errors, skipped))
-          lines.append("NeoPlayerDatabaseMigrationTest cases run: {}".format(migration_cases))
-
-          for line in lines:
-              print("::notice title=Test results::" + line)
-          for case in failed_cases:
-              print("::error title=Failed test::" + case)
-
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary_path:
-              with open(summary_path, "a") as fh:
-                  fh.write("### Unit test results\n\n" + "\n".join(lines) + "\n")
-          PY
 
   build_release:
     name: Signed Release APK & AAB
@@ -256,12 +216,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout exact source revision
         uses: actions/checkout@v4
         with:
-          # Full history: the release versionCode is derived from the commit count, and a
-          # shallow clone would always report 1.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
           fetch-depth: 0
+
+      - name: Verify checkout equals event and requested head
+        id: revision
+        run: python3 ci/verify_checkout.py
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -330,7 +294,6 @@ jobs:
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           apksigner=$(command -v apksigner || true)
           if [ -z "$apksigner" ] && [ -n "$sdk_dir" ] && [ -d "$sdk_dir/build-tools" ]; then
-            # -name apksigner also matches apksigner.bat, which cannot run on Linux.
             apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
           fi
           test -n "$apksigner" || { echo "::error::apksigner not found; cannot verify the release signature"; exit 1; }
@@ -353,6 +316,7 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+            ci-evidence/checkout.json
           if-no-files-found: error
 
   # Proves that R8 minification and the keep rules actually work, without needing the private
@@ -361,14 +325,20 @@ jobs:
   verify_release_minification:
     name: Verify release minification (R8)
     needs: build_and_test
-    if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+    if: github.event_name == 'workflow_dispatch' && (inputs.verify_minification == true || inputs.build_release == true)
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout exact source revision
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
           fetch-depth: 0
+
+      - name: Verify checkout equals event and requested head
+        id: revision
+        run: python3 ci/verify_checkout.py
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -429,8 +399,7 @@ jobs:
             || fail "jaudiotagger frame bodies are missing from the R8 mapping"
 
           # The APK must verify against a real signing certificate.
-          # Note: build-tools also ships apksigner.bat, which cannot execute on Linux, so look
-          # for the extensionless file only.
+          # Look for the exact extensionless build-tools executable on Linux.
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           apksigner=$(command -v apksigner || true)
           if [ -z "$apksigner" ] && [ -d "$sdk_dir/build-tools" ]; then
@@ -451,9 +420,19 @@ jobs:
               fail "APK is signed with the Android debug certificate"
             fi
           else
-            echo "::warning::apksigner not found; skipping signature verification of the verification build"
+            fail "apksigner not found; signature verification is required"
           fi
           ls -lh "$apk" "$mapping"
+          echo "::notice title=R8 verification::Mapping present; Moshi adapters and jaudiotagger frame bodies retained; APK signature verification passed"
+
+      - name: Upload minification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-verification-evidence
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            ci-evidence/checkout.json
+          if-no-files-found: error
 
   # Room exports its schema to app/schemas on every compile, but the compiler only runs inside a
   # real Android toolchain. This job runs it, then commits the generated JSON back so the files
@@ -467,10 +446,15 @@ jobs:
       contents: write
 
     steps:
-      - name: Checkout repository
+      - name: Checkout exact source revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: true
+
+      - name: Verify checkout equals event and requested head
+        id: revision
+        run: python3 ci/verify_checkout.py
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -536,6 +520,9 @@ jobs:
     permissions:
       contents: write
 
+    env:
+      TESTED_SHA: ${{ needs.build_and_test.outputs.tested_sha }}
+
     steps:
       - name: Download the debug APK
         uses: actions/download-artifact@v4
@@ -543,12 +530,31 @@ jobs:
           name: neo-player-debug-apk
           path: apk
 
+      - name: Verify downloaded APK source evidence
+        env:
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY_VERIFY'
+          import json, os
+          from pathlib import Path
+          expected = os.environ['TESTED_SHA']
+          if expected != os.environ['EVENT_SHA']:
+              raise SystemExit('Artifact producer does not match the dispatch commit')
+          evidence = list(Path('apk').rglob('test-results.json'))
+          if len(evidence) != 1:
+              raise SystemExit('Missing or ambiguous test evidence for the APK')
+          report = json.loads(evidence[0].read_text())
+          if report.get('commit') != expected or report.get('passed') is not True:
+              raise SystemExit('APK lacks passing test evidence for the exact producer commit')
+          print(f'::notice::Publishing APK tested at {expected}')
+          PY_VERIFY
+
       - name: Name the asset
         id: asset
         run: |
           set -euo pipefail
           built=$(find apk -name '*.apk' | head -n 1)
-          asset="neo-player-${GITHUB_SHA::7}.apk"
+          asset="neo-player-${TESTED_SHA::7}.apk"
           cp "$built" "$asset"
           ls -lh "$asset"
           echo "path=$asset" >> "$GITHUB_OUTPUT"
@@ -561,7 +567,7 @@ jobs:
           ASSET: ${{ steps.asset.outputs.path }}
         run: |
           set -euo pipefail
-          notes="Neo Player debug build (${GITHUB_SHA::7}) from ${GITHUB_REF_NAME}.
+          notes="Neo Player debug build (${TESTED_SHA::7}) from ${GITHUB_REF_NAME}.
 
           Install: download the APK, allow installs from unknown sources, open it.
           This is signed with the standard Android debug key - it installs and runs on a device, but
@@ -571,6 +577,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
           else
-            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "Neo Player $TAG" --notes "$notes"
+            gh release create "$TAG" "$ASSET" --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
           fi
           gh release view "$TAG" --json url -q .url

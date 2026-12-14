@@ -175,3 +175,13 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// CI prefetches the exact SDK used by Robolectric 4.16.1. Gradle's own GRADLE_OPTS are
+// not automatically forwarded to forked Test JVMs: configure those JVMs explicitly.
+val robolectricDependencies = providers.environmentVariable("ROBOLECTRIC_DEPS_DIR")
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  robolectricDependencies.orNull?.takeIf { it.isNotBlank() }?.let { directory ->
+    systemProperty("robolectric.dependency.dir", directory)
+    systemProperty("robolectric.offline", "true")
+  }
+}

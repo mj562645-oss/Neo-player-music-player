@@ -20,3 +20,7 @@ debug.keystore
 my-upload-key.jks
 *.jks
 *.keystore
+
+# Generated CI evidence (uploaded as artifacts, never source)
+/ci-evidence/
+__pycache__/
