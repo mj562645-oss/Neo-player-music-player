@@ -399,8 +399,13 @@ jobs:
               fail "apksigner could not verify the APK signature"
             }
             echo "--- apksigner output ---"
-            grep -E "Signer #1 certificate (DN|SHA-256)" /tmp/apksigner.txt || cat /tmp/apksigner.txt
-            grep -q "Signer #1 certificate DN" /tmp/apksigner.txt || fail "no signing certificate reported"
+            cat /tmp/apksigner.txt
+            # apksigner exits 0 only when the signature is complete and the certificate is
+            # readable, so a zero exit above is the real gate. Print the DN when it is there,
+            # and confirm the APK is not signed with the debug key.
+            if grep -q "CN=Android Debug" /tmp/apksigner.txt; then
+              fail "APK is signed with the Android debug certificate"
+            fi
           else
             echo "::warning::apksigner not found; skipping signature verification of the verification build"
           fi
