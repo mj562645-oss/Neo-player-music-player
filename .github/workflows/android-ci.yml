@@ -57,7 +57,7 @@ jobs:
     name: Live Apple tag catalogue check
     if: github.event_name == 'workflow_dispatch' && inputs.verify_catalog == true
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
@@ -80,16 +80,24 @@ jobs:
           fetch_catalog() {
             curl --silent --show-error --connect-timeout 10 --max-time 25 \
               --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
-              --data-urlencode 'term=Young Thug Digits' \
+              --data-urlencode "term=$3" \
               --data-urlencode 'media=music' --data-urlencode 'entity=song' \
               --data-urlencode "limit=$1" --output "$2" --write-out '%{http_code}'
           }
           comparison_rc=0
-          comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json) || comparison_rc=$?
-          sleep 3.1 # Two fixed public requests, paced like the app; no provider retry loop.
+          comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json 'Young Thug Digits') || comparison_rc=$?
+          sleep 3.1 # Fixed public queries only, paced like the app; not a provider retry loop.
           curl_rc=0
-          code=$(fetch_catalog 25 /tmp/apple-catalog.json) || curl_rc=$?
+          code=$(fetch_catalog 25 /tmp/apple-catalog.json 'Young Thug Digits') || curl_rc=$?
+          sleep 3.1
+          artist_rc=0
+          artist_code=$(fetch_catalog 25 /tmp/apple-catalog-artist.json 'Young Thug') || artist_rc=$?
+          sleep 3.1
+          title_rc=0
+          title_code=$(fetch_catalog 25 /tmp/apple-catalog-title.json 'Digits') || title_rc=$?
           python3 ci/check_catalog.py --body /tmp/apple-catalog.json --http-status "$code" --curl-exit "$curl_rc" \
+            --artist-body /tmp/apple-catalog-artist.json --artist-http-status "$artist_code" --artist-curl-exit "$artist_rc" \
+            --title-body /tmp/apple-catalog-title.json --title-http-status "$title_code" --title-curl-exit "$title_rc" \
             --comparison-body /tmp/apple-catalog-five.json --comparison-http-status "$comparison_code" \
             --comparison-curl-exit "$comparison_rc"
 

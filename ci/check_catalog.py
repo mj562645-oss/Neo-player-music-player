@@ -40,47 +40,72 @@ def inspect_catalog(body, http_status="200", curl_exit=0):
             "message": f"Apple live catalogue: HTTP 200; {len(rows)} result(s); expected song title/artist verified at rank {match_ranks[0]} (API only, not device/UI)"}
 
 
-def compare_catalog(body, baseline_body, http_status="200", curl_exit=0,
-                    baseline_http_status="200", baseline_curl_exit=0):
-    # Acceptance depends ONLY on the app-sized request, never on a weaker baseline.
-    result = inspect_catalog(body, http_status, curl_exit)
-    result["request_limit"] = 25
-    baseline = inspect_catalog(baseline_body, baseline_http_status, baseline_curl_exit)
+APP_QUERIES = ("title_artist", "artist_only", "title_only")
+
+
+def compare_catalog(bodies, http_statuses=None, curl_exits=None):
+    """Validate all three app query envelopes and require the same exact expected pair.
+
+    The old five-row request is retained only as comparison evidence. It can never
+    supply the acceptance match or excuse any failed app-sized request.
+    """
+    http_statuses = http_statuses or {}
+    curl_exits = curl_exits or {}
+    def inspect(label):
+        return inspect_catalog(bodies.get(label, b""), http_statuses.get(label, "200"),
+                               curl_exits.get(label, 0))
+    queries = {label: inspect(label) for label in APP_QUERIES}
+    baseline = inspect("comparison")
     baseline["request_limit"] = 5
-    result["five_result_comparison"] = baseline
-    if result["passed"]:
-        detail = "also contained the expected song" if baseline["passed"] else f"did not pass ({baseline['stage']})"
-        result["message"] += f"; app limit=25; five-result comparison {detail}"
+    matches = [{"query": label, "ranks": query["expected_match_ranks"]}
+               for label, query in queries.items() if query["passed"]]
+    invalid = [(label, query) for label, query in queries.items()
+               if query["stage"] not in ("verified", "expected_song")]
+    result = {"passed": False, "stage": "expected_song", "request_limit": 25,
+              "queries": queries, "five_result_comparison": baseline,
+              "expected_matches": matches,
+              "result_count": sum(query.get("result_count", 0) for query in queries.values())}
+    if invalid:
+        label, query = invalid[0]
+        result.update(stage=query["stage"],
+                      message=f"Apple live app query {label} failed ({query['stage']}); acceptance unverified")
+    elif not matches:
+        result["message"] = "Apple live check: all three app queries returned valid song envelopes but the expected title/artist was absent; acceptance unverified"
+    else:
+        first = matches[0]
+        result.update(passed=True, stage="verified",
+                      message=f"Apple live catalogue: all three app queries returned valid song envelopes; expected song title/artist verified via {first['query']} at rank {first['ranks'][0]} (API only, not device/UI)")
     return result
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--body", required=True)
-    parser.add_argument("--http-status", required=True)
-    parser.add_argument("--curl-exit", type=int, required=True)
-    parser.add_argument("--comparison-body", required=True)
-    parser.add_argument("--comparison-http-status", required=True)
-    parser.add_argument("--comparison-curl-exit", type=int, required=True)
-    args = parser.parse_args()
-    # The HTTP transfer is capped by curl as well; do not parse an unexpectedly large response.
+    for prefix in ("", "artist-", "title-", "comparison-"):
+        parser.add_argument(f"--{prefix}body", required=True)
+        parser.add_argument(f"--{prefix}http-status", required=True)
+        parser.add_argument(f"--{prefix}curl-exit", type=int, required=True)
+    args = vars(parser.parse_args())
+    # Curl caps every transfer too. Keep diagnostics independent of raw catalogue metadata.
     def read_body(filename):
         path = Path(filename)
         return path.read_bytes() if path.exists() and path.stat().st_size <= 2_000_000 else b""
-    result = compare_catalog(read_body(args.body), read_body(args.comparison_body),
-                             args.http_status, args.curl_exit,
-                             args.comparison_http_status, args.comparison_curl_exit)
+    prefixes = {"title_artist": "", "artist_only": "artist_",
+                "title_only": "title_", "comparison": "comparison_"}
+    result = compare_catalog(
+        {label: read_body(args[prefix + "body"]) for label, prefix in prefixes.items()},
+        {label: args[prefix + "http_status"] for label, prefix in prefixes.items()},
+        {label: args[prefix + "curl_exit"] for label, prefix in prefixes.items()})
     checkout = json.loads(Path("ci-evidence/checkout.json").read_text())
     result["commit"] = checkout["commit"]
     Path("ci-evidence/catalog-check.json").write_text(json.dumps(result, indent=2) + "\n")
     level = "notice" if result["passed"] else "error"
     print(f"::{level} title=Live catalogue ({result['stage']})::{result['message']}")
-    baseline = result["five_result_comparison"]
-    print(f"::notice title=Five-result comparison::stage={baseline['stage']}; "
-          f"results={baseline.get('result_count', 'unavailable')}; "
-          f"expected title matches={baseline.get('expected_title_count', 'unavailable')}; "
-          f"expected artist matches={baseline.get('expected_artist_count', 'unavailable')}; "
-          f"expected ranks={baseline.get('expected_match_ranks', [])}")
+    for label, query in list(result["queries"].items()) + [("five_result_comparison", result["five_result_comparison"])]:
+        print(f"::notice title=Query diagnostic ({label})::stage={query['stage']}; "
+              f"results={query.get('result_count', 'unavailable')}; "
+              f"expected title matches={query.get('expected_title_count', 'unavailable')}; "
+              f"expected artist matches={query.get('expected_artist_count', 'unavailable')}; "
+              f"expected ranks={query.get('expected_match_ranks', [])}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write(f"### Live catalogue diagnostic\n\nCommit: `{checkout['commit']}`\n\n{result['message']}\n")

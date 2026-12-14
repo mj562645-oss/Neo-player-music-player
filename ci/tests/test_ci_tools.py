@@ -104,6 +104,16 @@ class JunitEvidenceTests(unittest.TestCase):
 
 
 class CatalogDiagnosticTests(unittest.TestCase):
+    def compare(self, primary, baseline, artist=None, title=None, http_status="200", curl_exit=0,
+                baseline_http_status="200", baseline_curl_exit=0):
+        # Unmatched queries still need valid envelopes. Every CLI response is required.
+        empty = '{"resultCount":0,"results":[]}'
+        return compare_catalog(
+            {"title_artist": primary, "artist_only": artist if artist is not None else empty,
+             "title_only": title if title is not None else empty, "comparison": baseline},
+            {"title_artist": http_status, "comparison": baseline_http_status},
+            {"title_artist": curl_exit, "comparison": baseline_curl_exit})
+
     def test_valid_expected_song_is_api_success_only(self):
         result = inspect_catalog(json.dumps({"resultCount": 1, "results": [
             {"trackName": "Digits", "artistName": "Young Thug"}]}))
@@ -121,19 +131,19 @@ class CatalogDiagnosticTests(unittest.TestCase):
         baseline = json.dumps({"resultCount": 5, "results": rows})
         expanded = json.dumps({"resultCount": 6, "results": rows + [
             {"trackName": "Digits", "artistName": "Young Thug"}]})
-        result = compare_catalog(expanded, baseline)
+        result = self.compare(expanded, baseline)
         self.assertTrue(result["passed"])
-        self.assertEqual([6], result["expected_match_ranks"])
+        self.assertEqual([{"query": "title_artist", "ranks": [6]}], result["expected_matches"])
         self.assertFalse(result["five_result_comparison"]["passed"])
         self.assertEqual(25, result["request_limit"])
 
     def test_comparison_success_cannot_excuse_failed_acceptance_query(self):
         good = json.dumps({"resultCount": 1, "results": [
             {"trackName": "Digits", "artistName": "Young Thug"}]})
-        result = compare_catalog('{"resultCount":0,"results":[]}', good)
+        result = self.compare('{"resultCount":0,"results":[]}', good)
         self.assertFalse(result["passed"])
         self.assertTrue(result["five_result_comparison"]["passed"])
-        self.assertFalse(compare_catalog(good, good, http_status="503")["passed"])
+        self.assertFalse(self.compare(good, good, http_status="503")["passed"])
 
     def test_title_and_artist_must_match_on_the_same_row(self):
         rows = [{"trackName": "Digits", "artistName": "Other"},
@@ -146,15 +156,15 @@ class CatalogDiagnosticTests(unittest.TestCase):
     def test_successful_app_query_does_not_hide_comparison_transport_failure(self):
         body = json.dumps({"resultCount": 1, "results": [
             {"trackName": "Digits", "artistName": "Young Thug"}]})
-        result = compare_catalog(body, b"", baseline_http_status="000", baseline_curl_exit=28)
+        result = self.compare(body, b"", baseline_http_status="000", baseline_curl_exit=28)
         self.assertTrue(result["passed"])
         self.assertEqual("transport", result["five_result_comparison"]["stage"])
-        self.assertIn("did not pass (transport)", result["message"])
+        self.assertEqual("transport", result["five_result_comparison"]["stage"])
 
     def test_app_window_and_comparison_diagnostics_do_not_print_other_song_metadata(self):
         body = json.dumps({"resultCount": 1, "results": [
             {"trackName": "private-marker", "artistName": "private-marker"}]})
-        result = compare_catalog(body, body)
+        result = self.compare(body, body)
         self.assertNotIn("private-marker", json.dumps(result))
 
     def test_ci_acceptance_window_matches_the_app_default(self):
@@ -164,8 +174,33 @@ class CatalogDiagnosticTests(unittest.TestCase):
         limit = int(re.search(r'@Query\("limit"\) limit: Int = (\d+)', apple_api).group(1))
         workflow = Path(".github/workflows/android-ci.yml").read_text()
         self.assertEqual(25, limit)
-        self.assertIn(f"code=$(fetch_catalog {limit} /tmp/apple-catalog.json)", workflow)
-        self.assertIn("comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json)", workflow)
+        self.assertIn(f"code=$(fetch_catalog {limit} /tmp/apple-catalog.json 'Young Thug Digits')", workflow)
+        self.assertIn("comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json 'Young Thug Digits')", workflow)
+
+    def test_artist_and_title_fallbacks_can_verify_same_expected_song(self):
+        empty = '{"resultCount":0,"results":[]}'
+        good = json.dumps({"resultCount": 1, "results": [
+            {"trackName": "Digits", "artistName": "Young Thug"}]})
+        for label in ("artist", "title"):
+            result = self.compare(empty, empty, **{label: good})
+            self.assertTrue(result["passed"])
+            self.assertEqual(label + "_only", result["expected_matches"][0]["query"])
+
+    def test_every_app_query_must_have_valid_envelope_even_if_another_matches(self):
+        good = json.dumps({"resultCount": 1, "results": [
+            {"trackName": "Digits", "artistName": "Young Thug"}]})
+        result = self.compare(good, good, title="<html>blocked</html>")
+        self.assertFalse(result["passed"])
+        self.assertEqual("json", result["stage"])
+        self.assertFalse(compare_catalog({"title_artist": good})["passed"])
+
+    def test_ci_uses_all_three_fixed_queries_with_app_limits_and_pacing(self):
+        workflow = Path(".github/workflows/android-ci.yml").read_text()
+        for path, term in (("apple-catalog.json", "Young Thug Digits"),
+                           ("apple-catalog-artist.json", "Young Thug"),
+                           ("apple-catalog-title.json", "Digits")):
+            self.assertIn(f"fetch_catalog 25 /tmp/{path} '{term}'", workflow)
+        self.assertGreaterEqual(workflow.count("sleep 3.1"), 3)
 
     def test_transport_and_http_errors_are_separate(self):
         self.assertEqual("transport", inspect_catalog(b"", "000", 28)["stage"])
