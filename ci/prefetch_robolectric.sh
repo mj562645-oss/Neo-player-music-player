@@ -12,9 +12,20 @@ sha256=16f1f751643d1d3d5592008846bbdfc1e57cff15e6ec303d26584de3b6ac25ec
 dir=$(mktemp -d "${RUNNER_TEMP:?}/neo-robolectric.XXXXXX")
 jar="$dir/android-all-instrumented-${version}.jar"
 url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/android-all-instrumented-${version}.jar"
-curl --fail --silent --show-error --location --retry 4 --retry-delay 3 \
+curl_rc=0
+http_code=$(curl --fail --silent --show-error --location --retry 4 --retry-delay 3 \
   --retry-all-errors --connect-timeout 15 --max-time 180 --retry-max-time 300 \
-  --output "$jar.part" "$url"
+  --output "$jar.part" --write-out '%{http_code}' "$url") || curl_rc=$?
+if [ "$curl_rc" -ne 0 ]; then
+  echo "::error title=Offline SDK download::curl exit=$curl_rc; HTTP=$http_code"
+  exit 1
+fi
+actual=$(sha256sum "$jar.part" | cut -d ' ' -f 1)
+bytes=$(wc -c < "$jar.part")
+if [ "$actual" != "$sha256" ]; then
+  echo "::error title=Offline SDK checksum::Downloaded bytes=$bytes; expected SHA256=$sha256; actual SHA256=$actual"
+  exit 1
+fi
 printf '%s  %s\n' "$sha256" "$jar.part" | sha256sum --check -
 mv "$jar.part" "$jar"
 echo "ROBOLECTRIC_DEPS_DIR=$dir" >> "${GITHUB_ENV:?}"
