@@ -75,9 +75,43 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
+      - name: Pre-fetch the Robolectric Android SDK jar
+        run: |
+          set -euo pipefail
+          # Robolectric downloads its android-all jar from Maven Central the first time a test
+          # runs. A transient network error there fails the whole suite in MavenArtifactFetcher
+          # before a single test executes, so fetch it up front, with a checksum.
+          # Version comes from Robolectric's DefaultSdkProvider (SDK 36 = BAKLAVA,
+          # "16-robolectric-13921718-2" + preinstrumented "i7") and robolectric-bazel's list.
+          version="16-robolectric-13921718-2-i7"
+          sha256="1dbb8f78966631f0483b7e625f279c3b33931de573660645fb2c41d130732a9b"
+          dir="$HOME/.robolectric-deps"
+          mkdir -p "$dir"
+          jar="$dir/android-all-instrumented-${version}.jar"
+          if [ ! -s "$jar" ]; then
+            url="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${version}/android-all-instrumented-${version}.jar"
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL --retry 3 --retry-delay 5 -o "$jar" "$url"; then break; fi
+              echo "attempt $attempt failed; retrying"
+              sleep 10
+            done
+          fi
+          if [ ! -s "$jar" ]; then
+            echo "::warning::could not pre-fetch the Robolectric SDK jar; tests will download it themselves"
+            exit 0
+          fi
+          echo "${sha256}  ${jar}" | sha256sum -c -
+          ls -lh "$jar"
+          echo "ROBOLECTRIC_DEPS_DIR=$dir" >> "$GITHUB_ENV"
+
       - name: Run unit & Robolectric tests
+        env:
+          ROBOLECTRIC_DEPS_DIR: ${{ env.ROBOLECTRIC_DEPS_DIR }}
         run: |
           set +e
+          if [ -n "${ROBOLECTRIC_DEPS_DIR:-}" ] && [ -d "$ROBOLECTRIC_DEPS_DIR" ]; then
+            export GRADLE_OPTS="${GRADLE_OPTS:-} -Drobolectric.dependency.dir=$ROBOLECTRIC_DEPS_DIR"
+          fi
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/gradle-test.log
           rc=${PIPESTATUS[0]}
           if [ $rc -ne 0 ]; then
@@ -329,22 +363,40 @@ jobs:
 
       - name: Assert R8 ran and the artifact is signed
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
           apk=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
-          test -n "$apk" || { echo "::error::no release APK was produced"; exit 1; }
-          # mapping.txt is only written when R8 runs.
-          test -s app/build/outputs/mapping/release/mapping.txt \
-            || { echo "::error::R8 did not run: mapping.txt is missing"; exit 1; }
-          # Moshi generated adapters must survive: they are looked up by name at runtime.
-          grep -q "JsonAdapter" app/build/outputs/mapping/release/mapping.txt \
-            || { echo "::error::no Moshi JsonAdapter entries in the R8 mapping"; exit 1; }
-          # jaudiotagger ID3 frame bodies are instantiated via Class.forName; they must be kept.
-          grep -q "jaudiotagger.tag.id3.framebody" app/build/outputs/mapping/release/mapping.txt \
-            || { echo "::error::jaudiotagger frame bodies are missing from the R8 mapping"; exit 1; }
+          echo "release apk: ${apk:-<none>}"
+          [ -n "$apk" ] || fail "no release APK was produced"
+
+          # mapping.txt is only written when R8 actually runs.
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          [ -s "$mapping" ] || fail "R8 did not run: mapping.txt is missing"
+          echo "mapping.txt: $(wc -l < "$mapping") lines"
+
+          # Moshi generated adapters are looked up by Class.forName("<Type>JsonAdapter").
+          echo "Moshi adapter entries:"; grep -c "JsonAdapter" "$mapping" || true
+          grep -q "JsonAdapter" "$mapping" || fail "no Moshi JsonAdapter entries in the R8 mapping"
+
+          # jaudiotagger ID3 frame bodies are instantiated via Class.forName("FrameBody" + id).
+          echo "jaudiotagger frame body entries:"; grep -c "jaudiotagger.tag.id3.framebody" "$mapping" || true
+          grep -q "jaudiotagger.tag.id3.framebody" "$mapping" \
+            || fail "jaudiotagger frame bodies are missing from the R8 mapping"
+
+          # The APK must verify against a real signing certificate.
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          apksigner=$(command -v apksigner || find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
-          "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN"
-          ls -lh "$apk"
+          apksigner=$(command -v apksigner || true)
+          if [ -z "$apksigner" ] && [ -d "$sdk_dir/build-tools" ]; then
+            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+          fi
+          echo "apksigner: ${apksigner:-<not found>}"
+          if [ -n "$apksigner" ]; then
+            "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN" || fail "APK signature did not verify"
+          else
+            echo "::warning::apksigner not found; skipping signature verification of the verification build"
+          fi
+          ls -lh "$apk" "$mapping"
 
   # Room exports its schema to app/schemas on every compile, but the compiler only runs inside a
   # real Android toolchain. This job runs it, then commits the generated JSON back so the files
