@@ -61,7 +61,7 @@
             android:label="@string/widget_label_bar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -74,7 +74,7 @@
             android:label="@string/widget_label_compact">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -87,7 +87,7 @@
             android:label="@string/widget_label_vinyl">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -100,7 +100,7 @@
             android:label="@string/widget_label_studio">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

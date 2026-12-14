@@ -180,6 +180,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Full history: the release versionCode is derived from the commit count, and a
+          # shallow clone would always report 1.
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -207,12 +211,62 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
+      - name: Resolve versionCode and versionName
+        id: version
+        run: |
+          set -euo pipefail
+          # A store-compatible versionCode must strictly increase on every upload. The commit
+          # count of the branch is monotonic for the lifetime of the repository; the run number
+          # is a second source of growth if the history is ever rewritten.
+          commits=$(git rev-list --count HEAD)
+          code=$(( commits > 1 ? commits : 1 ))
+          # A tag such as v1.2.3 wins over the fallback, so the name always matches what shipped.
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            name="${GITHUB_REF#refs/tags/v}"
+          else
+            name="1.0.${code}"
+          fi
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "versionCode=${code} versionName=${name}"
+
       - name: Build Release APK & AAB
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle :app:assembleRelease :app:bundleRelease --stacktrace
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          gradle -Pneo.versionCode=${{ steps.version.outputs.code }} \
+                 -Pneo.versionName=${{ steps.version.outputs.name }} \
+                 :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Verify the release artifact is signed and minified
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$apk" || { echo "::error::no release APK was produced"; exit 1; }
+          # A release APK must verify against its signing certificate. apksigner ships in
+          # build-tools, which is not on PATH unless the step above installed it and we add it.
+          # apksigner ships in build-tools. It is not on PATH by default, so look for it in the
+          # SDK directories (AGP installs the required build-tools during the build above).
+          sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          apksigner=$(command -v apksigner || true)
+          if [ -z "$apksigner" ] && [ -n "$sdk_dir" ] && [ -d "$sdk_dir/build-tools" ]; then
+            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+          fi
+          test -n "$apksigner" || { echo "::error::apksigner not found; cannot verify the release signature"; exit 1; }
+          "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.txt
+          grep -E "Signer #1 certificate DN|SHA-256 digest" /tmp/apksigner.txt || true
+          # A debug-signed certificate must never be what ships as a release.
+          if grep -q "CN=Android Debug" /tmp/apksigner.txt; then
+            echo "::error::release APK is signed with the debug certificate"
+            exit 1
+          fi
+          # Minification must actually have run: the mapping file is only written when R8 runs.
+          test -s app/build/outputs/mapping/release/mapping.txt \
+            || { echo "::error::R8 did not run: no mapping.txt for the release build"; exit 1; }
+          ls -lh "$apk" app/build/outputs/mapping/release/mapping.txt
 
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4

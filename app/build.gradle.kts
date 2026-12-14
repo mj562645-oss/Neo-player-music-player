@@ -10,15 +10,18 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.neoplayer.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.neoplayer.kxmzqr"
+    applicationId = "com.neoplayer.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI passes both values from the workflow (-Pneo.versionCode / -Pneo.versionName). The
+    // fallbacks let a local `assembleDebug` run with no extra setup. versionCode must keep
+    // increasing or an update will be refused over an existing install.
+    versionCode = providers.gradleProperty("neo.versionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("neo.versionName").orNull ?: "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -27,13 +30,20 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
+      // No credentials in source: the keystore path, passwords and alias come from the environment,
+      // which is how CI injects repository secrets and how a local release build is configured.
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
+      // CI may export KEY_ALIAS as an empty string when the optional secret is unset, so a blank
+      // value must fall back to the standard alias just like a missing one does.
+      keyAlias = System.getenv("KEY_ALIAS").orEmpty().ifBlank { "upload" }
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
+      // The standard, publicly documented Android debug key. It signs debug builds only and is
+      // never used for a release: an APK signed with it cannot be published or updated as a
+      // production install.
       storeFile = file("${rootDir}/debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
@@ -44,7 +54,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -54,6 +65,10 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      // Debug and release use different signing keys, so they can never update each other. Giving
+      // debug its own applicationId lets both sit side by side on a device instead of forcing an
+      // uninstall, and it keeps a debug build from touching a release install's data.
+      applicationIdSuffix = ".debug"
     }
   }
   compileOptions {
