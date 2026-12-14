@@ -23,6 +23,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.PlaybackException
+import com.neoplayer.app.data.local.UserPreferences
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -63,6 +66,13 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private val audioEffectsManager = AudioEffectsManager()
+    private lateinit var crossfade: CrossfadeEngine
+    private var crossfadeSeconds = 0
+    private var endOfTrackSleep = false
+    private var crossfadePreferences = UserPreferences()
+    private var incomingEffects: AudioEffectsManager? = null
+    // Excludes metadata: artwork/tag refreshes must not interrupt either decoder.
+    private var crossfadeQueueIdentity: List<Pair<String, MediaItem.LocalConfiguration?>> = emptyList()
 
     private var positionPersistJob: Job? = null
     private var liveNotifJob: Job? = null
@@ -105,7 +115,27 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        crossfade = CrossfadeEngine(Media3CrossfadeDeck(player), ::prepareCrossfadeIncoming)
         player.addListener(playerListener)
+        serviceScope.launch {
+            while (isActive) {
+                if (crossfadeSeconds > 0) {
+                    val next = player.nextMediaItemIndex
+                    fun local(index: Int): Boolean {
+                        if (index !in 0 until player.mediaItemCount) return false
+                        return player.getMediaItemAt(index).localConfiguration?.uri?.scheme in
+                            setOf("content", "file", "android.resource")
+                    }
+                    crossfade.tick(
+                        SystemClock.elapsedRealtime(), crossfadeSeconds, endOfTrackSleep,
+                        player.currentMediaItemIndex, next,
+                        player.repeatMode == Player.REPEAT_MODE_ONE, crossfadeQueueIdentity,
+                        local(player.currentMediaItemIndex) && local(next)
+                    )
+                }
+                delay(if (crossfadeSeconds > 0) 50L else 500L)
+            }
+        }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -220,6 +250,49 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun prepareCrossfadeIncoming(index: Int): CrossfadeDeck {
+        val effects = AudioEffectsManager()
+        val preview = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this)
+                .setDataSourceFactory(NeoHybridDataSourceFactory(this)))
+            // The primary alone owns focus and the becoming-noisy receiver.
+            .setAudioAttributes(player.audioAttributes, false)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        try {
+            incomingEffects = effects
+            applyIncomingEffects()
+            preview.addAnalyticsListener(object : AnalyticsListener {
+                override fun onAudioSessionIdChanged(
+                    eventTime: AnalyticsListener.EventTime, audioSessionId: Int
+                ) { effects.attachToAudioSession(audioSessionId) }
+            })
+            preview.volume = 0f
+            preview.playbackParameters = player.playbackParameters
+            preview.setMediaItem(player.getMediaItemAt(index))
+            preview.prepare()
+        } catch (t: Exception) {
+            preview.release()
+            effects.release()
+            incomingEffects = null
+            throw t
+        }
+        return Media3CrossfadeDeck(preview) {
+            preview.release()
+            effects.release()
+            incomingEffects = null
+        }
+    }
+
+    private fun applyIncomingEffects() {
+        val prefs = crossfadePreferences
+        incomingEffects?.updateSettings(
+            eqEnabled = prefs.equalizerEnabled, bandsMb = prefs.bandLevels,
+            bassBoost = prefs.bassBoostLevel, normalizeVolume = prefs.volumeNormalization,
+            loudnessGainMb = prefs.loudnessGainMb
+        )
+    }
+
     private fun observePreferencesAndRestore() {
         serviceScope.launch {
             val prefs = app.preferencesRepository.getSnapshot()
@@ -242,6 +315,10 @@ class PlaybackService : MediaSessionService() {
 
         serviceScope.launch {
             app.preferencesRepository.preferencesFlow.collect { prefs ->
+                if (crossfadeSeconds != prefs.crossfadeSeconds) crossfade.cancel()
+                crossfadeSeconds = prefs.crossfadeSeconds.coerceIn(0, 12)
+                crossfadePreferences = prefs
+                applyIncomingEffects()
                 val prevLivePill = livePillEnabled
                 livePillEnabled = prefs.liveNotificationPill
                 audioEffectsManager.updateSettings(
@@ -358,6 +435,7 @@ class PlaybackService : MediaSessionService() {
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_CYCLE_REPEAT, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_END_OF_TRACK_SLEEP, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -393,12 +471,38 @@ class PlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 COMMAND_TOGGLE_LIKE -> handleToggleLike()
                 COMMAND_CYCLE_REPEAT -> handleCycleRepeat()
+                COMMAND_END_OF_TRACK_SLEEP -> {
+                    endOfTrackSleep = args.getBoolean("enabled")
+                    if (endOfTrackSleep) crossfade.cancel()
+                }
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            val identity = (0 until player.mediaItemCount).map {
+                player.getMediaItemAt(it).let { item -> item.mediaId to item.localConfiguration }
+            }
+            if (identity != crossfadeQueueIdentity) crossfade.cancel()
+            crossfadeQueueIdentity = identity
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) crossfade.cancel()
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) crossfade.cancel()
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            crossfade.cancel()
+        }
+
+        override fun onPlayerError(error: PlaybackException) { crossfade.cancel() }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 startCheckpointLoop()
@@ -415,12 +519,20 @@ class PlaybackService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int
         ) {
+            if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                reason != Player.DISCONTINUITY_REASON_INTERNAL
+            ) crossfade.onDiscontinuity(newPosition.mediaItemIndex, newPosition.positionMs)
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 pushLiveAlbumArtNotification()
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                crossfade.onAutomaticTransition(player.currentMediaItemIndex, SystemClock.elapsedRealtime())
+            } else if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                crossfade.cancel()
+            }
             val trackId = mediaItem?.mediaId?.toLongOrNull()
             serviceScope.launch {
                 currentTrackEntity = if (trackId != null) {
@@ -458,6 +570,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
+            crossfade.cancel()
             serviceScope.launch {
                 app.preferencesRepository.setRepeatMode(fromExoRepeatMode(repeatMode))
                 refreshCustomButtons()
@@ -466,6 +579,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            crossfade.cancel()
             serviceScope.launch {
                 app.preferencesRepository.setShuffleEnabled(shuffleModeEnabled)
                 pushWidgetState()
@@ -770,6 +884,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        crossfade.cancel()
         persistCheckpointNow()
         cancelLiveAlbumArtNotification()
         // Drop the DSP handles with the session, otherwise the effects leak the old curve into the
@@ -812,6 +927,7 @@ class PlaybackService : MediaSessionService() {
         const val NOTIFICATION_ID = 4001
         const val LIVE_PILL_NOTIFICATION_ID = 4002
 
+        const val COMMAND_END_OF_TRACK_SLEEP = "com.neoplayer.app.playback.COMMAND_END_OF_TRACK_SLEEP"
         const val COMMAND_TOGGLE_LIKE = "com.neoplayer.app.playback.COMMAND_TOGGLE_LIKE"
         const val COMMAND_CYCLE_REPEAT = "com.neoplayer.app.playback.COMMAND_CYCLE_REPEAT"
 

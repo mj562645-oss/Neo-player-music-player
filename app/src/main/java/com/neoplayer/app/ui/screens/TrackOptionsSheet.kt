@@ -369,6 +369,11 @@ fun TrackOptionsModal(
 
                     // Crossfade Slider
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Overlaps local songs on automatic transitions. Off for streams and end-of-track sleep.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

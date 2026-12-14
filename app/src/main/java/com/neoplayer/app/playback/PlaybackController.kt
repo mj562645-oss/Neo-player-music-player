@@ -86,6 +86,7 @@ class PlaybackController(
             val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
             mediaController = controller
             controller.addListener(controllerListener)
+            sendEndOfTrackSleepState(controller)
             syncFromController(controller)
             startPositionTicker()
         }, MoreExecutors.directExecutor())
@@ -104,6 +105,7 @@ class PlaybackController(
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
             ) {
                 controller.pause()
+                sendEndOfTrackSleepState(controller, SleepTimerOption.OFF)
                 _state.update { it.copy(sleepTimerOption = SleepTimerOption.OFF, sleepRemainingSeconds = 0) }
             }
             syncFromController(controller)
@@ -334,8 +336,19 @@ class PlaybackController(
         _state.update { it.copy(mediaVolumeRatio = ratio.coerceIn(0f, 1f)) }
     }
 
+    private fun sendEndOfTrackSleepState(
+        controller: MediaController,
+        option: SleepTimerOption = _state.value.sleepTimerOption
+    ) {
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_END_OF_TRACK_SLEEP, Bundle.EMPTY),
+            Bundle().apply { putBoolean("enabled", option == SleepTimerOption.END_OF_TRACK) }
+        )
+    }
+
     fun setSleepTimer(option: SleepTimerOption) {
         sleepTimerJob?.cancel()
+        mediaController?.let { sendEndOfTrackSleepState(it, option) }
         _state.update {
             it.copy(
                 sleepTimerOption = option,
