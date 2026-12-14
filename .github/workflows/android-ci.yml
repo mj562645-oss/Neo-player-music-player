@@ -277,6 +277,75 @@ jobs:
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
+  # Proves that R8 minification and the keep rules actually work, without needing the private
+  # upload keystore: the release build type is assembled with a throwaway key. If a keep rule is
+  # wrong for Moshi, kotlinx.serialization, Room or jaudiotagger, this job is where it surfaces.
+  verify_release_minification:
+    name: Verify release minification (R8)
+    needs: build_and_test
+    if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Create a throwaway signing key for the verification build
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore verify-release.jks \
+            -storepass verifypass \
+            -alias verify \
+            -keypass verifypass \
+            -keyalg RSA -keysize 2048 -validity 30 \
+            -dname "CN=Neo Player Verification,O=Neo Player,C=US"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Assemble minified release
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/verify-release.jks
+          STORE_PASSWORD: verifypass
+          KEY_PASSWORD: verifypass
+          KEY_ALIAS: verify
+        run: gradle -Pneo.versionCode=999999 -Pneo.versionName=0.0.verify :app:assembleRelease --stacktrace
+
+      - name: Assert R8 ran and the artifact is signed
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$apk" || { echo "::error::no release APK was produced"; exit 1; }
+          # mapping.txt is only written when R8 runs.
+          test -s app/build/outputs/mapping/release/mapping.txt \
+            || { echo "::error::R8 did not run: mapping.txt is missing"; exit 1; }
+          # Moshi generated adapters must survive: they are looked up by name at runtime.
+          grep -q "JsonAdapter" app/build/outputs/mapping/release/mapping.txt \
+            || { echo "::error::no Moshi JsonAdapter entries in the R8 mapping"; exit 1; }
+          # jaudiotagger ID3 frame bodies are instantiated via Class.forName; they must be kept.
+          grep -q "jaudiotagger.tag.id3.framebody" app/build/outputs/mapping/release/mapping.txt \
+            || { echo "::error::jaudiotagger frame bodies are missing from the R8 mapping"; exit 1; }
+          sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          apksigner=$(command -v apksigner || find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN"
+          ls -lh "$apk"
+
   # Room exports its schema to app/schemas on every compile, but the compiler only runs inside a
   # real Android toolchain. This job runs it, then commits the generated JSON back so the files
   # that migration tests and reviewers rely on actually exist in the repository.
