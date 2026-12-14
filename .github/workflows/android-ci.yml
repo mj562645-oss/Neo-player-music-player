@@ -281,13 +281,13 @@ jobs:
           apk=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
           test -n "$apk" || { echo "::error::no release APK was produced"; exit 1; }
           # A release APK must verify against its signing certificate. apksigner ships in
-          # build-tools, which is not on PATH unless the step above installed it and we add it.
-          # apksigner ships in build-tools. It is not on PATH by default, so look for it in the
-          # SDK directories (AGP installs the required build-tools during the build above).
+          # build-tools, which is not on PATH by default, so look for it in
+          # the SDK directories (AGP installs the required build-tools during the build above).
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           apksigner=$(command -v apksigner || true)
           if [ -z "$apksigner" ] && [ -n "$sdk_dir" ] && [ -d "$sdk_dir/build-tools" ]; then
-            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+            # -name apksigner also matches apksigner.bat, which cannot run on Linux.
+            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
           fi
           test -n "$apksigner" || { echo "::error::apksigner not found; cannot verify the release signature"; exit 1; }
           "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.txt
@@ -385,14 +385,22 @@ jobs:
             || fail "jaudiotagger frame bodies are missing from the R8 mapping"
 
           # The APK must verify against a real signing certificate.
+          # Note: build-tools also ships apksigner.bat, which cannot execute on Linux, so look
+          # for the extensionless file only.
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           apksigner=$(command -v apksigner || true)
           if [ -z "$apksigner" ] && [ -d "$sdk_dir/build-tools" ]; then
-            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+            apksigner=$(find "$sdk_dir/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
           fi
           echo "apksigner: ${apksigner:-<not found>}"
           if [ -n "$apksigner" ]; then
-            "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN" || fail "APK signature did not verify"
+            "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.txt 2>&1 || {
+              cat /tmp/apksigner.txt
+              fail "apksigner could not verify the APK signature"
+            }
+            echo "--- apksigner output ---"
+            grep -E "Signer #1 certificate (DN|SHA-256)" /tmp/apksigner.txt || cat /tmp/apksigner.txt
+            grep -q "Signer #1 certificate DN" /tmp/apksigner.txt || fail "no signing certificate reported"
           else
             echo "::warning::apksigner not found; skipping signature verification of the verification build"
           fi
