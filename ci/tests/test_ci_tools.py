@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from ci.check_catalog import inspect_catalog
+from ci.check_catalog import compare_catalog, inspect_catalog
 from ci.report_tests import inspect_results
 from ci.verify_checkout import verify
 
@@ -115,6 +115,57 @@ class CatalogDiagnosticTests(unittest.TestCase):
             result = inspect_catalog(json.dumps({"resultCount": len(rows), "results": rows}))
             self.assertFalse(result["passed"])
             self.assertEqual("expected_song", result["stage"])
+
+    def test_song_outside_top_five_passes_app_window_with_rank_evidence(self):
+        rows = [{"trackName": "Unrelated", "artistName": "Other"} for _ in range(5)]
+        baseline = json.dumps({"resultCount": 5, "results": rows})
+        expanded = json.dumps({"resultCount": 6, "results": rows + [
+            {"trackName": "Digits", "artistName": "Young Thug"}]})
+        result = compare_catalog(expanded, baseline)
+        self.assertTrue(result["passed"])
+        self.assertEqual([6], result["expected_match_ranks"])
+        self.assertFalse(result["five_result_comparison"]["passed"])
+        self.assertEqual(25, result["request_limit"])
+
+    def test_comparison_success_cannot_excuse_failed_acceptance_query(self):
+        good = json.dumps({"resultCount": 1, "results": [
+            {"trackName": "Digits", "artistName": "Young Thug"}]})
+        result = compare_catalog('{"resultCount":0,"results":[]}', good)
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["five_result_comparison"]["passed"])
+        self.assertFalse(compare_catalog(good, good, http_status="503")["passed"])
+
+    def test_title_and_artist_must_match_on_the_same_row(self):
+        rows = [{"trackName": "Digits", "artistName": "Other"},
+                {"trackName": "Other", "artistName": "Young Thug"}]
+        result = inspect_catalog(json.dumps({"resultCount": 2, "results": rows}))
+        self.assertFalse(result["passed"])
+        self.assertEqual(1, result["expected_title_count"])
+        self.assertEqual(1, result["expected_artist_count"])
+
+    def test_successful_app_query_does_not_hide_comparison_transport_failure(self):
+        body = json.dumps({"resultCount": 1, "results": [
+            {"trackName": "Digits", "artistName": "Young Thug"}]})
+        result = compare_catalog(body, b"", baseline_http_status="000", baseline_curl_exit=28)
+        self.assertTrue(result["passed"])
+        self.assertEqual("transport", result["five_result_comparison"]["stage"])
+        self.assertIn("did not pass (transport)", result["message"])
+
+    def test_app_window_and_comparison_diagnostics_do_not_print_other_song_metadata(self):
+        body = json.dumps({"resultCount": 1, "results": [
+            {"trackName": "private-marker", "artistName": "private-marker"}]})
+        result = compare_catalog(body, body)
+        self.assertNotIn("private-marker", json.dumps(result))
+
+    def test_ci_acceptance_window_matches_the_app_default(self):
+        import re
+        source = Path("app/src/main/java/com/neoplayer/app/data/media/EnrichmentRepository.kt").read_text()
+        apple_api = source.split("interface ITunesApi {", 1)[1].split("@JsonClass", 1)[0]
+        limit = int(re.search(r'@Query\("limit"\) limit: Int = (\d+)', apple_api).group(1))
+        workflow = Path(".github/workflows/android-ci.yml").read_text()
+        self.assertEqual(25, limit)
+        self.assertIn(f"code=$(fetch_catalog {limit} /tmp/apple-catalog.json)", workflow)
+        self.assertIn("comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json)", workflow)
 
     def test_transport_and_http_errors_are_separate(self):
         self.assertEqual("transport", inspect_catalog(b"", "000", 28)["stage"])

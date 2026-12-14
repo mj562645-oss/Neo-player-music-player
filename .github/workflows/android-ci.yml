@@ -75,13 +75,23 @@ jobs:
         run: |
           set -euo pipefail
           # Public audit acceptance query; never send local-library/user data from CI.
+          # Acceptance uses the app's 25-song window. The old five-song request is
+          # diagnostic only, with the same strict expected-title/artist predicate.
+          fetch_catalog() {
+            curl --silent --show-error --connect-timeout 10 --max-time 25 \
+              --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
+              --data-urlencode 'term=Young Thug Digits' \
+              --data-urlencode 'media=music' --data-urlencode 'entity=song' \
+              --data-urlencode "limit=$1" --output "$2" --write-out '%{http_code}'
+          }
+          comparison_rc=0
+          comparison_code=$(fetch_catalog 5 /tmp/apple-catalog-five.json) || comparison_rc=$?
+          sleep 3.1 # Two fixed public requests, paced like the app; no provider retry loop.
           curl_rc=0
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
-            --max-filesize 2000000 --get 'https://itunes.apple.com/search' \
-            --data-urlencode 'term=Young Thug Digits' \
-            --data-urlencode 'media=music' --data-urlencode 'entity=song' \
-            --data-urlencode 'limit=5' --output /tmp/apple-catalog.json --write-out '%{http_code}') || curl_rc=$?
-          python3 ci/check_catalog.py --body /tmp/apple-catalog.json --http-status "$code" --curl-exit "$curl_rc"
+          code=$(fetch_catalog 25 /tmp/apple-catalog.json) || curl_rc=$?
+          python3 ci/check_catalog.py --body /tmp/apple-catalog.json --http-status "$code" --curl-exit "$curl_rc" \
+            --comparison-body /tmp/apple-catalog-five.json --comparison-http-status "$comparison_code" \
+            --comparison-curl-exit "$comparison_rc"
 
       - name: Upload live check diagnostics
         if: always()
