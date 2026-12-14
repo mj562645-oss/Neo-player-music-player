@@ -390,7 +390,7 @@ fun EqualizerSheet(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                                 )
                                 Text(
-                                    "Lifts quiet tracks instead of the whole device volume",
+                                    "Measures mono/stereo audio live toward −14 LUFS; settles as each song plays. Peak-limited, not whole-file analysis.",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = if (compactWidth) 11.sp else 12.sp
                                     ),
@@ -403,6 +403,13 @@ fun EqualizerSheet(
                             )
                         }
 
+                        if (preferences.volumeNormalization) {
+                            Text(
+                                "Manual gain is bypassed while normalization is on. EQ and bass boost can still change the final loudness.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Gain",

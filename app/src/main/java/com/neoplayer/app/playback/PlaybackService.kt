@@ -66,6 +66,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private val audioEffectsManager = AudioEffectsManager()
+    private val primaryNormalization = NormalizationAudioProcessor()
+    private var incomingNormalization: NormalizationAudioProcessor? = null
     private lateinit var crossfade: CrossfadeEngine
     private var crossfadeSeconds = 0
     private var endOfTrackSleep = false
@@ -99,7 +101,7 @@ class PlaybackService : MediaSessionService() {
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(NeoHybridDataSourceFactory(this))
 
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, NormalizingRenderersFactory(this, primaryNormalization))
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -252,7 +254,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun prepareCrossfadeIncoming(index: Int): CrossfadeDeck {
         val effects = AudioEffectsManager()
-        val preview = ExoPlayer.Builder(this)
+        val normalization = NormalizationAudioProcessor().apply {
+            setEnabled(crossfadePreferences.volumeNormalization)
+        }
+        val preview = ExoPlayer.Builder(this, NormalizingRenderersFactory(this, normalization))
             .setMediaSourceFactory(DefaultMediaSourceFactory(this)
                 .setDataSourceFactory(NeoHybridDataSourceFactory(this)))
             // The primary alone owns focus and the becoming-noisy receiver.
@@ -261,6 +266,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         try {
             incomingEffects = effects
+            incomingNormalization = normalization
             applyIncomingEffects()
             preview.addAnalyticsListener(object : AnalyticsListener {
                 override fun onAudioSessionIdChanged(
@@ -275,27 +281,31 @@ class PlaybackService : MediaSessionService() {
             preview.release()
             effects.release()
             incomingEffects = null
+            incomingNormalization = null
             throw t
         }
         return Media3CrossfadeDeck(preview) {
             preview.release()
             effects.release()
             incomingEffects = null
+            incomingNormalization = null
         }
     }
 
     private fun applyIncomingEffects() {
         val prefs = crossfadePreferences
+        incomingNormalization?.setEnabled(prefs.volumeNormalization)
         incomingEffects?.updateSettings(
             eqEnabled = prefs.equalizerEnabled, bandsMb = prefs.bandLevels,
-            bassBoost = prefs.bassBoostLevel, normalizeVolume = prefs.volumeNormalization,
-            loudnessGainMb = prefs.loudnessGainMb
+            bassBoost = prefs.bassBoostLevel,
+            loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
         )
     }
 
     private fun observePreferencesAndRestore() {
         serviceScope.launch {
             val prefs = app.preferencesRepository.getSnapshot()
+            primaryNormalization.setEnabled(prefs.volumeNormalization)
             livePillEnabled = prefs.liveNotificationPill
             player.shuffleModeEnabled = prefs.shuffleEnabled
             player.repeatMode = toExoRepeatMode(prefs.repeatMode)
@@ -303,8 +313,8 @@ class PlaybackService : MediaSessionService() {
             audioEffectsManager.updateSettings(
                 eqEnabled = prefs.equalizerEnabled,
                 bandsMb = prefs.bandLevels,
-                normalizeVolume = prefs.volumeNormalization,
-                loudnessGainMb = prefs.loudnessGainMb
+                bassBoost = prefs.bassBoostLevel,
+                loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
             )
 
             if (prefs.resumeOnLaunch) {
@@ -318,6 +328,7 @@ class PlaybackService : MediaSessionService() {
                 if (crossfadeSeconds != prefs.crossfadeSeconds) crossfade.cancel()
                 crossfadeSeconds = prefs.crossfadeSeconds.coerceIn(0, 12)
                 crossfadePreferences = prefs
+                primaryNormalization.setEnabled(prefs.volumeNormalization)
                 applyIncomingEffects()
                 val prevLivePill = livePillEnabled
                 livePillEnabled = prefs.liveNotificationPill
@@ -325,8 +336,7 @@ class PlaybackService : MediaSessionService() {
                     eqEnabled = prefs.equalizerEnabled,
                     bandsMb = prefs.bandLevels,
                     bassBoost = prefs.bassBoostLevel,
-                    normalizeVolume = prefs.volumeNormalization,
-                    loudnessGainMb = prefs.loudnessGainMb
+                    loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
                 )
                 if (prevLivePill != livePillEnabled) {
                     if (livePillEnabled) {

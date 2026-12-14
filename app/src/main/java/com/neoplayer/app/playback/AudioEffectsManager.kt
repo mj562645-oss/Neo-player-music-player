@@ -39,7 +39,6 @@ class AudioEffectsManager {
     private var enabled: Boolean = false
     private var bandLevelsMb: List<Int> = EqBands.flat()
     private var bassBoostStrength: Int = 0
-    private var normalizationEnabled: Boolean = false
     private var loudnessGainMb: Int = 0
 
     @Volatile
@@ -96,13 +95,11 @@ class AudioEffectsManager {
         eqEnabled: Boolean,
         bandsMb: List<Int>,
         bassBoost: Int = 0,
-        normalizeVolume: Boolean,
         loudnessGainMb: Int
     ) {
         this.enabled = eqEnabled
         this.bandLevelsMb = EqBands.normalise(bandsMb)
         this.bassBoostStrength = bassBoost.coerceIn(0, 1000)
-        this.normalizationEnabled = normalizeVolume
         this.loudnessGainMb = loudnessGainMb
         applyAll()
     }
@@ -140,11 +137,10 @@ class AudioEffectsManager {
 
         runCatching {
             loudnessEnhancer?.let { le ->
-                // Normalisation borrows the same enhancer: it lifts quiet tracks instead of the
-                // device volume, which is what "volume normalisation" means to a listener.
-                val target = if (normalizationEnabled) maxOf(350, loudnessGainMb) else loudnessGainMb
-                le.setTargetGain(target.coerceIn(0, 1200))
-                le.enabled = normalizationEnabled || loudnessGainMb > 0
+                // Manual boost only. Measured normalization belongs to the decoded PCM path,
+                // where gain can be negative too; LoudnessEnhancer cannot do that job.
+                le.setTargetGain(loudnessGainMb.coerceIn(0, 1200))
+                le.enabled = loudnessGainMb > 0
             }
         }.onFailure { Log.w(TAG, "Could not apply loudness enhancer", it) }
     }

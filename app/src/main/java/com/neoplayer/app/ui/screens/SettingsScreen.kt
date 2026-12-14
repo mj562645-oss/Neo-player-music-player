@@ -437,7 +437,7 @@ fun SettingsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         ToggleRow(
                             title = "Volume Normalization",
-                            subtitle = "Apply gentle dynamic compression to balance track loudness",
+                            subtitle = "Live measured loudness matching (−14 LUFS) for mono/stereo audio; settles as each song plays",
                             checked = preferences.volumeNormalization,
                             onCheckedChange = onSetVolumeNormalization
                         )
