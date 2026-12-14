@@ -121,4 +121,50 @@ class TagCatalogTransportTest {
         assertEquals("Digits", result.deezer.single().title)
         assertEquals(TagCatalogProvider.APPLE, result.failures.single().provider)
     }
+    private val lookupHeader = """{"wrapperType":"artist","artistId":202020,"artistName":"Young Thug"}"""
+    private val lookupSong = """{"wrapperType":"track","kind":"song","trackName":"Digits","artistName":"Young Thug","artistId":202020}"""
+
+    @Test fun `artist lookup encodes provider id and removes valid artist header`() = runBlocking {
+        val result = source(appleBody = """{"resultCount":2,"results":[$lookupHeader,$lookupSong]}""")
+            .appleArtistSongs(202020)
+        assertEquals("Digits", result.single().trackName)
+        val url = requests.single().url
+        assertEquals("/lookup", url.encodedPath); assertEquals("202020", url.queryParameter("id"))
+        assertEquals("song", url.queryParameter("entity")); assertEquals("200", url.queryParameter("limit"))
+        assertEquals("yes", url.queryParameter("explicit"))
+        assertNull(url.queryParameter("term"))
+    }
+
+    @Test fun `artist lookup rejects wrong artist headers counts mixed rows and broken songs`() = runBlocking {
+        val bodies = listOf(
+            """{"resultCount":1,"results":[$lookupHeader,$lookupSong]}""",
+            """{"results":[$lookupSong]}""",
+            """{"results":[$lookupHeader,$lookupHeader,$lookupSong]}""",
+            """{"results":[${lookupHeader.replace("202020", "999")},$lookupSong]}""",
+            """{"results":[$lookupHeader,{"wrapperType":"collection"}]}""",
+            """{"results":[$lookupHeader,${lookupSong.replace("Digits", " ")}]}""",
+            """{"results":[$lookupHeader,${lookupSong.replace("song", "music-video")}]}"""
+        )
+        for (body in bodies) {
+            try { source(appleBody = body).appleArtistSongs(202020); fail("invalid lookup accepted") }
+            catch (_: com.squareup.moshi.JsonDataException) { }
+        }
+    }
+
+    @Test fun `empty lookup is no results and invalid id never makes HTTP request`() = runBlocking {
+        assertTrue(source().appleArtistSongs(202020).isEmpty())
+        val before = requests.size
+        try { source().appleArtistSongs(0); fail("invalid id accepted") } catch (_: IllegalArgumentException) { }
+        assertEquals(before, requests.size)
+    }
+
+    @Test fun `artist lookup HTTP refusal is not retried`() = runBlocking {
+        for (code in listOf(403, 429, 503)) {
+            val before = requests.size
+            try { source(appleCode = code).appleArtistSongs(202020); fail("HTTP failure accepted") }
+            catch (error: retrofit2.HttpException) { assertEquals(code, error.code()) }
+            assertEquals(before + 1, requests.size)
+        }
+    }
+
 }

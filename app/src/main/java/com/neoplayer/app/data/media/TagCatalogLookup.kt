@@ -45,6 +45,7 @@ data class CandidateSearchReport(
 
 interface TagCatalogSource {
     suspend fun apple(query: String): List<ITunesTrackItem>
+    suspend fun appleArtistSongs(artistId: Long): List<ITunesTrackItem>
     suspend fun deezer(query: String): List<DeezerTrackItem>
 }
 
@@ -82,6 +83,25 @@ internal class RetrofitTagCatalogSource(
         response.results
     }
 
+    override suspend fun appleArtistSongs(artistId: Long): List<ITunesTrackItem> = pacer.call {
+        require(artistId > 0)
+        val response = appleApi.lookupArtistSongs(artistId)
+        if (response.resultCount != null && response.resultCount != response.results.size) {
+            throw JsonDataException("Invalid Apple lookup count")
+        }
+        if (response.results.isEmpty()) return@call emptyList()
+        val headers = response.results.filter { it.wrapperType == "artist" }
+        if (headers.size != 1 || headers.single().artistId != artistId || headers.single().artistName.isNullOrBlank()) {
+            throw JsonDataException("Invalid Apple lookup artist")
+        }
+        val songs = response.results.filter { it.wrapperType != "artist" }
+        if (songs.any { it.wrapperType != "track" || it.kind != "song" ||
+                it.trackName.isNullOrBlank() || it.artistName.isNullOrBlank() }) {
+            throw JsonDataException("Invalid Apple lookup song")
+        }
+        songs
+    }
+
     override suspend fun deezer(query: String): List<DeezerTrackItem> {
         val response = deezerApi.searchTracks(query)
         if (response.data.any { it.title.isNullOrBlank() || it.artist?.name.isNullOrBlank() }) {
@@ -97,6 +117,15 @@ internal data class TagCatalogMatches(
     val failures: List<CatalogFailure>
 )
 
+/** No artist-name guessing: require one positive id across every exact-name search hit. */
+internal fun selectAppleArtistId(rows: List<ITunesTrackItem>, expectedArtist: String): Long? {
+    val artist = expectedArtist.trim()
+    if (artist.isBlank() || artist.equals("Unknown Artist", true) || artist.equals("<unknown>", true)) return null
+    val ids = rows.filter { it.artistName?.trim()?.equals(artist, ignoreCase = true) == true }
+        .map { it.artistId }.distinct()
+    return ids.singleOrNull()?.takeIf { it > 0 }
+}
+
 /**
  * Apple first, Deezer second, with separate deadlines so a slow primary cannot starve fallback.
  * Preserve earlier successes on a later query failure. No automatic retries of 403/429 responses.
@@ -106,7 +135,7 @@ internal class TagCatalogLookup(
     private val appleBudgetMs: Long = 10_000,
     private val deezerBudgetMs: Long = 6_000
 ) {
-    suspend fun search(queries: List<String>): TagCatalogMatches {
+    suspend fun search(queries: List<String>, expectedArtist: String? = null): TagCatalogMatches {
         val apple = mutableListOf<ITunesTrackItem>()
         val deezer = mutableListOf<DeezerTrackItem>()
         val failures = mutableListOf<CatalogFailure>()
@@ -126,7 +155,13 @@ internal class TagCatalogLookup(
             }
             if (completed == null) failures += CatalogFailure(provider, CatalogFailureKind.TIMEOUT)
         }
-        runProvider(TagCatalogProvider.APPLE, appleBudgetMs) { apple += source.apple(it) }
+        runProvider(TagCatalogProvider.APPLE, appleBudgetMs) { query ->
+            // Replace the artist-only slot, never add a fourth request or extend the deadline.
+            // Manual searches have no expected artist; ambiguous/missing ids keep text search.
+            val artistId = expectedArtist?.takeIf { query.equals(it.trim(), ignoreCase = true) }
+                ?.let { selectAppleArtistId(apple, it) }
+            apple += if (artistId != null) source.appleArtistSongs(artistId) else source.apple(query)
+        }
         runProvider(TagCatalogProvider.DEEZER, deezerBudgetMs) { deezer += source.deezer(it) }
         return TagCatalogMatches(apple.toList(), deezer.toList(), failures.toList())
     }

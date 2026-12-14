@@ -18,6 +18,10 @@ class TagCatalogLookupTest {
     private class Source : TagCatalogSource {
         val calls = mutableListOf<String>()
         var appleCall: suspend (String) -> List<ITunesTrackItem> = { emptyList() }
+        var artistCall: suspend (Long) -> List<ITunesTrackItem> = { emptyList() }
+        override suspend fun appleArtistSongs(artistId: Long): List<ITunesTrackItem> {
+            calls += "artist:$artistId"; return artistCall(artistId)
+        }
         var deezerCall: suspend (String) -> List<DeezerTrackItem> = { emptyList() }
         override suspend fun apple(query: String): List<ITunesTrackItem> {
             calls += "apple:$query"; return appleCall(query)
@@ -134,4 +138,71 @@ class TagCatalogLookupTest {
         assertEquals(CatalogFailureKind.TIMEOUT, failure.kind)
         assertTrue(failure.message.contains("timed out"))
     }
+    @Test fun `artist id selection is exact positive and unambiguous`() {
+        val row = apple.copy(artistId = 42)
+        assertEquals(42L, selectAppleArtistId(listOf(row, row), " young thug "))
+        for (rows in listOf(emptyList(), listOf(row.copy(artistId = null)), listOf(row.copy(artistId = 0)),
+                listOf(row, row.copy(artistId = 43)), listOf(row, row.copy(artistId = null)),
+                listOf(row.copy(artistName = "Young Thug Tribute")))) {
+            assertNull(selectAppleArtistId(rows, "Young Thug"))
+        }
+        assertNull(selectAppleArtistId(listOf(row.copy(artistName = "Unknown Artist")), "Unknown Artist"))
+    }
+
+    @Test fun `artist lookup replaces artist text slot without adding requests`() = runTest {
+        val source = Source().apply {
+            appleCall = { if (it == "Young Thug Digits") listOf(apple.copy(trackName = "Other", artistId = 42)) else emptyList() }
+            artistCall = { assertEquals(42L, it); listOf(apple) }
+        }
+        val result = TagCatalogLookup(source).search(listOf("Young Thug Digits", "Young Thug", "Digits"), "Young Thug")
+        assertTrue(result.failures.isEmpty()); assertTrue(result.apple.contains(apple))
+        assertEquals(listOf("apple:Young Thug Digits", "artist:42", "apple:Digits",
+            "deezer:Young Thug Digits", "deezer:Young Thug", "deezer:Digits"), source.calls)
+    }
+
+    @Test fun `ambiguous ids retain normal artist search`() = runTest {
+        val source = Source().apply { appleCall = { listOf(apple.copy(artistId = 42), apple.copy(artistId = 43)) } }
+        TagCatalogLookup(source).search(listOf("combined", "Young Thug", "Digits"), "Young Thug")
+        assertTrue(source.calls.contains("apple:Young Thug")); assertFalse(source.calls.any { it.startsWith("artist:") })
+    }
+
+    @Test fun `manual searches do not infer artist context from result names`() = runTest {
+        val source = Source().apply { appleCall = { listOf(apple.copy(artistId = 42)) } }
+        TagCatalogLookup(source).search(listOf("combined", "Young Thug"))
+        assertFalse(source.calls.any { it.startsWith("artist:") })
+    }
+
+    @Test fun `failed artist lookup retains combined results and Deezer without retry`() = runTest {
+        val source = Source().apply {
+            appleCall = { listOf(apple.copy(artistId = 42)) }
+            artistCall = { throw IOException() }; deezerCall = { listOf(deezer) }
+        }
+        val result = TagCatalogLookup(source).search(listOf("combined", "Young Thug", "Digits"), "Young Thug")
+        assertEquals(1, result.apple.size); assertEquals(3, result.deezer.size)
+        assertEquals(CatalogFailureKind.UNREACHABLE, result.failures.single().kind)
+        assertEquals(listOf("apple:combined", "artist:42"), source.calls.take(2))
+        assertFalse(source.calls.contains("apple:Digits")); assertFalse(source.calls.contains("apple:Young Thug"))
+    }
+
+    @Test fun `artist lookup shares original provider deadline`() = runTest {
+        val source = Source().apply {
+            appleCall = { listOf(apple.copy(artistId = 42)) }; artistCall = { awaitCancellation() }
+        }
+        val result = TagCatalogLookup(source).search(listOf("combined", "Young Thug"), "Young Thug")
+        assertEquals(10000L, testScheduler.currentTime)
+        assertEquals(1, result.apple.size); assertEquals(CatalogFailureKind.TIMEOUT, result.failures.single().kind)
+        assertTrue(source.calls.contains("deezer:combined"))
+    }
+
+    @Test fun `external cancellation during lookup propagates before Deezer`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val source = Source().apply {
+            appleCall = { listOf(apple.copy(artistId = 42)) }
+            artistCall = { entered.complete(Unit); awaitCancellation() }
+        }
+        val job = async { TagCatalogLookup(source).search(listOf("combined", "Young Thug"), "Young Thug") }
+        entered.await(); job.cancelAndJoin()
+        assertTrue(job.isCancelled); assertEquals(listOf("apple:combined", "artist:42"), source.calls)
+    }
+
 }

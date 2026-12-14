@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from ci.check_catalog import compare_catalog, inspect_catalog
+from ci.check_catalog import compare_catalog, inspect_catalog, select_artist_id
 from ci.report_tests import inspect_results
 from ci.verify_checkout import verify
 
@@ -201,6 +201,64 @@ class CatalogDiagnosticTests(unittest.TestCase):
                            ("apple-catalog-title.json", "Digits")):
             self.assertIn(f"fetch_catalog 25 /tmp/{path} '{term}'", workflow)
         self.assertGreaterEqual(workflow.count("sleep 3.1"), 3)
+
+    def test_artist_id_selection_matches_exact_unambiguous_app_rule(self):
+        row = {"trackName": "Other", "artistName": "Young Thug", "artistId": 42}
+        body = lambda rows: json.dumps({"resultCount": len(rows), "results": rows})
+        self.assertEqual(42, select_artist_id(body([row, row])))
+        for rows in ([], [{**row, "artistId": None}], [{**row, "artistId": 0}],
+                     [row, {**row, "artistId": 43}], [row, {**row, "artistId": None}],
+                     [{**row, "artistId": True}], [{**row, "artistName": "Young Thug Tribute"}]):
+            self.assertIsNone(select_artist_id(body(rows)))
+        self.assertIsNone(select_artist_id(b"<html>broken</html>"))
+
+    def test_lookup_acceptance_validates_header_then_same_song_pair(self):
+        body = json.dumps({"resultCount": 2, "results": [
+            {"wrapperType": "artist", "artistName": "Young Thug", "artistId": 42},
+            {"wrapperType": "track", "kind": "song", "trackName": "Digits", "artistName": "Young Thug"}]})
+        result = inspect_catalog(body, lookup_artist_id=42)
+        self.assertTrue(result["passed"]); self.assertEqual(1, result["result_count"])
+        self.assertEqual([1], result["expected_match_ranks"])
+        self.assertFalse(inspect_catalog(body.replace('"Young Thug"}', '"Other"}'), lookup_artist_id=42)["passed"])
+
+    def test_lookup_header_and_row_types_cannot_be_filtered_to_hide_malformed_data(self):
+        header = {"wrapperType": "artist", "artistName": "Young Thug", "artistId": 42}
+        song = {"wrapperType": "track", "kind": "song", "trackName": "Digits", "artistName": "Young Thug"}
+        for rows in ([song], [header, header, song], [{**header, "artistId": 43}, song],
+                     [header, song, {"wrapperType": "collection"}], [header, {**song, "kind": "music-video"}]):
+            result = inspect_catalog(json.dumps({"resultCount": len(rows), "results": rows}), lookup_artist_id=42)
+            self.assertFalse(result["passed"]); self.assertEqual("schema", result["stage"])
+        self.assertEqual("expected_song", inspect_catalog('{"resultCount":0,"results":[]}', lookup_artist_id=42)["stage"])
+
+    def test_artist_slot_lookup_is_acceptance_only_with_valid_envelope(self):
+        empty = '{"resultCount":0,"results":[]}'
+        lookup = json.dumps({"resultCount": 2, "results": [
+            {"wrapperType": "artist", "artistName": "Young Thug", "artistId": 42},
+            {"wrapperType": "track", "kind": "song", "trackName": "Digits", "artistName": "Young Thug"}]})
+        seed = json.dumps({"resultCount":1,"results":[{"trackName":"Other","artistName":"Young Thug","artistId":42}]})
+        bodies = {"title_artist": seed, "artist_only": lookup, "title_only": empty, "comparison": empty}
+        result = compare_catalog(bodies, artist_id=42)
+        self.assertTrue(result["passed"])
+        self.assertEqual("artist_lookup", result["queries"]["artist_only"]["request_kind"])
+        self.assertEqual(200, result["queries"]["artist_only"]["request_limit"])
+        self.assertFalse(compare_catalog(bodies, artist_id=43)["passed"])
+        bodies["title_artist"] = empty
+        self.assertEqual("artist_selection", compare_catalog(bodies, artist_id=42)["stage"])
+
+    def test_workflow_lookup_reuses_combined_id_and_app_request_parameters(self):
+        workflow = Path(".github/workflows/android-ci.yml").read_text()
+        source = Path("app/src/main/java/com/neoplayer/app/data/media/EnrichmentRepository.kt").read_text()
+        self.assertIn("select_artist_id(p.read_bytes())", workflow)
+        self.assertIn("https://itunes.apple.com/lookup", workflow)
+        self.assertIn('--data-urlencode "id=$artist_id"', workflow)
+        self.assertIn("--data-urlencode 'limit=200'", workflow)
+        self.assertIn('@Query("limit") limit: Int = 200', source)
+        self.assertIn("--artist-id \"$artist_id\"", workflow)
+        self.assertNotIn("Diagnose Apple", workflow)
+
+    def test_blank_song_fields_are_invalid_not_successful_no_match(self):
+        for row in ({"trackName": " ", "artistName": "Young Thug"}, {"trackName": "Digits", "artistName": " "}):
+            self.assertEqual("schema", inspect_catalog(json.dumps({"resultCount":1,"results":[row]}))["stage"])
 
     def test_transport_and_http_errors_are_separate(self):
         self.assertEqual("transport", inspect_catalog(b"", "000", 28)["stage"])

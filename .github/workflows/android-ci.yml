@@ -91,61 +91,25 @@ jobs:
           code=$(fetch_catalog 25 /tmp/apple-catalog.json 'Young Thug Digits') || curl_rc=$?
           sleep 3.1
           artist_rc=0
-          artist_code=$(fetch_catalog 25 /tmp/apple-catalog-artist.json 'Young Thug') || artist_rc=$?
+          artist_id=$(python3 -c 'from pathlib import Path; from ci.check_catalog import select_artist_id; p=Path("/tmp/apple-catalog.json"); print((select_artist_id(p.read_bytes()) if p.exists() else None) or 0)')
+          if [ "$artist_id" -gt 0 ]; then
+            # Same artist-only slot as the app; id must come unambiguously from combined results.
+            artist_code=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
+              --max-filesize 2000000 --get 'https://itunes.apple.com/lookup' \
+              --data-urlencode "id=$artist_id" --data-urlencode 'entity=song' --data-urlencode 'limit=200' \
+              --data-urlencode 'explicit=yes' \
+              --output /tmp/apple-catalog-artist.json --write-out '%{http_code}') || artist_rc=$?
+          else
+            artist_code=$(fetch_catalog 25 /tmp/apple-catalog-artist.json 'Young Thug') || artist_rc=$?
+          fi
           sleep 3.1
           title_rc=0
           title_code=$(fetch_catalog 25 /tmp/apple-catalog-title.json 'Digits') || title_rc=$?
           python3 ci/check_catalog.py --body /tmp/apple-catalog.json --http-status "$code" --curl-exit "$curl_rc" \
-            --artist-body /tmp/apple-catalog-artist.json --artist-http-status "$artist_code" --artist-curl-exit "$artist_rc" \
+            --artist-id "$artist_id" --artist-body /tmp/apple-catalog-artist.json --artist-http-status "$artist_code" --artist-curl-exit "$artist_rc" \
             --title-body /tmp/apple-catalog-title.json --title-http-status "$title_code" --title-curl-exit "$title_rc" \
             --comparison-body /tmp/apple-catalog-five.json --comparison-http-status "$comparison_code" \
             --comparison-curl-exit "$comparison_rc"
-
-      # Controlled comparisons only: never used to override a failed acceptance check.
-      - name: Diagnose Apple search indexing
-        if: failure()
-        run: |
-          python3 - <<'PY'
-          import json, subprocess, time
-          from pathlib import Path
-          from ci.check_catalog import inspect_catalog
-          probes = (
-              ("lowercase_explicit", "Young Thug Digits", "25", ("--data-urlencode", "explicit=yes")),
-              ("numeric_explicit", "Young Thug Digits", "25", ("--data-urlencode", "explicit=1")),
-              ("version_two", "Young Thug Digits", "25", ("--data-urlencode", "version=2", "--data-urlencode", "country=us", "--data-urlencode", "explicit=yes")),
-              ("song_attribute", "Digits", "200", ("--data-urlencode", "attribute=songTerm", "--data-urlencode", "explicit=yes")),
-          )
-          for label, term, limit, extra in probes:
-              time.sleep(3.1)
-              path = Path("/tmp") / ("apple-diagnostic-" + label + ".json")
-              call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
-                  "--max-filesize", "2000000", "--get", "https://itunes.apple.com/search",
-                  "--data-urlencode", "term=" + term, "--data-urlencode", "media=music", "--data-urlencode", "entity=song",
-                  "--data-urlencode", "limit=" + limit, *extra, "--output", str(path), "--write-out", "%{http_code}"],
-                  capture_output=True, text=True)
-              result = inspect_catalog(path.read_bytes() if path.exists() else b"", call.stdout, call.returncode)
-              print(f"::notice title=Index comparison ({label})::" + json.dumps(result), flush=True)
-          # Follow the provider's own artist identifier, not a guessed track ID.
-          time.sleep(3.1)
-          call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
-              "--get", "https://itunes.apple.com/search", "--data-urlencode", "term=Young Thug",
-              "--data-urlencode", "entity=musicArtist", "--data-urlencode", "limit=25"], capture_output=True)
-          try:
-              artists = [row for row in json.loads(call.stdout)["results"] if row.get("artistName", "").casefold() == "young thug"]
-              ids = [row["artistId"] for row in artists if type(row.get("artistId")) is int][:1]
-              print("::notice title=Artist index::Exact expected artist count=" + str(len(artists)), flush=True)
-              for artist_id in ids:
-                  time.sleep(3.1)
-                  call = subprocess.run(["curl", "--silent", "--show-error", "--connect-timeout", "10", "--max-time", "20",
-                      "--get", "https://itunes.apple.com/lookup", "--data-urlencode", "id=" + str(artist_id),
-                      "--data-urlencode", "entity=song", "--data-urlencode", "limit=200", "--data-urlencode", "explicit=yes"], capture_output=True)
-                  root = json.loads(call.stdout)
-                  songs = [row for row in root["results"] if row.get("wrapperType") == "track"]
-                  result = inspect_catalog(json.dumps({"resultCount":len(songs), "results":songs}))
-                  print("::notice title=Artist lookup comparison::" + json.dumps(result), flush=True)
-          except (ValueError, KeyError, TypeError):
-              print("::notice::Artist lookup diagnostic unavailable")
-          PY
 
       - name: Upload live check diagnostics
         if: always()

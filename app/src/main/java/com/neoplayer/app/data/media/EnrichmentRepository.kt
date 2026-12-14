@@ -134,6 +134,15 @@ interface ITunesApi {
         @Query("entity") entity: String = "song",
         @Query("limit") limit: Int = 25
     ): ITunesSearchResponse
+
+    /** Resolve songs through a provider-returned artist id when text search misses recordings. */
+    @GET("lookup")
+    suspend fun lookupArtistSongs(
+        @Query("id") artistId: Long,
+        @Query("entity") entity: String = "song",
+        @Query("limit") limit: Int = 200,
+        @Query("explicit") explicit: String = "yes"
+    ): ITunesSearchResponse
 }
 
 @JsonClass(generateAdapter = true)
@@ -153,7 +162,9 @@ data class ITunesTrackItem(
     @Json(name = "releaseDate") val releaseDate: String? = null,
     @Json(name = "primaryGenreName") val primaryGenreName: String? = null,
     @Json(name = "trackTimeMillis") val trackTimeMillis: Long? = null,
-    @Json(name = "artworkUrl100") val artworkUrl100: String? = null
+    @Json(name = "artworkUrl100") val artworkUrl100: String? = null,
+    @Json(name = "wrapperType") val wrapperType: String? = null,
+    @Json(name = "kind") val kind: String? = null
 )
 
 interface DeezerApi {
@@ -496,8 +507,9 @@ class EnrichmentRepository(
      * Apple does not carry can still be fixed rather than left alone - and because Deezer is where
      * BPM and artist portraits come from.
      *
-     * Three targeted queries are merged (title+artist, artist-only, title-only) so singles, remixes
-     * and alternate editions still all show up, then everything is scored and ranked by confidence.
+     * Three targeted requests are merged (title+artist, artist slot, title-only) so singles,
+     * remixes and alternate editions show up, then everything is scored and ranked by confidence.
+     * The artist slot uses an unambiguous provider-returned artist id when available, otherwise text.
      * `customQuery` runs a manual search instead.
      */
     suspend fun searchTrackCandidates(
@@ -529,7 +541,7 @@ class EnrichmentRepository(
         val seenKeys = hashSetOf<String>()
         val localSec = (track.durationMs / 1000L).toInt()
 
-        val lookup = tagCatalog.search(queries)
+        val lookup = tagCatalog.search(queries, expectedArtist = if (manual == null) track.artist else null)
         // Merge every Apple query before Deezer so fallback cannot replace a later Apple hit.
         for (it_ in lookup.apple) {
             val title = it_.trackName?.trim().orEmpty()

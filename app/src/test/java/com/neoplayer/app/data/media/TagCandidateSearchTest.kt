@@ -18,6 +18,10 @@ class TagCandidateSearchTest {
     private class Source : TagCatalogSource {
         val calls = mutableListOf<String>()
         var appleCall: suspend (String) -> List<ITunesTrackItem> = { emptyList() }
+        var artistCall: suspend (Long) -> List<ITunesTrackItem> = { emptyList() }
+        override suspend fun appleArtistSongs(artistId: Long): List<ITunesTrackItem> {
+            calls += "artist:$artistId"; return artistCall(artistId)
+        }
         var deezerCall: suspend (String) -> List<DeezerTrackItem> = { emptyList() }
         override suspend fun apple(query: String): List<ITunesTrackItem> {
             calls += "apple:$query"; return appleCall(query)
@@ -98,4 +102,22 @@ class TagCandidateSearchTest {
         val report = repo.searchTrackCandidatesReport(track)
         assertFalse(EnrichmentRepository.isTrustedMatch(report.candidates.single()))
     }
+    @Test fun `automatic search maps artist lookup song through existing trust gate`() = runBlocking {
+        val source = Source().apply {
+            appleCall = { if (it == "Young Thug Digits") listOf(apple.copy(trackName = "Other", artistId = 202020)) else emptyList() }
+            artistCall = { assertEquals(202020L, it); listOf(apple) }
+        }
+        val report = repository(source).searchTrackCandidatesReport(track)
+        val candidate = report.candidates.single { it.title == "Digits" }
+        assertTrue(report.isComplete); assertEquals("Apple Music", candidate.provider)
+        assertTrue(EnrichmentRepository.isTrustedMatch(candidate))
+        assertTrue(source.calls.contains("artist:202020")); assertFalse(source.calls.contains("apple:Young Thug"))
+    }
+
+    @Test fun `manual artist text stays manual instead of triggering automatic lookup`() = runBlocking {
+        val source = Source().apply { appleCall = { listOf(apple.copy(artistId = 202020)) } }
+        repository(source).searchTrackCandidatesReport(track, "Young Thug")
+        assertEquals(listOf("apple:Young Thug", "deezer:Young Thug"), source.calls)
+    }
+
 }
