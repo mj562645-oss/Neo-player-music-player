@@ -49,6 +49,11 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
     override fun onReset() { normalizer = null }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // Media3 polls/drains with AudioProcessor.EMPTY_BUFFER even before the first PCM frame.
+        // BaseAudioProcessor initially owns that same singleton: replaceOutputBuffer(0) followed
+        // by output.put(inputBuffer) would be a forbidden self-copy. Empty input must also leave
+        // any pending output intact rather than clearing its position/limit.
+        if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining()).order(ByteOrder.LITTLE_ENDIAN)
         if (!normalizationEnabled) {
             normalizer = null
