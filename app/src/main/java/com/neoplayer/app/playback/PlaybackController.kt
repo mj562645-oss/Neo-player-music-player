@@ -18,6 +18,7 @@ import com.neoplayer.app.data.local.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -229,7 +230,7 @@ class PlaybackController(
     fun startRadio(kind: String, seed: String) = replacePlayback(emptyList(),0,kind,seed)
 
     private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "") {
-        scope.launch { queueMutationMutex.withLock {
+        scope.launch { try { queueMutationMutex.withLock {
         // Empty play requests are no-ops, including radio ownership.
         if(radioKind == null && initialTracks.isEmpty()) return@launch
         val radioMix = if(radioKind != null) intelligence?.startRadio(radioKind,seed) else null
@@ -293,11 +294,16 @@ class PlaybackController(
                 intelligence?.stopRadio()
                 return@launch
             }
-            controller.setMediaItems(items, selectedIndex, 0L)
-            // Streams are intentionally not durable, but must replace (not resurrect) old local rows.
-            persistTimeline(controller)
-            controller.prepare()
-            controller.play()
+            startPlayback(controller, items, selectedIndex,
+                persist = { ids -> withContext(Dispatchers.IO) { queueDao.replaceQueue(ids) } },
+                onPersistenceError = { error ->
+                    _state.update { it.copy(playbackError = "Playing, but the resume queue could not be saved: ${error.message ?: "storage error"}") }
+                })
+        } } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _state.update { it.copy(isBuffering = false,
+                playbackError = "Unable to start playback: ${error.message ?: error.javaClass.simpleName}") }
         } }
     }
 

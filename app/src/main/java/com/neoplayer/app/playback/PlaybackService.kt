@@ -85,6 +85,7 @@ class PlaybackService : MediaSessionService() {
     private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var radioExtension: Job? = null
     private var activeRadioSessionId: String? = null
+    private val restoreGuard = PlaybackRestoreGuard()
     private val checkpointGate = PlaybackCheckpointGate()
     private val measuredCheckpointGate = MeasuredCheckpointGate()
     private val unavailableEvictions = mutableSetOf<Long>()
@@ -358,6 +359,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun observePreferencesAndRestore() {
+        val restoreRevision = restoreGuard.revision
         serviceScope.launch {
             val prefs = app.preferencesRepository.getSnapshot()
             primaryNormalization.setEnabled(prefs.volumeNormalization)
@@ -373,7 +375,7 @@ class PlaybackService : MediaSessionService() {
             )
 
             if (prefs.resumeOnLaunch) {
-                restoreSavedQueuePaused(prefs.lastQueueIndex, prefs.lastPositionMs)
+                restoreSavedQueuePaused(prefs.lastQueueIndex, prefs.lastPositionMs, restoreRevision)
             }
             refreshCustomButtons()
         }
@@ -404,7 +406,8 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private suspend fun restoreSavedQueuePaused(savedIndex: Int, savedPositionMs: Long) {
+    private suspend fun restoreSavedQueuePaused(savedIndex: Int, savedPositionMs: Long, restoreRevision: Long) {
+        if (!restoreGuard.mayRestore(restoreRevision, player.mediaItemCount > 0, player.playWhenReady)) return
         val tracks = withContext(Dispatchers.IO) {
             app.database.queueDao().getQueueTracksOnce()
         }
@@ -418,6 +421,9 @@ class PlaybackService : MediaSessionService() {
             radio?.let { com.neoplayer.app.data.media.NeoIntelligenceRepository.decodeIds(it.seenIdsJson) }.orEmpty(),available.map { it.id })
         val items = available.map { it.toMediaItem(owner) }
         val safeIndex = retainAvailableQueue(tracks, savedIndex, available.associateBy { it.id }).second.takeIf { it >= 0 } ?: 0
+        // Validation/Room reads can finish after a tap has already started a fresh queue.
+        // No suspensions between this ownership check and the paused installation.
+        if (!restoreGuard.mayRestore(restoreRevision, player.mediaItemCount > 0, player.playWhenReady)) return
         player.setMediaItems(items, safeIndex, savedPositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = false
@@ -554,6 +560,7 @@ class PlaybackService : MediaSessionService() {
 
     private val playerListener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            restoreGuard.onPlayerMutation()
             val identity = (0 until player.mediaItemCount).map {
                 player.getMediaItemAt(it).let { item -> item.mediaId to item.localConfiguration }
             }
@@ -562,6 +569,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            restoreGuard.onPlayerMutation()
             if (!playWhenReady) crossfade.cancel()
         }
 

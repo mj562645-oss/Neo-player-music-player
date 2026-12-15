@@ -30,5 +30,6 @@
   "com.neoplayer.app.ui.viewmodel.PlaylistPreviewCoordinatorTest": 5,
   "com.neoplayer.app.playback.QueueTimelinePolicyTest": 13,
   "com.neoplayer.app.ui.viewmodel.RecoveringFlowTest": 4,
-  "com.neoplayer.app.data.media.ImageCacheCleanerTest": 1
+  "com.neoplayer.app.data.media.ImageCacheCleanerTest": 1,
+  "com.neoplayer.app.playback.PlaybackStartTest": 8
 }
