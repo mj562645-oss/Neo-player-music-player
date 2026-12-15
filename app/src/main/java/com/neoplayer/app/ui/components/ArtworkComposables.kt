@@ -178,7 +178,7 @@ fun TrackListRow(
 ) {
     val neo = LocalNeoTheme.current
     val songHost = LocalSongActions.current
-    val selecting = songHost.selection.active && track.id in songHost.selection.sourceIds
+    val selecting = songHost.selection.active && songHost.selection.contains(track.id)
 
     val rowBg = when {
         isSelected -> neo.activeAccent.copy(alpha = 0.18f)
@@ -201,7 +201,7 @@ fun TrackListRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(rowBg)
-            .songActions(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) {
+            .songActions(track.id, { collectionTracks.map { it.id } }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
             .padding(horizontal = 10.dp, vertical = 9.dp)

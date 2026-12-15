@@ -71,4 +71,14 @@ class NeoPlaylistUiTest {
         compose.onNodeWithTag("neo_playlist_save_preview").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun `draft prompt restores without automatically regenerating or saving`() {
+        var requests=0
+        val restoration=androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        restoration.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->},onPreview={requests++}) } }
+        compose.onNodeWithTag("neo_playlist_prompt").performTextInput("genre:Jazz;")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("neo_playlist_prompt").assertTextContains("genre:Jazz;")
+        compose.runOnIdle { assertEquals(0,requests) }
+    }
+
 }

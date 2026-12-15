@@ -129,11 +129,25 @@ class SongActionsUiTest {
         val selection=SongSelection().begin((1L..100_000).toList(),1).all()
         val saved=with(SongSelectionSaver) {
             with(object: androidx.compose.runtime.saveable.SaverScope { override fun canBeSaved(value: Any)=true }) { save(selection) }
-        }!!
+        }!! as List<*>
         assertEquals(1,saved.size);assertEquals(selection.checkpointKey,saved[0])
         val bundle=android.os.Bundle().apply { putString("selection",saved[0] as String) }
         val parcel=android.os.Parcel.obtain()
         try { parcel.writeBundle(bundle);assertTrue(parcel.dataSize()<1024) } finally { parcel.recycle() }
+    }
+
+    @Test fun `row source IDs materialize only when opening actions not on composition or play`() {
+        var reads=0;var played=0;var opened=emptyList<Long>()
+        val actions=SongActionHost(SongSelection(),{_,ids,_,_->opened=ids},{},{_,_,_,_->},{_,_->},{})
+        compose.setContent { MaterialTheme { CompositionLocalProvider(LocalSongActions provides actions) {
+            androidx.compose.material3.Text("Deferred source",modifier=Modifier.testTag("deferred")
+                .songActions(1,{ reads++;listOf(3,1,2) }) { played++ })
+        } } }
+        compose.runOnIdle { assertEquals(0,reads) }
+        compose.onNodeWithTag("deferred").performClick()
+        compose.runOnIdle { assertEquals(1,played);assertEquals(0,reads) }
+        compose.onNodeWithTag("deferred").performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(1,reads);assertEquals(listOf(3L,1L,2L),opened) }
     }
 
 }

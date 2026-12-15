@@ -153,7 +153,7 @@ fun QueueSheet(
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (songHost.selection.active && row.trackId in songHost.selection.sourceIds) {
+                                if (songHost.selection.active && songHost.selection.contains(row.trackId)) {
                                     androidx.compose.material3.Checkbox(checked = row.trackId in songHost.selection.selectedIds,
                                         onCheckedChange = { songHost.toggle(row.trackId) })
                                 }

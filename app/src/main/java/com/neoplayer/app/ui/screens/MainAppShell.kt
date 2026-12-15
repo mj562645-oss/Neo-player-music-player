@@ -194,7 +194,7 @@ fun MainAppShell(
     // Unconfirmed targets are ephemeral; approved operations are restored by their durable ledger ID.
     var pendingSongFileIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingPlaylistRemoval by remember { mutableStateOf<Pair<Long, List<Long>>?>(null) }
-    val songHost = SongActionHost(songSelection,
+    val songHost = remember(songSelection) { SongActionHost(songSelection,
         open = { id, ids, playlistId, key -> songContext = SongActionContext(id, ids.distinct(), playlistId, key) },
         toggle = { id -> songSelection = songSelection.toggle(id) },
         begin = { id, ids, playlistId, key -> songSelection = songSelection.begin(ids, id, playlistId, key) },
@@ -207,7 +207,7 @@ fun MainAppShell(
             catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch(_: Exception) { snackbarHostState.showSnackbar("Unable to open this collection. Try again.") }
         } }
-    )
+    ) }
     LaunchedEffect(songSelection) {
         val reference = songSelection.restoreReference
         if(reference != null) {

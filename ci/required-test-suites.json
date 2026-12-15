@@ -20,11 +20,11 @@
   "com.neoplayer.app.data.local.PlaylistActionTest": 9,
   "com.neoplayer.app.data.media.SongActionPolicyTest": 14,
   "com.neoplayer.app.data.media.AudioSharingTest": 8,
-  "com.neoplayer.app.ui.components.SongActionsUiTest": 11,
+  "com.neoplayer.app.ui.components.SongActionsUiTest": 12,
   "com.neoplayer.app.playback.ListeningTrackerTest": 12,
   "com.neoplayer.app.data.media.NeoIntelligenceTest": 19,
   "com.neoplayer.app.data.media.NeoIntelligenceRepositoryTest": 13,
-  "com.neoplayer.app.ui.components.NeoPlaylistUiTest": 6,
+  "com.neoplayer.app.ui.components.NeoPlaylistUiTest": 7,
   "com.neoplayer.app.data.media.SongUiSnapshotStoreTest": 6,
   "com.neoplayer.app.playback.PlaybackCheckpointGateTest": 4,
   "com.neoplayer.app.ui.viewmodel.PlaylistPreviewCoordinatorTest": 4

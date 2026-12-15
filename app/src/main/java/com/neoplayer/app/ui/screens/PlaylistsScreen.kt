@@ -400,9 +400,9 @@ fun CreatePlaylistDialog(
                     Text("Clear listening history in Settings to reset learned behaviour and generation history.",style=MaterialTheme.typography.bodySmall)
                 }
                 Text("Or create an empty playlist",style=MaterialTheme.typography.titleSmall)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Playlist Name") }, singleLine = true)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description (optional)") })
-                OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it.take(200) }, label = { Text("Playlist Name") }, singleLine = true)
+                OutlinedTextField(value = description, onValueChange = { description = it.take(2000) }, label = { Text("Description (optional)") })
+                OutlinedTextField(value = mood, onValueChange = { mood = it.take(100) }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
             }
         },
         confirmButton = {

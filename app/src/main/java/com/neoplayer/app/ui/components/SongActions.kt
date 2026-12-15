@@ -41,8 +41,11 @@ val SongSelectionSaver = listSaver<SongSelection, Any>(
     restore = { (it.firstOrNull() as? String)?.takeIf { key -> key.isNotEmpty() }?.let { key -> SongSelection(restoreReference=key) } ?: SongSelection() }
 )
 
+fun Modifier.songActions(id: Long, sourceIds: List<Long>, playlistId: Long? = null, sourceKey: String = "songs", onClick: () -> Unit): Modifier =
+    songActions(id,{ sourceIds },playlistId,sourceKey,onClick)
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Modifier.songActions(id: Long, sourceIds: List<Long>, playlistId: Long? = null, sourceKey: String = "songs", onClick: () -> Unit): Modifier = composed {
+fun Modifier.songActions(id: Long, sourceIds: () -> List<Long>, playlistId: Long? = null, sourceKey: String = "songs", onClick: () -> Unit): Modifier = composed {
     val host = LocalSongActions.current
     val selecting = host.selection.active && host.selection.contains(id)
     val isChosen = selecting && id in host.selection.selectedIds
@@ -52,7 +55,7 @@ fun Modifier.songActions(id: Long, sourceIds: List<Long>, playlistId: Long? = nu
     background(tint).semantics { this.selected = isChosen }.combinedClickable(
         onClick = { if (selecting) host.toggle(id) else onClick() },
         onLongClickLabel = if (selecting) "Toggle song selection" else "Song actions",
-        onLongClick = { if (selecting) host.toggle(id) else host.open(id, sourceIds, playlistId, sourceKey) }
+        onLongClick = { if (selecting) host.toggle(id) else host.open(id, sourceIds(), playlistId, sourceKey) }
     )
 }
 

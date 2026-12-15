@@ -560,7 +560,7 @@ fun LibraryScreen(
                             items(sortedSongs, key = { it.id }) { track ->
                                 LiquidGlassCard(
                                     shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier.songActions(track.id, sortedSongs.map { it.id }, sourceKey = "library:$activeTab") {
+                                    modifier = Modifier.songActions(track.id, { sortedSongs.map { it.id } }, sourceKey = "library:$activeTab") {
                                         onPlayTracks(sortedSongs, sortedSongs.indexOf(track).coerceAtLeast(0))
                                     },
                                     contentPadding = PaddingValues(11.dp)

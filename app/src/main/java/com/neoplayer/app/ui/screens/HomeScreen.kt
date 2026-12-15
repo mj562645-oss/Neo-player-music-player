@@ -696,7 +696,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .songActions(track.id, jumpList.map { it.id }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
+                                        .songActions(track.id, { jumpList.map { it.id } }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     Box {
                                         NeoAlbumArtwork(
@@ -955,7 +955,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .songActions(gem.id, deepCuts.map { it.id }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
+                                        .songActions(gem.id, { deepCuts.map { it.id } }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = gem.artworkUri,
@@ -985,7 +985,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .songActions(track.id, newlyAdded.map { it.id }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
+                                        .songActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = track.artworkUri,
