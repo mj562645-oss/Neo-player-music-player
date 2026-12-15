@@ -59,7 +59,7 @@ class AndroidAudioFileAccess(
             uri.scheme == "file" && privateFile(uri) != null ->
                 if (privateFile(uri)!!.isFile) FilePresence.PRESENT else FilePresence.ABSENT
             DocumentsContract.isDocumentUri(context, uri) -> resolver.query(uri,
-                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use {
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), android.os.Bundle(), null)?.use {
                 if (it.moveToFirst()) FilePresence.PRESENT else FilePresence.ABSENT
             } ?: FilePresence.UNKNOWN
             uri.scheme in setOf("content", "file") -> resolver.openAssetFileDescriptor(uri, "r")?.use {
@@ -84,7 +84,7 @@ class AndroidAudioFileAccess(
             val deleted = when {
                 isMediaUri(value) -> resolver.delete(uri, null, null) > 0
                 DocumentsContract.isDocumentUri(context, uri) -> {
-                    val supported = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
+                    val supported = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), android.os.Bundle(), null)?.use {
                         it.moveToFirst() && (it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_DELETE) != 0
                     } ?: false
                     if (!supported) return AudioDeleteResult.Failed("Document provider does not support deletion")

@@ -146,9 +146,10 @@ class AndroidAudioFileAccessTest {
         val docs=documents()
         val document=Uri.parse("content://neo.documents/document/42")
         assertTrue(android.provider.DocumentsContract.isDocumentUri(context,document))
-        context.contentResolver.query(document,arrayOf("flags"),null,null,null)!!.use {
+        context.contentResolver.query(document,arrayOf("flags"),android.os.Bundle(),null)!!.use {
             assertTrue(it.moveToFirst());assertEquals(android.provider.DocumentsContract.Document.FLAG_SUPPORTS_DELETE,it.getInt(0))
         }
+        assertEquals(FilePresence.PRESENT,access.inspect(document.toString()))
         val result=access.delete(document.toString())
         val diagnostics=org.robolectric.shadows.ShadowLog.getLogsForTag("DocumentsContract").joinToString { it.throwable?.stackTraceToString().orEmpty() }
         assertEquals(diagnostics.take(2000),AudioDeleteResult.Deleted,result)
@@ -156,7 +157,8 @@ class AndroidAudioFileAccessTest {
     }
     @Test fun `SAF missing delete flag never calls delete document`() {
         val docs=documents();docs.flags=0
-        assertTrue(access.delete("content://neo.documents/document/42") is AudioDeleteResult.Failed)
+        val result=access.delete("content://neo.documents/document/42") as AudioDeleteResult.Failed
+        assertTrue(result.reason.contains("does not support"))
         assertEquals(0,docs.deletes)
     }
     @Test fun `SAF provider failure is not a successful deletion`() {

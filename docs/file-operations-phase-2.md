@@ -94,7 +94,12 @@ remain the access boundary. No new scanner, database or playback controller.
   still expected v4; SAF fixture attached its own null context because Kotlin's
   receiver shadowed the test context). Second run 49511663986: 227 executed, only
   the SAF fixture failure remained. Both defects are corrected rather than skipped.
-  The schema gate intentionally stays red until actual generated v5 JSON is committed.
+  The schema gate intentionally stayed red until actual generated v5 JSON was committed.
+  A subsequent SDK-36 SAF test exposed DocumentsProvider rejecting the legacy
+  query overload; file operations now use the Android-O+ Bundle query contract
+  (minSdk 26). The fixture also uses Android's test attachment because resolver
+  shadows do not provide Binder calling-attribution metadata. No failing case was
+  disabled or skipped.
 - Final exact pushed-SHA Android/lint/debug/schema/permissions/catalogue/R8 results
   must be read from the final CI run and are reported in the handoff, not inferred
   from these intermediate runs. No local Android/JDK/device execution claim.
