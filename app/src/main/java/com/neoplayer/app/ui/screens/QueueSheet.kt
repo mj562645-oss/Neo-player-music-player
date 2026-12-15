@@ -2,6 +2,7 @@ package com.neoplayer.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,7 @@ import com.neoplayer.app.ui.theme.LocalScreenMetrics
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.autoInk
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun QueueSheet(
     queue: List<QueueTrackRow>,
@@ -61,6 +62,8 @@ fun QueueSheet(
     onClearQueue: () -> Unit
 ) {
     val neo = LocalNeoTheme.current
+    val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
+    androidx.compose.runtime.LaunchedEffect(queue) { songHost.refreshSource("queue", queue.map { it.trackId }.distinct()) }
     // Full height, not half: a form you cannot reach the bottom of is the same as a form
     // with missing fields.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -142,10 +145,18 @@ fun QueueSheet(
                                     .background(
                                         if (isActive) neo.palette.accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.03f)
                                     )
-                                    .clickable { onPlayIndex(index) }
+                                    .combinedClickable(
+                                        onClick = { if (songHost.selection.active) songHost.toggle(row.trackId) else onPlayIndex(index) },
+                                        onLongClickLabel = "Song actions",
+                                        onLongClick = { onDismiss(); songHost.open(row.trackId, queue.map { it.trackId }.distinct(), null, "queue") }
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (songHost.selection.active && row.trackId in songHost.selection.sourceIds) {
+                                    androidx.compose.material3.Checkbox(checked = row.trackId in songHost.selection.selectedIds,
+                                        onCheckedChange = { songHost.toggle(row.trackId) })
+                                }
                                 NeoAlbumArtwork(
                                     artworkUri = row.artworkUri,
                                     seed = "${row.album}-${row.artist}",

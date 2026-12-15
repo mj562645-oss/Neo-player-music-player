@@ -3,6 +3,7 @@ package com.neoplayer.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.neoplayer.app.ui.components.songActions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -693,7 +694,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
+                                        .songActions(track.id, jumpList.map { it.id }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     Box {
                                         NeoAlbumArtwork(
@@ -952,7 +953,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
+                                        .songActions(gem.id, deepCuts.map { it.id }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = gem.artworkUri,
@@ -982,7 +983,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
+                                        .songActions(track.id, newlyAdded.map { it.id }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = track.artworkUri,
@@ -1098,7 +1099,7 @@ private fun HomeLiveHeroStageCard(
                 shape = shape
             )
             .glassmorphicPhaser(enabled = true, intensity = 1.15f)
-            .clickable(onClick = onCardClick)
+            .songActions(track.id, listOf(track.id), sourceKey = "home:hero", onClick = onCardClick)
     ) {
         // Vivid full-bleed Album Art background (lightly toned for text clarity, NOT heavily blurred!)
         NeoAlbumArtwork(

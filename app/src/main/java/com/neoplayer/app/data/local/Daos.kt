@@ -220,6 +220,32 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCrossRefs(refs: List<PlaylistTrackCrossRef>)
 
+    @Query("SELECT id FROM playlists WHERE id = :playlistId LIMIT 1")
+    suspend fun existingPlaylistId(playlistId: Long): Long?
+
+    @Query("SELECT trackId FROM playlist_track_cross_ref WHERE playlistId = :playlistId ORDER BY position")
+    suspend fun memberIds(playlistId: Long): List<Long>
+
+    @Query("SELECT id FROM tracks WHERE id IN (:ids) AND availability = 'AVAILABLE' AND isExcluded = 0")
+    suspend fun eligibleIds(ids: List<Long>): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNewMembers(refs: List<PlaylistTrackCrossRef>)
+
+    @Transaction
+    suspend fun appendUnique(playlistId: Long, ids: List<Long>): Int {
+        if (existingPlaylistId(playlistId) == null) return 0
+        val existing = memberIds(playlistId).toSet()
+        val eligible = eligibleIds(ids.distinct()).toSet()
+        val additions = ids.distinct().filter { it in eligible && it !in existing }
+        val start = getMaxPosition(playlistId) + 1
+        insertNewMembers(additions.mapIndexed { index, id -> PlaylistTrackCrossRef(playlistId, id, start + index) })
+        return additions.size
+    }
+
+    @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId AND trackId IN (:ids)")
+    suspend fun removeMembers(playlistId: Long, ids: List<Long>): Int
+
     @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 

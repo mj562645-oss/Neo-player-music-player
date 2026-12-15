@@ -1,0 +1,82 @@
+package com.neoplayer.app.ui.components
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.data.media.SongSelection
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[36],application=Application::class)
+class SongActionsUiTest {
+    @get:Rule val compose = createComposeRule()
+    private val song=TrackEntity(id=1,title="Song",artist="Artist",album="Album",contentUri="content://fixture/1")
+    private fun row(host: SongActionHost, play: () -> Unit = {}) {
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalSongActions provides host) {
+                    TrackListRow(song,onClick=play,onToggleFavourite={},onPlayNext={},onAddToPlaylist={},onEditMetadata={},onEnrich={},onDelete={},collectionTracks=listOf(song,song.copy(id=2)))
+                }
+            }
+        }
+    }
+    private fun host(selection: SongSelection = SongSelection(),open: (Long,List<Long>,Long?,String)->Unit = {_,_,_,_->},toggle:(Long)->Unit={}) =
+        SongActionHost(selection,open,toggle,{_,_,_,_->},{_,_->},{})
+
+    @Test fun `row long press opens shared actions with collection and never plays`() {
+        var opened=0L;var ids=emptyList<Long>();var played=false
+        row(host(open={id,source,_,_->opened=id;ids=source}),play={played=true})
+        compose.onNodeWithTag("track_row_1").performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(1L,opened);assertEquals(listOf(1L,2L),ids);assertFalse(played) }
+    }
+    @Test fun `row overflow opens the same action host`() {
+        var opened=false;row(host(open={_,_,_,_->opened=true}))
+        compose.onNodeWithContentDescription("Song actions for Song").performClick()
+        compose.runOnIdle { assertTrue(opened) }
+    }
+    @Test fun `selection row taps toggle selection rather than playing`() {
+        var toggled=0L;var played=false
+        row(host(SongSelection().begin(listOf(1,2),1),toggle={toggled=it}),play={played=true})
+        compose.onNodeWithTag("track_row_1").performClick()
+        compose.runOnIdle { assertEquals(1L,toggled);assertFalse(played) }
+    }
+    @Test fun `toolbar all and none update counts and disable empty actions`() {
+        var selection by mutableStateOf(SongSelection().begin(listOf(1,2,3),1))
+        var queued=false
+        compose.setContent {
+            MaterialTheme { SongSelectionToolbar(selection,{selection=selection.all()},{selection=selection.none()},{},
+                {},{}, {queued=true},{},{},{}) }
+        }
+        compose.onNodeWithTag("song_select_all").performClick()
+        compose.onNodeWithText("3 / 3 selected").assertExists()
+        compose.onNodeWithTag("song_deselect_all").performClick()
+        compose.onNodeWithText("0 / 3 selected").assertExists()
+        compose.onNodeWithText("Add to queue").assertIsNotEnabled()
+        compose.runOnIdle { assertFalse(queued) }
+    }
+    @Test fun `sheet invokes dismiss before an explicit action`() {
+        val events=mutableListOf<String>()
+        compose.setContent { MaterialTheme { SongActionSheet(song,listOf(SongSheetAction("share","Share audio"){events+="share"}),{events+="dismiss"}) } }
+        compose.onNodeWithTag("song_action_share").performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss","share"),events) }
+    }
+    @Test fun `unavailable sheet never exposes stale destructive actions`() {
+        compose.setContent { MaterialTheme { SongActionSheet(null,listOf(SongSheetAction("delete","Delete",true){}),{}) } }
+        compose.onNodeWithText("Song is no longer available").assertExists()
+        compose.onNodeWithTag("song_action_delete").assertDoesNotExist()
+    }
+    @Test fun `file operation cancel does not perform remove or delete`() {
+        var removed=false;var deleted=false;var dismissed=false
+        compose.setContent { MaterialTheme { FileOperationDialog(2,listOf("One","Two"),{removed=true},{deleted=true},null,{dismissed=true}) } }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertTrue(dismissed);assertFalse(removed);assertFalse(deleted) }
+    }
+}

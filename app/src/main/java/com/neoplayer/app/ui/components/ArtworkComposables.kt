@@ -171,10 +171,14 @@ fun TrackListRow(
     onEditMetadata: () -> Unit,
     onEnrich: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    collectionTracks: List<TrackEntity> = listOf(track),
+    sourcePlaylistId: Long? = null,
+    sourceKey: String = "songs"
 ) {
     val neo = LocalNeoTheme.current
-    var menuExpanded by remember { mutableStateOf(false) }
+    val songHost = LocalSongActions.current
+    val selecting = songHost.selection.active && track.id in songHost.selection.sourceIds
 
     val rowBg = when {
         isSelected -> neo.activeAccent.copy(alpha = 0.18f)
@@ -197,15 +201,16 @@ fun TrackListRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(rowBg)
-            .clickable {
+            .songActions(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
             .padding(horizontal = 10.dp, vertical = 9.dp)
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isSelectionMode) {
-            Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
+        if (selecting || isSelectionMode) {
+            Checkbox(checked = if (selecting) track.id in songHost.selection.selectedIds else isSelected,
+                onCheckedChange = { if (selecting) songHost.toggle(track.id) else onToggleSelect() })
         } else if (indexNumber != null) {
             Text(
                 text = indexNumber.toString(),
@@ -284,77 +289,11 @@ fun TrackListRow(
             modifier = Modifier.padding(horizontal = 6.dp)
         )
 
-        Box {
-            IconButton(
-                onClick = { menuExpanded = true },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreHoriz,
-                    contentDescription = "Track Options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text(if (track.isFavourite) "Remove from Liked Songs" else "Like Song") },
-                    leadingIcon = {
-                        Icon(
-                            if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            null,
-                            tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onToggleFavourite()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Play Next") },
-                    leadingIcon = { Icon(Icons.Outlined.QueuePlayNext, null) },
-                    onClick = {
-                        menuExpanded = false
-                        onPlayNext()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Add to Playlist") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null) },
-                    onClick = {
-                        menuExpanded = false
-                        onAddToPlaylist()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Edit Tags & Art") },
-                    leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                    onClick = {
-                        menuExpanded = false
-                        onEditMetadata()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Auto-Enrich Online") },
-                    leadingIcon = { Icon(Icons.Outlined.AutoFixHigh, null) },
-                    onClick = {
-                        menuExpanded = false
-                        onEnrich()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Remove / delete…", color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = neo.palette.accent) },
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    }
-                )
-            }
+        IconButton(
+            onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

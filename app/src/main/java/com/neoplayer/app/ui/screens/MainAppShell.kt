@@ -71,6 +71,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.TagEditRequest
+import com.neoplayer.app.ui.components.*
+import com.neoplayer.app.data.media.SongSelection
+import com.neoplayer.app.data.media.SongActionContext
 import com.neoplayer.app.ui.components.DockTab
 import com.neoplayer.app.ui.components.NeoDrawerContent
 import com.neoplayer.app.ui.components.TopSearchHeader
@@ -185,6 +188,28 @@ fun MainAppShell(
     var pendingWriteTagRequest by remember { mutableStateOf<TagEditRequest?>(null) }
     // Delete confirmation + Android 11 media-consent bookkeeping.
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
+    var songContext by remember { mutableStateOf<SongActionContext?>(null) }
+    var songSelection by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = SongSelectionSaver) { mutableStateOf(SongSelection()) }
+    var pendingSongFileIds by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    var pendingPlaylistRemoval by remember { mutableStateOf<Pair<Long, List<Long>>?>(null) }
+    val songHost = SongActionHost(songSelection,
+        open = { id, ids, playlistId, key -> songContext = SongActionContext(id, ids.distinct(), playlistId, key) },
+        toggle = { id -> songSelection = songSelection.toggle(id) },
+        begin = { id, ids, playlistId, key -> songSelection = songSelection.begin(ids, id, playlistId, key) },
+        refreshSource = { key, ids -> if (songSelection.active && songSelection.sourceKey == key) {
+            songSelection = songSelection.copy(sourceIds = ids.filter { it > 0 }.distinct(), selectedIds = songSelection.selectedIds.intersect(ids.toSet()))
+        } },
+        cancelSelection = { songSelection = SongSelection() }
+    )
+    val libraryReady by libraryViewModel.libraryReady.collectAsStateWithLifecycle()
+    LaunchedEffect(tracks, libraryReady) {
+        if (libraryReady) songSelection = songSelection.reconcile(tracks.map { it.id }.toSet())
+    }
+    fun selectedSongRows(): List<TrackEntity> {
+        val current = tracks.associateBy { it.id }
+        return songSelection.orderedIds().mapNotNull { current[it] }
+    }
+
     var pendingFileOperationId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var pendingFileConsentToken by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showRestoreRemovedConfirmation by remember { mutableStateOf(false) }
@@ -353,6 +378,14 @@ fun MainAppShell(
                         snackbarHostState.showSnackbar(event.text)
                     }
                 }
+                is LibraryUiEvent.ShareAudioReady -> {
+                    try {
+                        context.startActivity(Intent.createChooser(event.intent, "Share ${event.sharedCount} audio file(s)"))
+                        if (event.skippedCount > 0) scope.launch { snackbarHostState.showSnackbar("${event.skippedCount} inaccessible or unsupported file(s) skipped") }
+                    } catch (_: Exception) {
+                        scope.launch { snackbarHostState.showSnackbar("No app could receive these audio files") }
+                    }
+                }
                 is LibraryUiEvent.ExportReady -> {
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", event.file)
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -454,6 +487,15 @@ fun MainAppShell(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteName = navBackStackEntry?.destination?.route.orEmpty()
+    var selectionDestination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(currentRouteName, pagerState.currentPage) {
+        val destination = "$currentRouteName:${pagerState.currentPage}"
+        if (selectionDestination.isNotEmpty() && selectionDestination != destination) songSelection = SongSelection()
+        selectionDestination = destination
+        songContext = null
+    }
+    BackHandler(enabled = songSelection.active) { songSelection = SongSelection() }
+
     val selectedDockTab = when {
         currentRouteName.contains("AlbumsRoute") -> DockTab.ALBUMS
         currentRouteName.contains("SongsRoute") -> DockTab.SONGS
@@ -492,7 +534,8 @@ fun MainAppShell(
     val formIsOpen = showTrackOptionsModal || showQueueSheet || showEqualizerSheet ||
         showRadarDialog || showAudioOutputDialog || showCreatePlaylistDialog ||
         showAboutDialog || showFixOptionsSheet || editingTrack != null ||
-        pendingPlaylistTrackIds != null || shellTrackPendingDelete != null
+        pendingPlaylistTrackIds != null || shellTrackPendingDelete != null || songContext != null ||
+        pendingSongFileIds != null || pendingPlaylistRemoval != null
     val pillIsOnScreen = showFloatingDock && !showNowPlaying && !showLyricsSheet &&
         !imeVisibleNow && !formIsOpen
 
@@ -532,7 +575,7 @@ fun MainAppShell(
 
     NeoPlayerTheme(config = themeConfig) {
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
-        CompositionLocalProvider(LocalBottomBarHeight provides dockSpacePx) {
+        CompositionLocalProvider(LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -582,6 +625,7 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
+                        Column {
                         if (!currentRouteName.contains("SearchRoute")) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
@@ -594,6 +638,19 @@ fun MainAppShell(
                                 },
                                 onOpenRadarAlerts = { showRadarDialog = true }
                             )
+                        }
+                        SongSelectionToolbar(songSelection,
+                            onAll = { songSelection = songSelection.all() },
+                            onNone = { songSelection = songSelection.none() },
+                            onClose = { songSelection = SongSelection() },
+                            onPlaylist = { pendingPlaylistTrackIds = selectedSongRows().map { it.id } },
+                            onNext = { playerViewModel.enqueueBatch(selectedSongRows(), true); songSelection = SongSelection() },
+                            onQueue = { playerViewModel.enqueueBatch(selectedSongRows(), false); songSelection = SongSelection() },
+                            onShare = { libraryViewModel.shareSongs(selectedSongRows().map { it.id }); songSelection = SongSelection() },
+                            onRemove = { pendingSongFileIds = selectedSongRows().map { it.id } },
+                            onDelete = { pendingSongFileIds = selectedSongRows().map { it.id } },
+                            onRemoveFromPlaylist = songSelection.playlistId?.let { pid -> ({ pendingPlaylistRemoval = pid to selectedSongRows().map { it.id } }) }
+                        )
                         }
                     }
                 ) { innerPadding ->
@@ -1134,6 +1191,71 @@ fun MainAppShell(
                     )
                 }
 
+                songContext?.let { request ->
+                    val song = tracks.firstOrNull { it.id == request.trackId }
+                    val actions = if (song == null) emptyList() else buildList {
+                        add(SongSheetAction("play", "Play now") { playerViewModel.playTracks(listOf(song), 0) })
+                        add(SongSheetAction("next", "Play next") { playerViewModel.enqueueNext(song) })
+                        add(SongSheetAction("queue", "Add to queue") { playerViewModel.enqueueEnd(song) })
+                        add(SongSheetAction("playlist", "Add to playlist") { pendingPlaylistTrackIds = listOf(song.id) })
+                        add(SongSheetAction("radio", "Start song radio · local related songs") {
+                            val radio = com.neoplayer.app.data.media.localSongRadio(song.id, tracks)
+                            playerViewModel.playTracks(radio, 0)
+                            scope.launch { snackbarHostState.showSnackbar("Local radio: ${radio.size} song(s), matched by artist, album or genre. No cloud or AI ranking.") }
+                        })
+                        add(SongSheetAction("artist", "Go to artist") {
+                            showNowPlaying = false; navController.navigate(NeoRoute.ArtistDetailRoute(song.artist))
+                        })
+                        add(SongSheetAction("album", "Go to album") {
+                            showNowPlaying = false; navController.navigate(NeoRoute.AlbumDetailRoute(song.album, song.artist))
+                        })
+                        add(SongSheetAction("edit", "Edit tags & artwork") {
+                            editingSheetInitialTab = 1; libraryViewModel.clearSongCandidates(); editingTrack = song
+                        })
+                        add(SongSheetAction("fix", "Auto-fix tags") {
+                            editingSheetInitialTab = 0; libraryViewModel.clearSongCandidates(); editingTrack = song
+                            libraryViewModel.requestEnrichmentDiff(song)
+                        })
+                        add(SongSheetAction("favourite", if (song.isFavourite) "Remove from favourites" else "Add to favourites") {
+                            libraryViewModel.toggleFavourite(song.id, song.isFavourite)
+                        })
+                        add(SongSheetAction("share", "Share audio file") { libraryViewModel.shareSongs(listOf(song.id)) })
+                        add(SongSheetAction("select", "Select songs") {
+                            showNowPlaying = false
+                            songHost.begin(song.id, request.sourceIds, request.playlistId, request.sourceKey)
+                        })
+                        if (request.sourceIds.distinct().size > 1) add(SongSheetAction("select_all", "Select all ${request.sourceIds.distinct().size} songs in this collection") {
+                            showNowPlaying = false
+                            songSelection = songSelection.begin(request.sourceIds, song.id, request.playlistId, request.sourceKey).all()
+                        })
+                        request.playlistId?.let { pid -> add(SongSheetAction("playlist_remove", "Remove from this playlist") {
+                            pendingPlaylistRemoval = pid to listOf(song.id)
+                        }) }
+                        add(SongSheetAction("remove", "Remove from Neo…") { pendingSongFileIds = listOf(song.id) })
+                        add(SongSheetAction("delete", "Delete from device…", destructive = true) { pendingSongFileIds = listOf(song.id) })
+                        add(SongSheetAction("playback", "Current playback settings & sleep timer") { showTrackOptionsModal = true })
+                    }
+                    SongActionSheet(song, actions, onDismiss = { songContext = null })
+                }
+                pendingSongFileIds?.let { ids ->
+                    FileOperationDialog(ids.size, ids.mapNotNull { id -> tracks.firstOrNull { it.id == id }?.title },
+                        onRemove = { libraryViewModel.deleteTracks(ids, false); pendingSongFileIds = null; songSelection = SongSelection() },
+                        onDelete = { libraryViewModel.deleteTracks(ids, true); pendingSongFileIds = null; songSelection = SongSelection() },
+                        onTrash = if (ids.any { id -> tracks.any { it.id == id && it.contentUri.startsWith("content://media/") } }) ({
+                            libraryViewModel.trashTracks(ids); pendingSongFileIds = null; songSelection = SongSelection()
+                        }) else null,
+                        onDismiss = { pendingSongFileIds = null })
+                }
+                pendingPlaylistRemoval?.let { (pid, ids) ->
+                    AlertDialog(onDismissRequest = { pendingPlaylistRemoval = null },
+                        title = { Text("Remove ${ids.size} song(s) from this playlist?") },
+                        text = { Text("Only playlist membership changes. Audio files and the Neo library are untouched.") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingPlaylistRemoval = null; libraryViewModel.removeTracksFromPlaylist(pid, ids); songSelection = SongSelection()
+                        }) { Text("Remove from playlist") } },
+                        dismissButton = { TextButton(onClick = { pendingPlaylistRemoval = null }) { Text("Cancel") } })
+                }
+
                 shellTrackPendingDelete?.let { pending ->
                     com.neoplayer.app.ui.components.FileOperationDialog(
                         count = 1, titles = listOf(pending.title),
@@ -1186,7 +1308,11 @@ fun MainAppShell(
                         onOpenLyrics = { showLyricsSheet = true },
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
-                        onOpenTrackOptions = { showTrackOptionsModal = true },
+                        onOpenTrackOptions = {
+                            val active = currentTrack
+                            if (active != null && active.id > 0) songContext = SongActionContext(active.id, tracks.map { it.id }, sourceKey = "now_playing")
+                            else showTrackOptionsModal = true
+                        },
                         onAutoFix = {
                             val fixTarget = currentTrack ?: return@NowPlayingScreen
                             libraryViewModel.autoFixTrack(
@@ -1233,7 +1359,11 @@ fun MainAppShell(
                         onToggleLike = playerViewModel::toggleCurrentFavourite,
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
-                        onOpenTrackOptions = { showTrackOptionsModal = true },
+                        onOpenTrackOptions = {
+                            val active = currentTrack
+                            if (active != null && active.id > 0) songContext = SongActionContext(active.id, tracks.map { it.id }, sourceKey = "now_playing")
+                            else showTrackOptionsModal = true
+                        },
                         onAutoFetchLrcLib = playerViewModel::fetchLyricsForCurrentTrack,
                         onSearchLrcLib = playerViewModel::searchLrcLib,
                         onApplyCandidate = playerViewModel::applyLrcCandidate,
@@ -1498,7 +1628,7 @@ fun MainAppShell(
                         playlists = playlists,
                         onDismiss = { pendingPlaylistTrackIds = null },
                         onSelectPlaylist = { pl -> libraryViewModel.addTracksToPlaylist(pl.id, plIds) },
-                        onCreateNew = { showCreatePlaylistDialog = true }
+                        onCreateNew = { pendingPlaylistTrackIds = plIds; showCreatePlaylistDialog = true }
                     )
                 }
 

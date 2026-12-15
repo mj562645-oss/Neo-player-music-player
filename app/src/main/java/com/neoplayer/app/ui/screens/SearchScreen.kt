@@ -140,6 +140,8 @@ fun SearchScreen(
                 it.genre.contains(debouncedQuery, true)
         }
     }
+    val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
+    LaunchedEffect(matchedTracks) { songHost.refreshSource("search", matchedTracks.take(80).map { it.id }) }
     val matchedAlbums = remember(debouncedQuery, albums) {
         if (debouncedQuery.isBlank()) emptyList()
         else albums.filter { it.title.contains(debouncedQuery, true) || it.artist.contains(debouncedQuery, true) }
@@ -507,6 +509,8 @@ fun SearchScreen(
                                         TrackListRow(
                                             track = track,
                                             indexNumber = idx + 1,
+                                            collectionTracks = matchedTracks.take(80),
+                                            sourceKey = "search",
                                             isActive = track.id == currentTrackId,
                                             onClick = {
                                                 onRecordSearch(debouncedQuery)

@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -80,6 +81,7 @@ enum class SortField(val label: String) {
 
 sealed interface LibraryUiEvent {
     data class Message(val text: String) : LibraryUiEvent
+    data class ShareAudioReady(val intent: android.content.Intent, val sharedCount: Int, val skippedCount: Int) : LibraryUiEvent
     data class ExportReady(val file: File) : LibraryUiEvent
     data class WritePermissionNeeded(val intentSender: IntentSender, val pendingRequest: TagEditRequest) : LibraryUiEvent
     data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
@@ -117,7 +119,9 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager = container.downloadManager
     private val onlineMusic = container.onlineMusicRepository
 
+    val libraryReady = MutableStateFlow(false)
     val allTracks: StateFlow<List<TrackEntity>> = trackDao.observeAllTracks()
+        .onEach { libraryReady.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allAlbums: StateFlow<List<AlbumEntity>> = albumDao.observeAllAlbums()
@@ -470,13 +474,7 @@ class LibraryViewModel(
             val id = playlistDao.insertPlaylist(
                 PlaylistEntity(name = name.trim(), description = description.trim(), moodCategory = mood)
             )
-            if (initialTrackIds.isNotEmpty()) {
-                playlistDao.insertCrossRefs(
-                    initialTrackIds.mapIndexed { idx, tid ->
-                        PlaylistTrackCrossRef(playlistId = id, trackId = tid, position = idx)
-                    }
-                )
-            }
+            playlistDao.appendUnique(id, initialTrackIds)
             _events.emit(LibraryUiEvent.Message("Playlist \"$name\" created"))
         }
     }
@@ -528,13 +526,24 @@ class LibraryViewModel(
 
     fun addTracksToPlaylist(playlistId: Long, trackIds: List<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val startPos = playlistDao.getMaxPosition(playlistId) + 1
-            playlistDao.insertCrossRefs(
-                trackIds.mapIndexed { idx, tid ->
-                    PlaylistTrackCrossRef(playlistId = playlistId, trackId = tid, position = startPos + idx)
-                }
-            )
-            _events.emit(LibraryUiEvent.Message("Added ${trackIds.size} track(s) to playlist"))
+            val added = playlistDao.appendUnique(playlistId, trackIds)
+            _events.emit(LibraryUiEvent.Message("Added $added new song(s); existing members kept in order"))
+        }
+    }
+
+    fun removeTracksFromPlaylist(playlistId: Long, ids: List<Long>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = playlistDao.removeMembers(playlistId, ids.distinct())
+            _events.emit(LibraryUiEvent.Message("Removed $count song(s) from this playlist. Files untouched."))
+        }
+    }
+
+    fun shareSongs(ids: List<Long>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = trackDao.getTrackByIds(ids.distinct()).associateBy { it.id }
+            val result = com.neoplayer.app.data.media.AudioSharing.build(container.appContext, ids.distinct().mapNotNull { current[it] })
+            if (result.intent == null) _events.emit(LibraryUiEvent.Message("No accessible audio files could be shared"))
+            else _events.emit(LibraryUiEvent.ShareAudioReady(result.intent, result.sharedCount, ids.distinct().size - result.sharedCount))
         }
     }
 

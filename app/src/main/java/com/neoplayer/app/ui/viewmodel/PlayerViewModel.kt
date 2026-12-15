@@ -146,6 +146,7 @@ class PlayerViewModel(
     fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
     fun setSleepTimer(option: SleepTimerOption) = playbackController.setSleepTimer(option)
     fun setMediaVolumeRatio(ratio: Float) = playbackController.setMediaVolumeRatio(ratio)
+    fun enqueueBatch(tracks: List<TrackEntity>, next: Boolean) = playbackController.enqueueBatch(tracks, next)
     fun enqueueNext(track: TrackEntity) = playbackController.enqueueNext(track)
     fun enqueueEnd(track: TrackEntity) = playbackController.enqueueEnd(track)
     fun setCrossfadeSeconds(sec: Int) {

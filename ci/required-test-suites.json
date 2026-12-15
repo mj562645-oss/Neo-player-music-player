@@ -16,5 +16,9 @@
   "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 4,
   "com.neoplayer.app.playback.QueueAvailabilityTest": 3,
   "com.neoplayer.app.data.media.LibraryFileOperationsTest": 30,
-  "com.neoplayer.app.data.media.AndroidAudioFileAccessTest": 16
+  "com.neoplayer.app.data.media.AndroidAudioFileAccessTest": 16,
+  "com.neoplayer.app.data.local.PlaylistActionTest": 8,
+  "com.neoplayer.app.data.media.SongActionPolicyTest": 14,
+  "com.neoplayer.app.data.media.AudioSharingTest": 7,
+  "com.neoplayer.app.ui.components.SongActionsUiTest": 7
 }

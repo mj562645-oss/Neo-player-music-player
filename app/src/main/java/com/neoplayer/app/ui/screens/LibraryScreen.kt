@@ -80,6 +80,8 @@ import com.neoplayer.app.data.media.NeoGeneratedMix
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
 import com.neoplayer.app.ui.components.TrackListRow
+import com.neoplayer.app.ui.components.LocalSongActions
+import com.neoplayer.app.ui.components.songActions
 import com.neoplayer.app.ui.theme.LiquidGlassButton
 import com.neoplayer.app.ui.theme.LocalScreenMetrics
 import com.neoplayer.app.ui.theme.LiquidGlassCard
@@ -145,8 +147,9 @@ fun LibraryScreen(
     var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
     var sortDescending by remember { mutableStateOf(true) }
     var isGridView by remember { mutableStateOf(false) }
-    var isSelectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    val songHost = LocalSongActions.current
+    val isSelectionMode = songHost.selection.active
+    val selectedIds = songHost.selection.selectedIds
     var showSortMenu by remember { mutableStateOf(false) }
 
     // The header filter container is gone, so this only orders the list now.
@@ -165,6 +168,9 @@ fun LibraryScreen(
             SortField.PLAY_COUNT -> compareBy { it.playCount }
         }
         if (sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
+    }
+    androidx.compose.runtime.LaunchedEffect(sortedSongs, activeTab) {
+        songHost.refreshSource("library:$activeTab", sortedSongs.map { it.id })
     }
 
     val metrics = LocalScreenMetrics.current
@@ -219,10 +225,9 @@ fun LibraryScreen(
                                 LiquidGlassButton(
                                     onClick = {
                                         if (isSelectionMode && selectedIds.isNotEmpty()) {
-                                            val targets = tracks.filter { it.id in selectedIds }
+                                            val targets = sortedSongs.filter { it.id in selectedIds }
                                             onEnrichBatch(targets)
-                                            isSelectionMode = false
-                                            selectedIds = emptySet()
+                                            songHost.cancelSelection()
                                         } else {
                                             onAutoFixAllSongs()
                                         }
@@ -272,8 +277,8 @@ fun LibraryScreen(
                             item {
                                 LiquidGlassButton(
                                     onClick = {
-                                        isSelectionMode = !isSelectionMode
-                                        if (!isSelectionMode) selectedIds = emptySet()
+                                        if (isSelectionMode) songHost.cancelSelection()
+                                        else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab")
                                     },
                                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
                                 ) {
@@ -455,10 +460,9 @@ fun LibraryScreen(
                         LiquidGlassButton(
                             onClick = {
                                 if (isSelectionMode && selectedIds.isNotEmpty()) {
-                                    val targets = tracks.filter { it.id in selectedIds }
+                                    val targets = sortedSongs.filter { it.id in selectedIds }
                                     onEnrichBatch(targets)
-                                    isSelectionMode = false
-                                    selectedIds = emptySet()
+                                    songHost.cancelSelection()
                                 } else {
                                     onAutoFixAllSongs()
                                 }
@@ -540,37 +544,6 @@ fun LibraryScreen(
                     }
                 }
 
-                // Multi-select batch action bar
-                if (isSelectionMode && selectedIds.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .liquidGlass(shape = RoundedCornerShape(14.dp), highlightBorder = true)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("${selectedIds.size} selected", style = MaterialTheme.typography.labelLarge)
-                        Row {
-                            IconButton(onClick = { onAddToPlaylist(selectedIds.toList()) }) {
-                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to Playlist")
-                            }
-                            IconButton(onClick = {
-                                val selectedTracks = tracks.filter { it.id in selectedIds }
-                                onEnrichBatch(selectedTracks)
-                                isSelectionMode = false
-                                selectedIds = emptySet()
-                            }) {
-                                Icon(Icons.Filled.AutoFixHigh, "Enrich Selected")
-                            }
-                            IconButton(onClick = {
-                                pendingDeleteIds = selectedIds.toList()
-                            }) {
-                                Icon(Icons.Filled.DeleteOutline, "Delete Selected", tint = neo.palette.accent)
-                            }
-                        }
-                    }
-                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -587,7 +560,9 @@ fun LibraryScreen(
                             items(sortedSongs, key = { it.id }) { track ->
                                 LiquidGlassCard(
                                     shape = RoundedCornerShape(20.dp),
-                                    onClick = { onPlayTracks(sortedSongs, sortedSongs.indexOf(track).coerceAtLeast(0)) },
+                                    modifier = Modifier.songActions(track.id, sortedSongs.map { it.id }, sourceKey = "library:$activeTab") {
+                                        onPlayTracks(sortedSongs, sortedSongs.indexOf(track).coerceAtLeast(0))
+                                    },
                                     contentPadding = PaddingValues(11.dp)
                                 ) {
                                     Column {
@@ -636,11 +611,8 @@ fun LibraryScreen(
                                         track = track,
                                         indexNumber = idx + 1,
                                         isActive = track.id == currentTrackId,
-                                        isSelectionMode = isSelectionMode,
-                                        isSelected = track.id in selectedIds,
-                                        onToggleSelect = {
-                                            selectedIds = if (track.id in selectedIds) selectedIds - track.id else selectedIds + track.id
-                                        },
+                                        collectionTracks = sortedSongs,
+                                        sourceKey = "library:$activeTab",
                                         onClick = { onPlayTracks(sortedSongs, idx) },
                                         onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
                                         onPlayNext = { onPlayNext(track) },
@@ -794,7 +766,7 @@ fun LibraryScreen(
 
         pendingDeleteIds?.let { ids ->
             val selected = tracks.filter { it.id in ids }
-            fun close() { pendingDeleteIds = null; isSelectionMode = false; selectedIds = emptySet() }
+            fun close() { pendingDeleteIds = null; songHost.cancelSelection() }
             com.neoplayer.app.ui.components.FileOperationDialog(
                 count = ids.size,
                 titles = selected.map { it.title },

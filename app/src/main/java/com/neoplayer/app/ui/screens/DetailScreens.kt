@@ -147,6 +147,10 @@ fun CollectionDetailScreen(
     onDeleteTrack: (Long) -> Unit
 ) {
     val neo = LocalNeoTheme.current
+    val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
+    androidx.compose.runtime.LaunchedEffect(tracks, title, playlist?.id) {
+        songHost.refreshSource("detail:$title:${playlist?.id}", tracks.map { it.id })
+    }
     var showRenameDialog by remember { mutableStateOf(false) }
     var discographyFilter by remember { mutableStateOf("All") }
     var artistYtQuery by remember(title) { mutableStateOf("") }
@@ -736,6 +740,9 @@ fun CollectionDetailScreen(
                             TrackListRow(
                                 track = track,
                                 indexNumber = idx + 1,
+                                collectionTracks = tracks,
+                                sourcePlaylistId = playlist?.id,
+                                sourceKey = "detail:$title:${playlist?.id}",
                                 isActive = track.id == currentTrackId,
                                 onClick = { onPlayAll(tracks, idx) },
                                 onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
