@@ -72,10 +72,14 @@ class AndroidAudioFileAccess(
     override fun request(values: List<String>, action: FileAction): IntentSender {
         require(sdk >= 30 && values.isNotEmpty() && values.size <= 500 && values.all(::isMediaUri))
         val uris = values.map(Uri::parse)
-        return when (action) {
-            FileAction.DELETE -> MediaStore.createDeleteRequest(resolver, uris).intentSender
-            FileAction.TRASH -> MediaStore.createTrashRequest(resolver, uris, true).intentSender
+        // Keep the real runtime API guard even when tests inject a policy SDK.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return when (action) {
+                FileAction.DELETE -> MediaStore.createDeleteRequest(resolver, uris).intentSender
+                FileAction.TRASH -> MediaStore.createTrashRequest(resolver, uris, true).intentSender
+            }
         }
+        throw UnsupportedOperationException("System batch operations require Android 11+")
     }
 
     override fun delete(value: String): AudioDeleteResult {
@@ -98,7 +102,7 @@ class AndroidAudioFileAccess(
             }
             if (deleted) AudioDeleteResult.Deleted else AudioDeleteResult.Failed("Provider did not delete the file")
         } catch (error: SecurityException) {
-            if (sdk == 29 && error is RecoverableSecurityException) AudioDeleteResult.Consent(error.userAction.actionIntent.intentSender)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sdk == 29 && error is RecoverableSecurityException) AudioDeleteResult.Consent(error.userAction.actionIntent.intentSender)
             else AudioDeleteResult.Failed("Permission denied; file was not deleted")
         } catch (_: Exception) { AudioDeleteResult.Failed("Storage or provider error; deletion not confirmed") }
     }
