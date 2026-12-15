@@ -24,7 +24,8 @@ class AppContainer(application: Application) {
         albumDao = database.albumDao(),
         artistDao = database.artistDao(),
         lyricsDao = database.lyricsDao(),
-        playlistDao = database.playlistDao()
+        playlistDao = database.playlistDao(),
+        database = database
     )
     val embeddedLyricsRepository: EmbeddedLyricsRepository = EmbeddedLyricsRepository(
         context = application,
@@ -86,5 +87,7 @@ class NeoPlayerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.scanner.startWatchingDirectories()
+        com.neoplayer.app.data.media.LibrarySyncScheduler.install(this)
     }
 }

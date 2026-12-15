@@ -26,11 +26,20 @@ data class QueueTrackRow(
 
 @Dao
 interface TrackDao {
-    @Query("SELECT * FROM tracks ORDER BY dateAdded DESC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' ORDER BY dateAdded DESC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks ORDER BY dateAdded DESC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' ORDER BY dateAdded DESC")
     suspend fun getAllTracksOnce(): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks ORDER BY id")
+    suspend fun getTrackedTracksOnce(): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks ORDER BY id")
+    fun observeTrackedTracks(): Flow<List<TrackEntity>>
+
+    @Query("UPDATE tracks SET availability = :availability WHERE id = :id")
+    suspend fun setAvailability(id: Long, availability: String)
 
     @Query("SELECT * FROM tracks WHERE id = :id LIMIT 1")
     suspend fun getTrackById(id: Long): TrackEntity?
@@ -44,23 +53,23 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE artworkUri = :artworkUri LIMIT 1")
     suspend fun getTrackByArtworkUri(artworkUri: String): TrackEntity?
 
-    @Query("SELECT * FROM tracks WHERE isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
     fun observeFavouriteTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun observeRecentTracks(limit: Int = 20): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
     fun observeHeavyRotation(limit: Int = 20): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE album = :albumName ORDER BY trackNumber ASC, title ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND album = :albumName ORDER BY trackNumber ASC, title ASC")
     fun observeTracksByAlbum(albumName: String): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE artist = :artistName OR albumArtist = :artistName ORDER BY album ASC, trackNumber ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND (artist = :artistName OR albumArtist = :artistName) ORDER BY album ASC, trackNumber ASC")
     fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
 
     @Query(
-        "SELECT * FROM tracks WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' OR moodTag LIKE '%' || :query || '%' OR situationTag LIKE '%' || :query || '%' ORDER BY playCount DESC, title ASC"
+        "SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND (title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' OR moodTag LIKE '%' || :query || '%' OR situationTag LIKE '%' || :query || '%') ORDER BY playCount DESC, title ASC"
     )
     fun searchTracks(query: String): Flow<List<TrackEntity>>
 
@@ -69,6 +78,12 @@ interface TrackDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrack(track: TrackEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertReconciledTracks(tracks: List<TrackEntity>): List<Long>
+
+    @Query("UPDATE tracks SET contentUri = :uri WHERE id = :id")
+    suspend fun moveIdentityUri(id: Long, uri: String)
 
     @Update
     suspend fun updateTrack(track: TrackEntity)
@@ -94,10 +109,16 @@ interface TrackDao {
 
 @Dao
 interface AlbumDao {
-    @Query("SELECT * FROM albums ORDER BY title ASC")
+    @Query("SELECT * FROM albums")
+    suspend fun getAllAlbumsOnce(): List<AlbumEntity>
+
+    @Query("UPDATE albums SET trackCount = 0")
+    suspend fun markAllEmpty()
+
+    @Query("SELECT * FROM albums WHERE trackCount > 0 ORDER BY title ASC")
     fun observeAllAlbums(): Flow<List<AlbumEntity>>
 
-    @Query("SELECT * FROM albums WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY title ASC")
+    @Query("SELECT * FROM albums WHERE trackCount > 0 AND (title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%') ORDER BY title ASC")
     fun searchAlbums(query: String): Flow<List<AlbumEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -109,7 +130,10 @@ interface AlbumDao {
 
 @Dao
 interface ArtistDao {
-    @Query("SELECT * FROM artists ORDER BY trackCount DESC, name ASC")
+    @Query("UPDATE artists SET trackCount = 0, albumCount = 0")
+    suspend fun markAllEmpty()
+
+    @Query("SELECT * FROM artists WHERE trackCount > 0 ORDER BY trackCount DESC, name ASC")
     fun observeAllArtists(): Flow<List<ArtistEntity>>
 
     @Query("SELECT * FROM artists ORDER BY trackCount DESC, name ASC")
@@ -121,7 +145,7 @@ interface ArtistDao {
     @Query("SELECT * FROM artists WHERE name = :name LIMIT 1")
     suspend fun getArtistByName(name: String): ArtistEntity?
 
-    @Query("SELECT * FROM artists WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
+    @Query("SELECT * FROM artists WHERE trackCount > 0 AND name LIKE '%' || :query || '%' ORDER BY name ASC")
     fun searchArtists(query: String): Flow<List<ArtistEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -152,11 +176,11 @@ interface PlaylistDao {
     fun observePlaylistById(playlistId: Long): Flow<PlaylistEntity?>
 
     @Query(
-        "SELECT t.* FROM tracks t INNER JOIN playlist_track_cross_ref ref ON t.id = ref.trackId WHERE ref.playlistId = :playlistId ORDER BY ref.position ASC"
+        "SELECT t.* FROM tracks t INNER JOIN playlist_track_cross_ref ref ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' ORDER BY ref.position ASC"
     )
     fun observeTracksForPlaylist(playlistId: Long): Flow<List<TrackEntity>>
 
-    @Query("SELECT COUNT(*) FROM playlist_track_cross_ref WHERE playlistId = :playlistId")
+    @Query("SELECT COUNT(*) FROM playlist_track_cross_ref ref INNER JOIN tracks t ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' ")
     fun observePlaylistTrackCount(playlistId: Long): Flow<Int>
 
     @Query("SELECT * FROM playlists WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
@@ -190,12 +214,12 @@ interface PlaylistDao {
 @Dao
 interface QueueDao {
     @Query(
-        "SELECT q.queueId, q.position, t.id AS trackId, t.title, t.artist, t.album, t.durationMs, t.contentUri, t.artworkUri, t.isFavourite, t.dominantColorArgb, t.secondaryColorArgb FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id ORDER BY q.position ASC"
+        "SELECT q.queueId, q.position, t.id AS trackId, t.title, t.artist, t.album, t.durationMs, t.contentUri, t.artworkUri, t.isFavourite, t.dominantColorArgb, t.secondaryColorArgb FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' ORDER BY q.position ASC"
     )
     fun observeQueue(): Flow<List<QueueTrackRow>>
 
     @Query(
-        "SELECT t.* FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id ORDER BY q.position ASC"
+        "SELECT t.* FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' ORDER BY q.position ASC"
     )
     suspend fun getQueueTracksOnce(): List<TrackEntity>
 
@@ -207,6 +231,11 @@ interface QueueDao {
 
     @Query("DELETE FROM queue_items WHERE queueId = :queueId")
     suspend fun deleteQueueItem(queueId: Long)
+
+    @Transaction
+    suspend fun pruneUnavailable() {
+        replaceQueue(getQueueTracksOnce().map { it.id })
+    }
 
     @Transaction
     suspend fun replaceQueue(trackIds: List<Long>) {
@@ -311,4 +340,13 @@ interface DownloadDao {
 
     @Query("DELETE FROM download_records")
     suspend fun clearAll()
+}
+
+@Dao
+interface LibrarySyncDao {
+    @Query("SELECT * FROM library_sync_checkpoints")
+    suspend fun checkpoints(): List<LibrarySyncCheckpoint>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCheckpoints(rows: List<LibrarySyncCheckpoint>)
 }

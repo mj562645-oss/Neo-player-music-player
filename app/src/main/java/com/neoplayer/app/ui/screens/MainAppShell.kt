@@ -301,10 +301,13 @@ fun MainAppShell(
         if (audioGranted) {
             libraryViewModel.onAudioAccessGranted()
         } else if (!audioAsked) {
+            libraryViewModel.onAudioAccessUnavailable()
             // Exactly one prompt, on the first launch, rather than a dialog in the middle of using
             // the app. Declining is remembered and never repeated by itself.
             libraryViewModel.rememberAudioPermissionAsked()
             audioPermissionLauncher.launch(audioPermission)
+        } else {
+            libraryViewModel.onAudioAccessUnavailable()
         }
     }
 

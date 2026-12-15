@@ -119,6 +119,7 @@ class PlaybackService : MediaSessionService() {
 
         crossfade = CrossfadeEngine(Media3CrossfadeDeck(player), ::prepareCrossfadeIncoming)
         player.addListener(playerListener)
+        observeLibraryAvailability()
         serviceScope.launch {
             while (isActive) {
                 if (crossfadeSeconds > 0) {
@@ -302,6 +303,40 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    private fun observeLibraryAvailability() {
+        serviceScope.launch {
+            app.database.trackDao().observeTrackedTracks().collect { rows ->
+                val byId = rows.associateBy { it.id }
+                var changed = false
+                for (index in player.mediaItemCount - 1 downTo 0) {
+                    val item = player.getMediaItemAt(index)
+                    val id = item.mediaId.toLongOrNull()?.takeIf { it > 0 } ?: continue
+                    val row = byId[id]
+                    if (row == null || row.availability != "AVAILABLE") {
+                        crossfade.cancel()
+                        if (player.mediaItemCount == 1) player.stop()
+                        player.removeMediaItem(index)
+                        changed = true
+                    } else if (item.localConfiguration?.uri?.toString() != row.contentUri) {
+                        crossfade.cancel()
+                        player.replaceMediaItem(index, row.toMediaItem())
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    val ids = (0 until player.mediaItemCount).mapNotNull {
+                        player.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id > 0 }
+                    }
+                    withContext(Dispatchers.IO) { app.database.queueDao().replaceQueue(ids) }
+                    if (player.mediaItemCount == 0) {
+                        currentTrackEntity = null
+                        pushWidgetState(); pushLiveAlbumArtNotification()
+                    }
+                }
+            }
+        }
+    }
+
     private fun observePreferencesAndRestore() {
         serviceScope.launch {
             val prefs = app.preferencesRepository.getSnapshot()
@@ -354,12 +389,17 @@ class PlaybackService : MediaSessionService() {
             app.database.queueDao().getQueueTracksOnce()
         }
         if (tracks.isEmpty()) return
-        val items = tracks.map { it.toMediaItem() }
-        val safeIndex = savedIndex.coerceIn(0, items.lastIndex)
+        val validator = LocalPlaybackValidator(this, app.database.trackDao())
+        val available = tracks.mapNotNull { validator.validate(it) }
+        withContext(Dispatchers.IO) { app.database.queueDao().pruneUnavailable() }
+        if (available.isEmpty()) return
+        val items = available.map { it.toMediaItem() }
+        val selectedId = tracks.getOrNull(savedIndex)?.id
+        val safeIndex = available.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: 0
         player.setMediaItems(items, safeIndex, savedPositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = false
-        currentTrackEntity = tracks.getOrNull(safeIndex)
+        currentTrackEntity = available.getOrNull(safeIndex)
         ensureActiveMediaItemHasArtworkBytes(currentTrackEntity)
         pushWidgetState()
     }
@@ -511,7 +551,15 @@ class PlaybackService : MediaSessionService() {
             crossfade.cancel()
         }
 
-        override fun onPlayerError(error: PlaybackException) { crossfade.cancel() }
+        override fun onPlayerError(error: PlaybackException) {
+            crossfade.cancel()
+            val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+            if (id > 0) serviceScope.launch {
+                val row = withContext(Dispatchers.IO) { app.database.trackDao().getTrackById(id) } ?: return@launch
+                LocalPlaybackValidator(this@PlaybackService, app.database.trackDao()).validate(row)
+                // Invalid local access updates Room; the availability collector evicts the item.
+            }
+        }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
@@ -553,6 +601,10 @@ class PlaybackService : MediaSessionService() {
                     }
                 } else null
                 currentTrackEntity?.let { track ->
+                    if (track.id > 0 && LocalPlaybackValidator(this@PlaybackService, app.database.trackDao()).validate(track) == null) {
+                        return@launch
+                    }
+                    if (player.currentMediaItem?.mediaId != mediaItem?.mediaId) return@launch
                     if (track.id > 0L && track.id != lastLoggedTrackId) {
                         lastLoggedTrackId = track.id
                         withContext(Dispatchers.IO) {

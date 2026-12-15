@@ -130,7 +130,6 @@ class NeoPlayerDatabaseMigrationTest {
     private fun openCurrent(name: String): NeoPlayerDatabase {
         val database = Room.databaseBuilder(context, NeoPlayerDatabase::class.java, name)
             .addMigrations(*NeoPlayerDatabase.ALL_MIGRATIONS)
-            .fallbackToDestructiveMigrationOnDowngrade(true)
             .allowMainThreadQueries()
             .build()
         openedDatabases += database
@@ -219,7 +218,7 @@ class NeoPlayerDatabaseMigrationTest {
         val pairs = NeoPlayerDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }.toSet()
         assertEquals(
             "every step up to the current version needs a migration",
-            setOf(1 to 2, 2 to 3),
+            setOf(1 to 2, 2 to 3, 3 to 4),
             pairs
         )
 
@@ -237,7 +236,7 @@ class NeoPlayerDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrating version 1 to 3 keeps every row and adds the new columns`() = runBlocking {
+    fun `migrating version 1 to latest keeps every row and adds the new columns`() = runBlocking {
         val name = "migration-v1.db"
         val file = createLegacyDatabase(name, 1, v1Schema)
         seedV1Rows(file)
@@ -285,7 +284,7 @@ class NeoPlayerDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrating version 2 to 3 keeps artist profile data and adds download records`() = runBlocking {
+    fun `migrating version 2 to latest keeps artist profile data and adds download records`() = runBlocking {
         val name = "migration-v2.db"
         val file = createLegacyDatabase(name, 2, v1Schema + schema1To2)
         val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
@@ -351,7 +350,6 @@ class NeoPlayerDatabaseMigrationTest {
         // Same policy as NeoPlayerDatabase.getInstance, but deliberately without MIGRATION_1_2.
         val database = Room.databaseBuilder(context, NeoPlayerDatabase::class.java, name)
             .addMigrations(NeoPlayerDatabase.MIGRATION_2_3)
-            .fallbackToDestructiveMigrationOnDowngrade(true)
             .allowMainThreadQueries()
             .build()
         openedDatabases += database
@@ -380,4 +378,46 @@ class NeoPlayerDatabaseMigrationTest {
             check.close()
         }
     }
+    @Test fun `version 3 migration preserves every legacy table and initializes availability`() = runBlocking {
+        val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
+        val name = "migration-v3-v4.db"
+        val file = createLegacyDatabase(name, 3, statements)
+        seedV1Rows(file)
+        val raw = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            val names = mutableListOf<String>(); val values = mutableListOf<String>()
+            raw.rawQuery("PRAGMA table_info(download_records)", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val column = cursor.getString(1); names += "`$column`"
+                    values += if (column == "id") "55" else if (cursor.getString(2) == "INTEGER") "0" else "'kept'"
+                }
+            }
+            raw.execSQL("INSERT INTO download_records (${names.joinToString()}) VALUES (${values.joinToString()})")
+        } finally { raw.close() }
+        val current = openCurrent(name)
+        val row = current.trackDao().getTrackById(7)!!
+        assertEquals("AVAILABLE", row.availability); assertEquals("", row.mediaVolume)
+        assertEquals("", row.audioFingerprint); assertTrue(row.isFavourite); assertEquals(12, row.playCount)
+        assertEquals(listOf(7L), current.queueDao().getQueueTracksOnce().map { it.id })
+        assertEquals(1, current.listeningHistoryDao().getAllHistoryOnce().size)
+        assertEquals("sing it", current.lyricsDao().getLyricsForTrack(7)!!.plainLyrics)
+        assertNotNull(current.playlistDao().getPlaylistByName("Late Night"))
+        assertEquals("kept", current.downloadDao().getRecordsOnce().single().requestKey)
+        assertTrue(current.librarySyncDao().checkpoints().isEmpty())
+    }
+
+    @Test fun `unsupported downgrade fails without erasing existing rows`() {
+        val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
+        val name = "migration-downgrade.db"
+        val file = createLegacyDatabase(name, 5, statements)
+        seedV1Rows(file)
+        try { openCurrent(name).openHelper.writableDatabase; fail("downgrade was allowed to erase data") }
+        catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
+        }
+        val raw = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        try { raw.rawQuery("SELECT title FROM tracks WHERE id=7", null).use { assertTrue(it.moveToFirst()); assertEquals("City Boys", it.getString(0)) } }
+        finally { raw.close() }
+    }
+
 }

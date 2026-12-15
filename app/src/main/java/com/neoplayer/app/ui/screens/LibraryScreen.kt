@@ -199,7 +199,7 @@ fun LibraryScreen(
                                     Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (isScanning) "Scanning..." else "Scan Device",
+                                        if (isScanning) "Scanning..." else "Rescan Music Library",
                                         color = MaterialTheme.colorScheme.autoInk,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold

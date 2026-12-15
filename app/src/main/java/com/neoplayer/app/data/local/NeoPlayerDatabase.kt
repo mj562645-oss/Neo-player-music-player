@@ -18,9 +18,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LyricsEntity::class,
         ListeningHistoryEntity::class,
         ArtistRadarEntity::class,
-        DownloadRecordEntity::class
+        DownloadRecordEntity::class,
+        LibrarySyncCheckpoint::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -33,6 +34,7 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
     abstract fun listeningHistoryDao(): ListeningHistoryDao
     abstract fun artistRadarDao(): ArtistRadarDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun librarySyncDao(): LibrarySyncDao
 
     companion object {
         @Volatile
@@ -104,7 +106,19 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
          * Every migration the app can currently apply, in order. Kept in one place so the runtime
          * builder and the migration tests can never drift apart.
          */
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN availability TEXT NOT NULL DEFAULT 'AVAILABLE'")
+                for (column in listOf("mediaVolume", "mediaVersion", "relativePath", "audioFingerprint")) {
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN $column TEXT NOT NULL DEFAULT ''")
+                }
+                db.execSQL("ALTER TABLE tracks ADD COLUMN dateModifiedSeconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN mediaGeneration INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS library_sync_checkpoints (volume TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, generation INTEGER NOT NULL)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -117,9 +131,7 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
                     // Never drop user data on an upgrade. A missing migration path must throw
                     // (IllegalStateException from Room) so it is caught in CI/dev instead of
                     // silently wiping every track, playlist, lyric and play history row.
-                    // Downgrades are still allowed to reset, because an older APK cannot read a
-                    // newer schema and the user can simply reinstall the newer build.
-                    .fallbackToDestructiveMigrationOnDowngrade(true)
+                    // Downgrades also fail closed; never erase a user's library to open an older APK.
                     .build()
                     .also { INSTANCE = it }
             }

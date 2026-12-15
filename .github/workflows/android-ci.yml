@@ -190,6 +190,17 @@ jobs:
             exit $rc
           fi
 
+      - name: Capture generated Room schema for review
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, gzip
+          from pathlib import Path
+          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/4.json")
+          if path.exists():
+              print("::notice title=Generated Room v4 schema::" + base64.b64encode(gzip.compress(path.read_bytes())).decode())
+          PY
+
       - name: Validate and publish complete test evidence
         if: always() && steps.revision.outcome == 'success'
         run: python3 ci/report_tests.py
@@ -234,6 +245,7 @@ jobs:
             app/build/reports/lint-results-debug.html
             app/build/test-results/testDebugUnitTest/TEST-*.xml
             ci-evidence/
+            app/schemas/
           if-no-files-found: ignore
 
 

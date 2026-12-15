@@ -1,5 +1,6 @@
 package com.neoplayer.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -41,7 +42,15 @@ data class TrackEntity(
     val moodTag: String = "",
     val situationTag: String = "",
     val dominantColorArgb: Int = 0xFF2B1B24.toInt(),
-    val secondaryColorArgb: Int = 0xFF1A1E2E.toInt()
+    val secondaryColorArgb: Int = 0xFF1A1E2E.toInt(),
+    // Unavailable identities remain for playlist/history recovery, never in playable queries.
+    @ColumnInfo(defaultValue = "'AVAILABLE'") val availability: String = "AVAILABLE",
+    @ColumnInfo(defaultValue = "''") val mediaVolume: String = "",
+    @ColumnInfo(defaultValue = "''") val mediaVersion: String = "",
+    @ColumnInfo(defaultValue = "''") val relativePath: String = "",
+    @ColumnInfo(defaultValue = "0") val dateModifiedSeconds: Long = 0,
+    @ColumnInfo(defaultValue = "0") val mediaGeneration: Long = 0,
+    @ColumnInfo(defaultValue = "''") val audioFingerprint: String = ""
 )
 
 @Serializable
@@ -200,4 +209,12 @@ data class DownloadRecordEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val completedAt: Long = 0L
+)
+
+/** Last complete, stable enumeration of one concrete MediaStore volume. */
+@Entity(tableName = "library_sync_checkpoints")
+data class LibrarySyncCheckpoint(
+    @PrimaryKey val volume: String,
+    val version: String,
+    val generation: Long
 )

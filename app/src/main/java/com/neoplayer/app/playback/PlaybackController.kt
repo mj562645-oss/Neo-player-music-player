@@ -70,6 +70,7 @@ class PlaybackController(
 
     private var tickerJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private val localValidator = LocalPlaybackValidator(context, trackDao)
     private val transientTracks = ConcurrentHashMap<Long, TrackEntity>()
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -162,7 +163,8 @@ class PlaybackController(
                     durationMs = controller.duration.takeIf { d -> d > 0 } ?: (track?.durationMs ?: 0L),
                     shuffleEnabled = controller.shuffleModeEnabled,
                     repeatMode = PlaybackService.fromExoRepeatMode(controller.repeatMode),
-                    playbackSpeed = controller.playbackParameters.speed
+                    playbackSpeed = controller.playbackParameters.speed,
+                    playbackError = if (activeItem == null) null else it.playbackError
                 )
             }
         }
@@ -221,7 +223,21 @@ class PlaybackController(
             )
         }
         scope.launch {
-            val localIds = tracks.mapNotNull { it.id.takeIf { id -> id > 0L } }
+            val selected = localValidator.validate(activeTrack)
+            if (selected == null) {
+                withContext(Dispatchers.IO) { queueDao.pruneUnavailable() }
+                _state.update { it.copy(currentTrack = null, isBuffering = false, isPlaying = false,
+                    playbackError = "This file is unavailable. Your library has been updated.") }
+                return@launch
+            }
+            val latest = withContext(Dispatchers.IO) { trackDao.getTrackedTracksOnce().associateBy { it.id } }
+            val playable = tracks.mapNotNull { row ->
+                if (row.id <= 0) row else latest[row.id]?.takeIf { it.availability == "AVAILABLE" }
+            }
+            val selectedIndex = playable.indexOfFirst { it.id == selected.id }
+            if (selectedIndex < 0) return@launch
+            _state.update { it.copy(currentTrack = selected) }
+            val localIds = playable.mapNotNull { it.id.takeIf { id -> id > 0L } }
             if (localIds.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     queueDao.replaceQueue(localIds)
@@ -237,7 +253,7 @@ class PlaybackController(
                 }
                 return@launch
             }
-            val items = tracks.map { it.toMediaItem() }
+            val items = playable.map { it.toMediaItem() }
             if (items.none { it.localConfiguration != null }) {
                 _state.update {
                     it.copy(
@@ -247,7 +263,7 @@ class PlaybackController(
                 }
                 return@launch
             }
-            controller.setMediaItems(items, safeIdx, 0L)
+            controller.setMediaItems(items, selectedIndex, 0L)
             controller.prepare()
             controller.play()
         }
@@ -375,22 +391,24 @@ class PlaybackController(
 
     fun enqueueNext(track: TrackEntity) {
         scope.launch {
+            val available = localValidator.validate(track) ?: return@launch
             val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
             val controller = mediaController
             val currentIdx = controller?.currentMediaItemIndex ?: 0
             val insertAt = (currentIdx + 1).coerceAtMost(currentTracks.size)
-            currentTracks.add(insertAt, track)
+            currentTracks.add(insertAt, available)
             withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
-            controller?.addMediaItem(insertAt, track.toMediaItem())
+            controller?.addMediaItem(insertAt, available.toMediaItem())
         }
     }
 
     fun enqueueEnd(track: TrackEntity) {
         scope.launch {
+            val available = localValidator.validate(track) ?: return@launch
             val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
-            currentTracks.add(track)
+            currentTracks.add(available)
             withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
-            mediaController?.addMediaItem(track.toMediaItem())
+            mediaController?.addMediaItem(available.toMediaItem())
         }
     }
 

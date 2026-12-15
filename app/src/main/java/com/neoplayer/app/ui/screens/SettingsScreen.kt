@@ -467,7 +467,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.FolderOpen, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Scan Device Music", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Rescan Music Library", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             LiquidGlassButton(
                                 onClick = onClearCache,

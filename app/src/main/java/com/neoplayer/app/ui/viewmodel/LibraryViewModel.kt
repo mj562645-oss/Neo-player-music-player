@@ -295,6 +295,12 @@ class LibraryViewModel(
     /** Records a refusal so the prompt is not repeated on every launch. */
     fun onAudioAccessDenied() {
         viewModelScope.launch { prefsRepo.setAudioPermissionAsked(true) }
+        onAudioAccessUnavailable()
+    }
+
+    fun onAudioAccessUnavailable() {
+        com.neoplayer.app.data.media.LibrarySyncScheduler.enqueue(container.appContext)
+        viewModelScope.launch(Dispatchers.IO) { scanner.scanDeviceMediaStore() }
     }
 
     suspend fun rememberAudioPermissionAsked() {
@@ -329,6 +335,7 @@ class LibraryViewModel(
 
     fun enableAutoDirectoryWatching() {
         scanner.startWatchingDirectories { summary ->
+            if (summary.newlyImportedIds.isEmpty()) return@startWatchingDirectories
             viewModelScope.launch {
                 _events.emit(
                     LibraryUiEvent.Message(
@@ -369,7 +376,11 @@ class LibraryViewModel(
         viewModelScope.launch {
             _isScanning.value = true
             val summary = try {
-                scanner.scanDirectoriesAndMediaStore()
+                scanner.scanDirectoriesAndMediaStore(force = true)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) {
+                _events.emit(LibraryUiEvent.Message("Library rescan could not complete. Your saved library data was kept."))
+                return@launch
             } finally {
                 // The spinner is the thing the listener is waiting on; it must clear even if the
                 // scan throws, otherwise the library looks stuck until the app restarts.
@@ -379,7 +390,11 @@ class LibraryViewModel(
             // how many rows happened to be rewritten by this pass.
             _events.emit(
                 LibraryUiEvent.Message(
-                    "Scan complete · ${summary.totalScanned} tracks in your library" +
+                    (when (summary.status) {
+                        "PERMISSION_REQUIRED" -> "Audio permission is needed. Saved playlists and history were kept."
+                        "INCOMPLETE" -> "Library check incomplete; unavailable storage will be checked again."
+                        else -> "Rescan complete · ${summary.totalScanned} playable tracks"
+                    }) +
                         if (summary.newlyImportedIds.isNotEmpty()) {
                             " · ${summary.newlyImportedIds.size} new"
                         } else ""
@@ -1011,7 +1026,7 @@ class LibraryViewModel(
                 ?: withContext(Dispatchers.IO) { trackDao.getAllTracksOnce() }
 
             if (targets.isEmpty()) {
-                _events.emit(LibraryUiEvent.Message("No songs in Library yet — tap Scan Device or download songs first"))
+                _events.emit(LibraryUiEvent.Message("Your music appears automatically after audio access is granted. You can also import audio files."))
                 return@launch
             }
 
