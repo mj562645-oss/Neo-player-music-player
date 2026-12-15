@@ -84,7 +84,7 @@ sealed interface LibraryUiEvent {
     data class WritePermissionNeeded(val intentSender: IntentSender, val pendingRequest: TagEditRequest) : LibraryUiEvent
     data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
     /** Android 11+ asks the system to confirm erasing files we did not create. */
-    data class DeletePermissionNeeded(val intentSender: IntentSender, val trackIds: List<Long>) : LibraryUiEvent
+    data class DeletePermissionNeeded(val intentSender: IntentSender, val operationId: String) : LibraryUiEvent
     /** Ask for notifications once the library has been filled, never before. */
     data object RequestNotificationPermission : LibraryUiEvent
 }
@@ -544,130 +544,39 @@ class LibraryViewModel(
         }
     }
 
-    /**
-     * Removes tracks from the library and, when [deleteFiles] is true, deletes the audio from the
-     * device as well.
-     *
-     * Deletion goes through the MediaStore row first (which is what actually owns the file on
-     * Android 10+), then falls back to the filesystem for legacy paths and app-private copies.
-     * A file the app is not allowed to remove is reported instead of being silently skipped.
-     */
+    val pendingFileOperations = container.fileOperations.pending
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val excludedTracks = container.fileOperations.excluded
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Called only after the explicit Neo confirmation dialog. */
     fun deleteTracks(ids: List<Long>, deleteFiles: Boolean = false) {
-        if (ids.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val rows = ids.mapNotNull { runCatching { trackDao.getTrackById(it) }.getOrNull() }
-
-            var filesDeleted = 0
-            val failures = mutableListOf<String>()
-
-            val consentNeeded = mutableListOf<TrackEntity>()
-            if (deleteFiles) {
-                for (row in rows) {
-                    val outcome = runCatching { deleteAudioFileFor(row) }.getOrNull()
-                    when (outcome) {
-                        is FileDeleteOutcome.Deleted -> filesDeleted++
-                        is FileDeleteOutcome.Failed -> failures += "${row.title}: ${outcome.reason}"
-                        is FileDeleteOutcome.NeedsConsent -> consentNeeded += row
-                        FileDeleteOutcome.NotAFile -> Unit
-                        null -> Unit
-                    }
-                }
-            }
-
-            // Android 11+ only lets an app erase media it did not create after the system consent
-            // dialog. Ask once for the whole batch and keep the library rows until the user decides.
-            if (consentNeeded.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val uris = consentNeeded.mapNotNull {
-                    runCatching { Uri.parse(it.contentUri) }.getOrNull()
-                }
-                if (uris.isNotEmpty()) {
-                    runCatching {
-                        _events.emit(
-                            LibraryUiEvent.DeletePermissionNeeded(
-                                intentSender = MediaStore.createDeleteRequest(contentResolver, uris).intentSender,
-                                trackIds = consentNeeded.map { it.id }
-                            )
-                        )
-                    }
-                    return@launch
-                }
-            }
-
-            // Lyrics/queue rows are keyed by track id, so clear them before the tracks themselves.
-            for (row in rows) {
-                runCatching { lyricsDao.deleteLyrics(row.id) }
-            }
-            trackDao.deleteTracksByIds(ids)
-            scanner.rebuildAlbumsAndArtists()
-
-            val message = buildString {
-                append(if (deleteFiles) "Deleted " else "Removed ")
-                append("${ids.size} track(s)")
-                if (deleteFiles && filesDeleted > 0) append(" · $filesDeleted file(s) erased from device")
-                if (failures.isNotEmpty()) append(" · ${failures.size} could not be erased")
-            }
-            _events.emit(LibraryUiEvent.Message(message))
-            if (failures.isNotEmpty()) {
-                _events.emit(
-                    LibraryUiEvent.Message(
-                        "Couldn't erase: ${failures.take(2).joinToString("; ")}. " +
-                            "Files outside Music/NeoPlayer may need system permission."
-                    )
-                )
-            }
-        }
+        fileOperation { if (deleteFiles) container.fileOperations.start(ids, com.neoplayer.app.data.media.FileAction.DELETE)
+            else container.fileOperations.removeFromNeo(ids) }
     }
 
-    private sealed interface FileDeleteOutcome {
-        data object Deleted : FileDeleteOutcome
-        data object NotAFile : FileDeleteOutcome
-        data object NeedsConsent : FileDeleteOutcome
-        data class Failed(val reason: String) : FileDeleteOutcome
+    fun trashTracks(ids: List<Long>) = fileOperation {
+        container.fileOperations.start(ids, com.neoplayer.app.data.media.FileAction.TRASH)
     }
-
-    /** Erases one track's audio from the device. Never throws; reports why it could not. */
-    private fun deleteAudioFileFor(track: TrackEntity): FileDeleteOutcome {
-        val uriString = track.contentUri
-        var deletedSomething = false
-
-        // 1. MediaStore owns the row on Android 10+; deleting through it removes the real file.
-        if (uriString.startsWith("content://")) {
-            val uri = runCatching { Uri.parse(uriString) }.getOrNull()
-            if (uri != null) {
-                runCatching { contentResolver.delete(uri, null, null) }
-                    .onSuccess { deletedSomething = true }
-                    .onFailure { error ->
-                        // MediaStore refuses to erase other apps' files without user consent.
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                            error is SecurityException
-                        ) {
-                            return FileDeleteOutcome.NeedsConsent
-                        }
-                    }
-                // Once the MediaStore row is gone the content:// uri no longer resolves.
-                if (deletedSomething) return FileDeleteOutcome.Deleted
+    fun restoreRemovedTracks() = fileOperation { container.fileOperations.restoreRemoved() }
+    fun continueFileOperation() = fileOperation { container.fileOperations.continuePending() }
+    fun cancelFileOperation() = fileOperation { container.fileOperations.cancelPending() }
+    fun fileConsentResult(id: String, granted: Boolean) = fileOperation {
+        container.fileOperations.consentResult(id, granted)
+    }
+    private fun fileOperation(block: suspend () -> com.neoplayer.app.data.media.FileOperationProgress) {
+        viewModelScope.launch {
+            try {
+                when (val result = block()) {
+                    is com.neoplayer.app.data.media.FileOperationProgress.Message -> _events.emit(LibraryUiEvent.Message(result.text))
+                    is com.neoplayer.app.data.media.FileOperationProgress.Consent -> _events.emit(
+                        LibraryUiEvent.DeletePermissionNeeded(result.sender, result.operationId))
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) {
+                _events.emit(LibraryUiEvent.Message("File operation interrupted. Continue or cancel in Settings; unconfirmed files stay in Neo."))
             }
         }
-
-        // 2. A real path (legacy installs, downloads we wrote ourselves).
-        val path = track.filePath.takeIf { it.isNotBlank() }
-        if (path != null) {
-            val file = runCatching { File(path) }.getOrNull()
-            if (file != null && file.isFile) {
-                val ok = runCatching { file.delete() }.getOrDefault(false)
-                if (ok) return FileDeleteOutcome.Deleted
-                return FileDeleteOutcome.Failed("read-only or permission denied")
-            }
-        }
-
-        // 3. Nothing on disk to delete: the row was library-only (e.g. an online stream entry).
-        if (track.filePath.isBlank() && !uriString.startsWith("file://")) {
-            return FileDeleteOutcome.NotAFile
-        }
-        if (!deletedSomething) {
-            return FileDeleteOutcome.Failed("file could not be located")
-        }
-        return FileDeleteOutcome.Deleted
     }
 
     fun saveTagEdit(request: TagEditRequest, writeToFile: Boolean = true, onDone: (TrackEntity?) -> Unit = {}) {

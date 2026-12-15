@@ -50,7 +50,8 @@ data class TrackEntity(
     @ColumnInfo(defaultValue = "''") val relativePath: String = "",
     @ColumnInfo(defaultValue = "0") val dateModifiedSeconds: Long = 0,
     @ColumnInfo(defaultValue = "0") val mediaGeneration: Long = 0,
-    @ColumnInfo(defaultValue = "''") val audioFingerprint: String = ""
+    @ColumnInfo(defaultValue = "''") val audioFingerprint: String = "",
+    @ColumnInfo(defaultValue = "0") val isExcluded: Boolean = false
 )
 
 @Serializable
@@ -217,4 +218,17 @@ data class LibrarySyncCheckpoint(
     @PrimaryKey val volume: String,
     val version: String,
     val generation: Long
+)
+
+/** Durable, ordered ledger; no foreign key cascade can erase the result of a file operation. */
+@Entity(tableName = "file_operations", primaryKeys = ["operationId", "trackId"])
+data class FileOperationEntity(
+    val operationId: String,
+    val trackId: Long,
+    val contentUri: String,
+    val action: String,
+    val position: Int,
+    val state: String = "READY",
+    val message: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 )

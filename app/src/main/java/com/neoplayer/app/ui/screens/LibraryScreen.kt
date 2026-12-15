@@ -126,6 +126,7 @@ fun LibraryScreen(
     onAutoFixAllSongs: () -> Unit = {},
     onCancelAutoFixAll: () -> Unit = {},
     onDeleteTracks: (List<Long>, Boolean) -> Unit = { _, _ -> },
+    onTrashTracks: (List<Long>) -> Unit = {},
     onOpenAlbum: (AlbumEntity) -> Unit,
     onOpenArtist: (ArtistEntity) -> Unit,
     onOpenPlaylist: (PlaylistEntity) -> Unit,
@@ -791,52 +792,16 @@ fun LibraryScreen(
             }
         }
 
-        // Explicit, irreversible-action confirmation. Two outcomes: library only, or the file too.
         pendingDeleteIds?.let { ids ->
-            val titles = tracks.filter { it.id in ids }.map { it.title }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { pendingDeleteIds = null },
-                title = {
-                    Text(
-                        if (ids.size == 1) "Delete this song?" else "Delete ${ids.size} songs?",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Text(
-                        buildString {
-                            append(titles.take(3).joinToString(", "))
-                            if (titles.size > 3) append(" and ${titles.size - 3} more")
-                            append("\n\n\"Remove from library\" only forgets the entry. ")
-                            append("\"Delete from phone\" erases the audio file itself and cannot be undone.")
-                        }
-                    )
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        onDeleteTracks(ids, true)
-                        pendingDeleteIds = null
-                        isSelectionMode = false
-                        selectedIds = emptySet()
-                    }) {
-                        Text("Delete from phone", color = neo.palette.accent, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    Row {
-                        androidx.compose.material3.TextButton(onClick = {
-                            onDeleteTracks(ids, false)
-                            pendingDeleteIds = null
-                            isSelectionMode = false
-                            selectedIds = emptySet()
-                        }) {
-                            Text("Remove from library")
-                        }
-                        androidx.compose.material3.TextButton(onClick = { pendingDeleteIds = null }) {
-                            Text("Cancel")
-                        }
-                    }
-                }
+            val selected = tracks.filter { it.id in ids }
+            fun close() { pendingDeleteIds = null; isSelectionMode = false; selectedIds = emptySet() }
+            com.neoplayer.app.ui.components.FileOperationDialog(
+                count = ids.size,
+                titles = selected.map { it.title },
+                onRemove = { onDeleteTracks(ids, false); close() },
+                onDelete = { onDeleteTracks(ids, true); close() },
+                onTrash = if (selected.any { it.contentUri.startsWith("content://media/") }) ({ onTrashTracks(ids); close() }) else null,
+                onDismiss = { pendingDeleteIds = null }
             )
         }
     }

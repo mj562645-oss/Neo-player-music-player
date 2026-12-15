@@ -101,6 +101,11 @@ fun SettingsScreen(
     onSelectRadarRegion: (String) -> Unit = {},
     onSetHaptics: (Boolean) -> Unit,
     onSetKeepAwake: (Boolean) -> Unit,
+    removedCount: Int = 0,
+    onRestoreRemoved: () -> Unit = {},
+    pendingFileCount: Int = 0,
+    onContinueFileOperation: () -> Unit = {},
+    onCancelFileOperation: () -> Unit = {},
     onOpenDownloads: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
@@ -456,6 +461,14 @@ fun SettingsScreen(
             item {
                 LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (removedCount > 0) LiquidGlassButton(onClick = onRestoreRemoved) {
+                            Text("Restore removed songs ($removedCount)")
+                        }
+                        if (pendingFileCount > 0) {
+                            Text("$pendingFileCount file(s) pending. Continue rechecks completed changes and may reopen Android consent. No deletion resumes automatically.")
+                            LiquidGlassButton(onClick = onContinueFileOperation) { Text("Continue file operation") }
+                            LiquidGlassButton(onClick = onCancelFileOperation) { Text("Cancel remaining operation") }
+                        }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)

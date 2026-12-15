@@ -185,7 +185,10 @@ fun MainAppShell(
     var pendingWriteTagRequest by remember { mutableStateOf<TagEditRequest?>(null) }
     // Delete confirmation + Android 11 media-consent bookkeeping.
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
-    var pendingDeleteTrackIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var pendingFileOperationId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var showRestoreRemovedConfirmation by remember { mutableStateOf(false) }
+    val excludedSongs by libraryViewModel.excludedTracks.collectAsStateWithLifecycle()
+    val pendingFileOperations by libraryViewModel.pendingFileOperations.collectAsStateWithLifecycle()
     // Bumped on every resume so the audio-permission grant is re-read from the system - it can be
     // granted or revoked in Settings while the app is in the background.
     var permissionCheckTick by remember { mutableIntStateOf(0) }
@@ -254,16 +257,9 @@ fun MainAppShell(
     val deleteConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        val pendingIds = pendingDeleteTrackIds
-        pendingDeleteTrackIds = emptyList()
-        if (result.resultCode == Activity.RESULT_OK && pendingIds.isNotEmpty()) {
-            // The system has now granted the erase, so the normal delete path can finish the job.
-            libraryViewModel.deleteTracks(pendingIds, deleteFiles = true)
-        } else {
-            scope.launch {
-                snackbarHostState.showSnackbar("Deletion cancelled — the file was kept on this device")
-            }
-        }
+        val id = pendingFileOperationId
+        pendingFileOperationId = null
+        if (id != null) libraryViewModel.fileConsentResult(id, result.resultCode == Activity.RESULT_OK)
     }
 
     val batchWriteRequestLauncher = rememberLauncherForActivityResult(
@@ -371,8 +367,13 @@ fun MainAppShell(
                     batchWriteRequestLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
                 is LibraryUiEvent.DeletePermissionNeeded -> {
-                    pendingDeleteTrackIds = event.trackIds
-                    deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                    pendingFileOperationId = event.operationId
+                    try {
+                        deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                    } catch (_: Exception) {
+                        pendingFileOperationId = null
+                        libraryViewModel.fileConsentResult(event.operationId, false)
+                    }
                 }
             }
         }
@@ -644,6 +645,7 @@ fun MainAppShell(
                                     onAutoFixAllSongs = { libraryViewModel.autoFixAllSongs() },
                                     onCancelAutoFixAll = libraryViewModel::cancelAutoFixAll,
                                     onDeleteTracks = { ids, deleteFiles -> libraryViewModel.deleteTracks(ids, deleteFiles) },
+                                    onTrashTracks = libraryViewModel::trashTracks,
                                     onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
                                     onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
                                     onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
@@ -1052,6 +1054,11 @@ fun MainAppShell(
                                     onSetVolumeNormalization = libraryViewModel::setVolumeNormalization,
                                     onSetShowRemainingTime = libraryViewModel::setShowRemainingTime,
                                     onScanMusic = { triggerAudioScanWithPermission() },
+                                    removedCount = excludedSongs.size,
+                                    onRestoreRemoved = { showRestoreRemovedConfirmation = true },
+                                    pendingFileCount = pendingFileOperations.size,
+                                    onContinueFileOperation = libraryViewModel::continueFileOperation,
+                                    onCancelFileOperation = libraryViewModel::cancelFileOperation,
                                     onClearCache = libraryViewModel::clearCache,
                                     onExportJson = libraryViewModel::exportMetadataJson,
                                     onResetHistory = libraryViewModel::clearHistory,
@@ -1122,35 +1129,27 @@ fun MainAppShell(
                     )
                 }
 
-                // Ask before touching device storage for per-track deletes coming from detail
-                // screens, so a delete always offers "delete the real file" as a choice.
                 shellTrackPendingDelete?.let { pending ->
-                    AlertDialog(
-                        onDismissRequest = { shellTrackPendingDelete = null },
-                        title = { Text("Delete \"${pending.title}\"?") },
-                        text = {
-                            Text(
-                                "Deleting from the phone removes the audio file from your device storage. " +
-                                    "Removing from the library only forgets it here and keeps the file."
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                libraryViewModel.deleteTracks(listOf(pending.id), deleteFiles = true)
-                                shellTrackPendingDelete = null
-                            }) { Text("Delete from phone") }
-                        },
-                        dismissButton = {
-                            Row {
-                                TextButton(onClick = {
-                                    libraryViewModel.deleteTracks(listOf(pending.id), deleteFiles = false)
-                                    shellTrackPendingDelete = null
-                                }) { Text("Remove from library") }
-                                TextButton(onClick = { shellTrackPendingDelete = null }) { Text("Cancel") }
-                            }
-                        }
+                    com.neoplayer.app.ui.components.FileOperationDialog(
+                        count = 1, titles = listOf(pending.title),
+                        onRemove = { libraryViewModel.deleteTracks(listOf(pending.id), false); shellTrackPendingDelete = null },
+                        onDelete = { libraryViewModel.deleteTracks(listOf(pending.id), true); shellTrackPendingDelete = null },
+                        onTrash = if (pending.contentUri.startsWith("content://media/")) ({
+                            libraryViewModel.trashTracks(listOf(pending.id)); shellTrackPendingDelete = null
+                        }) else null,
+                        onDismiss = { shellTrackPendingDelete = null }
                     )
                 }
+                if (showRestoreRemovedConfirmation) AlertDialog(
+                    onDismissRequest = { showRestoreRemovedConfirmation = false },
+                    title = { Text("Restore ${excludedSongs.size} removed song(s)?") },
+                    text = { Text("Unhide songs removed from Neo. This does not recover deleted files or empty the device trash. Only accessible files will be playable.") },
+                    confirmButton = { TextButton(onClick = {
+                        showRestoreRemovedConfirmation = false
+                        libraryViewModel.restoreRemovedTracks()
+                    }) { Text("Restore removed songs") } },
+                    dismissButton = { TextButton(onClick = { showRestoreRemovedConfirmation = false }) { Text("Cancel") } }
+                )
 
                 // Full-screen Chameleon Now Playing Screen
                 AnimatedVisibility(

@@ -192,7 +192,15 @@ jobs:
 
       - name: Verify committed Room schema matches KSP output
         run: |
-          test -n "$(git ls-files app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/4.json)"
+          python3 - <<'PYSCHEMA'
+          import base64, gzip, subprocess
+          from pathlib import Path
+          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/5.json")
+          tracked = subprocess.check_output(["git", "ls-files", str(path)], text=True).strip()
+          if path.exists() and not tracked:
+              print("::notice title=Generated Room v5 schema::" + base64.b64encode(gzip.compress(path.read_bytes())).decode())
+          assert tracked, "Commit the actual KSP-generated v5 schema before delivery"
+          PYSCHEMA
           git diff --exit-code -- app/schemas/
 
       - name: Validate and publish complete test evidence

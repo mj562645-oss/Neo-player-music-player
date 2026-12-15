@@ -94,6 +94,9 @@ class MediaStoreScanner(
     private var onLibraryChanged: ((ScanSummary) -> Unit)? = null
     private val _syncSummary = kotlinx.coroutines.flow.MutableStateFlow<ScanSummary?>(null)
     val syncSummary: kotlinx.coroutines.flow.StateFlow<ScanSummary?> = _syncSummary
+    /** Same serialization boundary as reconciliation/imports; never hold across system UI. */
+    suspend fun <T> withLibraryMutation(block: suspend () -> T): T = reconciliationMutex.withLock { block() }
+
     companion object {
         /** How many files a single pass will open looking for baked-in lyrics. */
         const val EMBEDDED_LYRICS_SCAN_LIMIT = 150
@@ -279,14 +282,14 @@ class MediaStoreScanner(
                 }
             }
             val after = trackDao.getTrackedTracksOnce()
-            val playableCount = after.count { it.availability == LibraryAvailability.AVAILABLE }
+            val playableCount = after.count { it.availability == LibraryAvailability.AVAILABLE && !it.isExcluded }
             // Playback preflight may have invalidated a row before this scan began.
             if (libraryChanged || albumDao.projectedTrackCount() != playableCount || artistDao.projectedTrackCount() != playableCount) database.withTransaction {
                 database.queueDao().pruneUnavailable()
                 rebuildAlbumsAndArtists()
             }
-            ScanSummary(after.count { it.availability == LibraryAvailability.AVAILABLE }, added,
-                after.count { it.availability != LibraryAvailability.AVAILABLE }, when {
+            ScanSummary(after.count { it.availability == LibraryAvailability.AVAILABLE && !it.isExcluded }, added,
+                after.count { it.availability != LibraryAvailability.AVAILABLE && !it.isExcluded }, when {
                     !prepared.permissionGranted -> "PERMISSION_REQUIRED"
                     !prepared.volumesKnown || prepared.volumes.any { !it.complete } -> "INCOMPLETE"
                     after.any { it.availability == LibraryAvailability.STORAGE } -> "STORAGE_UNAVAILABLE"
@@ -371,6 +374,7 @@ class MediaStoreScanner(
 
                 var candidate = TrackEntity(
                     id = existing?.id ?: 0L,
+                    isExcluded = existing?.isExcluded ?: false,
                     title = existing?.title ?: title,
                     artist = existing?.artist ?: artist,
                     album = existing?.album ?: album,

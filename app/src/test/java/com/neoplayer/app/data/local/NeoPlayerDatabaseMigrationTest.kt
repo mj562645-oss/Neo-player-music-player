@@ -413,7 +413,7 @@ class NeoPlayerDatabaseMigrationTest {
     @Test fun `unsupported downgrade fails without erasing existing rows`() {
         val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
         val name = "migration-downgrade.db"
-        val file = createLegacyDatabase(name, 5, statements)
+        val file = createLegacyDatabase(name, 6, statements)
         seedV1Rows(file, includeV2Columns = true)
         try { openCurrent(name).openHelper.writableDatabase; fail("downgrade was allowed to erase data") }
         catch (expected: IllegalStateException) {
@@ -422,6 +422,28 @@ class NeoPlayerDatabaseMigrationTest {
         val raw = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
         try { raw.rawQuery("SELECT title FROM tracks WHERE id=7", null).use { assertTrue(it.moveToFirst()); assertEquals("City Boys", it.getString(0)) } }
         finally { raw.close() }
+    }
+
+    @Test fun `version 4 migration preserves identities and adds empty operation ledger and exclusions`() = runBlocking {
+        val statements = javaClass.getResource("/schema-v4.sql")!!.readText().lines().filter { it.isNotBlank() }
+        val name = "migration-v4-v5.db"
+        val file = createLegacyDatabase(name, 4, statements)
+        seedV1Rows(file, includeV2Columns = true)
+        val current = openCurrent(name)
+        val row = current.trackDao().getTrackById(7)!!
+        assertEquals(false, row.isExcluded)
+        assertEquals(12, row.playCount)
+        assertTrue(row.isFavourite)
+        assertEquals("sing it", current.lyricsDao().getLyricsForTrack(7)!!.plainLyrics)
+        assertEquals("7", rawString(current, "SELECT trackId FROM playlist_track_cross_ref WHERE playlistId=5"))
+        assertEquals(1, current.listeningHistoryDao().getAllHistoryOnce().size)
+        assertTrue(current.fileOperationDao().active().isEmpty())
+        current.trackDao().setExcluded(listOf(7), true)
+        current.fileOperationDao().insert(listOf(FileOperationEntity("durable",7,row.contentUri,"DELETE",0,"AWAITING_CONSENT")))
+        current.close()
+        val reopened = openCurrent(name)
+        assertTrue(reopened.trackDao().getTrackById(7)!!.isExcluded)
+        assertEquals("durable", reopened.fileOperationDao().active().single().operationId)
     }
 
 }

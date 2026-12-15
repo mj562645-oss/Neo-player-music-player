@@ -27,6 +27,9 @@ class AppContainer(application: Application) {
         playlistDao = database.playlistDao(),
         database = database
     )
+    val fileOperations = com.neoplayer.app.data.media.LibraryFileOperations(
+        database, scanner, com.neoplayer.app.data.media.AndroidAudioFileAccess(application)
+    )
     val embeddedLyricsRepository: EmbeddedLyricsRepository = EmbeddedLyricsRepository(
         context = application,
         trackDao = database.trackDao(),

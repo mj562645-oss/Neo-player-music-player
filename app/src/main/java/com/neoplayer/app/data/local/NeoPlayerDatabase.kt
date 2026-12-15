@@ -19,9 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListeningHistoryEntity::class,
         ArtistRadarEntity::class,
         DownloadRecordEntity::class,
-        LibrarySyncCheckpoint::class
+        LibrarySyncCheckpoint::class,
+        FileOperationEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -35,6 +36,8 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
     abstract fun artistRadarDao(): ArtistRadarDao
     abstract fun downloadDao(): DownloadDao
     abstract fun librarySyncDao(): LibrarySyncDao
+
+    abstract fun fileOperationDao(): FileOperationDao
 
     companion object {
         @Volatile
@@ -118,7 +121,14 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN isExcluded INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS file_operations (operationId TEXT NOT NULL, trackId INTEGER NOT NULL, contentUri TEXT NOT NULL, action TEXT NOT NULL, position INTEGER NOT NULL, state TEXT NOT NULL, message TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(operationId, trackId))")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {

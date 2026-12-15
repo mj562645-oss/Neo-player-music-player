@@ -1,0 +1,215 @@
+package com.neoplayer.app.data.media
+
+import android.content.IntentSender
+import androidx.room.withTransaction
+import com.neoplayer.app.data.local.FileOperationEntity
+import com.neoplayer.app.data.local.NeoPlayerDatabase
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+sealed interface FileOperationProgress {
+    data class Consent(val operationId: String, val sender: IntentSender) : FileOperationProgress
+    data class Message(val text: String) : FileOperationProgress
+}
+
+/** One application-owned file-operation coordinator, sharing the scanner's mutation boundary. */
+class LibraryFileOperations(
+    private val db: NeoPlayerDatabase,
+    private val scanner: MediaStoreScanner,
+    private val access: AudioFileAccess
+) {
+    private val mutex = Mutex()
+    private val ledger get() = db.fileOperationDao()
+    val pending = ledger.observeActive()
+    val excluded = db.trackDao().observeExcludedTracks()
+
+    suspend fun removeFromNeo(ids: List<Long>): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            if (ledger.active().isNotEmpty()) return@withLibraryMutation FileOperationProgress.Message("Finish the pending file operation first")
+            val rows = ids.distinct().mapNotNull { db.trackDao().getTrackById(it) }.filterNot { it.isExcluded }
+            db.withTransaction {
+                db.trackDao().setExcluded(rows.map { it.id }, true)
+                refreshProjections()
+            }
+            FileOperationProgress.Message("Removed ${rows.size} song(s) from Neo. Files untouched; restore in Settings.")
+        } }
+    }
+
+    suspend fun restoreRemoved(): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            if (ledger.active().isNotEmpty()) return@withLibraryMutation FileOperationProgress.Message("Finish the pending file operation first")
+            val rows = db.trackDao().getTrackedTracksOnce().filter { it.isExcluded }
+            db.withTransaction {
+                for (row in rows) {
+                    val state = when (access.inspect(row.contentUri)) {
+                        FilePresence.PRESENT -> LibraryAvailability.AVAILABLE
+                        FilePresence.ABSENT -> LibraryAvailability.MISSING
+                        FilePresence.TRASHED -> "TRASHED"
+                        FilePresence.UNKNOWN -> LibraryAvailability.UNREADABLE
+                    }
+                    db.trackDao().setAvailability(row.id, state)
+                }
+                db.trackDao().setExcluded(rows.map { it.id }, false)
+                refreshProjections()
+            }
+            FileOperationProgress.Message("Restored ${rows.size} removed song(s). Deleted or inaccessible files stay unavailable.")
+        } }
+    }
+
+    suspend fun start(ids: List<Long>, action: FileAction): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            if (ledger.active().isNotEmpty()) return@withLibraryMutation FileOperationProgress.Message("A file operation is pending. Continue or cancel it first.")
+            val op = UUID.randomUUID().toString()
+            val rows = ids.distinct().mapNotNull { db.trackDao().getTrackById(it) }
+            if (rows.isEmpty()) return@withLibraryMutation FileOperationProgress.Message("No local songs to process")
+            val now = System.currentTimeMillis()
+            ledger.insert(rows.mapIndexed { index, row -> FileOperationEntity(op, row.id, row.contentUri, action.name, index, createdAt = now) })
+            advance(op)
+        } }
+    }
+
+    /** Callback is bound to a persisted ID, never to an ephemeral Compose list of track IDs. */
+    suspend fun consentResult(id: String, granted: Boolean): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            val waiting = ledger.active().filter { it.operationId == id && it.state == "AWAITING_CONSENT" }
+            if (waiting.isEmpty()) return@withLibraryMutation FileOperationProgress.Message("This file request has already finished")
+            for (item in waiting) {
+                when {
+                    !granted -> ledger.update(item.copy(state = "DENIED", message = "System request cancelled or denied"))
+                    !identityStillMatches(item) -> ledger.update(item.copy(state = "FAILED", message = "File identity changed; select it again"))
+                    access.sdk >= 30 -> verifySystemResult(item)
+                    else -> attemptDirect(item, allowConsent = false)
+                }
+            }
+            if (!granted) ledger.active().filter { it.operationId == id }.forEach {
+                ledger.update(it.copy(state = "CANCELLED", message = "Remaining batch cancelled"))
+            }
+            advance(id)
+        } }
+    }
+
+    /** Explicit user action after process death/event loss. Never automatically deletes on startup. */
+    suspend fun continuePending(): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            val active = ledger.active()
+            val id = active.firstOrNull()?.operationId
+                ?: return@withLibraryMutation FileOperationProgress.Message("No pending file operation")
+            for (item in active) {
+                when (item.state) {
+                    "EXECUTING" -> ledger.update(item.copy(state = "FAILED", message = "Interrupted; outcome unknown. Rescan before retrying."))
+                    "AWAITING_CONSENT" -> {
+                        // An Android 11+ dialog may have completed before its callback was lost.
+                        if (access.sdk >= 30 && identityStillMatches(item) && systemCompleted(item)) complete(item)
+                        else ledger.update(item.copy(state = "READY"))
+                    }
+                }
+            }
+            advance(id)
+        } }
+    }
+
+    suspend fun cancelPending(): FileOperationProgress = withContext(Dispatchers.IO) {
+        mutex.withLock { scanner.withLibraryMutation {
+            val active = ledger.active()
+            for (item in active) {
+                // Cancellation cannot undo a system operation that already succeeded.
+                if (item.state == "AWAITING_CONSENT" && access.sdk >= 30 && identityStillMatches(item) && systemCompleted(item)) complete(item)
+                else ledger.update(item.copy(state = "CANCELLED", message = "Cancelled; no further file changes requested"))
+            }
+            active.firstOrNull()?.let { summary(it.operationId) } ?: FileOperationProgress.Message("No pending file operation")
+        } }
+    }
+
+    private suspend fun advance(id: String): FileOperationProgress {
+        for (item in ledger.forOperation(id).filter { it.state == "READY" }) {
+            if (ledger.forOperation(id).none { it.trackId == item.trackId && it.state == "READY" }) continue
+            if (!identityStillMatches(item)) {
+                ledger.update(item.copy(state = "FAILED", message = "File identity changed; select it again")); continue
+            }
+            val action = FileAction.valueOf(item.action)
+            if (access.inspect(item.contentUri) != FilePresence.PRESENT) {
+                ledger.update(item.copy(state = "FAILED", message = "File is missing, trashed, disconnected or inaccessible")); continue
+            }
+            if (access.sdk >= 30 && access.isMediaUri(item.contentUri)) {
+                val batch = ledger.forOperation(id).filter { it.state == "READY" && it.action == item.action &&
+                    access.isMediaUri(it.contentUri) && identityStillMatches(it) && access.inspect(it.contentUri) == FilePresence.PRESENT }.take(500)
+                try {
+                    val sender = access.request(batch.map { it.contentUri }, action)
+                    db.withTransaction { batch.forEach { ledger.update(it.copy(state = "AWAITING_CONSENT")) } }
+                    return consentProgress(id, sender)
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) {
+                    batch.forEach { ledger.update(it.copy(state = "FAILED", message = "System request could not be opened")) }
+                }
+            } else if (action == FileAction.TRASH) {
+                ledger.update(item.copy(state = "FAILED", message = "Trash requires Android 11+ MediaStore audio. Choose Delete explicitly instead."))
+            } else {
+                val consent = attemptDirect(item, allowConsent = true)
+                if (consent != null) return consentProgress(id, consent)
+            }
+        }
+        return summary(id)
+    }
+
+    private suspend fun attemptDirect(item: FileOperationEntity, allowConsent: Boolean): IntentSender? {
+        ledger.update(item.copy(state = "EXECUTING"))
+        return when (val result = access.delete(item.contentUri)) {
+            AudioDeleteResult.Deleted -> { complete(item); null }
+            is AudioDeleteResult.Failed -> { ledger.update(item.copy(state = "FAILED", message = result.reason)); null }
+            is AudioDeleteResult.Consent -> {
+                if (allowConsent) { ledger.update(item.copy(state = "AWAITING_CONSENT")); result.sender }
+                else { ledger.update(item.copy(state = "FAILED", message = "Permission was not granted; file kept")); null }
+            }
+        }
+    }
+
+    private suspend fun identityStillMatches(item: FileOperationEntity): Boolean =
+        db.trackDao().getTrackById(item.trackId)?.contentUri == item.contentUri
+
+    private fun systemCompleted(item: FileOperationEntity): Boolean = when (FileAction.valueOf(item.action)) {
+        FileAction.DELETE -> access.inspect(item.contentUri) == FilePresence.ABSENT
+        FileAction.TRASH -> access.inspect(item.contentUri) == FilePresence.TRASHED
+    }
+
+    private suspend fun verifySystemResult(item: FileOperationEntity) {
+        if (systemCompleted(item)) complete(item)
+        else ledger.update(item.copy(state = "FAILED", message = "System did not confirm the requested file change"))
+    }
+
+    private suspend fun complete(item: FileOperationEntity) {
+        db.withTransaction {
+            if (!identityStillMatches(item)) {
+                ledger.update(item.copy(state = "FAILED", message = "File identity changed during operation"))
+                return@withTransaction
+            }
+            db.trackDao().setAvailability(item.trackId, if (item.action == FileAction.TRASH.name) "TRASHED" else LibraryAvailability.MISSING)
+            ledger.update(item.copy(state = "SUCCEEDED", message = if (item.action == "TRASH") "Moved to device trash" else "Deleted from device"))
+        }
+    }
+
+    private suspend fun consentProgress(id: String, sender: IntentSender): FileOperationProgress.Consent {
+        db.withTransaction { refreshProjections() }
+        return FileOperationProgress.Consent(id, sender)
+    }
+
+    private suspend fun refreshProjections() {
+        db.queueDao().pruneUnavailable()
+        scanner.rebuildAlbumsAndArtists()
+    }
+
+    private suspend fun summary(id: String): FileOperationProgress.Message {
+        db.withTransaction { refreshProjections() }
+        val rows = ledger.forOperation(id)
+        val ok = rows.count { it.state == "SUCCEEDED" }
+        val denied = rows.count { it.state == "DENIED" || it.state == "CANCELLED" }
+        val failed = rows.count { it.state == "FAILED" }
+        val action = if (rows.firstOrNull()?.action == "TRASH") "trashed" else "deleted"
+        val reason = rows.firstOrNull { it.state == "FAILED" }?.message
+        return FileOperationProgress.Message("$ok/${rows.size} file(s) $action · $denied cancelled/denied · $failed failed" +
+            (reason?.let { ". $it" } ?: ""))
+    }
+}

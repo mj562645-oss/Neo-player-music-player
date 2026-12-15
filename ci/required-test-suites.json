@@ -2,7 +2,7 @@
   "com.neoplayer.app.ExampleRobolectricTest": 3,
   "com.neoplayer.app.ExampleUnitTest": 1,
   "com.neoplayer.app.NeoPlayerUnitTest": 43,
-  "com.neoplayer.app.data.local.NeoPlayerDatabaseMigrationTest": 7,
+  "com.neoplayer.app.data.local.NeoPlayerDatabaseMigrationTest": 8,
   "com.neoplayer.app.data.media.TagCandidateSearchTest": 7,
   "com.neoplayer.app.data.media.TagCatalogLookupTest": 19,
   "com.neoplayer.app.data.media.TagCatalogTransportTest": 13,
@@ -14,5 +14,7 @@
   "com.neoplayer.app.data.media.LibrarySyncIntegrationTest": 11,
   "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 14,
   "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 4,
-  "com.neoplayer.app.playback.QueueAvailabilityTest": 3
+  "com.neoplayer.app.playback.QueueAvailabilityTest": 3,
+  "com.neoplayer.app.data.media.LibraryFileOperationsTest": 26,
+  "com.neoplayer.app.data.media.AndroidAudioFileAccessTest": 16
 }

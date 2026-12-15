@@ -347,7 +347,7 @@ fun TrackListRow(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Remove from Library", color = neo.palette.accent) },
+                    text = { Text("Remove / delete…", color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = neo.palette.accent) },
                     onClick = {
                         menuExpanded = false

@@ -312,7 +312,7 @@ class PlaybackService : MediaSessionService() {
                     val item = player.getMediaItemAt(index)
                     val id = item.mediaId.toLongOrNull()?.takeIf { it > 0 } ?: continue
                     val row = byId[id]
-                    if (row == null || row.availability != "AVAILABLE") {
+                    if (row == null || row.isExcluded || row.availability != "AVAILABLE") {
                         crossfade.cancel()
                         if (player.mediaItemCount == 1) player.stop()
                         player.removeMediaItem(index)

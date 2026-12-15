@@ -26,10 +26,10 @@ data class QueueTrackRow(
 
 @Dao
 interface TrackDao {
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' ORDER BY dateAdded DESC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 ORDER BY dateAdded DESC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' ORDER BY dateAdded DESC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 ORDER BY dateAdded DESC")
     suspend fun getAllTracksOnce(): List<TrackEntity>
 
     @Query("SELECT * FROM tracks ORDER BY id")
@@ -40,6 +40,12 @@ interface TrackDao {
 
     @Query("UPDATE tracks SET availability = :availability WHERE id = :id")
     suspend fun setAvailability(id: Long, availability: String)
+
+    @Query("UPDATE tracks SET isExcluded = :excluded WHERE id IN (:ids)")
+    suspend fun setExcluded(ids: List<Long>, excluded: Boolean)
+
+    @Query("SELECT * FROM tracks WHERE isExcluded = 1 ORDER BY title")
+    fun observeExcludedTracks(): Flow<List<TrackEntity>>
 
     @Query("SELECT * FROM tracks WHERE id = :id LIMIT 1")
     suspend fun getTrackById(id: Long): TrackEntity?
@@ -53,23 +59,23 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE artworkUri = :artworkUri LIMIT 1")
     suspend fun getTrackByArtworkUri(artworkUri: String): TrackEntity?
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND isFavourite = 1 ORDER BY lastPlayedAt DESC, title ASC")
     fun observeFavouriteTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun observeRecentTracks(limit: Int = 20): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
     fun observeHeavyRotation(limit: Int = 20): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND album = :albumName ORDER BY trackNumber ASC, title ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND album = :albumName ORDER BY trackNumber ASC, title ASC")
     fun observeTracksByAlbum(albumName: String): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND (artist = :artistName OR albumArtist = :artistName) ORDER BY album ASC, trackNumber ASC")
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND (artist = :artistName OR albumArtist = :artistName) ORDER BY album ASC, trackNumber ASC")
     fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
 
     @Query(
-        "SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND (title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' OR moodTag LIKE '%' || :query || '%' OR situationTag LIKE '%' || :query || '%') ORDER BY playCount DESC, title ASC"
+        "SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND (title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%' OR moodTag LIKE '%' || :query || '%' OR situationTag LIKE '%' || :query || '%') ORDER BY playCount DESC, title ASC"
     )
     fun searchTracks(query: String): Flow<List<TrackEntity>>
 
@@ -86,7 +92,14 @@ interface TrackDao {
     suspend fun moveIdentityUri(id: Long, uri: String)
 
     @Update
-    suspend fun updateTrack(track: TrackEntity)
+    suspend fun updateTrackRow(track: TrackEntity)
+
+    /** Metadata writers must not undo a newer explicit Remove from Neo decision. */
+    @Transaction
+    suspend fun updateTrack(track: TrackEntity) {
+        val current = getTrackById(track.id) ?: return
+        updateTrackRow(track.copy(isExcluded = current.isExcluded))
+    }
 
     @Query("UPDATE tracks SET moodTag = :moodTag, situationTag = :situationTag WHERE id = :trackId")
     suspend fun updateMoodAndSituation(trackId: Long, moodTag: String, situationTag: String)
@@ -182,11 +195,11 @@ interface PlaylistDao {
     fun observePlaylistById(playlistId: Long): Flow<PlaylistEntity?>
 
     @Query(
-        "SELECT t.* FROM tracks t INNER JOIN playlist_track_cross_ref ref ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' ORDER BY ref.position ASC"
+        "SELECT t.* FROM tracks t INNER JOIN playlist_track_cross_ref ref ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' AND t.isExcluded = 0 ORDER BY ref.position ASC"
     )
     fun observeTracksForPlaylist(playlistId: Long): Flow<List<TrackEntity>>
 
-    @Query("SELECT COUNT(*) FROM playlist_track_cross_ref ref INNER JOIN tracks t ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' ")
+    @Query("SELECT COUNT(*) FROM playlist_track_cross_ref ref INNER JOIN tracks t ON t.id = ref.trackId WHERE ref.playlistId = :playlistId AND t.availability = 'AVAILABLE' AND t.isExcluded = 0 ")
     fun observePlaylistTrackCount(playlistId: Long): Flow<Int>
 
     @Query("SELECT * FROM playlists WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
@@ -220,12 +233,12 @@ interface PlaylistDao {
 @Dao
 interface QueueDao {
     @Query(
-        "SELECT q.queueId, q.position, t.id AS trackId, t.title, t.artist, t.album, t.durationMs, t.contentUri, t.artworkUri, t.isFavourite, t.dominantColorArgb, t.secondaryColorArgb FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' ORDER BY q.position ASC"
+        "SELECT q.queueId, q.position, t.id AS trackId, t.title, t.artist, t.album, t.durationMs, t.contentUri, t.artworkUri, t.isFavourite, t.dominantColorArgb, t.secondaryColorArgb FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' AND t.isExcluded = 0 ORDER BY q.position ASC"
     )
     fun observeQueue(): Flow<List<QueueTrackRow>>
 
     @Query(
-        "SELECT t.* FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' ORDER BY q.position ASC"
+        "SELECT t.* FROM queue_items q INNER JOIN tracks t ON q.trackId = t.id WHERE t.availability = 'AVAILABLE' AND t.isExcluded = 0 ORDER BY q.position ASC"
     )
     suspend fun getQueueTracksOnce(): List<TrackEntity>
 
@@ -355,4 +368,22 @@ interface LibrarySyncDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveCheckpoints(rows: List<LibrarySyncCheckpoint>)
+}
+
+@Dao
+interface FileOperationDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(items: List<FileOperationEntity>)
+
+    @Update
+    suspend fun update(item: FileOperationEntity)
+
+    @Query("SELECT * FROM file_operations WHERE state IN ('READY', 'EXECUTING', 'AWAITING_CONSENT') ORDER BY createdAt, position")
+    suspend fun active(): List<FileOperationEntity>
+
+    @Query("SELECT * FROM file_operations WHERE state IN ('READY', 'EXECUTING', 'AWAITING_CONSENT') ORDER BY createdAt, position")
+    fun observeActive(): Flow<List<FileOperationEntity>>
+
+    @Query("SELECT * FROM file_operations WHERE operationId = :id ORDER BY position")
+    suspend fun forOperation(id: String): List<FileOperationEntity>
 }
