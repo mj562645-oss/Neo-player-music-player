@@ -582,7 +582,17 @@ class PlaybackService : MediaSessionService() {
             crossfade.cancel()
         }
 
+        override fun onPlayerErrorChanged(error: PlaybackException?) {
+            if (error == null) mediaSession?.let { session ->
+                session.setSessionExtras(playbackFailureExtras(session.sessionExtras, null, null))
+            }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
+            // Capture the original renderer exception before MediaSession drops its stack in IPC.
+            mediaSession?.let { session ->
+                session.setSessionExtras(playbackFailureExtras(session.sessionExtras, error, player.currentMediaItem?.mediaId))
+            }
             sampleListening()
             finishListening("ERROR")
             crossfade.cancel()

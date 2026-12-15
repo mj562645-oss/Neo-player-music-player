@@ -92,7 +92,13 @@ class PlaybackController(
         controllerFuture=null
         oldFuture?.let { MediaController.releaseFuture(it) }
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = MediaController.Builder(context, token)
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                    if (mediaController !== controller) return
+                    controller.playerError?.let { publishPlaybackFailure(controller, it) }
+                }
+            }).buildAsync()
         controllerFuture = future
         future.addListener({
             if(controllerFuture !== future) return@addListener
@@ -106,6 +112,7 @@ class PlaybackController(
             controller.addListener(controllerListener)
             sendEndOfTrackSleepState(controller)
             syncFromController(controller)
+            controller.playerError?.let { publishPlaybackFailure(controller, it) }
             startPositionTicker()
         }, MoreExecutors.directExecutor())
         refreshAudioOutputName()
@@ -143,16 +150,15 @@ class PlaybackController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            // Never leave the UI spinning in silence: surface the underlying cause.
-            val cause = error.cause?.message?.takeIf { it.isNotBlank() }
-                ?: error.errorCodeName
-            _state.update {
-                it.copy(
-                    isBuffering = false,
-                    isPlaying = false,
-                    playbackError = "Playback failed: $cause"
-                )
-            }
+            val controller = mediaController ?: return
+            publishPlaybackFailure(controller, error)
+        }
+    }
+
+    private fun publishPlaybackFailure(controller: MediaController, error: PlaybackException) {
+        _state.update {
+            it.copy(isBuffering = false, isPlaying = false,
+                playbackError = playbackFailureMessage(error, controller.sessionExtras, controller.currentMediaItem?.mediaId))
         }
     }
 
