@@ -488,7 +488,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Clear Cache", fontSize = 12.sp)
+                                Text("Clear Image Cache", fontSize = 12.sp)
                             }
                             LiquidGlassButton(
                                 onClick = onExportJson,

@@ -32,7 +32,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
         db.withTransaction {
             if(snapshot.epoch != epoch()) return@withTransaction
             val previous = dao.session(snapshot.token)
-            if(previous?.finished == true || (previous != null && previous.updatedAt > snapshot.updatedAt)) return@withTransaction
+            if(previous?.finished == true || (previous != null && previous.listenedMs > snapshot.listenedMs)) return@withTransaction
             val track = db.trackDao().getTrackById(snapshot.trackId) ?: return@withTransaction
             val old = dao.stat(track.id) ?: ListeningStatsEntity(track.id)
             fun added(value: Boolean, oldValue: Boolean?) = if(value && oldValue != true) 1 else 0
@@ -133,7 +133,9 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
         dao.saveRadio(session)
         radioBatch(session,20)
     } }
-    suspend fun extendRadio(): NeoGeneratedMix? = withContext(Dispatchers.IO) { radioMutex.withLock { dao.activeRadio()?.let { radioBatch(it,15) } } }
+    suspend fun extendRadio(expectedSessionId: String? = null): NeoGeneratedMix? = withContext(Dispatchers.IO) { radioMutex.withLock {
+        dao.activeRadio()?.takeIf { expectedSessionId == null || it.id == expectedSessionId }?.let { radioBatch(it,15) }
+    } }
     suspend fun stopRadio() = radioMutex.withLock { dao.stopRadios() }
     private suspend fun radioBatch(session: RadioSessionEntity, limit: Int): NeoGeneratedMix {
         val tracks = db.trackDao().getAllTracksOnce().filter { it.availability == "AVAILABLE" && !it.isExcluded }

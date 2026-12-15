@@ -33,4 +33,16 @@ class PlaylistPreviewCoordinatorTest {
         c.preview("slow");advanceUntilIdle()
         assertFalse(c.state.value.loading);assertNull(c.state.value.mix);assertTrue(c.state.value.error!!.contains("timed out"))
     }
+    @Test fun `parent timeout cancels preview without publishing a fabricated own-timeout error`() = runTest {
+        lateinit var c: PlaylistPreviewCoordinator
+        try {
+            withTimeout(100) {
+                c=PlaylistPreviewCoordinator(this) { delay(1000);mix(it) }
+                c.preview("pending")
+                awaitCancellation()
+            }
+        } catch(_: TimeoutCancellationException) { }
+        assertNull(c.state.value.error);assertNull(c.state.value.mix)
+    }
+
 }

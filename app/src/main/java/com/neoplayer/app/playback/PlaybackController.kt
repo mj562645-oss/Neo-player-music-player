@@ -215,7 +215,10 @@ class PlaybackController(
 
     private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "") {
         scope.launch { queueMutationMutex.withLock {
-        val tracks = if(radioKind != null) intelligence?.startRadio(radioKind,seed)?.tracks.orEmpty()
+        // Empty play requests are no-ops, including radio ownership.
+        if(radioKind == null && initialTracks.isEmpty()) return@launch
+        val radioMix = if(radioKind != null) intelligence?.startRadio(radioKind,seed) else null
+        val tracks = if(radioKind != null) radioMix?.tracks.orEmpty()
             else { intelligence?.stopRadio(); initialTracks }
 
         if (tracks.isEmpty()) {
@@ -253,12 +256,6 @@ class PlaybackController(
                 return@launch
             }
             _state.update { it.copy(currentTrack = selected) }
-            val localIds = playable.mapNotNull { it.id.takeIf { id -> id > 0L } }
-            if (localIds.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    queueDao.replaceQueue(localIds)
-                }
-            }
             val controller = awaitController()
             if (controller == null) {
                 _state.update {
@@ -270,7 +267,7 @@ class PlaybackController(
                 intelligence?.stopRadio()
                 return@launch
             }
-            val items = playable.map { it.toMediaItem() }
+            val items = playable.map { it.toMediaItem(radioMix?.radioSessionId) }
             if (items.none { it.localConfiguration != null }) {
                 _state.update {
                     it.copy(
@@ -282,6 +279,8 @@ class PlaybackController(
                 return@launch
             }
             controller.setMediaItems(items, selectedIndex, 0L)
+            // Streams are intentionally not durable, but must replace (not resurrect) old local rows.
+            persistTimeline(controller)
             controller.prepare()
             controller.play()
         } }
@@ -433,58 +432,86 @@ class PlaybackController(
         } }
     }
 
+    private fun timelineIds(controller: MediaController): List<Long?> =
+        (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId.toLongOrNull() }
+
+    private suspend fun persistTimeline(controller: MediaController) {
+        val ids=timelineIds(controller).filterNotNull().filter { it>0 }
+        withContext(Dispatchers.IO) { queueDao.replaceQueue(ids) }
+    }
+
+    private suspend fun queueProjection(controller: MediaController): List<Int>? {
+        val visible=withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce().map { it.id } }
+        val projection=localQueueTimelineIndices(timelineIds(controller),visible)
+        if(projection==null) {
+            persistTimeline(controller)
+            _state.update { it.copy(playbackError="The queue changed. Please try that action again.") }
+        }
+        return projection
+    }
+
     fun removeFromQueue(index: Int) {
         scope.launch { queueMutationMutex.withLock {
-            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
-            if (index !in currentTracks.indices) return@launch
-            currentTracks.removeAt(index)
-            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
-            mediaController?.removeMediaItem(index)
+            val controller=mediaController
+            if(controller!=null) {
+                val actual=queueProjection(controller)?.getOrNull(index) ?: return@withLock
+                controller.removeMediaItem(actual)
+                persistTimeline(controller)
+            } else {
+                val rows=withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+                if(index !in rows.indices) return@withLock
+                rows.removeAt(index)
+                withContext(Dispatchers.IO) { queueDao.replaceQueue(rows.map { it.id }) }
+            }
         } }
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         scope.launch { queueMutationMutex.withLock {
-            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
-            if (fromIndex !in currentTracks.indices || toIndex !in currentTracks.indices) return@launch
-            val item = currentTracks.removeAt(fromIndex)
-            currentTracks.add(toIndex, item)
-            withContext(Dispatchers.IO) { queueDao.replaceQueue(currentTracks.map { it.id }) }
-            mediaController?.moveMediaItem(fromIndex, toIndex)
+            val controller=mediaController
+            if(controller!=null) {
+                val projection=queueProjection(controller) ?: return@withLock
+                val from=projection.getOrNull(fromIndex) ?: return@withLock
+                val to=projection.getOrNull(toIndex) ?: return@withLock
+                controller.moveMediaItem(from,to)
+                persistTimeline(controller)
+            } else {
+                val rows=withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }.toMutableList()
+                if(fromIndex !in rows.indices || toIndex !in rows.indices) return@withLock
+                rows.add(toIndex,rows.removeAt(fromIndex))
+                withContext(Dispatchers.IO) { queueDao.replaceQueue(rows.map { it.id }) }
+            }
         } }
     }
 
     fun shuffleUpcomingQueue() {
         scope.launch { queueMutationMutex.withLock {
-            val controller = mediaController ?: return@launch
-            val currentTracks = withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce() }
-            if (currentTracks.size <= 1) return@launch
-            val currentIdx = controller.currentMediaItemIndex.coerceIn(0, currentTracks.lastIndex)
-            val head = currentTracks.subList(0, currentIdx + 1)
-            val tail = currentTracks.subList(currentIdx + 1, currentTracks.size).shuffled()
-            val updated = head + tail
-            withContext(Dispatchers.IO) { queueDao.replaceQueue(updated.map { it.id }) }
-            val pos = controller.currentPosition
-            val wasPlaying = controller.isPlaying
-            controller.setMediaItems(updated.map { it.toMediaItem() }, currentIdx, pos)
-            if (wasPlaying) controller.play()
+            val controller=mediaController ?: return@withLock
+            val count=controller.mediaItemCount
+            val current=controller.currentMediaItemIndex
+            // In-place moves retain current item, decoder, position, streams, metadata and duplicates.
+            val order=((current+1).coerceIn(0,count) until count).shuffled()
+            upcomingMovePlan(count,current,order).forEach { (from,to) -> controller.moveMediaItem(from,to) }
+            persistTimeline(controller)
         } }
     }
 
     fun clearQueue() {
         scope.launch { queueMutationMutex.withLock {
-            withContext(Dispatchers.IO) { queueDao.clearQueue() }
+            intelligence?.stopRadio()
             mediaController?.clearMediaItems()
-            _state.update { it.copy(currentTrack = null, isPlaying = false, positionMs = 0L, durationMs = 0L) }
+            withContext(Dispatchers.IO) { queueDao.clearQueue() }
+            _state.update { it.copy(currentTrack=null,isPlaying=false,positionMs=0L,durationMs=0L) }
         } }
     }
 
     fun playQueueIndex(index: Int) {
-        val controller = mediaController ?: return
-        if (index in 0 until controller.mediaItemCount) {
-            controller.seekToDefaultPosition(index)
+        scope.launch { queueMutationMutex.withLock {
+            val controller=mediaController ?: return@withLock
+            val actual=queueProjection(controller)?.getOrNull(index) ?: return@withLock
+            controller.seekToDefaultPosition(actual)
             controller.play()
-        }
+        } }
     }
 
     fun getAvailableAudioOutputs(): List<String> {

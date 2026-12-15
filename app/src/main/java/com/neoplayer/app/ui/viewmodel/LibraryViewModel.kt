@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
@@ -176,11 +175,20 @@ class LibraryViewModel(
     /**
      * Spotify-style "Made for you by Neo" personalized mood & real-life situation mixes!
      */
+    private val mixRefreshes = MutableStateFlow(0L)
+    private var reportedMixRefresh = 0L
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
-        allTracks, db.intelligenceDao().observeStats().map { rows -> rows.map { it.copy(listenedMs=0) } }.distinctUntilChanged(), db.intelligenceDao().observeState()
-    ) { _, _, _ -> Unit }.debounce(250).map { container.intelligence.mixes() }
-        .catch { emit(emptyList()) }
+        allTracks, db.intelligenceDao().observeStats().map { rows -> rows.map { it.copy(listenedMs=0) } }.distinctUntilChanged(), db.intelligenceDao().observeState(), mixRefreshes
+    ) { _, _, _, request -> request }.debounce(250)
+        .mapRecovering(onFailure={ _events.emit(LibraryUiEvent.Message("Could not refresh offline mixes. Your playlists and last good mixes are unchanged. Retry Refresh Neo Vibes.")) }) { request ->
+            container.intelligence.mixes().also { mixes ->
+                if(request>reportedMixRefresh) {
+                    reportedMixRefresh=request
+                    _events.emit(LibraryUiEvent.Message("Refreshed ${mixes.size} offline mixes"))
+                }
+            }
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -518,10 +526,8 @@ class LibraryViewModel(
     }
 
     fun curateMadeForYouByNeo() {
-        viewModelScope.launch {
-            val mixes = runCatching { enrichment.curateMadeForYouPlaylists() }.getOrDefault(emptyList())
-            _events.emit(LibraryUiEvent.Message("Refreshed ${mixes.size} offline mixes"))
-        }
+        // The feed owns refresh, including success/error and retry; do not start a second generator.
+        mixRefreshes.update { it+1 }
     }
 
     fun renamePlaylist(playlist: PlaylistEntity, newName: String, customArtworkUri: String? = playlist.artworkUri) {
@@ -1415,8 +1421,11 @@ class LibraryViewModel(
 
     fun clearCache() {
         viewModelScope.launch(Dispatchers.IO) {
-            container.database
-            _events.emit(LibraryUiEvent.Message("Artwork & query cache cleared"))
+            try {
+                com.neoplayer.app.data.media.clearImageCaches(container.appContext)
+                _events.emit(LibraryUiEvent.Message("Image cache cleared. Music, source artwork and library data were kept."))
+            } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch(_: Exception) { _events.emit(LibraryUiEvent.Message("Could not clear the image cache. Try again.")) }
         }
     }
 

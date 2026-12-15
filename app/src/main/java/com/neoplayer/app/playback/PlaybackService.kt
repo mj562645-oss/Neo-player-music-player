@@ -84,7 +84,7 @@ class PlaybackService : MediaSessionService() {
     private val measuredWrites = kotlinx.coroutines.channels.Channel<com.neoplayer.app.data.local.MeasuredSessionEntity>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var radioExtension: Job? = null
-    private var radioActive = false
+    private var activeRadioSessionId: String? = null
     private val checkpointGate = PlaybackCheckpointGate()
     private val measuredCheckpointGate = MeasuredCheckpointGate()
     private val unavailableEvictions = mutableSetOf<Long>()
@@ -109,7 +109,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
-            app.database.intelligenceDao().observeActiveRadio().collect { radioActive = it != null }
+            app.database.intelligenceDao().observeActiveRadio().collect { activeRadioSessionId = it?.id }
         }
 
         val audioAttributes = AudioAttributes.Builder()
@@ -339,7 +339,7 @@ class PlaybackService : MediaSessionService() {
                         changed = true
                     } else if (item.localConfiguration?.uri?.toString() != row.contentUri) {
                         crossfade.cancel()
-                        player.replaceMediaItem(index, row.toMediaItem())
+                        player.replaceMediaItem(index, row.toMediaItem(item.radioSessionId))
                         changed = true
                     }
                 }
@@ -413,7 +413,10 @@ class PlaybackService : MediaSessionService() {
         val available = tracks.mapNotNull { validator.validate(it) }
         withContext(Dispatchers.IO) { app.database.queueDao().pruneUnavailable() }
         if (available.isEmpty()) return
-        val items = available.map { it.toMediaItem() }
+        val radio = withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
+        val owner = radioForRestoredQueue(radio?.id,
+            radio?.let { com.neoplayer.app.data.media.NeoIntelligenceRepository.decodeIds(it.seenIdsJson) }.orEmpty(),available.map { it.id })
+        val items = available.map { it.toMediaItem(owner) }
         val safeIndex = retainAvailableQueue(tracks, savedIndex, available.associateBy { it.id }).second.takeIf { it >= 0 } ?: 0
         player.setMediaItems(items, safeIndex, savedPositionMs.coerceAtLeast(0L))
         player.prepare()
@@ -968,20 +971,22 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun maybeExtendRadio() {
-        if(!radioActive || radioExtension?.isActive == true || !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE ||
-            endOfTrackSleep || player.mediaItemCount - player.currentMediaItemIndex > 4) return
-        val identity = crossfadeQueueIdentity.toList()
-        radioExtension = serviceScope.launch {
-            val mix = app.container.intelligence.extendRadio() ?: return@launch
-            val validator = LocalPlaybackValidator(this@PlaybackService,app.database.trackDao())
-            val valid = mix.tracks.mapNotNull { validator.validate(it) }
-            // Replacement during IO invalidates this extension.
-            if(crossfadeQueueIdentity != identity || !player.isPlaying || endOfTrackSleep) return@launch
-            val session = withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
-            if(session?.id != mix.radioSessionId) return@launch
-            val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem() })
-            val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id > 0 } }
+        val expected=player.currentMediaItem?.radioSessionId ?: return
+        if(expected!=activeRadioSessionId || radioExtension?.isActive == true || !player.isPlaying ||
+            player.repeatMode == Player.REPEAT_MODE_ONE || endOfTrackSleep ||
+            player.mediaItemCount-player.currentMediaItemIndex>4) return
+        val identity=crossfadeQueueIdentity.toList()
+        radioExtension=serviceScope.launch {
+            val mix=app.container.intelligence.extendRadio(expected) ?: return@launch
+            val validator=LocalPlaybackValidator(this@PlaybackService,app.database.trackDao())
+            val valid=mix.tracks.mapNotNull { validator.validate(it) }
+            val session=withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
+            // No suspensions between this ownership check and timeline mutation.
+            if(!mayAppendRadio(expected,mix.radioSessionId,session?.id,player.currentMediaItem?.radioSessionId,
+                    crossfadeQueueIdentity==identity,player.isPlaying,player.repeatMode==Player.REPEAT_MODE_ONE,endOfTrackSleep)) return@launch
+            val queued=(0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+            player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem(expected) })
+            val ids=(0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id>0 } }
             withContext(Dispatchers.IO) { app.database.queueDao().replaceQueue(ids) }
         }
     }
@@ -1084,7 +1089,10 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
-fun TrackEntity.toMediaItem(): MediaItem {
+internal const val RADIO_SESSION_EXTRA = "neo.radio.session"
+internal val MediaItem.radioSessionId: String? get() = mediaMetadata.extras?.getString(RADIO_SESSION_EXTRA)
+
+fun TrackEntity.toMediaItem(radioSessionId: String? = null): MediaItem {
     val streamUri = Uri.parse(contentUri)
     val resolvedArtUri = artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
         ?: Uri.parse("neoart://track/$id")
@@ -1094,6 +1102,7 @@ fun TrackEntity.toMediaItem(): MediaItem {
         .setArtist(artist)
         .setAlbumTitle(album)
         .setArtworkUri(resolvedArtUri)
+        .setExtras(radioSessionId?.let { Bundle().apply { putString(RADIO_SESSION_EXTRA,it) } })
         .build()
 
     val requestMetadata = MediaItem.RequestMetadata.Builder()

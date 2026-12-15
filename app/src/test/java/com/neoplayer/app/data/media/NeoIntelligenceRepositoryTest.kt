@@ -137,4 +137,26 @@ class NeoIntelligenceRepositoryTest {
         assertEquals(stats,db.intelligenceDao().stat(id));assertTrue(db.trackDao().getTrackById(id)!!.isFavourite)
     }
 
+    @Test fun `backward wall clock correction does not discard valid cumulative listening`() = runBlocking {
+        repo.record(snapshot())
+        repo.record(snapshot(listened=40000).copy(updatedAt=50000))
+        assertEquals(40000L,db.intelligenceDao().stat(id)!!.listenedMs)
+        assertEquals(40000L,db.listeningHistoryDao().getAllHistoryOnce().single().durationListenedMs)
+    }
+    @Test fun `newer wall time cannot regress a cumulative session checkpoint`() = runBlocking {
+        repo.record(snapshot(listened=40000))
+        repo.record(snapshot(listened=30000).copy(updatedAt=9999999))
+        assertEquals(40000L,db.intelligenceDao().stat(id)!!.listenedMs)
+        assertEquals(40000L,db.intelligenceDao().session("session")!!.listenedMs)
+    }
+    @Test fun `stale radio requester cannot consume new session candidates`() = runBlocking {
+        for(i in 2..25) db.trackDao().insertTrack(TrackEntity(title="Song $i",artist="A",album="B",contentUri="content://fixture/$i"))
+        val old=repo.startRadio("song",id.toString())
+        val latest=repo.startRadio("artist","A")
+        val before=db.intelligenceDao().activeRadio()!!
+        assertNull(repo.extendRadio(old.radioSessionId))
+        assertEquals(before,db.intelligenceDao().activeRadio())
+        assertNotNull(repo.extendRadio(latest.radioSessionId))
+    }
+
 }
