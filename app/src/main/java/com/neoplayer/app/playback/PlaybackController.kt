@@ -76,6 +76,7 @@ class PlaybackController(
     private val queueMutationMutex = Mutex()
     private val localValidator = LocalPlaybackValidator(context, trackDao)
     private val transientTracks = ConcurrentHashMap<Long, TrackEntity>()
+    private var metadataRequestVersion = 0L
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -160,6 +161,7 @@ class PlaybackController(
     }
 
     private fun syncFromController(controller: MediaController) {
+        val requestVersion=++metadataRequestVersion
         val activeItem = controller.currentMediaItem
         val trackId = activeItem?.mediaId?.toLongOrNull()
         scope.launch {
@@ -171,7 +173,7 @@ class PlaybackController(
                 }
             } else null
             // A previous row lookup can finish after rapid next/previous or a controller reconnect.
-            if(mediaController !== controller || !samePlaybackIdentity(activeItem,controller.currentMediaItem)) return@launch
+            if(mediaController !== controller || !samePlaybackIdentity(activeItem,controller.currentMediaItem,requestVersion,metadataRequestVersion)) return@launch
             _state.update {
                 it.copy(
                     currentTrack = track,

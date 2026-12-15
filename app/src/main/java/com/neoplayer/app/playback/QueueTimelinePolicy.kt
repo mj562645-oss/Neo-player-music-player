@@ -35,5 +35,6 @@ internal fun radioForRestoredQueue(sessionId: String?, generatedIds: List<Long>,
 
 internal fun needsControllerConnection(connected: Boolean, connectionPending: Boolean): Boolean = !connected && !connectionPending
 
-internal fun samePlaybackIdentity(expected: androidx.media3.common.MediaItem?, actual: androidx.media3.common.MediaItem?): Boolean =
-    expected?.mediaId==actual?.mediaId && expected?.localConfiguration?.uri==actual?.localConfiguration?.uri
+internal fun samePlaybackIdentity(expected: androidx.media3.common.MediaItem?, actual: androidx.media3.common.MediaItem?,
+    requestVersion: Long = 0, latestVersion: Long = 0): Boolean =
+    requestVersion==latestVersion && expected?.mediaId==actual?.mediaId && expected?.localConfiguration?.uri==actual?.localConfiguration?.uri

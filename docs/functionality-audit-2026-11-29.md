@@ -15,7 +15,7 @@ Affected: PlaybackController/Service, small queue/radio policies, NeoIntelligenc
 
 ## Additional confirmed findings
 
-- **Async metadata race:** controller row lookup can finish after another track/URI or controller is current and publish a stale title/artwork. Identity is now rechecked after IO; unrelated artwork/tag updates for the same playback identity remain allowed.
+- **Async metadata race:** controller row lookup can finish after another track/URI or controller is current and publish a stale title/artwork. Identity and request revision are now rechecked after IO; latest tag refresh wins even for the same ID/URI or when a controller omits local configuration.
 - **Failed connection latch:** non-null completed/failed controllerFuture prevented later connect attempts. Live/pending connections remain single-owner, while failed/disconnected attempts may retry; stale future completions are ignored and failed connection gets an error message.
 - **Retained mix eligibility:** failure recovery must not preserve access to missing/excluded IDs. Last good selections are reconciled immediately against current eligible rows, preserving order and refreshing current metadata/URI while removing unavailable reasons/rows.
 

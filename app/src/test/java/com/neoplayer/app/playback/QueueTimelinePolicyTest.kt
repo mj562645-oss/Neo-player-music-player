@@ -77,6 +77,8 @@ class QueueTimelinePolicyTest {
         assertFalse(samePlaybackIdentity(item,t.copy(id=8).toMediaItem()))
         assertFalse(samePlaybackIdentity(item,t.copy(contentUri="content://fixture/moved").toMediaItem()))
         assertFalse(samePlaybackIdentity(item,null))
+        assertFalse(samePlaybackIdentity(item,item,1,2)) // latest tags refresh wins even for the same URI/ID
+        assertTrue(samePlaybackIdentity(item,item,2,2))
     }
 
 }
