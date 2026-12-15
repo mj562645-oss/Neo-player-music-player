@@ -84,7 +84,7 @@ sealed interface LibraryUiEvent {
     data class WritePermissionNeeded(val intentSender: IntentSender, val pendingRequest: TagEditRequest) : LibraryUiEvent
     data class BatchWritePermissionNeeded(val intentSender: IntentSender) : LibraryUiEvent
     /** Android 11+ asks the system to confirm erasing files we did not create. */
-    data class DeletePermissionNeeded(val intentSender: IntentSender, val operationId: String) : LibraryUiEvent
+    data class DeletePermissionNeeded(val intentSender: IntentSender, val operationId: String, val requestToken: String) : LibraryUiEvent
     /** Ask for notifications once the library has been filled, never before. */
     data object RequestNotificationPermission : LibraryUiEvent
 }
@@ -561,8 +561,8 @@ class LibraryViewModel(
     fun restoreRemovedTracks() = fileOperation { container.fileOperations.restoreRemoved() }
     fun continueFileOperation() = fileOperation { container.fileOperations.continuePending() }
     fun cancelFileOperation() = fileOperation { container.fileOperations.cancelPending() }
-    fun fileConsentResult(id: String, granted: Boolean) = fileOperation {
-        container.fileOperations.consentResult(id, granted)
+    fun fileConsentResult(id: String, granted: Boolean, token: String) = fileOperation {
+        container.fileOperations.consentResult(id, granted, token)
     }
     private fun fileOperation(block: suspend () -> com.neoplayer.app.data.media.FileOperationProgress) {
         viewModelScope.launch {
@@ -570,7 +570,7 @@ class LibraryViewModel(
                 when (val result = block()) {
                     is com.neoplayer.app.data.media.FileOperationProgress.Message -> _events.emit(LibraryUiEvent.Message(result.text))
                     is com.neoplayer.app.data.media.FileOperationProgress.Consent -> _events.emit(
-                        LibraryUiEvent.DeletePermissionNeeded(result.sender, result.operationId))
+                        LibraryUiEvent.DeletePermissionNeeded(result.sender, result.operationId, result.requestToken))
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (_: Exception) {

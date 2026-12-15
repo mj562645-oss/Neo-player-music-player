@@ -62,6 +62,9 @@ class AndroidAudioFileAccess(
                 arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use {
                 if (it.moveToFirst()) FilePresence.PRESENT else FilePresence.ABSENT
             } ?: FilePresence.UNKNOWN
+            uri.scheme in setOf("content", "file") -> resolver.openAssetFileDescriptor(uri, "r")?.use {
+                FilePresence.PRESENT
+            } ?: FilePresence.UNKNOWN
             else -> FilePresence.UNKNOWN
         }
     } catch (_: Exception) { FilePresence.UNKNOWN }
@@ -87,7 +90,10 @@ class AndroidAudioFileAccess(
                     if (!supported) return AudioDeleteResult.Failed("Document provider does not support deletion")
                     DocumentsContract.deleteDocument(resolver, uri)
                 }
-                uri.scheme == "file" -> privateFile(uri)?.let { it.isFile && it.delete() } ?: false
+                uri.scheme == "file" -> {
+                    val file = privateFile(uri) ?: return AudioDeleteResult.Failed("Shared file URI is not writable here; use the device file manager")
+                    file.isFile && file.delete()
+                }
                 else -> return AudioDeleteResult.Failed("Unsupported URI; use the device file manager")
             }
             if (deleted) AudioDeleteResult.Deleted else AudioDeleteResult.Failed("Provider did not delete the file")

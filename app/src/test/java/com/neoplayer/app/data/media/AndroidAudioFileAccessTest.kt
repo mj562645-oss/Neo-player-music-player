@@ -130,7 +130,7 @@ class AndroidAudioFileAccessTest {
             exported=true;grantUriPermissions=true
             readPermission="android.permission.MANAGE_DOCUMENTS";writePermission=readPermission
         }
-        val provider=Documents().apply { attachInfo(context,info) }
+        val provider=Documents().apply { attachInfo(this@AndroidAudioFileAccessTest.context,info) }
         org.robolectric.Shadows.shadowOf(context.packageManager).addResolveInfoForIntent(
             android.content.Intent(android.provider.DocumentsContract.PROVIDER_INTERFACE),
             android.content.pm.ResolveInfo().apply { providerInfo=info })

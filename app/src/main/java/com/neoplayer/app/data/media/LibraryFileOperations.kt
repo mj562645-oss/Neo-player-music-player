@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface FileOperationProgress {
-    data class Consent(val operationId: String, val sender: IntentSender) : FileOperationProgress
+    data class Consent(val operationId: String, val sender: IntentSender, val requestToken: String) : FileOperationProgress
     data class Message(val text: String) : FileOperationProgress
 }
 
@@ -73,9 +73,9 @@ class LibraryFileOperations(
     }
 
     /** Callback is bound to a persisted ID, never to an ephemeral Compose list of track IDs. */
-    suspend fun consentResult(id: String, granted: Boolean): FileOperationProgress = withContext(Dispatchers.IO) {
+    suspend fun consentResult(id: String, granted: Boolean, requestToken: String): FileOperationProgress = withContext(Dispatchers.IO) {
         mutex.withLock { scanner.withLibraryMutation {
-            val waiting = ledger.active().filter { it.operationId == id && it.state == "AWAITING_CONSENT" }
+            val waiting = ledger.active().filter { it.operationId == id && it.state == "AWAITING_CONSENT" && it.message == requestToken }
             if (waiting.isEmpty()) return@withLibraryMutation FileOperationProgress.Message("This file request has already finished")
             for (item in waiting) {
                 when {
@@ -139,7 +139,8 @@ class LibraryFileOperations(
                     access.isMediaUri(it.contentUri) && identityStillMatches(it) && access.inspect(it.contentUri) == FilePresence.PRESENT }.take(500)
                 try {
                     val sender = access.request(batch.map { it.contentUri }, action)
-                    db.withTransaction { batch.forEach { ledger.update(it.copy(state = "AWAITING_CONSENT")) } }
+                    val token = UUID.randomUUID().toString()
+                    db.withTransaction { batch.forEach { ledger.update(it.copy(state = "AWAITING_CONSENT", message = token)) } }
                     return consentProgress(id, sender)
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) {
@@ -161,7 +162,7 @@ class LibraryFileOperations(
             AudioDeleteResult.Deleted -> { complete(item); null }
             is AudioDeleteResult.Failed -> { ledger.update(item.copy(state = "FAILED", message = result.reason)); null }
             is AudioDeleteResult.Consent -> {
-                if (allowConsent) { ledger.update(item.copy(state = "AWAITING_CONSENT")); result.sender }
+                if (allowConsent) { ledger.update(item.copy(state = "AWAITING_CONSENT", message = UUID.randomUUID().toString())); result.sender }
                 else { ledger.update(item.copy(state = "FAILED", message = "Permission was not granted; file kept")); null }
             }
         }
@@ -193,7 +194,8 @@ class LibraryFileOperations(
 
     private suspend fun consentProgress(id: String, sender: IntentSender): FileOperationProgress.Consent {
         db.withTransaction { refreshProjections() }
-        return FileOperationProgress.Consent(id, sender)
+        val token = ledger.active().first { it.operationId == id && it.state == "AWAITING_CONSENT" }.message
+        return FileOperationProgress.Consent(id, sender, token)
     }
 
     private suspend fun refreshProjections() {

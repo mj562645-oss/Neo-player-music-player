@@ -186,6 +186,7 @@ fun MainAppShell(
     // Delete confirmation + Android 11 media-consent bookkeeping.
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
     var pendingFileOperationId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingFileConsentToken by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showRestoreRemovedConfirmation by remember { mutableStateOf(false) }
     val excludedSongs by libraryViewModel.excludedTracks.collectAsStateWithLifecycle()
     val pendingFileOperations by libraryViewModel.pendingFileOperations.collectAsStateWithLifecycle()
@@ -258,8 +259,10 @@ fun MainAppShell(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         val id = pendingFileOperationId
+        val token = pendingFileConsentToken
         pendingFileOperationId = null
-        if (id != null) libraryViewModel.fileConsentResult(id, result.resultCode == Activity.RESULT_OK)
+        pendingFileConsentToken = null
+        if (id != null && token != null) libraryViewModel.fileConsentResult(id, result.resultCode == Activity.RESULT_OK, token)
     }
 
     val batchWriteRequestLauncher = rememberLauncherForActivityResult(
@@ -368,11 +371,13 @@ fun MainAppShell(
                 }
                 is LibraryUiEvent.DeletePermissionNeeded -> {
                     pendingFileOperationId = event.operationId
+                    pendingFileConsentToken = event.requestToken
                     try {
                         deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                     } catch (_: Exception) {
                         pendingFileOperationId = null
-                        libraryViewModel.fileConsentResult(event.operationId, false)
+                        pendingFileConsentToken = null
+                        libraryViewModel.fileConsentResult(event.operationId, false, event.requestToken)
                     }
                 }
             }

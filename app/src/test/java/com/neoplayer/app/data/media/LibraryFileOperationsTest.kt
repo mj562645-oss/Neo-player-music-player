@@ -112,45 +112,45 @@ class LibraryFileOperationsTest {
         val a=add();val c=consent(a)
         assertEquals("AVAILABLE",available(a.id));assertTrue(access.deleted.isEmpty())
         access.states[a.contentUri]=FilePresence.ABSENT
-        operations.consentResult(c.operationId,true)
+        operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals("MISSING",available(a.id));assertTrue(access.deleted.isEmpty());assertEquals("SUCCEEDED",result(c.operationId).single().state)
         assertTrue(db.trackDao().getTrackById(a.id)!!.isFavourite)
     }
     @Test fun `denial keeps rows and cancels remaining batch`() = runBlocking {
         val a=add();val b=add(2, "content://documents/document/2");val c=consent(a,b)
-        operations.consentResult(c.operationId,false)
+        operations.consentResult(c.operationId,false,c.requestToken)
         assertEquals("AVAILABLE",available(a.id));assertEquals("AVAILABLE",available(b.id))
         assertTrue(access.deleted.isEmpty());assertEquals(listOf("DENIED","CANCELLED"),result(c.operationId).map{it.state})
     }
     @Test fun `RESULT OK with no deletion is not success`() = runBlocking {
-        val a=add();val c=consent(a);operations.consentResult(c.operationId,true)
+        val a=add();val c=consent(a);operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals("AVAILABLE",available(a.id));assertEquals("FAILED",result(c.operationId).single().state)
     }
     @Test fun `unknown post-consent inventory never implies deletion`() = runBlocking {
         val a=add();val c=consent(a);access.states[a.contentUri]=FilePresence.UNKNOWN
-        operations.consentResult(c.operationId,true);assertEquals("AVAILABLE",available(a.id))
+        operations.consentResult(c.operationId,true,c.requestToken);assertEquals("AVAILABLE",available(a.id))
     }
     @Test fun `mixed successful and failed system results update only successes and preserve queue order`() = runBlocking {
         val a=add();val b=add(2);db.queueDao().replaceQueue(listOf(b.id,a.id,b.id))
         val c=consent(a,b);access.states[a.contentUri]=FilePresence.ABSENT
-        val summary=operations.consentResult(c.operationId,true) as FileOperationProgress.Message
+        val summary=operations.consentResult(c.operationId,true,c.requestToken) as FileOperationProgress.Message
         assertTrue(summary.text.startsWith("1/2"));assertEquals("AVAILABLE",available(b.id))
         assertEquals(listOf(b.id,b.id),db.queueDao().getQueueTracksOnce().map{it.id})
     }
     @Test fun `Android 10 recoverable grant retries only the affected file once`() = runBlocking {
         access.sdk=29;val a=add();access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
         val c=consent(a);assertEquals(1,access.deleted.size)
-        access.outcomes.remove(a.contentUri);operations.consentResult(c.operationId,true)
+        access.outcomes.remove(a.contentUri);operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals(2,access.deleted.size);assertEquals("MISSING",available(a.id))
     }
     @Test fun `Android 10 denied recoverable grant never retries`() = runBlocking {
         access.sdk=29;val a=add();access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
-        val c=consent(a);operations.consentResult(c.operationId,false)
+        val c=consent(a);operations.consentResult(c.operationId,false,c.requestToken)
         assertEquals(1,access.deleted.size);assertEquals("AVAILABLE",available(a.id))
     }
     @Test fun `repeated recoverable exception after grant fails rather than looping`() = runBlocking {
         access.sdk=29;val a=add();access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
-        val c=consent(a);assertTrue(operations.consentResult(c.operationId,true) is FileOperationProgress.Message)
+        val c=consent(a);assertTrue(operations.consentResult(c.operationId,true,c.requestToken) is FileOperationProgress.Message)
         assertEquals("FAILED",result(c.operationId).single().state);assertEquals(2,access.deleted.size)
     }
     @Test fun `zero rows and storage failures keep library rows`() = runBlocking {
@@ -164,7 +164,7 @@ class LibraryFileOperationsTest {
     }
     @Test fun `duplicate result callback is idempotent`() = runBlocking {
         val a=add();val c=consent(a);access.states[a.contentUri]=FilePresence.ABSENT
-        operations.consentResult(c.operationId,true);operations.consentResult(c.operationId,true)
+        operations.consentResult(c.operationId,true,c.requestToken);operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals(1,access.requests.size);assertTrue(access.deleted.isEmpty());assertTrue(ledger().isEmpty())
     }
     @Test fun `new operation cannot overwrite pending consent`() = runBlocking {
@@ -197,7 +197,7 @@ class LibraryFileOperationsTest {
         val a=add();val c=consent(a)
         db.trackDao().moveIdentityUri(a.id,"content://media/external_primary/audio/media/99")
         access.states[a.contentUri]=FilePresence.ABSENT
-        operations.consentResult(c.operationId,true)
+        operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals("AVAILABLE",available(a.id));assertEquals("FAILED",result(c.operationId).single().state)
     }
     @Test fun `request creation failure is reported without modifying library`() = runBlocking {
@@ -206,7 +206,7 @@ class LibraryFileOperationsTest {
     }
     @Test fun `trash waits for actual trashed state and never falls back to deletion`() = runBlocking {
         val a=add();val c=consent(a,action=FileAction.TRASH);access.states[a.contentUri]=FilePresence.TRASHED
-        operations.consentResult(c.operationId,true)
+        operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals("TRASHED",available(a.id));assertTrue(access.deleted.isEmpty())
         assertNull(LocalPlaybackValidator(context,db.trackDao()).validate(a))
     }
@@ -223,11 +223,43 @@ class LibraryFileOperationsTest {
         val rows=(1..501).map { add(it) }
         val c=operations.start(rows.map{it.id},FileAction.DELETE) as FileOperationProgress.Consent
         assertEquals(500,access.requests.single().size)
-        operations.consentResult(c.operationId,false)
+        operations.consentResult(c.operationId,false,c.requestToken)
         assertTrue(ledger().isEmpty());assertEquals(501,db.trackDao().getAllTracksOnce().size)
     }
     @Test fun `cancel after lost successful callback reconciles completed files without more requests`() = runBlocking {
         val a=add();consent(a);access.states[a.contentUri]=FilePresence.ABSENT
         operations.cancelPending();assertEquals("MISSING",available(a.id));assertEquals(1,access.requests.size)
     }
+    @Test fun `stale metadata writes cannot reverse a newer exclusion`() = runBlocking {
+        val a=add();operations.removeFromNeo(listOf(a.id))
+        db.trackDao().updateTrack(a.copy(title="Edited earlier"))
+        assertTrue(db.trackDao().getTrackById(a.id)!!.isExcluded)
+        assertTrue(db.trackDao().getAllTracksOnce().isEmpty())
+    }
+    @Test fun `direct mixed batch records successes without removing failed rows`() = runBlocking {
+        access.sdk=29;val a=add();val b=add(2)
+        access.outcomes[b.contentUri]=AudioDeleteResult.Failed("denied")
+        val summary=start(a,b) as FileOperationProgress.Message
+        assertTrue(summary.text.startsWith("1/2"));assertEquals("MISSING",available(a.id))
+        assertEquals("AVAILABLE",available(b.id));assertNotNull(db.trackDao().getTrackById(a.id))
+    }
+    @Test fun `next bounded consent batch contains only unprocessed items`() = runBlocking {
+        val rows=(1..501).map { add(it) }
+        val first=operations.start(rows.map{it.id},FileAction.DELETE) as FileOperationProgress.Consent
+        rows.take(500).forEach { access.states[it.contentUri]=FilePresence.ABSENT }
+        val second=operations.consentResult(first.operationId,true,first.requestToken) as FileOperationProgress.Consent
+        assertEquals(listOf(rows.last().contentUri),access.requests.last())
+        assertEquals(2,access.requests.size);assertEquals(first.operationId,second.operationId)
+        operations.consentResult(first.operationId,false,first.requestToken) // stale first-batch callback
+        assertEquals("AWAITING_CONSENT",ledger().single().state)
+        operations.consentResult(second.operationId,false,second.requestToken)
+        assertEquals(1,db.trackDao().getAllTracksOnce().size)
+    }
+    @Test fun `trash RESULT OK is insufficient if the provider still reports present`() = runBlocking {
+        val a=add();val c=consent(a,action=FileAction.TRASH)
+        operations.consentResult(c.operationId,true,c.requestToken)
+        assertEquals("AVAILABLE",available(a.id));assertEquals("FAILED",result(c.operationId).single().state)
+        assertTrue(access.deleted.isEmpty())
+    }
+
 }
