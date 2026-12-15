@@ -83,12 +83,23 @@ class PlaybackController(
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
     fun connect() {
-        if (controllerFuture != null) return
+        if(!needsControllerConnection(mediaController?.isConnected==true,controllerFuture?.isDone==false)) return
+        mediaController?.removeListener(controllerListener)
+        val oldFuture=controllerFuture
+        mediaController=null
+        controllerFuture=null
+        oldFuture?.let { MediaController.releaseFuture(it) }
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         controllerFuture = future
         future.addListener({
-            val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
+            if(controllerFuture !== future) return@addListener
+            val controller = runCatching { future.get() }.getOrNull()
+            if(controller==null) {
+                controllerFuture=null
+                _state.update { it.copy(isBuffering=false,playbackError="Playback service connection failed. Try again.") }
+                return@addListener
+            }
             mediaController = controller
             controller.addListener(controllerListener)
             sendEndOfTrackSleepState(controller)
@@ -159,6 +170,8 @@ class PlaybackController(
                     transientTracks[trackId] ?: activeItem.toTransientTrackEntity(trackId)
                 }
             } else null
+            // A previous row lookup can finish after rapid next/previous or a controller reconnect.
+            if(mediaController !== controller || !samePlaybackIdentity(activeItem,controller.currentMediaItem)) return@launch
             _state.update {
                 it.copy(
                     currentTrack = track,
@@ -200,13 +213,13 @@ class PlaybackController(
     }
 
     private suspend fun awaitController(): MediaController? {
-        mediaController?.let { return it }
+        mediaController?.takeIf { it.isConnected }?.let { return it }
         connect()
         repeat(40) {
-            mediaController?.let { return it }
+            mediaController?.takeIf { it.isConnected }?.let { return it }
             delay(100L)
         }
-        return mediaController
+        return mediaController?.takeIf { it.isConnected }
     }
 
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) = replacePlayback(tracks,startIndex)
@@ -296,13 +309,17 @@ class PlaybackController(
     }
 
     fun togglePlayPause() {
-        val controller = mediaController ?: return
-        if (controller.isPlaying) {
-            controller.pause()
-        } else {
-            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
-            controller.play()
-        }
+        scope.launch { queueMutationMutex.withLock {
+            val controller=awaitController()
+            if(controller==null) {
+                _state.update { it.copy(isBuffering=false,playbackError="Playback service did not connect. Try again.") }
+                return@withLock
+            }
+            if(controller.isPlaying) controller.pause() else {
+                if(controller.playbackState==Player.STATE_IDLE) controller.prepare()
+                controller.play()
+            }
+        } }
     }
 
     fun skipNext() {
@@ -452,7 +469,7 @@ class PlaybackController(
 
     fun removeFromQueue(index: Int) {
         scope.launch { queueMutationMutex.withLock {
-            val controller=mediaController
+            val controller=mediaController?.takeIf { it.isConnected }
             if(controller!=null) {
                 val actual=queueProjection(controller)?.getOrNull(index) ?: return@withLock
                 controller.removeMediaItem(actual)
@@ -468,7 +485,7 @@ class PlaybackController(
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         scope.launch { queueMutationMutex.withLock {
-            val controller=mediaController
+            val controller=mediaController?.takeIf { it.isConnected }
             if(controller!=null) {
                 val projection=queueProjection(controller) ?: return@withLock
                 val from=projection.getOrNull(fromIndex) ?: return@withLock
@@ -486,7 +503,7 @@ class PlaybackController(
 
     fun shuffleUpcomingQueue() {
         scope.launch { queueMutationMutex.withLock {
-            val controller=mediaController ?: return@withLock
+            val controller=mediaController?.takeIf { it.isConnected } ?: return@withLock
             val count=controller.mediaItemCount
             val current=controller.currentMediaItemIndex
             // In-place moves retain current item, decoder, position, streams, metadata and duplicates.
@@ -507,7 +524,7 @@ class PlaybackController(
 
     fun playQueueIndex(index: Int) {
         scope.launch { queueMutationMutex.withLock {
-            val controller=mediaController ?: return@withLock
+            val controller=mediaController?.takeIf { it.isConnected } ?: return@withLock
             val actual=queueProjection(controller)?.getOrNull(index) ?: return@withLock
             controller.seekToDefaultPosition(actual)
             controller.play()

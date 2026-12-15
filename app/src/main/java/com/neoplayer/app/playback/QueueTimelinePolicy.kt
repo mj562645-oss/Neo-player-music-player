@@ -31,3 +31,9 @@ internal fun mayAppendRadio(
  */
 internal fun radioForRestoredQueue(sessionId: String?, generatedIds: List<Long>, savedIds: List<Long>): String? =
     sessionId?.takeIf { savedIds.isNotEmpty() && generatedIds.take(savedIds.size)==savedIds }
+
+
+internal fun needsControllerConnection(connected: Boolean, connectionPending: Boolean): Boolean = !connected && !connectionPending
+
+internal fun samePlaybackIdentity(expected: androidx.media3.common.MediaItem?, actual: androidx.media3.common.MediaItem?): Boolean =
+    expected?.mediaId==actual?.mediaId && expected?.localConfiguration?.uri==actual?.localConfiguration?.uri

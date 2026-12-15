@@ -181,7 +181,7 @@ class LibraryViewModel(
     val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
         allTracks, db.intelligenceDao().observeStats().map { rows -> rows.map { it.copy(listenedMs=0) } }.distinctUntilChanged(), db.intelligenceDao().observeState(), mixRefreshes
     ) { _, _, _, request -> request }.debounce(250)
-        .mapRecovering(onFailure={ _events.emit(LibraryUiEvent.Message("Could not refresh offline mixes. Your playlists and last good mixes are unchanged. Retry Refresh Neo Vibes.")) }) { request ->
+        .mapRecovering(onFailure={ _events.emit(LibraryUiEvent.Message("Could not refresh offline mixes. Your playlists are unchanged; keeping the last successful recommendations. Retry Refresh Neo Vibes.")) }) { request ->
             container.intelligence.mixes().also { mixes ->
                 if(request>reportedMixRefresh) {
                     reportedMixRefresh=request
@@ -189,6 +189,7 @@ class LibraryViewModel(
                 }
             }
         }
+        .combine(allTracks) { mixes, current -> com.neoplayer.app.data.media.accessibleMixes(mixes,current) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

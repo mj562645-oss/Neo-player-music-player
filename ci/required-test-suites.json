@@ -22,13 +22,13 @@
   "com.neoplayer.app.data.media.AudioSharingTest": 8,
   "com.neoplayer.app.ui.components.SongActionsUiTest": 12,
   "com.neoplayer.app.playback.ListeningTrackerTest": 12,
-  "com.neoplayer.app.data.media.NeoIntelligenceTest": 19,
+  "com.neoplayer.app.data.media.NeoIntelligenceTest": 21,
   "com.neoplayer.app.data.media.NeoIntelligenceRepositoryTest": 16,
   "com.neoplayer.app.ui.components.NeoPlaylistUiTest": 7,
   "com.neoplayer.app.data.media.SongUiSnapshotStoreTest": 6,
   "com.neoplayer.app.playback.PlaybackCheckpointGateTest": 4,
   "com.neoplayer.app.ui.viewmodel.PlaylistPreviewCoordinatorTest": 5,
-  "com.neoplayer.app.playback.QueueTimelinePolicyTest": 11,
+  "com.neoplayer.app.playback.QueueTimelinePolicyTest": 13,
   "com.neoplayer.app.ui.viewmodel.RecoveringFlowTest": 4,
   "com.neoplayer.app.data.media.ImageCacheCleanerTest": 1
 }

@@ -107,4 +107,19 @@ class NeoIntelligenceTest {
         assertEquals("energetic",OfflineNeoIntelligence.mood(track(2).copy(moodTag="Workout & Hype · Sad Vibes")))
     }
 
+    @Test fun `retained mixes immediately omit missing and excluded tracks after failed refresh`() {
+        val a=track(1);val b=track(2);val c=track(3)
+        val mix=NeoGeneratedMix("saved","Saved","OFFLINE","Snapshot","Local",listOf(a,b,c),mapOf(1L to listOf("why"),2L to listOf("why")))
+        val output=accessibleMixes(listOf(mix),listOf(a,b.copy(availability="MISSING"),c.copy(isExcluded=true)))
+        assertEquals(listOf(1L),output.single().tracks.map { it.id });assertEquals(setOf(1L),output.single().explanations.keys)
+        assertTrue(accessibleMixes(listOf(mix),emptyList()).isEmpty())
+    }
+    @Test fun `retained mixes refresh metadata without changing cached selection order`() {
+        val a=track(1);val b=track(2)
+        val mix=NeoGeneratedMix("saved","Saved","OFFLINE","Snapshot","Local",listOf(b,a,b))
+        val output=accessibleMixes(listOf(mix),listOf(a,b.copy(title="Updated",contentUri="content://fixture/moved"))).single()
+        assertEquals(listOf(2L,1L),output.tracks.map { it.id });assertEquals("Updated",output.tracks.first().title)
+        assertEquals("content://fixture/moved",output.tracks.first().contentUri)
+    }
+
 }

@@ -65,4 +65,18 @@ class QueueTimelinePolicyTest {
         assertNull(radioForRestoredQueue(null,listOf(7),listOf(7)))
     }
 
+    @Test fun `failed or disconnected connection may retry without duplicating live pending connection`() {
+        assertTrue(needsControllerConnection(false,false))
+        assertFalse(needsControllerConnection(true,false));assertFalse(needsControllerConnection(false,true))
+        assertFalse(needsControllerConnection(true,true))
+    }
+    @Test fun `stale metadata lookup cannot publish after track or URI replacement`() {
+        val t=TrackEntity(id=7,title="Song",artist="Artist",album="Album",contentUri="content://fixture/7")
+        val item=t.toMediaItem()
+        assertTrue(samePlaybackIdentity(item,t.copy(title="Updated").toMediaItem()))
+        assertFalse(samePlaybackIdentity(item,t.copy(id=8).toMediaItem()))
+        assertFalse(samePlaybackIdentity(item,t.copy(contentUri="content://fixture/moved").toMediaItem()))
+        assertFalse(samePlaybackIdentity(item,null))
+    }
+
 }
