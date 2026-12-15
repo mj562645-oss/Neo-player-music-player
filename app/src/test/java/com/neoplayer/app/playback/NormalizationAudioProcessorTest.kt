@@ -1,6 +1,9 @@
 package com.neoplayer.app.playback
 
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessingPipeline
+import com.google.common.collect.ImmutableList
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
@@ -90,6 +93,75 @@ class NormalizationAudioProcessorTest {
         val result = ArrayList<Short>()
         samples.toList().chunked(1024).forEach { result.addAll(process(split, it.toShortArray()).toList()) }
         assertArrayEquals(whole, result.toShortArray())
+    }
+
+    @Test fun `passthrough accepts Media3 shared empty sentinel before first PCM`() {
+        val processor = newProcessor(false)
+        repeat(3) {
+            processor.queueInput(AudioProcessor.EMPTY_BUFFER)
+            assertFalse(processor.output.hasRemaining())
+        }
+        val samples = shortArrayOf(Short.MIN_VALUE, 0, 100, Short.MAX_VALUE)
+        assertArrayEquals(samples, process(processor, samples))
+    }
+
+    @Test fun `empty buffers preserve pending PCM output with normalization on and off`() {
+        for (enabled in listOf(false, true)) {
+            val processor = newProcessor(enabled)
+            val samples = shortArrayOf(10, -10, 20, -20)
+            processor.queueInput(input(samples))
+            for (empty in listOf(AudioProcessor.EMPTY_BUFFER, ByteBuffer.allocateDirect(0),
+                ByteBuffer.allocate(0), input(shortArrayOf(1, 2)).apply { position(limit()) })) {
+                val position = empty.position()
+                val limit = empty.limit()
+                processor.queueInput(empty)
+                assertEquals(position, empty.position())
+                assertEquals(limit, empty.limit())
+            }
+            val output = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(samples.size * 2, output.remaining())
+            assertArrayEquals(samples, ShortArray(samples.size) { output.short })
+        }
+    }
+
+    @Test fun `real Media3 pipeline can poll output before first passthrough input`() {
+        val processor = newProcessor(false)
+        val pipeline = AudioProcessingPipeline(ImmutableList.of<AudioProcessor>(processor))
+        try {
+            pipeline.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            pipeline.flush()
+            repeat(3) { assertFalse(pipeline.output.hasRemaining()) }
+            val samples = shortArrayOf(Short.MIN_VALUE, 0, 100, Short.MAX_VALUE)
+            pipeline.queueInput(input(samples))
+            val output = pipeline.output.order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(samples.size * 2, output.remaining())
+            assertArrayEquals(samples, ShortArray(samples.size) { output.short })
+            pipeline.queueEndOfStream()
+            repeat(3) { assertFalse(pipeline.output.hasRemaining()) }
+            assertTrue(pipeline.isEnded)
+        } finally { pipeline.reset() }
+    }
+
+    @Test fun `pipeline flush reset and normalization toggles accept empty polls and drain`() {
+        val processor = newProcessor(false)
+        val pipeline = AudioProcessingPipeline(ImmutableList.of<AudioProcessor>(processor))
+        try {
+            for (enabled in listOf(false, true, false)) {
+                pipeline.configure(AudioFormat(44100, 1, C.ENCODING_PCM_16BIT))
+                pipeline.flush()
+                processor.setEnabled(enabled)
+                assertFalse(pipeline.output.hasRemaining())
+                val samples = shortArrayOf(10, -10, 20, -20)
+                pipeline.queueInput(input(samples))
+                val output = pipeline.output.order(ByteOrder.LITTLE_ENDIAN)
+                assertArrayEquals(samples, ShortArray(output.remaining() / 2) { output.short })
+                assertFalse(pipeline.output.hasRemaining())
+                pipeline.queueEndOfStream()
+                assertFalse(pipeline.output.hasRemaining())
+                assertTrue(pipeline.isEnded)
+                pipeline.reset()
+            }
+        } finally { pipeline.reset() }
     }
 
     @Test fun `unsupported formats are inactive instead of guessed channel weighting`() {

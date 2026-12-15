@@ -7,7 +7,7 @@
   "com.neoplayer.app.data.media.TagCatalogLookupTest": 19,
   "com.neoplayer.app.data.media.TagCatalogTransportTest": 13,
   "com.neoplayer.app.playback.CrossfadeEngineTest": 18,
-  "com.neoplayer.app.playback.NormalizationAudioProcessorTest": 10,
+  "com.neoplayer.app.playback.NormalizationAudioProcessorTest": 14,
   "com.neoplayer.app.playback.TrackLoudnessTest": 12,
   "com.neoplayer.app.CiEnvironmentTest": 1,
   "com.neoplayer.app.data.media.LibraryReconciliationTest": 18,
