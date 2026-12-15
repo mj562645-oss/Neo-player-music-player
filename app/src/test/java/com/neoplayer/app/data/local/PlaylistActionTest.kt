@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -69,4 +70,10 @@ class PlaylistActionTest {
         assertEquals(0,db.playlistDao().appendUnique(pid,emptyList()))
         assertTrue(db.playlistDao().memberIds(pid).isEmpty())
     }
+    @Test fun `album navigation does not mix different artists with the same album title`() = runBlocking {
+        db.trackDao().insertTrack(TrackEntity(title="Other album",artist="Other",album="Album",contentUri="content://fixture/other"))
+        assertEquals(ids,db.trackDao().observeTracksByAlbum("Album","Artist").first().map{it.id})
+        assertEquals(5,db.trackDao().observeTracksByAlbum("Album").first().size)
+    }
+
 }

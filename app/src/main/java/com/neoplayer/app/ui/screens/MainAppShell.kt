@@ -199,10 +199,11 @@ fun MainAppShell(
         refreshSource = { key, ids -> if (songSelection.active && songSelection.sourceKey == key) {
             songSelection = songSelection.copy(sourceIds = ids.filter { it > 0 }.distinct(), selectedIds = songSelection.selectedIds.intersect(ids.toSet()))
         } },
-        cancelSelection = { songSelection = SongSelection() }
+        cancelSelection = { songSelection = SongSelection() },
+        browse = { title, ids -> navController.navigate(NeoRoute.SongCollectionRoute(title, ids)) }
     )
     val libraryReady by libraryViewModel.libraryReady.collectAsStateWithLifecycle()
-    LaunchedEffect(tracks, libraryReady) {
+    LaunchedEffect(tracks, libraryReady, songSelection) {
         if (libraryReady) songSelection = songSelection.reconcile(tracks.map { it.id }.toSet())
     }
     fun selectedSongRows(): List<TrackEntity> {
@@ -381,7 +382,7 @@ fun MainAppShell(
                 is LibraryUiEvent.ShareAudioReady -> {
                     try {
                         context.startActivity(Intent.createChooser(event.intent, "Share ${event.sharedCount} audio file(s)"))
-                        if (event.skippedCount > 0) scope.launch { snackbarHostState.showSnackbar("${event.skippedCount} inaccessible or unsupported file(s) skipped") }
+                        if (event.skippedCount > 0) scope.launch { snackbarHostState.showSnackbar("${event.skippedCount} file(s) skipped (unavailable, duplicate URI or sharing limit)") }
                     } catch (_: Exception) {
                         scope.launch { snackbarHostState.showSnackbar("No app could receive these audio files") }
                     }
@@ -824,9 +825,29 @@ fun MainAppShell(
                                 )
                             }
 
+                            composable<NeoRoute.SongCollectionRoute> { entry ->
+                                val route = entry.toRoute<NeoRoute.SongCollectionRoute>()
+                                val currentById = tracks.associateBy { it.id }
+                                val songs = route.trackIds.distinct().mapNotNull { currentById[it] }
+                                CollectionDetailScreen(
+                                    title = route.title, subtitle = "Local collection · ${songs.size} accessible song(s)",
+                                    artworkUri = songs.firstOrNull()?.artworkUri, tracks = songs,
+                                    currentTrackId = currentTrack?.id,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayAll = playerViewModel::playTracks,
+                                    onShuffleAll = { playerViewModel.playTracks(it.shuffled(), 0) },
+                                    onToggleFavourite = libraryViewModel::toggleFavourite,
+                                    onPlayNext = playerViewModel::enqueueNext,
+                                    onAddToPlaylist = { pendingPlaylistTrackIds = it },
+                                    onEditMetadata = { editingSheetInitialTab = 1; editingTrack = it },
+                                    onEnrichTrack = { editingSheetInitialTab = 0; editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
+                                    onDeleteTrack = { id -> pendingSongFileIds = listOf(id) }
+                                )
+                            }
+
                             composable<NeoRoute.AlbumDetailRoute> { entry ->
                                 val route = entry.toRoute<NeoRoute.AlbumDetailRoute>()
-                                val albumTracks by libraryViewModel.observeTracksForAlbum(route.albumTitle)
+                                val albumTracks by libraryViewModel.observeTracksForAlbum(route.albumTitle, route.artistName)
                                     .collectAsStateWithLifecycle(initialValue = emptyList())
                                 CollectionDetailScreen(
                                     title = route.albumTitle,

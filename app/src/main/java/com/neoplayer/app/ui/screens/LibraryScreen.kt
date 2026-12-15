@@ -566,6 +566,8 @@ fun LibraryScreen(
                                     contentPadding = PaddingValues(11.dp)
                                 ) {
                                     Column {
+                                        if (isSelectionMode) androidx.compose.material3.Checkbox(
+                                            checked = track.id in selectedIds, onCheckedChange = { songHost.toggle(track.id) })
                                         NeoAlbumArtwork(
                                             artworkUri = track.artworkUri,
                                             seed = "${track.album}-${track.artist}",

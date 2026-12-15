@@ -1,6 +1,7 @@
 package com.neoplayer.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -30,7 +31,8 @@ class SongActionHost(
     val toggle: (Long) -> Unit,
     val begin: (Long, List<Long>, Long?, String) -> Unit,
     val refreshSource: (String, List<Long>) -> Unit,
-    val cancelSelection: () -> Unit
+    val cancelSelection: () -> Unit,
+    val browse: (String, List<Long>) -> Unit = { _, _ -> }
 )
 val LocalSongActions = staticCompositionLocalOf<SongActionHost> { error("Song action host missing") }
 
@@ -44,12 +46,21 @@ fun Modifier.songActions(id: Long, sourceIds: List<Long>, playlistId: Long? = nu
     val host = LocalSongActions.current
     val selecting = host.selection.active && id in host.selection.sourceIds
     val isChosen = selecting && id in host.selection.selectedIds
-    val tint by animateColorAsState(if (isChosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent, label = "songSelection")
+    val reduced = com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion
+    val tint by animateColorAsState(if (isChosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = tween(if (reduced) 0 else 180), label = "songSelection")
     background(tint).semantics { this.selected = isChosen }.combinedClickable(
         onClick = { if (selecting) host.toggle(id) else onClick() },
         onLongClickLabel = if (selecting) "Toggle song selection" else "Song actions",
         onLongClick = { if (selecting) host.toggle(id) else host.open(id, sourceIds, playlistId, sourceKey) }
     )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.collectionActions(title: String, ids: List<Long>, onClick: () -> Unit): Modifier = composed {
+    val host = LocalSongActions.current
+    combinedClickable(onClick = onClick, onLongClickLabel = "Browse songs and select actions",
+        onLongClick = { host.browse(title, ids.filter { it > 0 }.distinct()) })
 }
 
 data class SongSheetAction(val key: String, val label: String, val destructive: Boolean = false, val run: () -> Unit)
@@ -86,7 +97,10 @@ fun SongSelectionToolbar(
     onShare: () -> Unit, onRemove: () -> Unit, onDelete: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
-    AnimatedVisibility(selection.active) {
+    val reduced = com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion
+    AnimatedVisibility(selection.active,
+        enter = if (reduced) EnterTransition.None else expandVertically() + fadeIn(),
+        exit = if (reduced) ExitTransition.None else shrinkVertically() + fadeOut()) {
         Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(16.dp)).padding(8.dp).testTag("song_selection_toolbar")) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 Text("${selection.selectedIds.size} / ${selection.sourceIds.size} selected", modifier = Modifier.padding(12.dp))

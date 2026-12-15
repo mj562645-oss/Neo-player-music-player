@@ -52,6 +52,7 @@ import com.neoplayer.app.data.local.PlaylistEntity
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.NeoGeneratedMix
 import com.neoplayer.app.ui.components.MixCollageArtwork
+import com.neoplayer.app.ui.components.collectionActions
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.theme.LiquidGlassButton
 import com.neoplayer.app.ui.theme.LiquidGlassCard
@@ -159,10 +160,11 @@ fun PlaylistsContent(
                         items(madeForYouMixes, key = { it.id }) { mix ->
                             LiquidGlassCard(
                                 shape = RoundedCornerShape(22.dp),
-                                onClick = { if (mix.tracks.isNotEmpty()) onPlaySmartTracks(mix.tracks) },
+
                                 contentPadding = PaddingValues(12.dp),
                                 modifier = Modifier
                                     .width(196.dp)
+                                    .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlaySmartTracks(mix.tracks) }
                                     .glassmorphicPhaser(enabled = true, intensity = 0.65f)
                             ) {
                                 Column {
@@ -263,7 +265,7 @@ fun PlaylistsContent(
         items(smartPlaylists, key = { "smart_${it.first}" }) { (title, sub, list) ->
             LiquidGlassCard(
                 shape = RoundedCornerShape(20.dp),
-                onClick = { if (list.isNotEmpty()) onPlaySmartTracks(list) },
+                modifier = Modifier.collectionActions(title, list.map { it.id }) { if (list.isNotEmpty()) onPlaySmartTracks(list) },
                 contentPadding = PaddingValues(11.dp)
             ) {
                 Column {

@@ -55,4 +55,10 @@ class AudioSharingTest {
         val result=AudioSharing.build(context,listOf(row(1).copy(contentUri="file:///storage/unmapped/song.mp3"))) { true }
         assertNull(result.intent)
     }
+    @Test fun `share intent is bounded to avoid oversized binder transactions`() {
+        val result=AudioSharing.build(context,(1L..300L).map{row(it)}) { true }
+        assertEquals(AudioSharing.MAX_ITEMS,result.sharedCount)
+        assertEquals(250,result.intent!!.clipData!!.itemCount)
+    }
+
 }

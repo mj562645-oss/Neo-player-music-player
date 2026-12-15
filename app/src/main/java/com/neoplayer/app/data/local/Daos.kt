@@ -68,8 +68,8 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND playCount > 0 ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
     fun observeHeavyRotation(limit: Int = 20): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND album = :albumName ORDER BY trackNumber ASC, title ASC")
-    fun observeTracksByAlbum(albumName: String): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND album = :albumName AND (:artistName = '' OR artist = :artistName OR albumArtist = :artistName) ORDER BY trackNumber ASC, title ASC")
+    fun observeTracksByAlbum(albumName: String, artistName: String = ""): Flow<List<TrackEntity>>
 
     @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 AND (artist = :artistName OR albumArtist = :artistName) ORDER BY album ASC, trackNumber ASC")
     fun observeTracksByArtist(artistName: String): Flow<List<TrackEntity>>
@@ -236,7 +236,7 @@ interface PlaylistDao {
     suspend fun appendUnique(playlistId: Long, ids: List<Long>): Int {
         if (existingPlaylistId(playlistId) == null) return 0
         val existing = memberIds(playlistId).toSet()
-        val eligible = eligibleIds(ids.distinct()).toSet()
+        val eligible = ids.distinct().chunked(500).flatMap { eligibleIds(it) }.toSet()
         val additions = ids.distinct().filter { it in eligible && it !in existing }
         val start = getMaxPosition(playlistId) + 1
         insertNewMembers(additions.mapIndexed { index, id -> PlaylistTrackCrossRef(playlistId, id, start + index) })

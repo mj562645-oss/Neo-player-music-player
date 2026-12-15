@@ -269,7 +269,7 @@ fun TrackListRow(
             }
         }
 
-        if (track.isFavourite) {
+        if (track.isFavourite && !selecting) {
             IconButton(
                 onClick = onToggleFavourite,
                 modifier = Modifier.size(34.dp)

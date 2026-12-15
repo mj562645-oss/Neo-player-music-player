@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.neoplayer.app.ui.components.songActions
+import com.neoplayer.app.ui.components.collectionActions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -627,10 +628,11 @@ fun HomeScreen(
                             items(madeForYouMixes, key = { it.id }) { mix ->
                                 LiquidGlassCard(
                                     shape = RoundedCornerShape(22.dp),
-                                    onClick = { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) },
+
                                     contentPadding = PaddingValues(11.dp),
                                     modifier = Modifier
                                         .width(184.dp)
+                                        .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) }
                                         .glassmorphicPhaser(enabled = true, intensity = 0.6f)
                                 ) {
                                     Column {
@@ -816,7 +818,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(playList, 0) }
+                                        .collectionActions(mixName, playList.map { it.id }) { onPlayTracks(playList, 0) }
                                 ) {
                                     MixCollageArtwork(
                                         artworkUris = collageTracks.map { it.artworkUri },
@@ -907,7 +909,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(deepCuts, 0) }
+                                        .collectionActions("Rediscover Mix", deepCuts.map { it.id }) { onPlayTracks(deepCuts, 0) }
                                 ) {
                                     MixCollageArtwork(
                                         artworkUris = deepCuts.take(4).map { it.artworkUri },
@@ -930,7 +932,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .width(158.dp)
-                                        .clickable { onPlayTracks(olderGems, 0) }
+                                        .collectionActions("Your Time Capsule", olderGems.map { it.id }) { onPlayTracks(olderGems, 0) }
                                 ) {
                                     MixCollageArtwork(
                                         artworkUris = olderGems.take(4).map { it.artworkUri },

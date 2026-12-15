@@ -13,6 +13,7 @@ sealed interface NeoRoute {
     @Serializable data class AlbumDetailRoute(val albumTitle: String, val artistName: String) : NeoRoute
     @Serializable data class ArtistDetailRoute(val artistName: String) : NeoRoute
     @Serializable data class PlaylistDetailRoute(val playlistId: Long) : NeoRoute
+    @Serializable data class SongCollectionRoute(val title: String, val trackIds: List<Long>) : NeoRoute
     @Serializable data object DiscoverRoute : NeoRoute
     @Serializable data object SearchRoute : NeoRoute
     @Serializable data object SettingsRoute : NeoRoute

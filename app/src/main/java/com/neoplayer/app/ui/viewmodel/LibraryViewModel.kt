@@ -4,6 +4,7 @@ import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.room.withTransaction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -260,8 +261,8 @@ class LibraryViewModel(
     private val _events = MutableSharedFlow<LibraryUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
 
-    fun observeTracksForAlbum(albumTitle: String): Flow<List<TrackEntity>> =
-        trackDao.observeTracksByAlbum(albumTitle)
+    fun observeTracksForAlbum(albumTitle: String, artistName: String = ""): Flow<List<TrackEntity>> =
+        trackDao.observeTracksByAlbum(albumTitle, artistName)
 
     fun observeTracksForArtist(artistName: String): Flow<List<TrackEntity>> =
         trackDao.observeTracksByArtist(artistName)
@@ -533,14 +534,14 @@ class LibraryViewModel(
 
     fun removeTracksFromPlaylist(playlistId: Long, ids: List<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val count = playlistDao.removeMembers(playlistId, ids.distinct())
+            val count = db.withTransaction { ids.distinct().chunked(500).sumOf { playlistDao.removeMembers(playlistId, it) } }
             _events.emit(LibraryUiEvent.Message("Removed $count song(s) from this playlist. Files untouched."))
         }
     }
 
     fun shareSongs(ids: List<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val current = trackDao.getTrackByIds(ids.distinct()).associateBy { it.id }
+            val current = ids.distinct().chunked(500).flatMap { trackDao.getTrackByIds(it) }.associateBy { it.id }
             val result = com.neoplayer.app.data.media.AudioSharing.build(container.appContext, ids.distinct().mapNotNull { current[it] })
             if (result.intent == null) _events.emit(LibraryUiEvent.Message("No accessible audio files could be shared"))
             else _events.emit(LibraryUiEvent.ShareAudioReady(result.intent, result.sharedCount, ids.distinct().size - result.sharedCount))

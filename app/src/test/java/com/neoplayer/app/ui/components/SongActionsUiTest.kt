@@ -4,6 +4,13 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.neoplayer.app.ui.navigation.NeoRoute
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.SongSelection
@@ -79,4 +86,41 @@ class SongActionsUiTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertTrue(dismissed);assertFalse(removed);assertFalse(deleted) }
     }
+    @Test fun `selection save restore retains scope order and selected IDs`() {
+        val initial=SongSelection().begin(listOf(3,1,2),2,9,"playlist").toggle(3)
+        val saved=with(SongSelectionSaver) {
+            with(object: androidx.compose.runtime.saveable.SaverScope { override fun canBeSaved(value: Any)=true }) { save(initial) }
+        }
+        assertEquals(initial,SongSelectionSaver.restore(saved!!))
+    }
+    @Test fun `collection long press browses all songs without starting playback`() {
+        var browsed=emptyList<Long>();var played=false
+        val actions=SongActionHost(SongSelection(),{_,_,_,_->},{},{_,_,_,_->},{_,_->},{},browse={_,ids->browsed=ids})
+        compose.setContent { MaterialTheme { CompositionLocalProvider(LocalSongActions provides actions) {
+            androidx.compose.foundation.layout.Box(Modifier.testTag("mix").collectionActions("Mix",listOf(3,1,3)) { played=true }) {
+                androidx.compose.material3.Text("Local mix")
+            }
+        } } }
+        compose.onNodeWithTag("mix").performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(listOf(3L,1L),browsed);assertFalse(played) }
+    }
+    @Test fun `local collection navigation roundtrips ordered long IDs`() {
+        compose.setContent {
+            val nav=rememberNavController()
+            NavHost(nav,startDestination=NeoRoute.HomeRoute) {
+                composable<NeoRoute.HomeRoute> {
+                    androidx.compose.material3.TextButton(onClick={nav.navigate(NeoRoute.SongCollectionRoute("Mix",listOf(3,1,2)))}) {
+                        androidx.compose.material3.Text("Browse mix")
+                    }
+                }
+                composable<NeoRoute.SongCollectionRoute> { entry ->
+                    val route=entry.toRoute<NeoRoute.SongCollectionRoute>()
+                    androidx.compose.material3.Text("${route.title}: ${route.trackIds.joinToString()}")
+                }
+            }
+        }
+        compose.onNodeWithText("Browse mix").performClick()
+        compose.onNodeWithText("Mix: 3, 1, 2").assertExists()
+    }
+
 }
