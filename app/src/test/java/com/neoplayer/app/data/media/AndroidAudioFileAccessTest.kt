@@ -131,6 +131,11 @@ class AndroidAudioFileAccessTest {
             readPermission="android.permission.MANAGE_DOCUMENTS";writePermission=readPermission
         }
         val provider=Documents().apply { attachInfo(this@AndroidAudioFileAccessTest.context,info) }
+        // Resolver shadows call the provider without a Binder calling-attribution source.
+        // Android's test attachment bypasses transport permission checks, not document logic.
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Void>(provider, "attachInfoForTesting",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Context::class.java, context),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.pm.ProviderInfo::class.java, info))
         org.robolectric.Shadows.shadowOf(context.packageManager).addResolveInfoForIntent(
             android.content.Intent(android.provider.DocumentsContract.PROVIDER_INTERFACE),
             android.content.pm.ResolveInfo().apply { providerInfo=info })
@@ -139,12 +144,14 @@ class AndroidAudioFileAccessTest {
     }
     @Test fun `SAF deletion uses document capability and supported contract`() {
         val docs=documents()
-        val result=access.delete("content://neo.documents/document/42")
-        if (result != AudioDeleteResult.Deleted) {
-            // Surface a provider-fixture framework error instead of only the safe user message.
-            android.provider.DocumentsContract.deleteDocument(context.contentResolver,Uri.parse("content://neo.documents/document/42"))
+        val document=Uri.parse("content://neo.documents/document/42")
+        assertTrue(android.provider.DocumentsContract.isDocumentUri(context,document))
+        context.contentResolver.query(document,arrayOf("flags"),null,null,null)!!.use {
+            assertTrue(it.moveToFirst());assertEquals(android.provider.DocumentsContract.Document.FLAG_SUPPORTS_DELETE,it.getInt(0))
         }
-        assertEquals(AudioDeleteResult.Deleted,result)
+        val result=access.delete(document.toString())
+        val diagnostics=org.robolectric.shadows.ShadowLog.getLogsForTag("DocumentsContract").joinToString { it.throwable?.stackTraceToString().orEmpty() }
+        assertEquals(diagnostics.take(2000),AudioDeleteResult.Deleted,result)
         assertEquals(1,docs.deletes)
     }
     @Test fun `SAF missing delete flag never calls delete document`() {
