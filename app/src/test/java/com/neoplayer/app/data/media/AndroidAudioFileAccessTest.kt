@@ -139,7 +139,12 @@ class AndroidAudioFileAccessTest {
     }
     @Test fun `SAF deletion uses document capability and supported contract`() {
         val docs=documents()
-        assertEquals(AudioDeleteResult.Deleted,access.delete("content://neo.documents/document/42"))
+        val result=access.delete("content://neo.documents/document/42")
+        if (result != AudioDeleteResult.Deleted) {
+            // Surface a provider-fixture framework error instead of only the safe user message.
+            android.provider.DocumentsContract.deleteDocument(context.contentResolver,Uri.parse("content://neo.documents/document/42"))
+        }
+        assertEquals(AudioDeleteResult.Deleted,result)
         assertEquals(1,docs.deletes)
     }
     @Test fun `SAF missing delete flag never calls delete document`() {

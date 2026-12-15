@@ -222,7 +222,7 @@ class NeoPlayerDatabaseMigrationTest {
         val pairs = NeoPlayerDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }.toSet()
         assertEquals(
             "every step up to the current version needs a migration",
-            setOf(1 to 2, 2 to 3, 3 to 4),
+            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5),
             pairs
         )
 

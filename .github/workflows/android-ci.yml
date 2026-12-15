@@ -191,6 +191,7 @@ jobs:
           fi
 
       - name: Verify committed Room schema matches KSP output
+        if: always() && steps.revision.outcome == 'success'
         run: |
           python3 - <<'PYSCHEMA'
           import base64, gzip, subprocess
