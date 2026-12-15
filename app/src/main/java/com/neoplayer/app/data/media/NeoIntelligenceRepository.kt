@@ -104,8 +104,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
 
     suspend fun explain(id: Long): String = withContext(Dispatchers.IO) {
         val input = input(System.currentTimeMillis())
-        val only = input.copy(tracks=input.tracks.filter { it.id == id })
-        OfflineNeoIntelligence.generate(PlaylistRequest(limit=1),only).firstOrNull()?.reasons?.joinToString(" · ")
+        OfflineNeoIntelligence.generate(PlaylistRequest(limit=1,candidateIds=setOf(id)),input).firstOrNull()?.reasons?.joinToString(" · ")
             ?: "Unavailable or excluded songs are not recommended."
     }
 
@@ -132,13 +131,8 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
             else -> tracks.filter { it.id == session.seed.toLongOrNull() }.map { it.id }.toSet()
         }
         val seen = decodeIds(session.seenIdsJson)
-        var mix = generate(PlaylistRequest(kind="radio",seedIds=seeds,exclude=seen.toSet(),limit=limit,prompt="${session.kind}:${session.seed}",
+        val mix = generate(PlaylistRequest(kind="radio",seedIds=seeds,exclude=seen.toSet(),limit=limit,prompt="${session.kind}:${session.seed}",
             issues=if(seeds.isEmpty()) listOf("Radio seed is unavailable or excluded") else emptyList()))
-        if(session.kind == "song" && seen.isEmpty()) {
-            val seed = tracks.firstOrNull { it.id in seeds }
-            if(seed != null) mix = mix.copy(tracks=(listOf(seed)+mix.tracks.filter { it.id != seed.id }).take(limit),
-                explanations=mix.explanations + (seed.id to listOf("You chose this song as the radio seed")))
-        }
         // Bounded persistent no-repeat window; exhausted library ends rather than inventing results.
         dao.saveRadio(session.copy(seenIdsJson=encodeIds((seen+mix.tracks.map { it.id }).takeLast(5000)),updatedAt=System.currentTimeMillis(),active=mix.tracks.isNotEmpty()))
         return mix.copy(radioSessionId=session.id)

@@ -18,7 +18,7 @@ data class PlaylistRequest(
     val mood: String? = null, val minTempo: Double? = null, val maxTempo: Double? = null,
     val minEnergy: Double? = null, val maxEnergy: Double? = null,
     val limit: Int = 30, val exclude: Set<Long> = emptySet(), val favouritesOnly: Boolean = false,
-    val issues: List<String> = emptyList()
+    val issues: List<String> = emptyList(), val candidateIds: Set<Long>? = null
 )
 data class IntelligenceInput(val tracks: List<TrackEntity>, val stats: List<ListeningStatsEntity>,
     val features: List<TrackFeatureEntity>, val now: Long = System.currentTimeMillis())
@@ -90,7 +90,7 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
         }
         val ranked = accessible.asSequence().filter { t ->
             val f = features[t.id]; val s = stats[t.id]
-            t.id !in request.exclude && (!request.favouritesOnly || t.isFavourite) &&
+            t.id !in request.exclude && (request.candidateIds == null || t.id in request.candidateIds) && (!request.favouritesOnly || t.isFavourite) &&
                 (request.artist == null || t.artist.contains(request.artist,true)) &&
                 (request.album == null || t.album.contains(request.album,true)) &&
                 (request.genre == null || t.genre.contains(request.genre,true)) &&
@@ -135,6 +135,10 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
         repeat(minOf(request.limit.coerceIn(1,100),remaining.size)) {
             val best = remaining.maxWithOrNull(compareBy<ExplainedTrack> { it.score - (counts[it.track.artist] ?: 0)*2.5 }.thenByDescending { it.track.id }) ?: return@repeat
             selected += best; remaining.remove(best); counts[best.track.artist] = (counts[best.track.artist] ?: 0)+1
+        }
+        if(request.kind == "radio" && request.seedIds.size == 1) {
+            val seed = ranked.firstOrNull { it.track.id in request.seedIds }
+            if(seed != null) return (listOf(seed.copy(reasons=listOf("You chose this song as the radio seed")+seed.reasons)) + selected.filter { it.track.id != seed.track.id }).take(request.limit.coerceIn(1,100))
         }
         return selected
     }

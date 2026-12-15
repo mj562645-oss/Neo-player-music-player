@@ -99,6 +99,7 @@ class NeoIntelligenceRepositoryTest {
         val first=repo.startRadio("song",id.toString())
         val second=repo.startRadio("song",other.toString())
         assertEquals(id,first.tracks.first().id);assertEquals(other,second.tracks.first().id)
+        assertEquals(first.tracks.map { it.id },NeoIntelligenceRepository.decodeIds(db.intelligenceDao().latest("radio","song:$id")!!.trackIdsJson))
         assertNotEquals(first.radioSessionId,second.radioSessionId)
         assertEquals(second.radioSessionId,db.intelligenceDao().activeRadio()!!.id)
         repo.stopRadio();assertNull(repo.extendRadio())
