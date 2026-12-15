@@ -64,8 +64,7 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
     override val providerLabel = "Neo offline rules · no cloud model"
     const val VERSION = "neo-local-v1"
     fun mood(track: TrackEntity): String {
-        val text = "${track.moodTag} ${track.situationTag} ${track.genre}".lowercase(Locale.ROOT)
-        return when {
+        fun detect(text: String): String = when {
             listOf("workout","hype","energetic","metal","punk").any(text::contains) -> "energetic"
             listOf("focus","classical","soundtrack").any(text::contains) -> "focus"
             listOf("chill","calm","ambient","lo-fi").any(text::contains) -> "calm"
@@ -75,6 +74,8 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
             listOf("party","dance","disco").any(text::contains) -> "party"
             else -> ""
         }
+        val explicit = detect(track.moodTag.substringBefore('·').trim().lowercase(Locale.ROOT))
+        return explicit.ifBlank { detect("${track.situationTag} ${track.genre}".lowercase(Locale.ROOT)) }
     }
     override fun generate(request: PlaylistRequest, input: IntelligenceInput): List<ExplainedTrack> {
         if (request.issues.isNotEmpty()) return emptyList()

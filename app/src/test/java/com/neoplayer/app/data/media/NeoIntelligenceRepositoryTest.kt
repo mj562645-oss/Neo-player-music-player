@@ -85,4 +85,23 @@ class NeoIntelligenceRepositoryTest {
         val features=db.intelligenceDao().features().single();assertNull(features.tempoBpm);assertNull(features.energy)
         assertEquals(0L,NeoIntelligenceRepository(db).epoch())
     }
+    @Test fun `empty library does not freeze weekly cold start and excluded seed cannot start radio`() = runBlocking {
+        db.trackDao().setExcluded(listOf(id),true)
+        assertTrue(repo.generate(PlaylistRequest(kind="discovery"),true,1000000000L).tracks.isEmpty())
+        assertTrue(repo.startRadio("song",id.toString()).tracks.isEmpty())
+        assertNull(db.intelligenceDao().activeRadio())
+        db.trackDao().setExcluded(listOf(id),false)
+        assertEquals(listOf(id),repo.generate(PlaylistRequest(kind="discovery"),true,1000000001L).tracks.map { it.id })
+    }
+
+    @Test fun `new radio supersedes old session and starts with selected song`() = runBlocking {
+        val other=db.trackDao().insertTrack(TrackEntity(title="Favourite",artist="A",album="B",contentUri="content://fixture/2",isFavourite=true))
+        val first=repo.startRadio("song",id.toString())
+        val second=repo.startRadio("song",other.toString())
+        assertEquals(id,first.tracks.first().id);assertEquals(other,second.tracks.first().id)
+        assertNotEquals(first.radioSessionId,second.radioSessionId)
+        assertEquals(second.radioSessionId,db.intelligenceDao().activeRadio()!!.id)
+        repo.stopRadio();assertNull(repo.extendRadio())
+    }
+
 }

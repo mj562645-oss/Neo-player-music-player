@@ -22,7 +22,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
             db.trackDao().getTrackById(snapshot.trackId)?.let { track ->
                 val cached = dao.feature(track.id)
                 if(track.availability == "AVAILABLE" && !track.isExcluded &&
-                    (cached?.signature != signature(track) || !cached.provenance.startsWith("local ID3"))) {
+                    (cached == null || cached.signature != signature(track) || !cached.provenance.startsWith("local ID3"))) {
                     val bpm = LocalTempoTags.read(context,track)
                     dao.saveFeatures(listOf(TrackFeatureEntity(track.id,signature(track),tempoBpm=bpm,
                         mood=OfflineNeoIntelligence.mood(track),provenance=if(bpm != null) "local ID3 TBPM tag; mood metadata cue; energy unknown" else "local ID3 checked; no BPM tag; metadata mood cue; energy unknown",updatedAt=snapshot.updatedAt)))
@@ -88,11 +88,11 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                 ids.mapNotNull { id -> byId[id]?.let { t -> ExplainedTrack(t,0.0,
                     reasons.optJSONArray(id.toString())?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()) } }
             } else OfflineNeoIntelligence.generate(request,input)
-            val title = when(request.kind) { "discovery" -> "Weekly Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
+            val title = when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
             val description = if(request.issues.isNotEmpty()) request.issues.joinToString(". ") else
                 "Offline rules using favourites, measured listening and local metadata. ${if(cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud model or invented tracks."}"
             val explanations = ranked.associate { it.track.id to it.reasons }
-            if(previous == null && request.issues.isEmpty() && epoch() == startEpoch) {
+            if(previous == null && request.issues.isEmpty() && epoch() == startEpoch && (!cacheWeekly || input.tracks.isNotEmpty())) {
                 val reasons = JSONObject(); explanations.forEach { (id,why) -> reasons.put(id.toString(),JSONArray(why)) }
                 dao.saveRun(GenerationRunEntity(UUID.randomUUID().toString(),request.kind,context,now,OfflineNeoIntelligence.VERSION,
                     "tracks=${input.tracks.size};stats=${input.stats.sumOf { it.plays+it.skips }};epoch=${epoch()}",
@@ -117,6 +117,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
 
     suspend fun startRadio(kind: String, seed: String): NeoGeneratedMix = withContext(Dispatchers.IO) { radioMutex.withLock {
         dao.stopRadios()
+        dao.pruneRadios()
         val session = RadioSessionEntity(UUID.randomUUID().toString(),kind,seed,"[]",true,System.currentTimeMillis())
         dao.saveRadio(session)
         radioBatch(session,20)

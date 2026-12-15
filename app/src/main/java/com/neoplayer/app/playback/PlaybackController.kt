@@ -218,7 +218,10 @@ class PlaybackController(
         val tracks = if(radioKind != null) intelligence?.startRadio(radioKind,seed)?.tracks.orEmpty()
             else { intelligence?.stopRadio(); initialTracks }
 
-        if (tracks.isEmpty()) return@launch
+        if (tracks.isEmpty()) {
+            if(radioKind != null) _state.update { it.copy(playbackError="No accessible tracks for this local radio seed") }
+            return@launch
+        }
         val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
         tracks.forEach { t ->
             if (t.id < 0L) transientTracks[t.id] = t
@@ -239,12 +242,14 @@ class PlaybackController(
                 withContext(Dispatchers.IO) { queueDao.pruneUnavailable() }
                 _state.update { it.copy(currentTrack = null, isBuffering = false, isPlaying = false,
                     playbackError = "This file is unavailable. Your library has been updated.") }
+                intelligence?.stopRadio()
                 return@launch
             }
             val latest = withContext(Dispatchers.IO) { trackDao.getTrackedTracksOnce().associateBy { it.id } }
             val (playable, selectedIndex) = retainAvailableQueue(tracks, safeIdx, latest)
             if (selectedIndex < 0) {
                 _state.update { it.copy(currentTrack = null, isBuffering = false, isPlaying = false) }
+                intelligence?.stopRadio()
                 return@launch
             }
             _state.update { it.copy(currentTrack = selected) }
@@ -262,6 +267,7 @@ class PlaybackController(
                         playbackError = "Playback service did not start — try again"
                     )
                 }
+                intelligence?.stopRadio()
                 return@launch
             }
             val items = playable.map { it.toMediaItem() }
@@ -272,6 +278,7 @@ class PlaybackController(
                         playbackError = "This track has no playable audio URI"
                     )
                 }
+                intelligence?.stopRadio()
                 return@launch
             }
             controller.setMediaItems(items, selectedIndex, 0L)

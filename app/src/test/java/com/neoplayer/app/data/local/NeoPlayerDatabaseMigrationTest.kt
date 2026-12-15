@@ -222,7 +222,7 @@ class NeoPlayerDatabaseMigrationTest {
         val pairs = NeoPlayerDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }.toSet()
         assertEquals(
             "every step up to the current version needs a migration",
-            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5),
+            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6),
             pairs
         )
 
@@ -413,7 +413,7 @@ class NeoPlayerDatabaseMigrationTest {
     @Test fun `unsupported downgrade fails without erasing existing rows`() {
         val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
         val name = "migration-downgrade.db"
-        val file = createLegacyDatabase(name, 6, statements)
+        val file = createLegacyDatabase(name, NeoPlayerDatabase.ALL_MIGRATIONS.maxOf { it.endVersion } + 1, statements)
         seedV1Rows(file, includeV2Columns = true)
         try { openCurrent(name).openHelper.writableDatabase; fail("downgrade was allowed to erase data") }
         catch (expected: IllegalStateException) {

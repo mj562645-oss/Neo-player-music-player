@@ -84,4 +84,27 @@ class NeoIntelligenceTest {
         assertNull(LocalTempoTags.parse(ByteArrayInputStream("RIFFxxxxWAVE".toByteArray())))
         assertNull(LocalTempoTags.parse(ByteArrayInputStream(byteArrayOf(73,68,51,2,0,0,0,0,0,0))))
     }
+    @Test fun `tempo reader obeys hard read bound on untrusted tag size`() {
+        val bytes="ID3".toByteArray()+byteArrayOf(3,0,0,127,127,127,127)
+        var count=0
+        val stream=object : java.io.InputStream() {
+            override fun read(): Int { val v=if(count<bytes.size) bytes[count].toInt() and 255 else 0; count++;return v }
+        }
+        assertNull(LocalTempoTags.parse(stream));assertEquals(10+LocalTempoTags.MAX_TAG_BYTES,count)
+    }
+
+    @Test fun `artist and genre preference transfers to unplayed related tracks`() {
+        val favourite=track(1).copy(isFavourite=true)
+        val related=track(2)
+        val unrelated=track(3,"B").copy(genre="Rock")
+        val out=rank(listOf(favourite,related,unrelated),PlaylistRequest(kind="discovery",exclude=setOf(1)))
+        assertEquals(2L,out.first().track.id)
+        assertTrue(out.first().reasons.any { it.contains("Artist related") })
+    }
+
+    @Test fun `primary mood tag takes precedence over secondary metadata mood`() {
+        assertEquals("sad",OfflineNeoIntelligence.mood(track(1).copy(moodTag="Sad Vibes · Chill & Unwind",genre="Ambient")))
+        assertEquals("energetic",OfflineNeoIntelligence.mood(track(2).copy(moodTag="Workout & Hype · Sad Vibes")))
+    }
+
 }

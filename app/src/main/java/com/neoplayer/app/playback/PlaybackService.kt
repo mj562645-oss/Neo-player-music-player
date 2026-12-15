@@ -84,6 +84,7 @@ class PlaybackService : MediaSessionService() {
     private val measuredWrites = kotlinx.coroutines.channels.Channel<com.neoplayer.app.data.local.MeasuredSessionEntity>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var radioExtension: Job? = null
+    private val unavailableEvictions = mutableSetOf<Long>()
     private var livePillEnabled: Boolean = true
     @Volatile
     private var cachedCompactRemoteViews: RemoteViews? = null
@@ -325,6 +326,7 @@ class PlaybackService : MediaSessionService() {
                     val row = byId[id]
                     if (row == null || row.isExcluded || row.availability != "AVAILABLE") {
                         crossfade.cancel()
+                        if(index == player.currentMediaItemIndex) unavailableEvictions += id
                         if (player.mediaItemCount == 1) player.stop()
                         player.removeMediaItem(index)
                         changed = true
@@ -597,10 +599,10 @@ class PlaybackService : MediaSessionService() {
             if (oldId == currentTrackEntity?.id) {
                 sampleListening(oldId, oldPosition.positionMs, player.isPlaying)
             }
-            if (oldId != newId || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+            if (oldId != newId || oldPosition.mediaItemIndex != newPosition.mediaItemIndex || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
                 val end = when(reason) {
                     Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "AUTO"
-                    Player.DISCONTINUITY_REASON_REMOVE -> "REMOVED"
+                    Player.DISCONTINUITY_REASON_REMOVE -> if(oldId?.let { unavailableEvictions.remove(it) } == true) "REMOVED" else "MANUAL"
                     Player.DISCONTINUITY_REASON_INTERNAL -> "INTERNAL"
                     else -> "MANUAL"
                 }
