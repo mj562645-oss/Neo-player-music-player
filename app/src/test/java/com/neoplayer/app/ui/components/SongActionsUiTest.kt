@@ -86,12 +86,14 @@ class SongActionsUiTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertTrue(dismissed);assertFalse(removed);assertFalse(deleted) }
     }
-    @Test fun `selection save restore retains scope order and selected IDs`() {
+    @Test fun `selection saver restores a small reference not an actionable partial selection`() {
         val initial=SongSelection().begin(listOf(3,1,2),2,9,"playlist").toggle(3)
         val saved=with(SongSelectionSaver) {
             with(object: androidx.compose.runtime.saveable.SaverScope { override fun canBeSaved(value: Any)=true }) { save(initial) }
         }
-        assertEquals(initial,SongSelectionSaver.restore(saved!!))
+        val restored=SongSelectionSaver.restore(saved!!)!!
+        assertEquals(initial.checkpointKey,restored.restoreReference)
+        assertFalse(restored.active);assertTrue(restored.sourceIds.isEmpty())
     }
     @Test fun `collection long press browses all songs without starting playback`() {
         var browsed=emptyList<Long>();var played=false
@@ -104,23 +106,34 @@ class SongActionsUiTest {
         compose.onNodeWithTag("mix").performTouchInput { longClick() }
         compose.runOnIdle { assertEquals(listOf(3L,1L),browsed);assertFalse(played) }
     }
-    @Test fun `local collection navigation roundtrips ordered long IDs`() {
+    @Test fun `local collection navigation roundtrips only snapshot reference`() {
         compose.setContent {
             val nav=rememberNavController()
             NavHost(nav,startDestination=NeoRoute.HomeRoute) {
                 composable<NeoRoute.HomeRoute> {
-                    androidx.compose.material3.TextButton(onClick={nav.navigate(NeoRoute.SongCollectionRoute("Mix",listOf(3,1,2)))}) {
+                    androidx.compose.material3.TextButton(onClick={nav.navigate(NeoRoute.SongCollectionRoute("Mix","fixture-snapshot"))}) {
                         androidx.compose.material3.Text("Browse mix")
                     }
                 }
                 composable<NeoRoute.SongCollectionRoute> { entry ->
                     val route=entry.toRoute<NeoRoute.SongCollectionRoute>()
-                    androidx.compose.material3.Text("${route.title}: ${route.trackIds.joinToString()}")
+                    androidx.compose.material3.Text("${route.title}: ${route.snapshotId}")
                 }
             }
         }
         compose.onNodeWithText("Browse mix").performClick()
-        compose.onNodeWithText("Mix: 3, 1, 2").assertExists()
+        compose.onNodeWithText("Mix: fixture-snapshot").assertExists()
+    }
+
+    @Test fun `hundred thousand selected IDs never enter saved state bundle`() {
+        val selection=SongSelection().begin((1L..100_000).toList(),1).all()
+        val saved=with(SongSelectionSaver) {
+            with(object: androidx.compose.runtime.saveable.SaverScope { override fun canBeSaved(value: Any)=true }) { save(selection) }
+        }!!
+        assertEquals(1,saved.size);assertEquals(selection.checkpointKey,saved[0])
+        val bundle=android.os.Bundle().apply { putString("selection",saved[0] as String) }
+        val parcel=android.os.Parcel.obtain()
+        try { parcel.writeBundle(bundle);assertTrue(parcel.dataSize()<1024) } finally { parcel.recycle() }
     }
 
 }

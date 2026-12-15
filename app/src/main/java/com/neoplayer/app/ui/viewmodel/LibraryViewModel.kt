@@ -44,6 +44,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
@@ -97,6 +99,17 @@ sealed interface LibraryUiEvent {
 class LibraryViewModel(
     private val container: AppContainer
 ) : ViewModel() {
+
+    private val songUiSnapshots = com.neoplayer.app.data.media.SongUiSnapshotStore(File(container.appContext.cacheDir,"song-ui"))
+    private var retainedSelection: com.neoplayer.app.data.media.SongSelection? = null
+    suspend fun checkpointSelection(selection: com.neoplayer.app.data.media.SongSelection) {
+        retainedSelection = selection
+        withContext(Dispatchers.IO) { songUiSnapshots.saveSelection(selection) }
+    }
+    suspend fun restoreSelection(reference: String): com.neoplayer.app.data.media.SongSelection? =
+        retainedSelection?.takeIf { it.checkpointKey == reference } ?: songUiSnapshots.load(reference)
+    suspend fun snapshotCollection(ids: List<Long>): String = songUiSnapshots.saveCollection(ids)
+    suspend fun loadCollection(reference: String): List<Long>? = songUiSnapshots.load(reference)?.sourceIds
 
     private val db = container.database
     private val trackDao = db.trackDao()
@@ -163,27 +176,24 @@ class LibraryViewModel(
     /**
      * Spotify-style "Made for you by Neo" personalized mood & real-life situation mixes!
      */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
         allTracks, db.intelligenceDao().observeStats().map { rows -> rows.map { it.copy(listenedMs=0) } }.distinctUntilChanged(), db.intelligenceDao().observeState()
-    ) { _, _, _ -> container.intelligence.mixes() }
+    ) { _, _, _ -> Unit }.debounce(250).map { container.intelligence.mixes() }
+        .catch { emit(emptyList()) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val generationHistory = db.intelligenceDao().observeRuns()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val playlistPreview = MutableStateFlow<NeoGeneratedMix?>(null)
-    private var previewJob: Job? = null
-    fun previewPlaylist(prompt: String) {
-        previewJob?.cancel()
-        playlistPreview.value = null
-        previewJob = viewModelScope.launch {
-            playlistPreview.value = container.intelligence.generate(com.neoplayer.app.data.media.LocalPlaylistParser.parse(prompt))
-        }
+    private val previewCoordinator = PlaylistPreviewCoordinator(viewModelScope) { prompt ->
+        container.intelligence.generate(com.neoplayer.app.data.media.LocalPlaylistParser.parse(prompt))
     }
+    val playlistPreviewState = previewCoordinator.state
+    fun previewPlaylist(prompt: String) = previewCoordinator.preview(prompt)
     suspend fun explainSong(id: Long): String = container.intelligence.explain(id)
-
-    fun clearPlaylistPreview() { previewJob?.cancel(); playlistPreview.value = null }
+    fun clearPlaylistPreview() = previewCoordinator.clear()
 
     /** Only ever nudge for the notification grant once per process. */
     private var notificationsNudged = false

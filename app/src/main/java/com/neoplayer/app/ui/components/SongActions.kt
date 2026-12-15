@@ -37,14 +37,14 @@ class SongActionHost(
 val LocalSongActions = staticCompositionLocalOf<SongActionHost> { error("Song action host missing") }
 
 val SongSelectionSaver = listSaver<SongSelection, Any>(
-    save = { listOf(it.sourceIds.toLongArray(), it.selectedIds.toLongArray(), it.playlistId ?: -1L, it.active, it.sourceKey) },
-    restore = { SongSelection((it[0] as LongArray).toList(), (it[1] as LongArray).toSet(), (it[2] as Long).takeIf { id -> id > 0 }, it[3] as Boolean, it[4] as String) }
+    save = { listOf(if(it.active || it.restoreReference != null) it.restoreReference ?: it.checkpointKey else "") },
+    restore = { (it.firstOrNull() as? String)?.takeIf { key -> key.isNotEmpty() }?.let { key -> SongSelection(restoreReference=key) } ?: SongSelection() }
 )
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.songActions(id: Long, sourceIds: List<Long>, playlistId: Long? = null, sourceKey: String = "songs", onClick: () -> Unit): Modifier = composed {
     val host = LocalSongActions.current
-    val selecting = host.selection.active && id in host.selection.sourceIds
+    val selecting = host.selection.active && host.selection.contains(id)
     val isChosen = selecting && id in host.selection.selectedIds
     val reduced = com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion
     val tint by animateColorAsState(if (isChosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,

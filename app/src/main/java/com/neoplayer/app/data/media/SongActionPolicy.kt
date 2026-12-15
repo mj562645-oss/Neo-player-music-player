@@ -8,18 +8,24 @@ data class SongSelection(
     val selectedIds: Set<Long> = emptySet(),
     val playlistId: Long? = null,
     val active: Boolean = false,
-    val sourceKey: String = ""
+    val sourceKey: String = "",
+    val restoreReference: String? = null
 ) {
+    val checkpointKey: String = java.util.UUID.randomUUID().toString()
+    private val membership: Set<Long> by lazy(LazyThreadSafetyMode.NONE) { sourceIds.toHashSet() }
+    fun contains(id: Long): Boolean = id in membership
     fun begin(source: List<Long>, id: Long, playlist: Long? = null, key: String = "songs"): SongSelection {
         val ordered = source.filter { it > 0 }.distinct()
         return SongSelection(ordered, setOf(id).intersect(ordered.toSet()), playlist, true, key)
     }
-    fun toggle(id: Long): SongSelection = if (id !in sourceIds) this else
+    fun toggle(id: Long): SongSelection = if (!contains(id)) this else
         copy(selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id)
     fun all() = copy(selectedIds = sourceIds.toSet())
     fun none() = copy(selectedIds = emptySet())
-    fun reconcile(availableIds: Set<Long>): SongSelection = copy(
-        sourceIds = sourceIds.filter { it in availableIds }, selectedIds = selectedIds.intersect(availableIds))
+    fun reconcile(availableIds: Set<Long>): SongSelection {
+        if(restoreReference != null || (sourceIds.all { it in availableIds } && selectedIds.all { it in availableIds })) return this
+        return copy(sourceIds = sourceIds.filter { it in availableIds }, selectedIds = selectedIds.intersect(availableIds))
+    }
     fun orderedIds(): List<Long> = sourceIds.filter { it in selectedIds }.distinct()
 }
 

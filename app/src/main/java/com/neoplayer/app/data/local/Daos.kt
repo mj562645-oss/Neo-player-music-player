@@ -439,6 +439,7 @@ interface IntelligenceDao {
     @Query("SELECT * FROM generation_runs ORDER BY createdAt DESC, rowid DESC LIMIT 200") fun observeRuns(): Flow<List<GenerationRunEntity>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun saveRun(row: GenerationRunEntity)
     @Query("DELETE FROM generation_runs WHERE id NOT IN (SELECT id FROM generation_runs WHERE kind != 'discovery' ORDER BY createdAt DESC, rowid DESC LIMIT 180) AND id NOT IN (SELECT id FROM generation_runs WHERE kind = 'discovery' ORDER BY createdAt DESC, rowid DESC LIMIT 12)") suspend fun pruneRuns()
+    @Query("SELECT * FROM radio_sessions WHERE active = 1 ORDER BY updatedAt DESC LIMIT 1") fun observeActiveRadio(): Flow<RadioSessionEntity?>
     @Query("SELECT * FROM radio_sessions WHERE active = 1 ORDER BY updatedAt DESC LIMIT 1") suspend fun activeRadio(): RadioSessionEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRadio(row: RadioSessionEntity)
     @Query("DELETE FROM radio_sessions WHERE active = 0 AND id NOT IN (SELECT id FROM radio_sessions ORDER BY updatedAt DESC LIMIT 50)") suspend fun pruneRadios()

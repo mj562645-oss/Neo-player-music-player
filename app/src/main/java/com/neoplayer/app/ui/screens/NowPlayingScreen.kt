@@ -451,6 +451,7 @@ fun NowPlayingScreen(
                         // header and once here - so this slot does the thing people actually reach
                         // for: one tap fixes the song that is playing, and a long press opens the
                         // undo and the manual search instead of hiding them behind the tap.
+                        Box(Modifier.testTag("now_playing_more_button")) {
                         AutoFixGlassButton(
                             isWorking = isAutoFixing,
                             canUndo = canUndoFix,
@@ -458,6 +459,7 @@ fun NowPlayingScreen(
                             onLongClick = onOpenFixSheet,
                             modifier = Modifier.testTag("now_playing_autofix_button")
                         )
+                        }
                     }
 
                     Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))

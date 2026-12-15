@@ -43,4 +43,32 @@ class NeoPlaylistUiTest {
         compose.onNodeWithTag("neo_playlist_save_preview").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(1L),saved!!.tracks.map { it.id }) }
     }
+    @Config(qualifiers="w320dp-h480dp")
+    @Test fun `loading disables duplicate preview and never exposes save`() {
+        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->},previewLoading=true) } }
+        compose.onNodeWithTag("neo_preview_loading").assertExists()
+        compose.onNodeWithTag("neo_playlist_preview").assertIsNotEnabled()
+        compose.onNodeWithTag("neo_playlist_save_preview").assertDoesNotExist()
+    }
+    @Test fun `error is shown separately from zero matches and editing invalidates old request`() {
+        var edits=0
+        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->},previewError="Fixture unavailable",onPromptChanged={edits++}) } }
+        compose.onNodeWithTag("neo_preview_error").assertTextEquals("Fixture unavailable")
+        compose.onNodeWithTag("neo_playlist_prompt").performTextInput("focus")
+        compose.runOnIdle { assertTrue(edits>0) }
+        compose.onNodeWithTag("neo_playlist_save_preview").assertDoesNotExist()
+    }
+    @Config(qualifiers="w840dp-h1000dp")
+    @Test fun `tablet dark large font builder remains scrollable with explicit save`() {
+        val song=TrackEntity(id=1,title="Song",artist="Artist",album="Album",contentUri="content://fixture/1")
+        val mix=NeoGeneratedMix("p","Preview","OFFLINE","Offline","Local",listOf(song))
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f,1.5f)) {
+                MaterialTheme(colorScheme=androidx.compose.material3.darkColorScheme()) { CreatePlaylistDialog({}, {_,_,_->},preview=mix) }
+            }
+        }
+        compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
+        compose.onNodeWithTag("neo_playlist_save_preview").performScrollTo().assertIsDisplayed()
+    }
+
 }

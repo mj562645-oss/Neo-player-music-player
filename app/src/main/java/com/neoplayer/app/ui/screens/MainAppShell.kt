@@ -41,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -190,7 +191,8 @@ fun MainAppShell(
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
     var songContext by remember { mutableStateOf<SongActionContext?>(null) }
     var songSelection by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = SongSelectionSaver) { mutableStateOf(SongSelection()) }
-    var pendingSongFileIds by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    // Unconfirmed targets are ephemeral; approved operations are restored by their durable ledger ID.
+    var pendingSongFileIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingPlaylistRemoval by remember { mutableStateOf<Pair<Long, List<Long>>?>(null) }
     val songHost = SongActionHost(songSelection,
         open = { id, ids, playlistId, key -> songContext = SongActionContext(id, ids.distinct(), playlistId, key) },
@@ -200,11 +202,28 @@ fun MainAppShell(
             songSelection = songSelection.copy(sourceIds = ids.filter { it > 0 }.distinct(), selectedIds = songSelection.selectedIds.intersect(ids.toSet()))
         } },
         cancelSelection = { songSelection = SongSelection() },
-        browse = { title, ids -> navController.navigate(NeoRoute.SongCollectionRoute(title, ids)) }
+        browse = { title, ids -> scope.launch {
+            try { navController.navigate(NeoRoute.SongCollectionRoute(title.take(200),libraryViewModel.snapshotCollection(ids))) }
+            catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch(_: Exception) { snackbarHostState.showSnackbar("Unable to open this collection. Try again.") }
+        } }
     )
+    LaunchedEffect(songSelection) {
+        val reference = songSelection.restoreReference
+        if(reference != null) {
+            val restored = libraryViewModel.restoreSelection(reference)
+            songSelection = restored ?: SongSelection()
+            if(restored == null) snackbarHostState.showSnackbar("Selection reset: its temporary snapshot is unavailable. Select songs again.")
+        } else if(songSelection.active) {
+            try { libraryViewModel.checkpointSelection(songSelection) }
+            catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch(_: Exception) { snackbarHostState.showSnackbar("Selection is usable now but could not be saved for restoration.") }
+        }
+    }
     val libraryReady by libraryViewModel.libraryReady.collectAsStateWithLifecycle()
-    LaunchedEffect(tracks, libraryReady, songSelection) {
-        if (libraryReady) songSelection = songSelection.reconcile(tracks.map { it.id }.toSet())
+    val accessibleSongIds = remember(tracks) { tracks.map { it.id }.toSet() }
+    LaunchedEffect(accessibleSongIds, libraryReady, songSelection) {
+        if (libraryReady) songSelection = songSelection.reconcile(accessibleSongIds)
     }
     fun selectedSongRows(): List<TrackEntity> {
         val current = tracks.associateBy { it.id }
@@ -827,10 +846,13 @@ fun MainAppShell(
 
                             composable<NeoRoute.SongCollectionRoute> { entry ->
                                 val route = entry.toRoute<NeoRoute.SongCollectionRoute>()
-                                val currentById = tracks.associateBy { it.id }
-                                val songs = route.trackIds.distinct().mapNotNull { currentById[it] }
+                                val collectionIds by produceState<List<Long>?>(initialValue=null,route.snapshotId) {
+                                    value = libraryViewModel.loadCollection(route.snapshotId) ?: emptyList()
+                                }
+                                val currentById = remember(tracks) { tracks.associateBy { it.id } }
+                                val songs = remember(collectionIds,currentById) { collectionIds.orEmpty().mapNotNull { currentById[it] } }
                                 CollectionDetailScreen(
-                                    title = route.title, subtitle = "Local collection · ${songs.size} accessible song(s)",
+                                    title = route.title, subtitle = if(collectionIds == null) "Loading local collection…" else if(songs.isEmpty()) "No accessible songs. The temporary collection may have expired; reopen it from your library." else "Local collection · ${songs.size} accessible song(s)",
                                     artworkUri = songs.firstOrNull()?.artworkUri, tracks = songs,
                                     currentTrackId = currentTrack?.id,
                                     onBack = { navController.popBackStack() },
@@ -1641,14 +1663,17 @@ fun MainAppShell(
                 }
 
                 if (showCreatePlaylistDialog) {
-                    val neoPreview by libraryViewModel.playlistPreview.collectAsStateWithLifecycle()
+                    val neoPreview by libraryViewModel.playlistPreviewState.collectAsStateWithLifecycle()
                     val neoHistory by libraryViewModel.generationHistory.collectAsStateWithLifecycle()
                     CreatePlaylistDialog(
                         onDismiss = { showCreatePlaylistDialog = false; libraryViewModel.clearPlaylistPreview() },
-                        preview = neoPreview,
+                        preview = neoPreview.mix,
+                        previewLoading = neoPreview.loading,
+                        previewError = neoPreview.error,
+                        onPromptChanged = libraryViewModel::clearPlaylistPreview,
                         history = neoHistory,
                         onPreview = libraryViewModel::previewPlaylist,
-                        onSavePreview = libraryViewModel::saveNeoMixAsPlaylist,
+                        onSavePreview = { mix -> libraryViewModel.saveNeoMixAsPlaylist(mix); pendingPlaylistTrackIds=null },
                         onCreate = { name, desc, mood ->
                             libraryViewModel.createPlaylist(name, desc, mood, pendingPlaylistTrackIds.orEmpty())
                             pendingPlaylistTrackIds = null

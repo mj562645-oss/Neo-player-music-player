@@ -889,6 +889,8 @@ fun LiveEqualizerBars(
 ) {
     val neo = LocalNeoTheme.current
     val animate = isPlaying && !neo.reducedMotion
+    val idleHeights = listOf(0.35f, 0.58f, 0.42f, 0.30f)
+    val heights = if(animate) {
     val transition = rememberInfiniteTransition(label = "liveEqBars")
 
     val p1 by transition.animateFloat(
@@ -916,8 +918,8 @@ fun LiveEqualizerBars(
         label = "eqBar4"
     )
 
-    val heights = listOf(p1, p2, p3, p4)
-    val idleHeights = listOf(0.35f, 0.58f, 0.42f, 0.30f)
+    listOf(p1, p2, p3, p4)
+    } else idleHeights
 
     Row(
         modifier = modifier,

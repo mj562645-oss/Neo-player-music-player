@@ -72,13 +72,18 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                 mood=OfflineNeoIntelligence.mood(t),updatedAt=now)
         }
         if(changes.isNotEmpty()) dao.saveFeatures(changes)
-        return IntelligenceInput(tracks,dao.stats(),dao.features(),now)
+        val merged=cached.toMutableMap()
+        changes.forEach { merged[it.trackId]=it }
+        return IntelligenceInput(tracks,dao.stats(),merged.values.toList(),now)
     }
 
     suspend fun generate(request: PlaylistRequest, cacheWeekly: Boolean = false, now: Long = System.currentTimeMillis()): NeoGeneratedMix =
         withContext(Dispatchers.IO) { generationMutex.withLock {
+            generateFrom(request,input(now),cacheWeekly,now)
+        } }
+
+    private suspend fun generateFrom(request: PlaylistRequest, input: IntelligenceInput, cacheWeekly: Boolean, now: Long): NeoGeneratedMix {
             val startEpoch = epoch()
-            val input = input(now)
             val context = if(cacheWeekly) "week:${Math.floorDiv(now,604_800_000L)}" else request.prompt.ifBlank { request.kind + request.mood?.let { ":$it" }.orEmpty() }
             val previous = if(cacheWeekly) dao.latest(request.kind,context) else null
             val ranked = if(previous != null) {
@@ -87,20 +92,25 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                 val ids = decodeIds(previous.trackIdsJson)
                 ids.mapNotNull { id -> byId[id]?.let { t -> ExplainedTrack(t,0.0,
                     reasons.optJSONArray(id.toString())?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()) } }
-            } else OfflineNeoIntelligence.generate(request,input)
+            } else withContext(Dispatchers.Default) { OfflineNeoIntelligence.generate(request,input) }
             val title = when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
             val description = if(request.issues.isNotEmpty()) request.issues.joinToString(". ") else
                 "Offline rules using favourites, measured listening and local metadata. ${if(cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud model or invented tracks."}"
             val explanations = ranked.associate { it.track.id to it.reasons }
             if(previous == null && request.issues.isEmpty() && epoch() == startEpoch && (!cacheWeekly || input.tracks.isNotEmpty())) {
                 val reasons = JSONObject(); explanations.forEach { (id,why) -> reasons.put(id.toString(),JSONArray(why)) }
+                val last = dao.latest(request.kind,context)
+                val idsJson = encodeIds(ranked.map { it.track.id })
+                val whyJson = reasons.toString()
+                if(request.kind == "prompt" || last == null || last.trackIdsJson != idsJson || last.explanationsJson != whyJson) {
                 dao.saveRun(GenerationRunEntity(UUID.randomUUID().toString(),request.kind,context,now,OfflineNeoIntelligence.VERSION,
                     "tracks=${input.tracks.size};stats=${input.stats.sumOf { it.plays+it.skips }};epoch=${epoch()}",
-                    encodeIds(ranked.map { it.track.id }),reasons.toString(),description))
+                    idsJson,whyJson,description))
                 dao.pruneRuns()
+                }
             }
-            NeoGeneratedMix("neo_${request.kind}_${request.mood.orEmpty()}",title,"OFFLINE",description,request.mood ?: "Local",ranked.map { it.track },explanations)
-        } }
+            return NeoGeneratedMix("neo_${request.kind}_${request.mood.orEmpty()}",title,"OFFLINE",description,request.mood ?: "Local",ranked.map { it.track },explanations)
+    }
 
     suspend fun explain(id: Long): String = withContext(Dispatchers.IO) {
         val input = input(System.currentTimeMillis())
@@ -108,11 +118,13 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
             ?: "Unavailable or excluded songs are not recommended."
     }
 
-    suspend fun mixes(): List<NeoGeneratedMix> {
-        val result = mutableListOf(generate(PlaylistRequest(kind="recommendations")),generate(PlaylistRequest(kind="discovery"),true),generate(PlaylistRequest(kind="forgotten")))
-        for(mood in listOf("calm","focus","energetic","happy","sad","romantic","party")) result += generate(PlaylistRequest(kind="mood",mood=mood))
-        return result.filter { it.tracks.isNotEmpty() }
-    }
+    suspend fun mixes(): List<NeoGeneratedMix> = withContext(Dispatchers.IO) { generationMutex.withLock {
+        val now = System.currentTimeMillis()
+        val snapshot = input(now)
+        val requests = listOf(PlaylistRequest(kind="recommendations"),PlaylistRequest(kind="discovery"),PlaylistRequest(kind="forgotten")) +
+            listOf("calm","focus","energetic","happy","sad","romantic","party").map { PlaylistRequest(kind="mood",mood=it) }
+        requests.map { generateFrom(it,snapshot,it.kind == "discovery",now) }.filter { it.tracks.isNotEmpty() }
+    } }
 
     suspend fun startRadio(kind: String, seed: String): NeoGeneratedMix = withContext(Dispatchers.IO) { radioMutex.withLock {
         dao.stopRadios()

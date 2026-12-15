@@ -39,6 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -238,7 +243,7 @@ fun PlaylistsContent(
                                         }
                                     }
                                     Text(
-                                        text = mix.description + mix.tracks.firstOrNull()?.let { "\nWhy ${it.title}: " + mix.explanations[it.id].orEmpty().joinToString(" · ") }.orEmpty(),
+                                        text = mix.tracks.firstOrNull()?.let { "Why ${it.title}: " + mix.explanations[it.id].orEmpty().joinToString(" · ") }.orEmpty().ifBlank { mix.description },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -351,13 +356,16 @@ fun CreatePlaylistDialog(
     preview: NeoGeneratedMix? = null,
     onPreview: (String) -> Unit = {},
     onSavePreview: (NeoGeneratedMix) -> Unit = {},
-    history: List<com.neoplayer.app.data.local.GenerationRunEntity> = emptyList()
+    history: List<com.neoplayer.app.data.local.GenerationRunEntity> = emptyList(),
+    previewLoading: Boolean = false,
+    previewError: String? = null,
+    onPromptChanged: () -> Unit = {}
 ) {
-    var prompt by remember { mutableStateOf("") }
-    var previewPrompt by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var mood by remember { mutableStateOf("") }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var previewPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var mood by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -366,10 +374,16 @@ fun CreatePlaylistDialog(
             Column(modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Neo offline playlist builder",style=MaterialTheme.typography.titleSmall)
                 Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null },
+                OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
                     label={ Text("Describe songs or use explicit filters") },modifier=Modifier.testTag("neo_playlist_prompt"))
-                TextButton(onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
-                if(preview != null && previewPrompt==prompt) {
+                TextButton(enabled=!previewLoading,onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
+                if(previewLoading) Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.testTag("neo_preview_loading")) {
+                    CircularProgressIndicator(modifier=Modifier.size(20.dp),strokeWidth=2.dp)
+                    Text("Building offline preview…",modifier=Modifier.padding(start=8.dp))
+                }
+                if(previewError != null) Text(previewError,color=MaterialTheme.colorScheme.error,
+                    modifier=Modifier.testTag("neo_preview_error").semantics { liveRegion=LiveRegionMode.Polite })
+                if(preview != null && previewPrompt==prompt && !previewLoading && previewError==null) {
                     Text("${preview.title} · ${preview.tracks.size} matches",modifier=Modifier.testTag("neo_preview_count"))
                     Text(preview.description,style=MaterialTheme.typography.bodySmall)
                     if(preview.tracks.isEmpty()) Text("No matches. Broaden the filters; missing BPM/energy is not guessed.")

@@ -84,6 +84,9 @@ class PlaybackService : MediaSessionService() {
     private val measuredWrites = kotlinx.coroutines.channels.Channel<com.neoplayer.app.data.local.MeasuredSessionEntity>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var radioExtension: Job? = null
+    private var radioActive = false
+    private val checkpointGate = PlaybackCheckpointGate()
+    private val measuredCheckpointGate = MeasuredCheckpointGate()
     private val unavailableEvictions = mutableSetOf<Long>()
     private var livePillEnabled: Boolean = true
     @Volatile
@@ -103,6 +106,10 @@ class PlaybackService : MediaSessionService() {
         }
         serviceScope.launch {
             app.database.intelligenceDao().observeState().collect { learningEpoch = it?.epoch ?: 0 }
+        }
+
+        serviceScope.launch {
+            app.database.intelligenceDao().observeActiveRadio().collect { radioActive = it != null }
         }
 
         val audioAttributes = AudioAttributes.Builder()
@@ -952,6 +959,7 @@ class PlaybackService : MediaSessionService() {
         if(track.id != id) return
         listeningTracker.sample(id,track.durationMs,position,playing,SystemClock.elapsedRealtime(),
             System.currentTimeMillis(),learningEpoch,player.playbackParameters.speed,discontinuity)
+            .filter { measuredCheckpointGate.shouldPersist(it,force=!playing || discontinuity) }
             .forEach { measuredWrites.trySend(it) }
     }
 
@@ -960,7 +968,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun maybeExtendRadio() {
-        if(radioExtension?.isActive == true || !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE ||
+        if(!radioActive || radioExtension?.isActive == true || !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE ||
             endOfTrackSleep || player.mediaItemCount - player.currentMediaItemIndex > 4) return
         val identity = crossfadeQueueIdentity.toList()
         radioExtension = serviceScope.launch {
@@ -985,7 +993,7 @@ class PlaybackService : MediaSessionService() {
                 delay(1000L)
                 sampleListening()
                 maybeExtendRadio()
-                persistCheckpointNow()
+                if(checkpointGate.shouldPersist(SystemClock.elapsedRealtime())) persistCheckpointNow()
             }
         }
     }

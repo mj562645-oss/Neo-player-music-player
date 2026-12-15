@@ -20,8 +20,9 @@ class NeoIntelligenceRepositoryTest {
     private lateinit var db: NeoPlayerDatabase
     private lateinit var repo: NeoIntelligenceRepository
     private var id=0L
+    private val queries=java.util.Collections.synchronizedList(mutableListOf<String>())
     @Before fun setup() = runBlocking {
-        db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(),NeoPlayerDatabase::class.java).allowMainThreadQueries().build()
+        db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(),NeoPlayerDatabase::class.java).allowMainThreadQueries().setQueryCallback({ sql, _ -> queries.add(sql) },java.util.concurrent.Executor { it.run() }).build()
         repo=NeoIntelligenceRepository(db)
         id=db.trackDao().insertTrack(TrackEntity(title="Local",artist="A",album="B",durationMs=100000,contentUri="content://fixture/1"))
     }
@@ -103,6 +104,37 @@ class NeoIntelligenceRepositoryTest {
         assertNotEquals(first.radioSessionId,second.radioSessionId)
         assertEquals(second.radioSessionId,db.intelligenceDao().activeRadio()!!.id)
         repo.stopRadio();assertNull(repo.extendRadio())
+    }
+
+    @Test fun `ten mixes share one library stats and feature input load`() = runBlocking {
+        queries.clear();repo.mixes()
+        val read=queries.toList().map { it.uppercase() }
+        assertEquals(1,read.count { it.startsWith("SELECT * FROM TRACKS ") })
+        assertEquals(1,read.count { it=="SELECT * FROM LISTENING_STATS" })
+        assertEquals(1,read.count { it=="SELECT * FROM TRACK_FEATURES" })
+    }
+
+    @Test fun `unchanged reactive mix refresh does not duplicate generation history`() = runBlocking {
+        repo.mixes()
+        val before=db.openHelper.readableDatabase.query("SELECT count(*) FROM generation_runs").use { it.moveToFirst();it.getInt(0) }
+        repo.mixes()
+        val after=db.openHelper.readableDatabase.query("SELECT count(*) FROM generation_runs").use { it.moveToFirst();it.getInt(0) }
+        assertEquals(before,after)
+    }
+
+    @Test fun `missing returning and excluded identity keeps measured feedback and playlist membership`() = runBlocking {
+        val pid=db.playlistDao().insertPlaylist(PlaylistEntity(name="Keep identity"))
+        db.playlistDao().appendUnique(pid,listOf(id));db.trackDao().setFavourite(id,true)
+        repo.record(snapshot(finished=true).copy(completed=true))
+        val stats=db.intelligenceDao().stat(id)!!
+        db.trackDao().setAvailability(id,"VOLUME_UNAVAILABLE")
+        assertTrue(repo.generate(PlaylistRequest()).tracks.isEmpty())
+        assertEquals(listOf(id),db.playlistDao().memberIds(pid));assertEquals(stats,db.intelligenceDao().stat(id))
+        db.trackDao().setAvailability(id,"AVAILABLE")
+        assertEquals(listOf(id),repo.generate(PlaylistRequest()).tracks.map { it.id })
+        db.trackDao().setExcluded(listOf(id),true)
+        assertTrue(repo.generate(PlaylistRequest()).tracks.isEmpty())
+        assertEquals(stats,db.intelligenceDao().stat(id));assertTrue(db.trackDao().getTrackById(id)!!.isFavourite)
     }
 
 }
