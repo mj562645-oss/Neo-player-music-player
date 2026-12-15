@@ -423,7 +423,19 @@ jobs:
           STORE_PASSWORD: verifypass
           KEY_PASSWORD: verifypass
           KEY_ALIAS: verify
-        run: gradle -Pneo.versionCode=999999 -Pneo.versionName=0.0.verify :app:assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle -Pneo.versionCode=999999 -Pneo.versionName=0.0.verify :app:assembleRelease --stacktrace 2>&1 | tee /tmp/neo-release-build.log; then
+            python3 - <<'PYLOG'
+          from pathlib import Path
+          text = Path("/tmp/neo-release-build.log").read_text(errors="replace")
+          marker = text.find("FAILURE:")
+          excerpt = text[marker:marker + 6000] if marker >= 0 else text[-6000:]
+          excerpt = excerpt.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::error title=Release build failure::" + excerpt)
+          PYLOG
+            exit 1
+          fi
 
       - name: Assert R8 ran and the artifact is signed
         run: |
