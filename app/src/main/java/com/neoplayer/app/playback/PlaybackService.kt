@@ -558,10 +558,13 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            sampleListening(discontinuity=true)
             crossfade.cancel()
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            sampleListening()
+            finishListening("ERROR")
             crossfade.cancel()
             val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
             if (id > 0) serviceScope.launch {
@@ -615,10 +618,6 @@ class PlaybackService : MediaSessionService() {
             if(playbackState == Player.STATE_ENDED) { sampleListening(); finishListening("ENDED") }
         }
 
-        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
-            sampleListening(discontinuity=true)
-        }
-
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 crossfade.onAutomaticTransition(player.currentMediaItemIndex, SystemClock.elapsedRealtime())
@@ -627,13 +626,15 @@ class PlaybackService : MediaSessionService() {
             }
             val trackId = mediaItem?.mediaId?.toLongOrNull()
             serviceScope.launch {
-                currentTrackEntity = if (trackId != null) {
+                val loadedTrack = if (trackId != null) {
                     if (trackId > 0L) {
                         withContext(Dispatchers.IO) { app.database.trackDao().getTrackById(trackId) }
                     } else {
                         mediaItem.toTransientTrackEntity(trackId)
                     }
                 } else null
+                if (player.currentMediaItem?.mediaId != mediaItem?.mediaId) return@launch
+                currentTrackEntity = loadedTrack
                 currentTrackEntity?.let { track ->
                     if (track.id > 0 && LocalPlaybackValidator(this@PlaybackService, app.database.trackDao()).validate(track) == null) {
                         return@launch
@@ -944,9 +945,9 @@ class PlaybackService : MediaSessionService() {
     private fun sampleListening(id: Long? = player.currentMediaItem?.mediaId?.toLongOrNull(),
         position: Long = player.currentPosition, playing: Boolean = player.isPlaying,
         discontinuity: Boolean = false) {
-        val track = currentTrackEntity
+        val track = currentTrackEntity ?: return
         // Metadata loads asynchronously: never attribute a new item to the old row.
-        if(track?.id != id) return
+        if(track.id != id) return
         listeningTracker.sample(id,track.durationMs,position,playing,SystemClock.elapsedRealtime(),
             System.currentTimeMillis(),learningEpoch,player.playbackParameters.speed,discontinuity)
             .forEach { measuredWrites.trySend(it) }
@@ -959,17 +960,19 @@ class PlaybackService : MediaSessionService() {
     private fun maybeExtendRadio() {
         if(radioExtension?.isActive == true || !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE ||
             endOfTrackSleep || player.mediaItemCount - player.currentMediaItemIndex > 4) return
-        val identity = player.currentMediaItem?.mediaId
+        val identity = crossfadeQueueIdentity.toList()
         radioExtension = serviceScope.launch {
             val mix = app.container.intelligence.extendRadio() ?: return@launch
             val validator = LocalPlaybackValidator(this@PlaybackService,app.database.trackDao())
             val valid = mix.tracks.mapNotNull { validator.validate(it) }
             // Replacement during IO invalidates this extension.
-            if(player.currentMediaItem?.mediaId != identity || !player.isPlaying) return@launch
+            if(crossfadeQueueIdentity != identity || !player.isPlaying || endOfTrackSleep) return@launch
             val session = withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
-            if(session == null) return@launch
+            if(session?.id != mix.radioSessionId) return@launch
             val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
             player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem() })
+            val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id > 0 } }
+            withContext(Dispatchers.IO) { app.database.queueDao().replaceQueue(ids) }
         }
     }
 

@@ -23,5 +23,6 @@
   "com.neoplayer.app.ui.components.SongActionsUiTest": 10,
   "com.neoplayer.app.playback.ListeningTrackerTest": 12,
   "com.neoplayer.app.data.media.NeoIntelligenceTest": 16,
-  "com.neoplayer.app.data.media.NeoIntelligenceRepositoryTest": 8
+  "com.neoplayer.app.data.media.NeoIntelligenceRepositoryTest": 8,
+  "com.neoplayer.app.ui.components.NeoPlaylistUiTest": 3
 }

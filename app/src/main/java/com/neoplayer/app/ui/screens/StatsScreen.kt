@@ -246,6 +246,10 @@ fun StatsScreen(
                 }
             }
 
+            item {
+                Text("New plays use measured listening time. Older history may contain full-track estimates. Reset history also clears play counters and Neo learning; favourites and playlists stay.", style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(horizontal=8.dp))
+            }
+
             // Segmented Range Switcher Capsule-in-Capsule
             item {
                 Row(

@@ -1,0 +1,46 @@
+package com.neoplayer.app.ui.components
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.data.media.NeoGeneratedMix
+import com.neoplayer.app.ui.screens.CreatePlaylistDialog
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[36],application=Application::class)
+class NeoPlaylistUiTest {
+    @get:Rule val compose=createComposeRule()
+    @Test fun `offline preview passes prompt without creating playlist`() {
+        var requested="";var created=false
+        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->created=true}, onPreview={requested=it}) } }
+        compose.onNodeWithTag("neo_playlist_prompt").performTextInput("happy favourites")
+        compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("happy favourites",requested);assertFalse(created) }
+        compose.onNodeWithTag("neo_playlist_save_preview").assertDoesNotExist()
+    }
+    @Test fun `empty preview explains no matches and has no save action`() {
+        val mix=NeoGeneratedMix("preview","Your Offline Playlist","OFFLINE","No cloud model","Local",emptyList())
+        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->}, preview=mix) } }
+        compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
+        compose.onNodeWithTag("neo_preview_count").performScrollTo().assertTextContains("0 matches",substring=true)
+        compose.onNodeWithTag("neo_playlist_save_preview").assertDoesNotExist()
+    }
+    @Test fun `generated playlist requires explicit save and passes exact preview tracks`() {
+        val song=TrackEntity(id=1,title="Song",artist="Artist",album="Album",contentUri="content://fixture/1")
+        val mix=NeoGeneratedMix("preview","Your Offline Playlist","OFFLINE","No cloud model","Local",listOf(song),mapOf(1L to listOf("You marked this favourite")))
+        var saved: NeoGeneratedMix?=null
+        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->}, preview=mix,onSavePreview={saved=it}) } }
+        compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(saved) }
+        compose.onNodeWithTag("neo_playlist_save_preview").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(1L),saved!!.tracks.map { it.id }) }
+    }
+}

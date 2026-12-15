@@ -20,10 +20,12 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
     suspend fun record(snapshot: MeasuredSessionEntity) = withContext(Dispatchers.IO) {
         if(snapshot.qualified && context != null && dao.session(snapshot.token)?.qualified != true) {
             db.trackDao().getTrackById(snapshot.trackId)?.let { track ->
-                if(track.availability == "AVAILABLE" && !track.isExcluded) {
+                val cached = dao.feature(track.id)
+                if(track.availability == "AVAILABLE" && !track.isExcluded &&
+                    (cached?.signature != signature(track) || !cached.provenance.startsWith("local ID3"))) {
                     val bpm = LocalTempoTags.read(context,track)
                     dao.saveFeatures(listOf(TrackFeatureEntity(track.id,signature(track),tempoBpm=bpm,
-                        mood=OfflineNeoIntelligence.mood(track),provenance=if(bpm != null) "local ID3 TBPM tag; mood metadata cue; energy unknown" else "metadata mood cue; tempo/energy unknown",updatedAt=snapshot.updatedAt)))
+                        mood=OfflineNeoIntelligence.mood(track),provenance=if(bpm != null) "local ID3 TBPM tag; mood metadata cue; energy unknown" else "local ID3 checked; no BPM tag; metadata mood cue; energy unknown",updatedAt=snapshot.updatedAt)))
                 }
             }
         }
@@ -49,16 +51,17 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                     durationListenedMs=snapshot.listenedMs,playedAt=snapshot.startedAt))
             } else if(historyId>0) db.listeningHistoryDao().updateMeasuredDuration(historyId,snapshot.listenedMs)
             dao.saveSession(snapshot.copy(historyId=historyId))
+            if(snapshot.finished) dao.pruneSessions(snapshot.updatedAt-90L*86_400_000)
         }
     }
 
-    suspend fun clearLearning() = withContext(Dispatchers.IO) {
+    suspend fun clearLearning() = withContext(Dispatchers.IO) { radioMutex.withLock { generationMutex.withLock {
         db.withTransaction {
             dao.saveState(IntelligenceStateEntity(epoch=epoch()+1))
             dao.clearStats(); dao.clearSessions(); dao.clearRuns(); dao.clearRadios()
             db.listeningHistoryDao().clearHistory(); db.trackDao().resetPlayCounters()
         }
-    }
+    } } }
 
     private suspend fun input(now: Long): IntelligenceInput {
         val tracks = db.trackDao().getAllTracksOnce().filter { it.availability == "AVAILABLE" && !it.isExcluded }
@@ -76,7 +79,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
         withContext(Dispatchers.IO) { generationMutex.withLock {
             val startEpoch = epoch()
             val input = input(now)
-            val context = if(cacheWeekly) "week:${Math.floorDiv(now,604_800_000L)}" else request.prompt.ifBlank { request.kind }
+            val context = if(cacheWeekly) "week:${Math.floorDiv(now,604_800_000L)}" else request.prompt.ifBlank { request.kind + request.mood?.let { ":$it" }.orEmpty() }
             val previous = if(cacheWeekly) dao.latest(request.kind,context) else null
             val ranked = if(previous != null) {
                 val byId = input.tracks.associateBy { it.id }
@@ -121,20 +124,26 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
     suspend fun extendRadio(): NeoGeneratedMix? = withContext(Dispatchers.IO) { radioMutex.withLock { dao.activeRadio()?.let { radioBatch(it,15) } } }
     suspend fun stopRadio() = radioMutex.withLock { dao.stopRadios() }
     private suspend fun radioBatch(session: RadioSessionEntity, limit: Int): NeoGeneratedMix {
-        val tracks = db.trackDao().getAllTracksOnce()
+        val tracks = db.trackDao().getAllTracksOnce().filter { it.availability == "AVAILABLE" && !it.isExcluded }
         val seeds = when(session.kind) {
             "artist" -> tracks.filter { it.artist.equals(session.seed,true) }.map { it.id }.toSet()
             "album" -> tracks.filter { "${it.artist}\u001f${it.album}" == session.seed }.map { it.id }.toSet()
-            else -> setOfNotNull(session.seed.toLongOrNull())
+            else -> tracks.filter { it.id == session.seed.toLongOrNull() }.map { it.id }.toSet()
         }
         val seen = decodeIds(session.seenIdsJson)
-        val mix = generate(PlaylistRequest(kind="radio",seedIds=seeds,exclude=seen.toSet(),limit=limit,prompt="${session.kind}:${session.seed}"))
+        var mix = generate(PlaylistRequest(kind="radio",seedIds=seeds,exclude=seen.toSet(),limit=limit,prompt="${session.kind}:${session.seed}",
+            issues=if(seeds.isEmpty()) listOf("Radio seed is unavailable or excluded") else emptyList()))
+        if(session.kind == "song" && seen.isEmpty()) {
+            val seed = tracks.firstOrNull { it.id in seeds }
+            if(seed != null) mix = mix.copy(tracks=(listOf(seed)+mix.tracks.filter { it.id != seed.id }).take(limit),
+                explanations=mix.explanations + (seed.id to listOf("You chose this song as the radio seed")))
+        }
         // Bounded persistent no-repeat window; exhausted library ends rather than inventing results.
         dao.saveRadio(session.copy(seenIdsJson=encodeIds((seen+mix.tracks.map { it.id }).takeLast(5000)),updatedAt=System.currentTimeMillis(),active=mix.tracks.isNotEmpty()))
-        return mix
+        return mix.copy(radioSessionId=session.id)
     }
     companion object {
-        fun signature(t: TrackEntity) = "${t.contentUri}|${t.dateModifiedSeconds}|${t.sizeBytes}|${t.genre}|${t.moodTag}|${t.situationTag}"
+        fun signature(t: TrackEntity) = "${t.contentUri}|${t.dateModifiedSeconds}|${t.sizeBytes}|${t.audioFingerprint}|${t.mediaGeneration}|${t.genre}|${t.moodTag}|${t.situationTag}"
         fun encodeIds(ids: List<Long>) = JSONArray(ids).toString()
         fun decodeIds(json: String): List<Long> = runCatching { val a=JSONArray(json); (0 until a.length()).map { a.getLong(it) } }.getOrDefault(emptyList())
     }

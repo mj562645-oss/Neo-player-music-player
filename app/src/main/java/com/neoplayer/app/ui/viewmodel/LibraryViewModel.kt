@@ -45,7 +45,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -511,7 +510,7 @@ class LibraryViewModel(
     fun curateMadeForYouByNeo() {
         viewModelScope.launch {
             val mixes = runCatching { enrichment.curateMadeForYouPlaylists() }.getOrDefault(emptyList())
-            _events.emit(LibraryUiEvent.Message("Curated ${mixes.size} \"Made for you by Neo\" mood & situation mixes"))
+            _events.emit(LibraryUiEvent.Message("Refreshed ${mixes.size} offline mixes"))
         }
     }
 
@@ -1388,13 +1387,14 @@ class LibraryViewModel(
     fun clearHistory() {
         viewModelScope.launch(Dispatchers.IO) {
             container.intelligence.clearLearning()
-            _events.emit(LibraryUiEvent.Message("Listening history cleared"))
+            _events.emit(LibraryUiEvent.Message("Listening history, play counters and Neo learning reset; favourites and playlists kept"))
         }
     }
 
     fun clearAllLibraryData() {
         viewModelScope.launch(Dispatchers.IO) {
             container.intelligence.clearLearning()
+            db.intelligenceDao().clearFeatures()
             trackDao.deleteAllTracks()
             albumDao.deleteAllAlbums()
             artistDao.deleteAllArtists()

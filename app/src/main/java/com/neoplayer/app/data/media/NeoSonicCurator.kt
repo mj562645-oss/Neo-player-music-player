@@ -87,7 +87,8 @@ data class NeoGeneratedMix(
     val description: String,
     val moodCategory: String,
     val tracks: List<TrackEntity>,
-    val explanations: Map<Long, List<String>> = emptyMap()
+    val explanations: Map<Long, List<String>> = emptyMap(),
+    val radioSessionId: String? = null
 )
 
 data class M3uEntry(
