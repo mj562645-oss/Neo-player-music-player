@@ -68,6 +68,8 @@ class MediaStoreSnapshotReaderTest {
         shadowOf(context.applicationContext as Application).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
         audio=File.createTempFile("neo-reader-", ".mp3",context.cacheDir).apply{writeText("actual fixture bytes")}
         ShadowContentResolver.registerProviderInternal("media",provider)
+        shadowOf(context.contentResolver).registerInputStream(
+            Uri.parse("content://media/external_primary/audio/media/10"), audio.inputStream())
     }
     @After fun close(){audio.delete()}
     private fun reader()=MediaStoreSnapshotReader(context,{setOf("external_primary")},{version()},{generation()})

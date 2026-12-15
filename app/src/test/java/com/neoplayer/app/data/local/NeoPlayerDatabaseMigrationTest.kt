@@ -157,22 +157,26 @@ class NeoPlayerDatabaseMigrationTest {
         return value
     }
 
-    private fun seedV1Rows(file: File) {
+    private fun seedV1Rows(file: File, includeV2Columns: Boolean = false) {
         val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         try {
+            val extraTrackColumns = if (includeV2Columns) ", originalFileName, currentFileName, situationTag" else ""
+            val extraTrackValues = if (includeV2Columns) ", 'city.mp3', 'city.mp3', ''" else ""
+            val extraArtistColumns = if (includeV2Columns) ", bio, deezerArtistId" else ""
+            val extraArtistValues = if (includeV2Columns) ", '', 0" else ""
             db.execSQL(
                 "INSERT INTO tracks (id, mediaStoreId, title, artist, album, albumArtist, genre, year, " +
                     "trackNumber, durationMs, contentUri, filePath, artworkUri, mimeType, bitrate, " +
                     "sampleRate, sizeBytes, dateAdded, playCount, lastPlayedAt, isFavourite, moodTag, " +
-                    "dominantColorArgb, secondaryColorArgb) VALUES " +
+                    "dominantColorArgb, secondaryColorArgb$extraTrackColumns) VALUES " +
                     "(7, 7007, 'City Boys', 'Burna Boy', 'I Told Them...', 'Burna Boy', 'Afrobeats', 2023, " +
                     "4, 178000, 'content://media/external/audio/media/7007', '/storage/emulated/0/Music/city.mp3', " +
                     "NULL, 'audio/mpeg', 320, 44100, 4096, 1700000000000, 12, 1700000500000, 1, 'energetic', " +
-                    "-1234567, -7654321)"
+                    "-1234567, -7654321$extraTrackValues)"
             )
             db.execSQL(
-                "INSERT INTO artists (id, name, trackCount, albumCount, artworkUri, isFollowed) " +
-                    "VALUES (3, 'Burna Boy', 14, 2, NULL, 1)"
+                "INSERT INTO artists (id, name, trackCount, albumCount, artworkUri, isFollowed$extraArtistColumns) " +
+                    "VALUES (3, 'Burna Boy', 14, 2, NULL, 1$extraArtistValues)"
             )
             db.execSQL(
                 "INSERT INTO albums (id, title, artist, year, trackCount, artworkUri, dominantColorArgb) " +
@@ -382,7 +386,7 @@ class NeoPlayerDatabaseMigrationTest {
         val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
         val name = "migration-v3-v4.db"
         val file = createLegacyDatabase(name, 3, statements)
-        seedV1Rows(file)
+        seedV1Rows(file, includeV2Columns = true)
         val raw = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         try {
             val names = mutableListOf<String>(); val values = mutableListOf<String>()
@@ -410,7 +414,7 @@ class NeoPlayerDatabaseMigrationTest {
         val statements = javaClass.getResource("/schema-v3.sql")!!.readText().lines().filter { it.isNotBlank() }
         val name = "migration-downgrade.db"
         val file = createLegacyDatabase(name, 5, statements)
-        seedV1Rows(file)
+        seedV1Rows(file, includeV2Columns = true)
         try { openCurrent(name).openHelper.writableDatabase; fail("downgrade was allowed to erase data") }
         catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))

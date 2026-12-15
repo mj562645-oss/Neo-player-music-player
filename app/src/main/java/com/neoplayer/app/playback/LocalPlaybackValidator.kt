@@ -17,3 +17,14 @@ class LocalPlaybackValidator(private val context: Context, private val tracks: T
         current.copy(availability = state).takeIf { state == LibraryAvailability.AVAILABLE }
     }
 }
+
+/** Preserve occurrence order and the selected occurrence, even when a queue repeats a track. */
+internal fun retainAvailableQueue(
+    tracks: List<TrackEntity>, selectedIndex: Int, current: Map<Long, TrackEntity>
+): Pair<List<TrackEntity>, Int> {
+    val surviving = tracks.mapIndexedNotNull { index, row ->
+        val available = if (row.id <= 0) row else current[row.id]?.takeIf { it.availability == LibraryAvailability.AVAILABLE }
+        available?.let { index to it }
+    }
+    return surviving.map { it.second } to surviving.indexOfFirst { it.first == selectedIndex }
+}

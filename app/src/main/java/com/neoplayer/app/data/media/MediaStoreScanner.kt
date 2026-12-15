@@ -116,6 +116,7 @@ class MediaStoreScanner(
         }
         try {
             context.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+            context.contentResolver.registerContentObserver(Uri.parse("content://media"), true, observer)
             mediaObserver = observer
         } catch (_: SecurityException) { /* Permission grant triggers registration again. */ }
         if (storageReceiver == null) {

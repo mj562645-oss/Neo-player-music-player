@@ -13,5 +13,6 @@
   "com.neoplayer.app.data.media.LibraryReconciliationTest": 18,
   "com.neoplayer.app.data.media.LibrarySyncIntegrationTest": 10,
   "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 13,
-  "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 3
+  "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 3,
+  "com.neoplayer.app.playback.QueueAvailabilityTest": 3
 }

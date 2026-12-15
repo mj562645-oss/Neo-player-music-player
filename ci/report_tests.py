@@ -75,6 +75,19 @@ def main():
         f"{name.split('.')[-1]}={row['tests']}" for name, row in result["suites"].items()))
     for problem in result["problems"][:5]:
         annotation("error", "Invalid test evidence", problem)
+    # Bounded synthetic test diagnostics remain visible when remote log downloads are unavailable.
+    failures = []
+    for path in sorted(Path(args.results).glob("TEST-*.xml")):
+        try:
+            for case in ET.parse(path).getroot().findall("testcase"):
+                for kind in ("failure", "error"):
+                    detail = case.find(kind)
+                    if detail is not None:
+                        failures.append((case.get("name", "test"), detail.get("message", kind)))
+        except ET.ParseError:
+            pass  # inspect_results already failed closed on the malformed file.
+    for name, message in failures[:4]:
+        annotation("error", "Failing test", f"{name}: {message}"[:1500])
     def cell(value):
         return str(value).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
     lines = ["### Unit test evidence", f"\nCommit: `{actual}`", f"\n{totals}\n",

@@ -394,8 +394,7 @@ class PlaybackService : MediaSessionService() {
         withContext(Dispatchers.IO) { app.database.queueDao().pruneUnavailable() }
         if (available.isEmpty()) return
         val items = available.map { it.toMediaItem() }
-        val selectedId = tracks.getOrNull(savedIndex)?.id
-        val safeIndex = available.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: 0
+        val safeIndex = retainAvailableQueue(tracks, savedIndex, available.associateBy { it.id }).second.takeIf { it >= 0 } ?: 0
         player.setMediaItems(items, safeIndex, savedPositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = false

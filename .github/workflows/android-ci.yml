@@ -190,16 +190,10 @@ jobs:
             exit $rc
           fi
 
-      - name: Capture generated Room schema for review
-        if: always()
+      - name: Verify committed Room schema matches KSP output
         run: |
-          python3 - <<'PY'
-          import base64, gzip
-          from pathlib import Path
-          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/4.json")
-          if path.exists():
-              print("::notice title=Generated Room v4 schema::" + base64.b64encode(gzip.compress(path.read_bytes())).decode())
-          PY
+          test -n "$(git ls-files app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/4.json)"
+          git diff --exit-code -- app/schemas/
 
       - name: Validate and publish complete test evidence
         if: always() && steps.revision.outcome == 'success'

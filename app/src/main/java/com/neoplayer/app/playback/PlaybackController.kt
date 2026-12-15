@@ -231,11 +231,11 @@ class PlaybackController(
                 return@launch
             }
             val latest = withContext(Dispatchers.IO) { trackDao.getTrackedTracksOnce().associateBy { it.id } }
-            val playable = tracks.mapNotNull { row ->
-                if (row.id <= 0) row else latest[row.id]?.takeIf { it.availability == "AVAILABLE" }
+            val (playable, selectedIndex) = retainAvailableQueue(tracks, safeIdx, latest)
+            if (selectedIndex < 0) {
+                _state.update { it.copy(currentTrack = null, isBuffering = false, isPlaying = false) }
+                return@launch
             }
-            val selectedIndex = playable.indexOfFirst { it.id == selected.id }
-            if (selectedIndex < 0) return@launch
             _state.update { it.copy(currentTrack = selected) }
             val localIds = playable.mapNotNull { it.id.takeIf { id -> id > 0L } }
             if (localIds.isNotEmpty()) {

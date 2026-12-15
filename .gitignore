@@ -24,3 +24,6 @@ my-upload-key.jks
 # Generated CI evidence (uploaded as artifacts, never source)
 /ci-evidence/
 __pycache__/
+
+# Local CI-tool dependency cache
+/.cache/

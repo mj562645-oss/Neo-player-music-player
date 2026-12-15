@@ -23,7 +23,8 @@ internal class MediaStoreSnapshotReader(
         if (Build.VERSION.SDK_INT >= 29) MediaStore.getExternalVolumeNames(context) else setOf("external")
     },
     private val providerVersion: (String) -> String = { volume ->
-        if (Build.VERSION.SDK_INT >= 30) MediaStore.getVersion(context, volume) else MediaStore.getVersion(context).orEmpty()
+        if (Build.VERSION.SDK_INT >= 30) MediaStore.getVersion(context, volume)
+        else if (Build.VERSION.SDK_INT >= 29) MediaStore.getVersion(context).orEmpty() else "legacy"
     },
     private val providerGeneration: (String) -> Long = { volume ->
         if (Build.VERSION.SDK_INT >= 30) MediaStore.getGeneration(context, volume) else -1L
