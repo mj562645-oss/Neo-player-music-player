@@ -139,6 +139,7 @@ fun MainAppShell(
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
     val unreadRadarCount by libraryViewModel.unreadRadarCount.collectAsStateWithLifecycle()
     val isScanning by libraryViewModel.isScanning.collectAsStateWithLifecycle()
+    val librarySyncSummary by libraryViewModel.librarySyncSummary.collectAsStateWithLifecycle()
     val isEnriching by libraryViewModel.isEnriching.collectAsStateWithLifecycle()
     val isRadarSyncing by libraryViewModel.isRadarSyncing.collectAsStateWithLifecycle()
     val enrichmentDiff by libraryViewModel.enrichmentDiff.collectAsStateWithLifecycle()
@@ -620,6 +621,7 @@ fun MainAppShell(
                                     autoFixBatchState = autoFixBatchState,
                                     currentTrackId = currentTrack?.id,
                                     isScanning = isScanning,
+                                    libraryNotice = librarySyncSummary?.notice,
                                     onSelectTab = onLibraryTabSelect,
                                     onScanDevice = { triggerAudioScanWithPermission() },
                                     onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },

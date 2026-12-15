@@ -129,4 +129,14 @@ class LibrarySyncIntegrationTest {
             assertTrue(files.all{it.exists()});assertEquals(2,db.trackDao().getAllTracksOnce().size)
         } finally {files.forEach{it.delete()}}
     }
+    @Test fun `preflight invalidation also clears stale album and artist projections`() = runBlocking {
+        setRows(row()); scanner.scanDeviceMediaStore()
+        val id = db.trackDao().getAllTracksOnce().single().id
+        assertEquals(1, db.albumDao().observeAllAlbums().first().size)
+        db.trackDao().setAvailability(id, LibraryAvailability.MISSING)
+        setRows(); scanner.scanDeviceMediaStore()
+        assertTrue(db.albumDao().observeAllAlbums().first().isEmpty())
+        assertTrue(db.artistDao().observeAllArtists().first().isEmpty())
+    }
+
 }

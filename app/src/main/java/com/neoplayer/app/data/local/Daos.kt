@@ -109,6 +109,9 @@ interface TrackDao {
 
 @Dao
 interface AlbumDao {
+    @Query("SELECT COALESCE(SUM(trackCount), 0) FROM albums")
+    suspend fun projectedTrackCount(): Int
+
     @Query("SELECT * FROM albums")
     suspend fun getAllAlbumsOnce(): List<AlbumEntity>
 
@@ -130,6 +133,9 @@ interface AlbumDao {
 
 @Dao
 interface ArtistDao {
+    @Query("SELECT COALESCE(SUM(trackCount), 0) FROM artists")
+    suspend fun projectedTrackCount(): Int
+
     @Query("UPDATE artists SET trackCount = 0, albumCount = 0")
     suspend fun markAllEmpty()
 

@@ -14,11 +14,14 @@ import kotlinx.coroutines.CancellationException
 
 /** Uses the application-owned scanner and mutex; no second database or reader is constructed. */
 class LibrarySyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    internal fun resultForStatus(status: String): Result =
+        if (status == "INCOMPLETE") Result.retry() else Result.success()
+
     override suspend fun doWork(): Result {
         return try {
             val scanner = (applicationContext as NeoPlayerApplication).container.scanner
             val summary = scanner.scanDeviceMediaStore(force = true)
-            if (summary.status == "INCOMPLETE") Result.retry() else Result.success()
+            resultForStatus(summary.status)
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { Result.retry() }
     }

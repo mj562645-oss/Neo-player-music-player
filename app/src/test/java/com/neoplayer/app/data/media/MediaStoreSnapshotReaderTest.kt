@@ -125,4 +125,10 @@ class MediaStoreSnapshotReaderTest {
         mode="cancel"
         try{reader().read(emptyList(),emptyList(),false);fail("cancellation swallowed")}catch(_:CancellationException){}
     }
+    @Test fun `storage enumeration failure is unknown inventory not proof all volumes disappeared`()=runBlocking {
+        val reader=MediaStoreSnapshotReader(context,{throw IllegalStateException("storage service unavailable")},{"v1"},{1L})
+        val snapshot=reader.read(listOf(tracked()),emptyList(),false)
+        assertFalse(snapshot.volumesKnown);assertEquals(0,calls)
+    }
+
 }

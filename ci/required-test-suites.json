@@ -11,8 +11,8 @@
   "com.neoplayer.app.playback.TrackLoudnessTest": 12,
   "com.neoplayer.app.CiEnvironmentTest": 1,
   "com.neoplayer.app.data.media.LibraryReconciliationTest": 18,
-  "com.neoplayer.app.data.media.LibrarySyncIntegrationTest": 10,
-  "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 13,
-  "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 3,
+  "com.neoplayer.app.data.media.LibrarySyncIntegrationTest": 11,
+  "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 14,
+  "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 4,
   "com.neoplayer.app.playback.QueueAvailabilityTest": 3
 }

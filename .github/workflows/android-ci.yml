@@ -219,6 +219,22 @@ jobs:
             exit $rc
           fi
 
+      - name: Verify library sync permission boundary
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = [path for path in Path("app/build/intermediates").glob("**/AndroidManifest.xml")
+                   if "merged_manifests" in path.parts and "debug" in path.parts]
+          assert files, "Merged debug manifest missing"
+          key = "{http://schemas.android.com/apk/res/android}name"
+          permissions = {item.get(key) for item in ET.parse(files[0]).getroot().findall("uses-permission")}
+          assert "android.permission.MANAGE_EXTERNAL_STORAGE" not in permissions
+          assert "android.permission.WRITE_EXTERNAL_STORAGE" not in permissions
+          assert "android.permission.RECEIVE_BOOT_COMPLETED" in permissions
+          print("::notice title=Merged manifest permissions::" + "; ".join(sorted(permissions)))
+          PY
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:

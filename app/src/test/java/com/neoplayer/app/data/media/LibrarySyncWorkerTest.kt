@@ -56,4 +56,11 @@ class LibrarySyncWorkerTest {
         LibrarySyncScheduler.enqueue(context);LibrarySyncScheduler.enqueue(context)
         assertTrue(manager.getWorkInfosForUniqueWork(LibrarySyncScheduler.IMMEDIATE).get().count{!it.state.isFinished}<=1)
     }
+    @Test fun `incomplete provider snapshots request retry but permission and storage wait for later triggers`() {
+        val worker=TestListenableWorkerBuilder<LibrarySyncWorker>(context).build()
+        assertEquals(ListenableWorker.Result.retry(),worker.resultForStatus("INCOMPLETE"))
+        for(status in listOf("COMPLETE","PERMISSION_REQUIRED","STORAGE_UNAVAILABLE"))
+            assertEquals(ListenableWorker.Result.success(),worker.resultForStatus(status))
+    }
+
 }

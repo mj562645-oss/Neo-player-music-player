@@ -275,3 +275,13 @@ class CatalogDiagnosticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UiContractTests(unittest.TestCase):
+    def test_existing_literal_test_tags_survive_library_phase(self):
+        import re
+        manifest = json.loads(Path("ci/required-test-tags.json").read_text())
+        current = set()
+        for path in Path("app/src/main/java").rglob("*.kt"):
+            current.update(re.findall(r'\.testTag\("([^"\n]+)"\)', path.read_text()))
+        self.assertEqual([], sorted(set(manifest["tags"]) - current))

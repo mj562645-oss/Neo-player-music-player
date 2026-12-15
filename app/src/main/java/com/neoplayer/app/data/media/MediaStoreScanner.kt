@@ -58,7 +58,14 @@ data class ScanSummary(
     val newlyImportedIds: List<Long>,
     val unavailableCount: Int = 0,
     val status: String = "COMPLETE"
-)
+) {
+    val notice: String? get() = when (status) {
+        "PERMISSION_REQUIRED" -> "Audio access is off. Grant music permission or use Import. Saved playlists and history are kept."
+        "INCOMPLETE" -> "Some storage could not be checked. Neo will retry; your saved library data is kept."
+        "STORAGE_UNAVAILABLE" -> "Storage is disconnected. Saved playlists and history will reconnect when it returns."
+        else -> if (unavailableCount > 0) "$unavailableCount unavailable file(s) hidden. Playlist membership and history are kept for recovery." else null
+    }
+}
 
 data class M3uImportResult(
     val playlistId: Long,
@@ -85,6 +92,8 @@ class MediaStoreScanner(
     private val reconciliationMutex = Mutex()
     private var storageReceiver: BroadcastReceiver? = null
     private var onLibraryChanged: ((ScanSummary) -> Unit)? = null
+    private val _syncSummary = kotlinx.coroutines.flow.MutableStateFlow<ScanSummary?>(null)
+    val syncSummary: kotlinx.coroutines.flow.StateFlow<ScanSummary?> = _syncSummary
     companion object {
         /** How many files a single pass will open looking for baked-in lyrics. */
         const val EMBEDDED_LYRICS_SCAN_LIMIT = 150
@@ -116,8 +125,8 @@ class MediaStoreScanner(
         }
         try {
             context.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
-            context.contentResolver.registerContentObserver(Uri.parse("content://media"), true, observer)
             mediaObserver = observer
+            context.contentResolver.registerContentObserver(Uri.parse("content://media"), true, observer)
         } catch (_: SecurityException) { /* Permission grant triggers registration again. */ }
         if (storageReceiver == null) {
             val receiver = object : BroadcastReceiver() {
@@ -243,10 +252,12 @@ class MediaStoreScanner(
                 })
             })
             var added = emptyList<Long>()
+            var libraryChanged = false
             database.withTransaction {
                 // Read current favourites/stats/tag edits inside the transaction, not before file I/O.
                 val current = trackDao.getTrackedTracksOnce()
                 val plan = LibraryReconciliation.plan(current, prepared)
+                libraryChanged = plan.updates.isNotEmpty() || plan.additions.isNotEmpty()
                 val currentById = current.associateBy { it.id }
                 // Two-phase URI reassignment handles provider id swaps without REPLACE losing rows.
                 plan.updates.filter { update -> currentById[update.id]?.contentUri != update.contentUri }
@@ -261,20 +272,26 @@ class MediaStoreScanner(
             for (row in trackDao.getTrackedTracksOnce().filter { !LibraryReconciliation.isMediaStoreTrack(it) }) {
                 if (Uri.parse(row.contentUri).scheme in setOf("content", "file")) {
                     val state = LocalAudioAccess.availability(context, row.contentUri)
-                    if (row.availability != state) trackDao.setAvailability(row.id, state)
+                    if (row.availability != state) {
+                        trackDao.setAvailability(row.id, state)
+                        libraryChanged = true
+                    }
                 }
             }
-            database.withTransaction {
+            val after = trackDao.getTrackedTracksOnce()
+            val playableCount = after.count { it.availability == LibraryAvailability.AVAILABLE }
+            // Playback preflight may have invalidated a row before this scan began.
+            if (libraryChanged || albumDao.projectedTrackCount() != playableCount || artistDao.projectedTrackCount() != playableCount) database.withTransaction {
                 database.queueDao().pruneUnavailable()
                 rebuildAlbumsAndArtists()
             }
-            val after = trackDao.getTrackedTracksOnce()
             ScanSummary(after.count { it.availability == LibraryAvailability.AVAILABLE }, added,
                 after.count { it.availability != LibraryAvailability.AVAILABLE }, when {
                     !prepared.permissionGranted -> "PERMISSION_REQUIRED"
                     !prepared.volumesKnown || prepared.volumes.any { !it.complete } -> "INCOMPLETE"
+                    after.any { it.availability == LibraryAvailability.STORAGE } -> "STORAGE_UNAVAILABLE"
                     else -> "COMPLETE"
-                })
+                }).also { _syncSummary.value = it }
         }
     }
 
@@ -377,7 +394,9 @@ class MediaStoreScanner(
                     dominantColorArgb = dom,
                     secondaryColorArgb = sec,
                     availability = LibraryAvailability.AVAILABLE,
-                    mediaStoreId = existing?.mediaStoreId ?: 0,
+                    mediaStoreId = existing?.mediaStoreId?.takeIf { it > 0 }
+                        ?: if (uri.authority == "media") uri.lastPathSegment?.toLongOrNull() ?: 0 else 0,
+                    sizeBytes = existing?.sizeBytes?.takeIf { it > 0 } ?: querySize(uri),
                     mediaVolume = existing?.mediaVolume.orEmpty(),
                     mediaVersion = existing?.mediaVersion.orEmpty(),
                     relativePath = existing?.relativePath.orEmpty(),
@@ -402,7 +421,7 @@ class MediaStoreScanner(
         }
 
         if (imported.isNotEmpty()) {
-            trackDao.insertTracks(imported)
+            trackDao.insertTracks(imported.distinctBy { it.contentUri })
             if (embeddedLyricsByUri.isNotEmpty() && lyricsDao != null) {
                 val allAfter = trackDao.getAllTracksOnce().associateBy { it.contentUri }
                 for ((uriStr, lrcText) in embeddedLyricsByUri) {
@@ -601,6 +620,12 @@ class MediaStoreScanner(
             runCatching { retriever.release() }
         }
     }
+
+    private fun querySize(uri: Uri): Long = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+        } ?: 0L
+    } catch (_: Exception) { 0L }
 
     private fun queryDisplayName(uri: Uri): String {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

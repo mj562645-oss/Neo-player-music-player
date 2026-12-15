@@ -133,7 +133,8 @@ fun LibraryScreen(
     onImportM3uPlaylist: () -> Unit = {},
     onCurateByNeo: () -> Unit = {},
     onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
-    onSyncArtistPortraits: () -> Unit = {}
+    onSyncArtistPortraits: () -> Unit = {},
+    libraryNotice: String? = null
 ) {
     val neo = LocalNeoTheme.current
     val activeTab = initialTab
@@ -183,6 +184,13 @@ fun LibraryScreen(
                     .padding(horizontal = metrics.gutter),
                 verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 9.dp else 12.dp)
             ) {
+                if (libraryNotice != null) {
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth().testTag("library_sync_notice"),
+                        contentPadding = PaddingValues(12.dp)) {
+                        Text(libraryNotice, color = MaterialTheme.colorScheme.autoInk,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val wideHeader = maxWidth >= 580.dp
 

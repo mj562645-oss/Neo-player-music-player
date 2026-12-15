@@ -103,6 +103,7 @@ class LibraryViewModel(
     private val radarDao = db.artistRadarDao()
     private val prefsRepo = container.preferencesRepository
     private val scanner = container.scanner
+    val librarySyncSummary = scanner.syncSummary
     private val tagEditor = container.tagEditorRepository
     private val enrichment = container.enrichmentRepository
     private val contentResolver = container.appContext.contentResolver
@@ -393,6 +394,7 @@ class LibraryViewModel(
                     (when (summary.status) {
                         "PERMISSION_REQUIRED" -> "Audio permission is needed. Saved playlists and history were kept."
                         "INCOMPLETE" -> "Library check incomplete; unavailable storage will be checked again."
+                        "STORAGE_UNAVAILABLE" -> "Storage disconnected. Your saved playlists and history were kept."
                         else -> "Rescan complete · ${summary.totalScanned} playable tracks"
                     }) +
                         if (summary.newlyImportedIds.isNotEmpty()) {
