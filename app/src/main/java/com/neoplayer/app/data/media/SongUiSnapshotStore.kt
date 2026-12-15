@@ -20,7 +20,9 @@ class SongUiSnapshotStore(private val directory: File) {
         write(value.checkpointKey,value)
         value.checkpointKey
     } }
-    suspend fun saveCollection(ids: List<Long>): String = saveSelection(SongSelection(sourceIds=ids.filter { it>0 }.distinct()))
+    suspend fun saveCollection(ids: List<Long>): String = withContext(Dispatchers.Default) {
+        saveSelection(SongSelection(sourceIds=ids.filter { it>0 }.distinct()))
+    }
     suspend fun load(reference: String): SongSelection? = withContext(Dispatchers.IO) { mutex.withLock {
         val file = file(reference) ?: return@withLock null
         if(!file.isFile || file.length() !in 1..MAX_FILE_BYTES) return@withLock null
