@@ -61,6 +61,7 @@ data class PlaybackUiState(
     val playbackError: String? = null
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackController(
     private val context: Context,
     private val trackDao: TrackDao,
