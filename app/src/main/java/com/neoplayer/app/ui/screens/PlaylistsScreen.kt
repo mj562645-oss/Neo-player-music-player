@@ -1,5 +1,9 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +150,7 @@ fun PlaylistsContent(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "Curated from your lyrics, moods, genres & real-life situations",
+                                text = "Offline favourites, measured listening & local metadata; no cloud model",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -234,7 +238,7 @@ fun PlaylistsContent(
                                         }
                                     }
                                     Text(
-                                        text = mix.description,
+                                        text = mix.description + mix.tracks.firstOrNull()?.let { "\nWhy ${it.title}: " + mix.explanations[it.id].orEmpty().joinToString(" · ") }.orEmpty(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -343,8 +347,14 @@ fun PlaylistsContent(
 @Composable
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
-    onCreate: (name: String, description: String, mood: String) -> Unit
+    onCreate: (name: String, description: String, mood: String) -> Unit,
+    preview: NeoGeneratedMix? = null,
+    onPreview: (String) -> Unit = {},
+    onSavePreview: (NeoGeneratedMix) -> Unit = {},
+    history: List<com.neoplayer.app.data.local.GenerationRunEntity> = emptyList()
 ) {
+    var prompt by remember { mutableStateOf("") }
+    var previewPrompt by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var mood by remember { mutableStateOf("") }
@@ -353,7 +363,29 @@ fun CreatePlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create Playlist") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Neo offline playlist builder",style=MaterialTheme.typography.titleSmall)
+                Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null },
+                    label={ Text("Describe songs or use explicit filters") },modifier=Modifier.testTag("neo_playlist_prompt"))
+                TextButton(onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
+                if(preview != null && previewPrompt==prompt) {
+                    Text("${preview.title} · ${preview.tracks.size} matches",modifier=Modifier.testTag("neo_preview_count"))
+                    Text(preview.description,style=MaterialTheme.typography.bodySmall)
+                    if(preview.tracks.isEmpty()) Text("No matches. Broaden the filters; missing BPM/energy is not guessed.")
+                    preview.tracks.take(10).forEach { track ->
+                        Text("${track.title} — ${track.artist}")
+                        Text(preview.explanations[track.id].orEmpty().joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+                    }
+                    if(preview.tracks.size>10) Text("+${preview.tracks.size-10} more songs in this preview")
+                    if(preview.tracks.isNotEmpty()) TextButton(onClick={ onSavePreview(preview); onDismiss() },modifier=Modifier.testTag("neo_playlist_save_preview")) { Text("Save all ${preview.tracks.size} as a new playlist") }
+                }
+                if(history.isNotEmpty()) {
+                    Text("Recent local generations (retained on this device)",style=MaterialTheme.typography.titleSmall)
+                    history.take(5).forEach { run -> Text("${run.kind} · ${run.context.take(80)} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(run.createdAt))}",style=MaterialTheme.typography.bodySmall) }
+                    Text("Clear listening history in Settings to reset learned behaviour and generation history.",style=MaterialTheme.typography.bodySmall)
+                }
+                Text("Or create an empty playlist",style=MaterialTheme.typography.titleSmall)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Playlist Name") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description (optional)") })
                 OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)

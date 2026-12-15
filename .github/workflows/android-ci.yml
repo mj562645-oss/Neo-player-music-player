@@ -196,11 +196,11 @@ jobs:
           python3 - <<'PYSCHEMA'
           import base64, gzip, subprocess
           from pathlib import Path
-          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/5.json")
+          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/6.json")
           tracked = subprocess.check_output(["git", "ls-files", str(path)], text=True).strip()
           if path.exists() and not tracked:
-              print("::notice title=Generated Room v5 schema::" + base64.b64encode(gzip.compress(path.read_bytes())).decode())
-          assert tracked, "Commit the actual KSP-generated v5 schema before delivery"
+              print("::notice title=Generated Room v6 schema::" + base64.b64encode(gzip.compress(path.read_bytes())).decode())
+          assert tracked, "Commit the actual KSP-generated v6 schema before delivery"
           PYSCHEMA
           git diff --exit-code -- app/schemas/
 

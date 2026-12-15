@@ -17,6 +17,7 @@ class AppContainer(application: Application) {
     /** Kept so ViewModels can reach ContentResolver for MediaStore deletions. */
     val appContext: android.content.Context = application.applicationContext
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
+    val intelligence = com.neoplayer.app.data.media.NeoIntelligenceRepository(database, application)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(application)
     val scanner: MediaStoreScanner = MediaStoreScanner(
         context = application,
@@ -76,7 +77,8 @@ class AppContainer(application: Application) {
         context = application,
         trackDao = database.trackDao(),
         queueDao = database.queueDao(),
-        preferencesRepository = preferencesRepository
+        preferencesRepository = preferencesRepository,
+        intelligence = intelligence
     )
 }
 

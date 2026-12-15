@@ -64,7 +64,8 @@ class PlaybackController(
     private val context: Context,
     private val trackDao: TrackDao,
     private val queueDao: QueueDao,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val intelligence: com.neoplayer.app.data.media.NeoIntelligenceRepository? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -208,8 +209,16 @@ class PlaybackController(
         return mediaController
     }
 
-    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) {
-        if (tracks.isEmpty()) return
+    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) = replacePlayback(tracks,startIndex)
+
+    fun startRadio(kind: String, seed: String) = replacePlayback(emptyList(),0,kind,seed)
+
+    private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "") {
+        scope.launch { queueMutationMutex.withLock {
+        val tracks = if(radioKind != null) intelligence?.startRadio(radioKind,seed)?.tracks.orEmpty()
+            else { intelligence?.stopRadio(); initialTracks }
+
+        if (tracks.isEmpty()) return@launch
         val safeIdx = startIndex.coerceIn(0, tracks.lastIndex)
         tracks.forEach { t ->
             if (t.id < 0L) transientTracks[t.id] = t
@@ -225,7 +234,6 @@ class PlaybackController(
                 isPlaying = false
             )
         }
-        scope.launch { queueMutationMutex.withLock {
             val selected = localValidator.validate(activeTrack)
             if (selected == null) {
                 withContext(Dispatchers.IO) { queueDao.pruneUnavailable() }

@@ -116,6 +116,9 @@ interface TrackDao {
     @Query("DELETE FROM tracks WHERE id IN (:ids)")
     suspend fun deleteTracksByIds(ids: List<Long>)
 
+    @Query("UPDATE tracks SET playCount = 0, lastPlayedAt = 0")
+    suspend fun resetPlayCounters()
+
     @Query("DELETE FROM tracks")
     suspend fun deleteAllTracks()
 }
@@ -324,7 +327,10 @@ interface ListeningHistoryDao {
     fun observeHistorySince(sinceMillis: Long): Flow<List<ListeningHistoryEntity>>
 
     @Insert
-    suspend fun insertEvent(event: ListeningHistoryEntity)
+    suspend fun insertEvent(event: ListeningHistoryEntity): Long
+
+    @Query("UPDATE listening_history SET durationListenedMs = :duration WHERE id = :id")
+    suspend fun updateMeasuredDuration(id: Long, duration: Long)
 
     @Query("DELETE FROM listening_history")
     suspend fun clearHistory()
@@ -412,4 +418,32 @@ interface FileOperationDao {
 
     @Query("SELECT * FROM file_operations WHERE operationId = :id ORDER BY position")
     suspend fun forOperation(id: String): List<FileOperationEntity>
+}
+
+@Dao
+interface IntelligenceDao {
+    @Query("SELECT * FROM listening_stats WHERE trackId = :id") suspend fun stat(id: Long): ListeningStatsEntity?
+    @Query("SELECT * FROM listening_stats") suspend fun stats(): List<ListeningStatsEntity>
+    @Query("SELECT * FROM listening_stats") fun observeStats(): Flow<List<ListeningStatsEntity>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveStats(row: ListeningStatsEntity)
+    @Query("SELECT * FROM measured_sessions WHERE token = :token") suspend fun session(token: String): MeasuredSessionEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSession(row: MeasuredSessionEntity)
+    @Query("SELECT * FROM track_features") suspend fun features(): List<TrackFeatureEntity>
+    @Query("SELECT * FROM track_features") fun observeFeatures(): Flow<List<TrackFeatureEntity>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveFeatures(rows: List<TrackFeatureEntity>)
+    @Query("SELECT * FROM generation_runs WHERE kind = :kind AND context = :context ORDER BY createdAt DESC, rowid DESC LIMIT 1")
+    suspend fun latest(kind: String, context: String): GenerationRunEntity?
+    @Query("SELECT * FROM generation_runs ORDER BY createdAt DESC, rowid DESC LIMIT 200") fun observeRuns(): Flow<List<GenerationRunEntity>>
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun saveRun(row: GenerationRunEntity)
+    @Query("DELETE FROM generation_runs WHERE id NOT IN (SELECT id FROM generation_runs WHERE kind != 'discovery' ORDER BY createdAt DESC, rowid DESC LIMIT 180) AND id NOT IN (SELECT id FROM generation_runs WHERE kind = 'discovery' ORDER BY createdAt DESC, rowid DESC LIMIT 12)") suspend fun pruneRuns()
+    @Query("SELECT * FROM radio_sessions WHERE active = 1 ORDER BY updatedAt DESC LIMIT 1") suspend fun activeRadio(): RadioSessionEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRadio(row: RadioSessionEntity)
+    @Query("UPDATE radio_sessions SET active = 0 WHERE active = 1") suspend fun stopRadios()
+    @Query("SELECT epoch FROM intelligence_state WHERE id = 1") suspend fun epoch(): Long?
+    @Query("SELECT * FROM intelligence_state WHERE id = 1") fun observeState(): Flow<IntelligenceStateEntity?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveState(row: IntelligenceStateEntity)
+    @Query("DELETE FROM listening_stats") suspend fun clearStats()
+    @Query("DELETE FROM measured_sessions") suspend fun clearSessions()
+    @Query("DELETE FROM generation_runs") suspend fun clearRuns()
+    @Query("DELETE FROM radio_sessions") suspend fun clearRadios()
 }

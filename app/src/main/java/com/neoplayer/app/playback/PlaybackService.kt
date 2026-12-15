@@ -79,7 +79,11 @@ class PlaybackService : MediaSessionService() {
     private var positionPersistJob: Job? = null
     private var liveNotifJob: Job? = null
     private var currentTrackEntity: TrackEntity? = null
-    private var lastLoggedTrackId: Long = -1L
+    private val listeningTracker = ListeningTracker()
+    private var learningEpoch = 0L
+    private val measuredWrites = kotlinx.coroutines.channels.Channel<com.neoplayer.app.data.local.MeasuredSessionEntity>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var radioExtension: Job? = null
     private var livePillEnabled: Boolean = true
     @Volatile
     private var cachedCompactRemoteViews: RemoteViews? = null
@@ -92,6 +96,13 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel()
+        measurementScope.launch {
+            for (row in measuredWrites) runCatching { app.container.intelligence.record(row) }
+            measurementScope.cancel()
+        }
+        serviceScope.launch {
+            app.database.intelligenceDao().observeState().collect { learningEpoch = it?.epoch ?: 0 }
+        }
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -561,6 +572,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            sampleListening()
             if (isPlaying) {
                 startCheckpointLoop()
             } else {
@@ -576,12 +588,35 @@ class PlaybackService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int
         ) {
+            val oldId = oldPosition.mediaItem?.mediaId?.toLongOrNull()
+            val newId = newPosition.mediaItem?.mediaId?.toLongOrNull()
+            // Credit only the tail actually reached on the old item, then close at the boundary.
+            if (oldId == currentTrackEntity?.id) {
+                sampleListening(oldId, oldPosition.positionMs, player.isPlaying)
+            }
+            if (oldId != newId || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                val end = when(reason) {
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "AUTO"
+                    Player.DISCONTINUITY_REASON_REMOVE -> "REMOVED"
+                    Player.DISCONTINUITY_REASON_INTERNAL -> "INTERNAL"
+                    else -> "MANUAL"
+                }
+                finishListening(end)
+            } else sampleListening(newId,newPosition.positionMs,player.isPlaying,discontinuity=true)
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
                 reason != Player.DISCONTINUITY_REASON_INTERNAL
             ) crossfade.onDiscontinuity(newPosition.mediaItemIndex, newPosition.positionMs)
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 pushLiveAlbumArtNotification()
             }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if(playbackState == Player.STATE_ENDED) { sampleListening(); finishListening("ENDED") }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            sampleListening(discontinuity=true)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -604,24 +639,10 @@ class PlaybackService : MediaSessionService() {
                         return@launch
                     }
                     if (player.currentMediaItem?.mediaId != mediaItem?.mediaId) return@launch
-                    if (track.id > 0L && track.id != lastLoggedTrackId) {
-                        lastLoggedTrackId = track.id
-                        withContext(Dispatchers.IO) {
-                            app.database.trackDao().recordPlay(track.id)
-                            app.database.listeningHistoryDao().insertEvent(
-                                ListeningHistoryEntity(
-                                    trackId = track.id,
-                                    trackTitle = track.title,
-                                    artistName = track.artist,
-                                    albumName = track.album,
-                                    genre = track.genre,
-                                    artworkUri = track.artworkUri,
-                                    durationListenedMs = track.durationMs
-                                )
-                            )
-                        }
-                    }
+
                 }
+                sampleListening()
+                maybeExtendRadio()
                 ensureActiveMediaItemHasArtworkBytes(currentTrackEntity)
                 refreshCustomButtons()
                 pushWidgetState()
@@ -920,11 +941,45 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    private fun sampleListening(id: Long? = player.currentMediaItem?.mediaId?.toLongOrNull(),
+        position: Long = player.currentPosition, playing: Boolean = player.isPlaying,
+        discontinuity: Boolean = false) {
+        val track = currentTrackEntity
+        // Metadata loads asynchronously: never attribute a new item to the old row.
+        if(track?.id != id) return
+        listeningTracker.sample(id,track.durationMs,position,playing,SystemClock.elapsedRealtime(),
+            System.currentTimeMillis(),learningEpoch,player.playbackParameters.speed,discontinuity)
+            .forEach { measuredWrites.trySend(it) }
+    }
+
+    private fun finishListening(reason: String) {
+        listeningTracker.finish(reason,System.currentTimeMillis(),SystemClock.elapsedRealtime())?.let { measuredWrites.trySend(it) }
+    }
+
+    private fun maybeExtendRadio() {
+        if(radioExtension?.isActive == true || !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE ||
+            endOfTrackSleep || player.mediaItemCount - player.currentMediaItemIndex > 4) return
+        val identity = player.currentMediaItem?.mediaId
+        radioExtension = serviceScope.launch {
+            val mix = app.container.intelligence.extendRadio() ?: return@launch
+            val validator = LocalPlaybackValidator(this@PlaybackService,app.database.trackDao())
+            val valid = mix.tracks.mapNotNull { validator.validate(it) }
+            // Replacement during IO invalidates this extension.
+            if(player.currentMediaItem?.mediaId != identity || !player.isPlaying) return@launch
+            val session = withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
+            if(session == null) return@launch
+            val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+            player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem() })
+        }
+    }
+
     private fun startCheckpointLoop() {
         positionPersistJob?.cancel()
         positionPersistJob = serviceScope.launch {
             while (isActive) {
-                delay(5000L)
+                delay(1000L)
+                sampleListening()
+                maybeExtendRadio()
                 persistCheckpointNow()
             }
         }
@@ -945,6 +1000,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        sampleListening()
+        finishListening("SERVICE_STOP")
+        measuredWrites.close()
         crossfade.cancel()
         persistCheckpointNow()
         cancelLiveAlbumArtNotification()

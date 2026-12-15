@@ -86,7 +86,8 @@ data class NeoGeneratedMix(
     val badge: String,
     val description: String,
     val moodCategory: String,
-    val tracks: List<TrackEntity>
+    val tracks: List<TrackEntity>,
+    val explanations: Map<Long, List<String>> = emptyMap()
 )
 
 data class M3uEntry(
@@ -288,16 +289,8 @@ object NeoSonicCurator {
         )
 
         val top = ranked.first()
-        val primary = if (top.value > 0) {
-            top.key
-        } else {
-            // Balanced deterministic spread across tracks with sparse tags based on duration & hash
-            when {
-                track.durationMs > 260_000L -> NeoVibeProfile.LATE_NIGHT_DRIVE
-                track.durationMs in 1L..165_000L -> NeoVibeProfile.WORKOUT_HYPE
-                else -> NeoVibeProfile.entries[((track.title + track.artist).hashCode() and 0x7FFFFFFF) % NeoVibeProfile.entries.size]
-            }
-        }
+        val hasEvidence = top.value > 0
+        val primary = if (hasEvidence) top.key else NeoVibeProfile.CHILL_UNWIND
         val second = ranked.getOrNull(1)?.takeIf { it.value >= 4 && it.key != primary }?.key
 
         val moodTag = if (second != null) {
@@ -309,9 +302,9 @@ object NeoSonicCurator {
         return VibeClassification(
             primaryVibe = primary,
             secondaryVibe = second,
-            moodTag = moodTag,
-            situationTag = primary.situationLabel,
-            confidenceReason = reasons.distinct().take(2).joinToString(" + ").ifBlank { "Acoustic & Genre Profile" }
+            moodTag = if (hasEvidence) moodTag else "",
+            situationTag = if (hasEvidence) primary.situationLabel else "",
+            confidenceReason = reasons.distinct().take(2).joinToString(" + ").ifBlank { "No reliable mood evidence; tempo and energy unknown" }
         )
     }
 
@@ -325,100 +318,14 @@ object NeoSonicCurator {
         history: List<ListeningHistoryEntity> = emptyList(),
         hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     ): List<NeoGeneratedMix> {
-        if (tracks.isEmpty()) return emptyList()
-
-        val historyByTrack = history.groupBy { it.trackId }
-        val classified = tracks.associateWith { tr ->
-            classifyTrack(
-                track = tr,
-                lyrics = lyricsMap[tr.id],
-                trackHistory = historyByTrack[tr.id].orEmpty()
-            )
+        val input = IntelligenceInput(tracks, emptyList(), emptyList())
+        // Compatibility API: legacy history duration is not measured behavioural evidence.
+        return listOf(PlaylistRequest(kind="recommendations"), PlaylistRequest(kind="discovery"), PlaylistRequest(kind="forgotten"), PlaylistRequest(kind="mood",mood="sad")).mapNotNull { request ->
+            val kind = request.kind
+            val ranked = OfflineNeoIntelligence.generate(request,input)
+            if(ranked.isEmpty()) null else NeoGeneratedMix("neo_$kind", if(request.mood == "sad") "Sad Vibes Mix" else kind.replaceFirstChar(Char::titlecase),
+                "OFFLINE", "Local metadata and favourites · no cloud model", "Local",ranked.map { it.track },ranked.associate { it.track.id to it.reasons })
         }
-
-        fun tracksForVibe(vibe: NeoVibeProfile): List<TrackEntity> {
-            val exact = tracks.filter { tr ->
-                val c = classified[tr]
-                tr.moodTag.contains(vibe.moodLabel, ignoreCase = true) ||
-                    c?.primaryVibe == vibe ||
-                    c?.secondaryVibe == vibe
-            }
-            return exact.sortedByDescending { it.playCount + if (it.isFavourite) 3 else 0 }.take(30)
-        }
-
-        val mixes = mutableListOf<NeoGeneratedMix>()
-
-        // 1. Neo Daylist (adapts to current hour + real-life situation!)
-        val (daylistTitle, daylistVibes, daylistDesc) = when (hourOfDay) {
-            in 5..10 -> Triple(
-                "Neo Morning Daylist",
-                listOf(NeoVibeProfile.FEEL_GOOD, NeoVibeProfile.CHILL_UNWIND),
-                "Made for you by Neo · Sunrise energy & smooth morning momentum"
-            )
-            in 11..16 -> Triple(
-                "Neo Afternoon Flow",
-                listOf(NeoVibeProfile.DEEP_FOCUS, NeoVibeProfile.WORKOUT_HYPE, NeoVibeProfile.FEEL_GOOD),
-                "Made for you by Neo · Midday focus, hustle & locked-in rhythm"
-            )
-            in 17..21 -> Triple(
-                "Neo Evening Golden Hour",
-                listOf(NeoVibeProfile.CHILL_UNWIND, NeoVibeProfile.ROMANCE_RNB, NeoVibeProfile.PARTY_TURN_UP),
-                "Made for you by Neo · Sunset unwind, warm R&B & evening vibes"
-            )
-            else -> Triple(
-                "Neo Late Night Daylist",
-                listOf(NeoVibeProfile.LATE_NIGHT_DRIVE, NeoVibeProfile.SAD_VIBES, NeoVibeProfile.ROMANCE_RNB),
-                "Made for you by Neo · After-hours thoughts, sad vibes & midnight cruising"
-            )
-        }
-        val daylistPool = daylistVibes.flatMap { tracksForVibe(it) }.distinctBy { it.id }
-            .ifEmpty { tracks.shuffled() }
-            .take(28)
-        // An empty library still deserves a home screen, not a crash: skip mixes with no tracks.
-        if (daylistPool.isNotEmpty()) mixes.add(
-            NeoGeneratedMix(
-                id = "neo_daylist",
-                title = daylistTitle,
-                badge = "MADE FOR YOU BY NEO",
-                description = daylistDesc,
-                moodCategory = daylistVibes.first().moodLabel,
-                tracks = daylistPool
-            )
-        )
-
-        // 2. Mood & Situation Mixes (Sad Vibes, Late Night Drive, Workout, Chill, Party, Romance, Focus, Feel-Good)
-        for (vibe in NeoVibeProfile.entries) {
-            val vibeTracks = tracksForVibe(vibe)
-            if (vibeTracks.isNotEmpty()) {
-                mixes.add(
-                    NeoGeneratedMix(
-                        id = "neo_${vibe.id}",
-                        title = vibe.playlistTitle,
-                        badge = "MADE FOR YOU BY NEO",
-                        description = "${vibe.neoSubtitle} (${vibe.situationLabel.substringBefore(" ·")})",
-                        moodCategory = vibe.moodLabel,
-                        tracks = vibeTracks
-                    )
-                )
-            }
-        }
-
-        // 3. On Repeat by Neo & Rediscover by Neo
-        val onRepeat = tracks.sortedByDescending { it.playCount * 2 + (if (it.isFavourite) 5 else 0) }.take(25)
-        if (onRepeat.isNotEmpty()) {
-            mixes.add(
-                NeoGeneratedMix(
-                    id = "neo_on_repeat",
-                    title = "On Repeat · By Neo",
-                    badge = "MADE FOR YOU BY NEO",
-                    description = "Made for you by Neo · Songs you can't stop spinning right now",
-                    moodCategory = "Heavy Rotation",
-                    tracks = onRepeat
-                )
-            )
-        }
-
-        return mixes
     }
 
     /**

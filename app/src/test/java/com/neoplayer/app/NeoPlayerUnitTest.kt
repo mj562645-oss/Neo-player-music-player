@@ -172,7 +172,8 @@ class NeoPlayerUnitTest {
             hourOfDay = 23
         )
         assertTrue(mixes.isNotEmpty())
-        assertTrue(mixes.any { it.description.contains("Made for you by Neo") })
+        assertTrue(mixes.all { it.description.contains("no cloud model") })
+        assertTrue(mixes.all { it.explanations.isNotEmpty() })
         assertTrue(mixes.any { it.title == "Sad Vibes Mix" })
     }
 

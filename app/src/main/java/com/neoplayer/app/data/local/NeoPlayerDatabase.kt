@@ -20,9 +20,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ArtistRadarEntity::class,
         DownloadRecordEntity::class,
         LibrarySyncCheckpoint::class,
-        FileOperationEntity::class
+        FileOperationEntity::class,
+        ListeningStatsEntity::class, MeasuredSessionEntity::class, TrackFeatureEntity::class,
+        GenerationRunEntity::class, RadioSessionEntity::class, IntelligenceStateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -38,6 +40,8 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
     abstract fun librarySyncDao(): LibrarySyncDao
 
     abstract fun fileOperationDao(): FileOperationDao
+
+    abstract fun intelligenceDao(): IntelligenceDao
 
     companion object {
         @Volatile
@@ -128,7 +132,20 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS listening_stats (trackId INTEGER NOT NULL PRIMARY KEY, plays INTEGER NOT NULL, completions INTEGER NOT NULL, skips INTEGER NOT NULL, replays INTEGER NOT NULL, listenedMs INTEGER NOT NULL, lastPlayedAt INTEGER NOT NULL, lastSkippedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS measured_sessions (token TEXT NOT NULL PRIMARY KEY, trackId INTEGER NOT NULL, epoch INTEGER NOT NULL, startedAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, listenedMs INTEGER NOT NULL, coveredMs INTEGER NOT NULL, qualified INTEGER NOT NULL, completed INTEGER NOT NULL, skipped INTEGER NOT NULL, replay INTEGER NOT NULL, finished INTEGER NOT NULL, endReason TEXT NOT NULL, historyId INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS track_features (trackId INTEGER NOT NULL PRIMARY KEY, signature TEXT NOT NULL, tempoBpm REAL, energy REAL, mood TEXT NOT NULL, provenance TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS generation_runs (id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, context TEXT NOT NULL, createdAt INTEGER NOT NULL, algorithm TEXT NOT NULL, inputSignature TEXT NOT NULL, trackIdsJson TEXT NOT NULL, explanationsJson TEXT NOT NULL, description TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_runs_kind_context_createdAt ON generation_runs (kind, context, createdAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS radio_sessions (id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, seed TEXT NOT NULL, seenIdsJson TEXT NOT NULL, active INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS intelligence_state (id INTEGER NOT NULL PRIMARY KEY, epoch INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO intelligence_state (id, epoch) VALUES (1, 0)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {

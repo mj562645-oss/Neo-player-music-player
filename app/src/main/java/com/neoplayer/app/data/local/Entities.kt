@@ -232,3 +232,42 @@ data class FileOperationEntity(
     val message: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "listening_stats")
+data class ListeningStatsEntity(
+    @PrimaryKey val trackId: Long,
+    val plays: Int = 0, val completions: Int = 0, val skips: Int = 0, val replays: Int = 0,
+    val listenedMs: Long = 0, val lastPlayedAt: Long = 0, val lastSkippedAt: Long = 0
+)
+
+@Entity(tableName = "measured_sessions")
+data class MeasuredSessionEntity(
+    @PrimaryKey val token: String, val trackId: Long, val epoch: Long,
+    val startedAt: Long, val updatedAt: Long, val listenedMs: Long, val coveredMs: Long,
+    val qualified: Boolean, val completed: Boolean, val skipped: Boolean, val replay: Boolean,
+    val finished: Boolean, val endReason: String, val historyId: Long = 0
+)
+
+@Entity(tableName = "track_features")
+data class TrackFeatureEntity(
+    @PrimaryKey val trackId: Long, val signature: String,
+    val tempoBpm: Double? = null, val energy: Double? = null,
+    val mood: String = "", val provenance: String = "metadata cues; tempo/energy unknown",
+    val updatedAt: Long = 0
+)
+
+@Entity(tableName = "generation_runs", indices = [Index(value = ["kind", "context", "createdAt"])])
+data class GenerationRunEntity(
+    @PrimaryKey val id: String, val kind: String, val context: String,
+    val createdAt: Long, val algorithm: String, val inputSignature: String,
+    val trackIdsJson: String, val explanationsJson: String, val description: String
+)
+
+@Entity(tableName = "radio_sessions")
+data class RadioSessionEntity(
+    @PrimaryKey val id: String, val kind: String, val seed: String,
+    val seenIdsJson: String, val active: Boolean, val updatedAt: Long
+)
+
+@Entity(tableName = "intelligence_state")
+data class IntelligenceStateEntity(@PrimaryKey val id: Int = 1, val epoch: Long = 0)

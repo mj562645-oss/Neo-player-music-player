@@ -44,6 +44,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,14 +165,26 @@ class LibraryViewModel(
      * Spotify-style "Made for you by Neo" personalized mood & real-life situation mixes!
      */
     val madeForYouMixes: StateFlow<List<NeoGeneratedMix>> = combine(
-        allTracks,
-        listeningHistory
-    ) { tracks, history ->
-        NeoSonicCurator.buildMadeForYouByNeoMixes(
-            tracks = tracks,
-            history = history
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        allTracks, db.intelligenceDao().observeStats().map { rows -> rows.map { it.copy(listenedMs=0) } }.distinctUntilChanged(), db.intelligenceDao().observeState()
+    ) { _, _, _ -> container.intelligence.mixes() }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val generationHistory = db.intelligenceDao().observeRuns()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val playlistPreview = MutableStateFlow<NeoGeneratedMix?>(null)
+    private var previewJob: Job? = null
+    fun previewPlaylist(prompt: String) {
+        previewJob?.cancel()
+        playlistPreview.value = null
+        previewJob = viewModelScope.launch {
+            playlistPreview.value = container.intelligence.generate(com.neoplayer.app.data.media.LocalPlaylistParser.parse(prompt))
+        }
+    }
+    suspend fun explainSong(id: Long): String = container.intelligence.explain(id)
+
+    fun clearPlaylistPreview() { previewJob?.cancel(); playlistPreview.value = null }
 
     /** Only ever nudge for the notification grant once per process. */
     private var notificationsNudged = false
@@ -483,23 +498,12 @@ class LibraryViewModel(
     fun saveNeoMixAsPlaylist(mix: NeoGeneratedMix) {
         if (mix.tracks.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val existing = playlistDao.getPlaylistByName(mix.title)
-            val cover = mix.tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
-            val pid = existing?.id ?: playlistDao.insertPlaylist(
-                PlaylistEntity(
-                    name = mix.title,
-                    description = mix.description,
-                    artworkUri = cover,
-                    isSmart = true,
-                    moodCategory = mix.moodCategory
-                )
-            )
-            playlistDao.clearPlaylistTracks(pid)
-            playlistDao.insertCrossRefs(
-                mix.tracks.mapIndexed { idx, track ->
-                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
-                }
-            )
+            // A generated save is always a new user-owned snapshot, never title-based replacement.
+            db.withTransaction {
+                val pid = playlistDao.insertPlaylist(PlaylistEntity(name=mix.title,description=mix.description,
+                    artworkUri=mix.tracks.firstOrNull()?.artworkUri,moodCategory=mix.moodCategory))
+                playlistDao.appendUnique(pid,mix.tracks.map { it.id })
+            }
             _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" to your Playlists"))
         }
     }
@@ -1383,13 +1387,14 @@ class LibraryViewModel(
 
     fun clearHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            historyDao.clearHistory()
+            container.intelligence.clearLearning()
             _events.emit(LibraryUiEvent.Message("Listening history cleared"))
         }
     }
 
     fun clearAllLibraryData() {
         viewModelScope.launch(Dispatchers.IO) {
+            container.intelligence.clearLearning()
             trackDao.deleteAllTracks()
             albumDao.deleteAllAlbums()
             artistDao.deleteAllArtists()

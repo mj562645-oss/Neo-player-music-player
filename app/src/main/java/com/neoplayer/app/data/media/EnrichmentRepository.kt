@@ -1315,52 +1315,7 @@ class EnrichmentRepository(
      * Spotify-style "Made for you by Neo" smart playlists into Room!
      */
     suspend fun curateMadeForYouPlaylists(): List<NeoGeneratedMix> = withContext(Dispatchers.IO) {
-        val tracks = trackDao.getAllTracksOnce()
-        if (tracks.isEmpty()) return@withContext emptyList()
-
-        val lyricsMap = lyricsDao.getAllLyricsOnce().associateBy { it.trackId }
-        val history = historyDao.getAllHistoryOnce()
-        val historyByTrack = history.groupBy { it.trackId }
-
-        for (tr in tracks) {
-            val classified = NeoSonicCurator.classifyTrack(
-                track = tr,
-                lyrics = lyricsMap[tr.id],
-                trackHistory = historyByTrack[tr.id].orEmpty()
-            )
-            if (tr.moodTag.isBlank() || tr.situationTag.isBlank()) {
-                trackDao.updateMoodAndSituation(tr.id, classified.moodTag, classified.situationTag)
-            }
-        }
-
-        val refreshedTracks = trackDao.getAllTracksOnce()
-        val mixes = NeoSonicCurator.buildMadeForYouByNeoMixes(
-            tracks = refreshedTracks,
-            lyricsMap = lyricsMap,
-            history = history
-        )
-
-        for (mix in mixes) {
-            if (mix.tracks.isEmpty()) continue
-            val existing = playlistDao.getPlaylistByName(mix.title)
-            val cover = mix.tracks.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri
-            val pid = existing?.id ?: playlistDao.insertPlaylist(
-                PlaylistEntity(
-                    name = mix.title,
-                    description = mix.description,
-                    artworkUri = cover,
-                    isSmart = true,
-                    moodCategory = mix.moodCategory
-                )
-            )
-            playlistDao.clearPlaylistTracks(pid)
-            playlistDao.insertCrossRefs(
-                mix.tracks.mapIndexed { idx, track ->
-                    PlaylistTrackCrossRef(playlistId = pid, trackId = track.id, position = idx)
-                }
-            )
-        }
-        mixes
+        (context.applicationContext as com.neoplayer.app.NeoPlayerApplication).container.intelligence.mixes()
     }
 
     suspend fun syncMusicRadar(region: String, postNotifications: Boolean = true): Int = withContext(Dispatchers.IO) {

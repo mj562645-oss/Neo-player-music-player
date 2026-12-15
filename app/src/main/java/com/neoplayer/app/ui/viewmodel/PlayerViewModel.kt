@@ -129,6 +129,8 @@ class PlayerViewModel(
         _embeddedLyricsNotice.value = null
     }
 
+    fun startRadio(kind: String, seed: String) = playbackController.startRadio(kind,seed)
+
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) =
         playbackController.playTracks(tracks, startIndex)
 

@@ -446,4 +446,21 @@ class NeoPlayerDatabaseMigrationTest {
         assertEquals("durable", reopened.fileOperationDao().active().single().operationId)
     }
 
+    @Test fun `version 5 to 6 preserves legacy history operations and playlists without fabricated measured stats`() = runBlocking {
+        val statements = javaClass.getResource("/schema-v5.sql")!!.readText().lines().filter { it.isNotBlank() }
+        val name = "migration-v5-v6.db"
+        val file = createLegacyDatabase(name, 5, statements)
+        seedV1Rows(file, includeV2Columns = true)
+        val current = openCurrent(name)
+        assertEquals(12,current.trackDao().getTrackById(7)!!.playCount)
+        assertEquals(1,current.listeningHistoryDao().getAllHistoryOnce().size)
+        assertEquals("7",rawString(current,"SELECT trackId FROM playlist_track_cross_ref WHERE playlistId=5"))
+        assertTrue(current.intelligenceDao().stats().isEmpty())
+        assertTrue(current.intelligenceDao().features().isEmpty())
+        assertEquals(0L,current.intelligenceDao().epoch())
+        current.intelligenceDao().saveStats(ListeningStatsEntity(7,plays=2,completions=1,skips=1,listenedMs=30000))
+        current.close()
+        assertEquals(30000L,openCurrent(name).intelligenceDao().stat(7)!!.listenedMs)
+    }
+
 }

@@ -1219,10 +1219,17 @@ fun MainAppShell(
                         add(SongSheetAction("next", "Play next") { playerViewModel.enqueueNext(song) })
                         add(SongSheetAction("queue", "Add to queue") { playerViewModel.enqueueEnd(song) })
                         add(SongSheetAction("playlist", "Add to playlist") { pendingPlaylistTrackIds = listOf(song.id) })
-                        add(SongSheetAction("radio", "Start song radio · local related songs") {
-                            val radio = com.neoplayer.app.data.media.localSongRadio(song.id, tracks)
-                            playerViewModel.playTracks(radio, 0)
-                            scope.launch { snackbarHostState.showSnackbar("Local radio: ${radio.size} song(s), matched by artist, album or genre. No cloud or AI ranking.") }
+                        add(SongSheetAction("radio", "Start song radio · adaptive offline") {
+                            playerViewModel.startRadio("song",song.id.toString())
+                        })
+                        add(SongSheetAction("why_neo", "Why Neo recommends this · offline") {
+                            scope.launch { snackbarHostState.showSnackbar(libraryViewModel.explainSong(song.id)) }
+                        })
+                        add(SongSheetAction("artist_radio", "Start artist radio · offline") {
+                            playerViewModel.startRadio("artist",song.artist)
+                        })
+                        add(SongSheetAction("album_radio", "Start album radio · offline") {
+                            playerViewModel.startRadio("album","${song.artist}\u001f${song.album}")
                         })
                         add(SongSheetAction("artist", "Go to artist") {
                             showNowPlaying = false; navController.navigate(NeoRoute.ArtistDetailRoute(song.artist))
@@ -1634,8 +1641,14 @@ fun MainAppShell(
                 }
 
                 if (showCreatePlaylistDialog) {
+                    val neoPreview by libraryViewModel.playlistPreview.collectAsStateWithLifecycle()
+                    val neoHistory by libraryViewModel.generationHistory.collectAsStateWithLifecycle()
                     CreatePlaylistDialog(
-                        onDismiss = { showCreatePlaylistDialog = false },
+                        onDismiss = { showCreatePlaylistDialog = false; libraryViewModel.clearPlaylistPreview() },
+                        preview = neoPreview,
+                        history = neoHistory,
+                        onPreview = libraryViewModel::previewPlaylist,
+                        onSavePreview = libraryViewModel::saveNeoMixAsPlaylist,
                         onCreate = { name, desc, mood ->
                             libraryViewModel.createPlaylist(name, desc, mood, pendingPlaylistTrackIds.orEmpty())
                             pendingPlaylistTrackIds = null
