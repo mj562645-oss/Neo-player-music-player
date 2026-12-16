@@ -632,6 +632,7 @@ fun MainAppShell(
             item.key.startsWith("artist:") -> item.tracks.firstOrNull()?.let { navController.navigate(NeoRoute.ArtistDetailRoute(it.artist)) }
             else -> {
                 if (!currentRouteName.contains("HomeRoute")) navController.popBackStack(NeoRoute.HomeRoute, false)
+                libraryPage = 0
                 wideFolderMode = item.key.startsWith("folder:")
                 wideOpenCollection = item.key
             }
@@ -640,6 +641,7 @@ fun MainAppShell(
     fun selectWideSection(section: WideLibrarySection) {
         if (section == WideLibrarySection.FOLDERS) {
             if (!currentRouteName.contains("HomeRoute")) navController.popBackStack(NeoRoute.HomeRoute, false)
+            libraryPage = 0
             wideFolderMode = true; wideOpenCollection = null
         } else navigateToDockTab(when(section) {
             WideLibrarySection.HOME -> DockTab.HOME
@@ -1011,14 +1013,17 @@ fun MainAppShell(
                                 val artistRadarReleases by libraryViewModel.observeRadarForArtist(route.artistName)
                                     .collectAsStateWithLifecycle(initialValue = emptyList())
                                 val artistEntity = artists.firstOrNull { it.name == route.artistName }
-                                LaunchedEffect(route.artistName) {
-                                    libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                val allowRemoteArtist = !wideLibraryShell || wideSource != LibrarySource.LOCAL
+                                LaunchedEffect(route.artistName, allowRemoteArtist) {
+                                    if (allowRemoteArtist) libraryViewModel.loadArtistProfileAndDiscography(route.artistName)
+                                    else libraryViewModel.closeDiscographyRelease()
                                 }
                                 CollectionDetailScreen(
                                     title = route.artistName,
                                     subtitle = "Artist",
                                     artworkUri = artistEntity?.artworkUri,
                                     isCircularArtwork = true,
+                                    allowRemoteArtistContent = allowRemoteArtist,
                                     tracks = remember(artistTracks, wideLibraryShell, wideTracks, wideSource) {
                                         if (wideLibraryShell) (artistTracks.filter(wideSource::accepts) + wideTracks.filter { it.artist == route.artistName }).distinctBy { it.id }
                                         else artistTracks

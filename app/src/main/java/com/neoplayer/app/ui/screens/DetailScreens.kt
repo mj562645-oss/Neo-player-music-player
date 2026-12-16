@@ -105,6 +105,7 @@ fun CollectionDetailScreen(
     subtitle: String,
     artworkUri: String?,
     isCircularArtwork: Boolean = false,
+    allowRemoteArtistContent: Boolean = true,
     tracks: List<TrackEntity>,
     currentTrackId: Long?,
     isArtistFollowed: Boolean? = null,
@@ -152,8 +153,9 @@ fun CollectionDetailScreen(
     val neo = LocalNeoTheme.current
     val wideLibrary = LocalWideLibrary.current
     val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
-    androidx.compose.runtime.LaunchedEffect(tracks, title, playlist?.id) {
-        songHost.refreshSource("detail:$title:${playlist?.id}", tracks.map { it.id })
+    val actionTracks = remember(tracks, wideLibrary) { if (wideLibrary) tracks.filter { it.id > 0 } else tracks }
+    androidx.compose.runtime.LaunchedEffect(actionTracks, title, playlist?.id) {
+        songHost.refreshSource("detail:$title:${playlist?.id}", actionTracks.map { it.id })
     }
     var showRenameDialog by remember { mutableStateOf(false) }
     var discographyFilter by remember { mutableStateOf("All") }
@@ -194,7 +196,7 @@ fun CollectionDetailScreen(
         else TrackListRow(
                                 track = track,
                                 indexNumber = idx + 1,
-                                collectionTracks = tracks,
+                                collectionTracks = actionTracks,
                                 sourcePlaylistId = playlist?.id,
                                 sourceKey = "detail:$title:${playlist?.id}",
                                 isActive = track.id == currentTrackId,
@@ -266,7 +268,7 @@ fun CollectionDetailScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (isResolvingOnlineStream) {
+                            if (allowRemoteArtistContent && isResolvingOnlineStream) {
                                 CircularProgressIndicator(
                                     color = neo.activeAccent,
                                     modifier = Modifier
@@ -275,7 +277,7 @@ fun CollectionDetailScreen(
                                     strokeWidth = 2.dp
                                 )
                             }
-                            if (onRefreshArtistProfile != null) {
+                            if (allowRemoteArtistContent && onRefreshArtistProfile != null) {
                                 IconButton(onClick = onRefreshArtistProfile) {
                                     if (isLoadingArtistProfile) {
                                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -354,7 +356,7 @@ fun CollectionDetailScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Shuffle", fontSize = 13.sp)
                                 }
-                                if (isArtistFollowed != null && onToggleFollowArtist != null) {
+                                if (allowRemoteArtistContent && isArtistFollowed != null && onToggleFollowArtist != null) {
                                     LiquidGlassButton(
                                         isPrimary = isArtistFollowed,
                                         onClick = onToggleFollowArtist
@@ -380,7 +382,7 @@ fun CollectionDetailScreen(
             }
 
             // Artist Release Radar Alerts Banner (with instant Play / Download via Discography opener)
-            if (artistRadarReleases.isNotEmpty()) {
+            if (allowRemoteArtistContent && artistRadarReleases.isNotEmpty()) {
                 item {
                     LiquidGlassCard(
                         shape = RoundedCornerShape(20.dp),
@@ -456,7 +458,7 @@ fun CollectionDetailScreen(
             }
 
             // Full Playable & Downloadable Artist Discography Section (Albums, EPs, Singles)
-            if (isCircularArtwork && (isLoadingArtistProfile || !artistProfileDetails?.releases.isNullOrEmpty())) {
+            if (allowRemoteArtistContent && isCircularArtwork && (isLoadingArtistProfile || !artistProfileDetails?.releases.isNullOrEmpty())) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -598,8 +600,8 @@ fun CollectionDetailScreen(
                 }
             }
 
-            // Licensed catalogue search scoped to this artist — no sign-in, no key.
-            if (isCircularArtwork) {
+            // Local-only library mode does not leak remote catalogue/search content.
+            if (allowRemoteArtistContent && isCircularArtwork) {
                 item {
                     LiquidGlassCard(
                         shape = RoundedCornerShape(22.dp),
@@ -747,6 +749,8 @@ fun CollectionDetailScreen(
             }
 
             if (tracks.isNotEmpty() && wideLibrary) {
+                item { Text("${tracks.size} tracks · ${com.neoplayer.app.ui.components.collectionSourceBadge(tracks)}",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                 itemsIndexed(tracks, key = { _, track -> track.id }) { idx, track ->
                     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f), RoundedCornerShape(14.dp))) {
                         detailTrack(idx, track)
@@ -778,7 +782,7 @@ fun CollectionDetailScreen(
     }
 
     // Playable & Downloadable Artist Discography Release Modal Sheet
-    if (selectedDiscographyRelease != null) {
+    if (allowRemoteArtistContent && selectedDiscographyRelease != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onCloseDiscographyRelease,

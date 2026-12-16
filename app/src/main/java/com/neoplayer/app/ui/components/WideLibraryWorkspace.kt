@@ -93,7 +93,7 @@ internal fun WideLibraryWorkspace(
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
                     @Composable fun switcher() {
-                        Row(Modifier.liquidGlass(RoundedCornerShape(50)).testTag("wide_library_source_switcher")) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).liquidGlass(RoundedCornerShape(50)).testTag("wide_library_source_switcher")) {
                             LibrarySource.entries.forEach { item ->
                                 Text(item.label, style = MaterialTheme.typography.labelLarge,
                                     modifier = Modifier.clip(RoundedCornerShape(50))
@@ -175,7 +175,7 @@ internal fun WideLibraryContent(
             itemsIndexed(rowTracks, key = { _, track -> track.id }) { index, track ->
                 if (track.id > 0) TrackListRow(track = track, isActive = track.id == currentTrackId,
                     onClick = { onPlay(rowTracks, index) },
-                    onToggleFavourite = { onFavourite(track.id, !track.isFavourite) }, onPlayNext = {}, onAddToPlaylist = {},
+                    onToggleFavourite = { onFavourite(track.id, track.isFavourite) }, onPlayNext = {}, onAddToPlaylist = {},
                     onEditMetadata = {}, onEnrich = {}, onDelete = {}, collectionTracks = actionTracks, sourceKey = sourceKey)
                 else WideStreamingTrackRow(track) { onPlay(rowTracks, index) }
             }

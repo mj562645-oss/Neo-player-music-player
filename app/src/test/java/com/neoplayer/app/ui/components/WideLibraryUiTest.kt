@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.neoplayer.app.data.local.*
+import com.neoplayer.app.ui.screens.CollectionDetailScreen
 import com.neoplayer.app.playback.PlaybackUiState
 import com.neoplayer.app.ui.theme.*
 import org.junit.Assert.*
@@ -33,11 +34,11 @@ class WideLibraryUiTest {
     }
     @Composable private fun content(section: WideLibrarySection, source: LibrarySource = LibrarySource.ALL,
         onPlay: (List<TrackEntity>, Int) -> Unit = { _, _ -> }, onPin: (String) -> Unit = {}, pins: Set<String> = emptySet(),
-        rows: List<TrackEntity> = listOf(local, stream), open: String? = null) {
+        rows: List<TrackEntity> = listOf(local, stream), open: String? = null, onFavourite: (Long, Boolean) -> Unit = { _, _ -> }) {
         val tracks = rows.filter(source::accepts)
         val playlists = libraryPlaylists(listOf(PlaylistEntity(1, "Playlist")), listOf(PlaylistMemberRow(1, 1)), rows, source)
         CompositionLocalProvider(LocalWideLibrary provides true) {
-            WideLibraryContent(section, tracks, playlists, emptyList(), null, pins, open, {}, {}, onPin, onPlay, { _, _ -> }, {}, {}, source)
+            WideLibraryContent(section, tracks, playlists, emptyList(), null, pins, open, {}, {}, onPin, onPlay, onFavourite, {}, {}, source)
         }
     }
     @Test fun `workspace reserves fixed sidebar and main pane with sticky source switcher`() {
@@ -161,4 +162,26 @@ class WideLibraryUiTest {
         compose.onNodeWithTag("wide_mini_player").assertDoesNotExist()
         compose.onNodeWithText("Phone library").assertIsDisplayed()
     }
+    @Test fun `wide favourite passes current flag to the shared toggle owner`() {
+        var flag: Boolean? = null
+        compose.setContent { theme { Box(Modifier.size(800.dp, 600.dp)) {
+            content(WideLibrarySection.TRACKS, rows = listOf(local.copy(isFavourite = true)), onFavourite = { _, current -> flag = current })
+        } } }
+        compose.onNodeWithContentDescription("Liked").performClick()
+        compose.runOnIdle { assertEquals(true, flag) }
+    }
+    @Test fun `local artist filter hides remote loading search and refresh affordances`() {
+        compose.setContent { theme { CompositionLocalProvider(LocalWideLibrary provides true) {
+            CollectionDetailScreen(title = "Artist", subtitle = "Artist", artworkUri = null,
+                isCircularArtwork = true, allowRemoteArtistContent = false, tracks = listOf(local), currentTrackId = null,
+                isLoadingArtistProfile = true, onBack = {}, onPlayAll = { _, _ -> }, onShuffleAll = {},
+                onRefreshArtistProfile = {}, onToggleFavourite = { _, _ -> }, onPlayNext = {}, onAddToPlaylist = {},
+                onEditMetadata = {}, onEnrichTrack = {}, onDeleteTrack = {})
+        } } }
+        compose.onNodeWithContentDescription("Sync Artist Portrait & Discography").assertDoesNotExist()
+        compose.onNodeWithText("Search Artist tracks across licensed catalogues...").assertDoesNotExist()
+        compose.onNodeWithTag("track_row_1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("1 tracks · Local Files").assertIsDisplayed()
+    }
+
 }

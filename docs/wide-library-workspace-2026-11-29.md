@@ -59,9 +59,9 @@ or disabled mini-player reserves no stale dock gap. The sidebar stays useful whe
 
 ## Verification
 
-New tests: 8 pure source/group/policy regressions, 10 Compose workspace/grid/filter/row/pin/clearance/
+New tests: 8 pure source/group/policy regressions, 12 Compose workspace/grid/filter/row/pin/clearance/
 mini-player regressions, 1 DataStore pin persistence test, and 1 read-only DAO membership regression.
-Required manifest: **463 tests / 43 suites**. Existing required literal UI tags are retained.
+Required manifest: **465 tests / 43 suites**. Existing required literal UI tags are retained.
 Python CI tooling and source/manifest parity run locally; Android compilation, Robolectric, lint,
 APK, schema/permission parity and R8 run **only in CI**. Exact final pushed SHA/run evidence belongs
 in the handoff; passing earlier revisions do not validate later edits.
