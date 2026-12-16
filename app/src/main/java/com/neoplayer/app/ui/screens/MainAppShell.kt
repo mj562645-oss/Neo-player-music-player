@@ -1460,12 +1460,13 @@ fun MainAppShell(
                     dismissButton = { TextButton(onClick = { showRestoreRemovedConfirmation = false }) { Text("Cancel") } }
                 )
 
-                // Full-screen Chameleon Now Playing Screen
+                // Inset Chameleon panel: background and controls both clear the system bars.
                 AnimatedVisibility(
                     visible = showNowPlaying,
                     enter = slideInVertically(spring()) { it } + fadeIn(),
                     exit = slideOutVertically(spring()) { it } + fadeOut()
                 ) {
+                    NowPlayingPanel {
                     NowPlayingScreen(
                         playbackState = playbackState,
                         lyricsMode = lyricsViewMode,
@@ -1519,6 +1520,7 @@ fun MainAppShell(
                             showAudioOutputDialog = true
                         }
                     )
+                    }
                 }
 
                 // Optional Lyrics Studio (search/import/edit); the pill itself morphs Now Playing.
