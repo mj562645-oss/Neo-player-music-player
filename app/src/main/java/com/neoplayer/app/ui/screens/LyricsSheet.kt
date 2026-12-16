@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,8 +36,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -58,21 +55,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +77,8 @@ import com.neoplayer.app.data.media.LrcLibResponse
 import com.neoplayer.app.data.media.LrcLine
 import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.ui.components.LyricsPlayPauseButton
+import com.neoplayer.app.ui.components.SyncedLyricsList
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -98,7 +89,6 @@ import com.neoplayer.app.ui.theme.LiquidGlassCard
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.tabularNumericStyle
-import kotlin.math.abs
 import com.neoplayer.app.ui.theme.autoInk
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -136,7 +126,6 @@ fun LyricsSheet(
     val neo = LocalNeoTheme.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val listState = rememberLazyListState()
 
     // ---- Small-screen layout -------------------------------------------------------------
     // The lyrics view is the most text-dense surface in the app, so it gets its own explicit
@@ -157,20 +146,14 @@ fun LyricsSheet(
     fun vspace(base: androidx.compose.ui.unit.Dp) =
         (base.value * spaceScale).dp.coerceAtLeast(2.dp)
 
-    // The sung line is the headline; everything else steps down proportionally. Roughly a fifth
-    // larger than the first pass: the words are the whole point of this screen.
+    // Keep lyric typography stable across transitions; opacity/scale emphasize the active line
+    // without changing row heights and making the follow animation jump.
     val activeLyricSp = (if (compactWidth) 25f else 32f) * metrics.factor
-    val inactiveLyricSp = (if (compactWidth) 19f else 23f) * metrics.factor
     val lyricGap = if (compactHeight) 10.dp else 18.dp
     val headerArtSize = if (veryCompactWidth) 34.dp else 42.dp
     val transportButton = if (compactHeight) 34.dp else 38.dp
     val transportBigButton = if (compactHeight) 40.dp else 42.dp
-    val playButton = if (veryCompactHeight) 42.dp else if (compactHeight) 46.dp else 52.dp
-    val playIconSize = if (veryCompactHeight) 21.dp else if (compactHeight) 24.dp else 26.dp
-
-    // The disc stays autoInk (the glass design); its glyph is the inverse so it can never collide.
-    val lyricsDiscColor = MaterialTheme.colorScheme.autoInk
-    val playGlyphColor = if (lyricsDiscColor.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
+    val playButton = if (veryCompactHeight) 52.dp else if (compactHeight) 56.dp else 64.dp
 
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember(track?.id) {
@@ -201,57 +184,7 @@ fun LyricsSheet(
         LrcParser.findActiveIndex(parsedLines, positionMs)
     }
 
-    // Auto-follow, unconditionally. If you scroll away, the next sung line brings the current line
-    // back to the top — including while you are mid-drag, so the list never argues with the song.
-    var lastAutoScrollTarget by remember { mutableIntStateOf(-1) }
-
-    // A jump in the position means the listener seeked (or the track restarted). Re-take the top at
-    // once, even if the sung line index has not changed yet.
-    var previousPositionMs by remember { mutableLongStateOf(positionMs) }
-    var resnapTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(positionMs) {
-        val jump = positionMs - previousPositionMs
-        previousPositionMs = positionMs
-        if (jump > 2_000L || jump < -2_000L) {
-            lastAutoScrollTarget = -1
-            resnapTick++
-        }
-    }
-
-    LaunchedEffect(activeIndex, resnapTick) {
-        // The sung line sits at the TOP of the viewport, with what is coming up underneath it:
-        // each line takes that slot in turn as it is sung.
-        val target = activeIndex.coerceAtLeast(0)
-        if (activeIndex < 0 || showEditor || showSearch) return@LaunchedEffect
-        if (target == lastAutoScrollTarget) return@LaunchedEffect
-        // A manual scroll does not switch following off, but it can leave the viewport somewhere
-        // else for the *current* line; snapping back to it is instant rather than animated, because
-        // an animation racing a finger produces a tug-of-war.
-        val needsSnap = listState.firstVisibleItemIndex != target ||
-            listState.firstVisibleItemScrollOffset > 0
-        lastAutoScrollTarget = target
-        // Guarded: LazyListState throws if asked to scroll before its items are laid out, which is
-        // what a fast seek onto a long lyric list used to do.
-        runCatching {
-            if (needsSnap) {
-                listState.scrollToItem(target)
-            } else {
-                listState.animateScrollToItem(target)
-            }
-        }
-    }
-
-    // The instant the finger lifts, if the list was left somewhere other than the sung line, bring
-    // it back — waiting for the next line to be sung would leave the lyrics parked where you dragged
-    // them. This also covers a cancelled follow animation.
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) return@LaunchedEffect
-        val target = activeIndex
-        if (target < 0) return@LaunchedEffect
-        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset > 0) {
-            runCatching { listState.scrollToItem(target) }
-        }
-    }
+    var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
@@ -580,96 +513,18 @@ fun LyricsSheet(
                         }
 
                         parsedLines.isNotEmpty() -> {
-                            LazyColumn(
-                                state = listState,
-                                // The current line is pinned to the top, so the space above it is a
-                                // small header gap, not a viewport third. The bottom keeps room for
-                                // the lines coming up.
-                                contentPadding = PaddingValues(
-                                    top = if (compactHeight) 6.dp else 10.dp,
-                                    bottom = if (compactHeight) 56.dp else 80.dp
-                                ),
-                                // Lines above the sung one (only reachable by scrolling back) tuck
-                                // under it; the ones after it queue beneath with a little more air,
-                                // so the current line reads as the head of the list and the rest as
-                                // what is coming.
-                                verticalArrangement = Arrangement.spacedBy(lyricGap),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                // Fully opaque at the top so the pinned current
-                                                // line is never faded out by the mask.
-                                                0.0f to Color.Black,
-                                                0.72f to Color.Black,
-                                                1.0f to Color.Transparent
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    }
-                            ) {
-                                itemsIndexed(parsedLines) { idx, line ->
-                                    val isActive = idx == activeIndex
-                                    val dist = if (activeIndex >= 0) abs(idx - activeIndex) else 2
-                                    // The line coming up stays clearly readable (it is what the
-                                    // listener is about to sing); everything further away recedes.
-                                    val lineAlpha = when {
-                                        isActive -> 1f
-                                        dist == 1 -> 0.70f
-                                        dist == 2 -> 0.46f
-                                        else -> 0.26f
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            // The sung line gets extra air beneath it that the
-                                            // others do not, which is what makes it read as the head
-                                            // of the list rather than just another row.
-                                            .padding(bottom = if (isActive) (lyricGap.value * 0.6f).dp else 0.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSeekTo(line.timeMs)
-                                            }
-                                            .padding(vertical = 4.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = line.text.ifBlank { "♪" },
-                                            style = if (isActive) {
-                                                MaterialTheme.typography.headlineMedium.copy(
-                                                    fontSize = activeLyricSp.sp,
-                                                    // 1.28x the font size keeps descenders clear at every scale.
-                                                    lineHeight = (activeLyricSp * 1.28f).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.autoInk,
-                                                    shadow = Shadow(
-                                                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.36f),
-                                                        blurRadius = if (compactHeight) 12f else 18f
-                                                    )
-                                                )
-                                            } else {
-                                                MaterialTheme.typography.titleMedium.copy(
-                                                    fontSize = inactiveLyricSp.sp,
-                                                    lineHeight = (inactiveLyricSp * 1.34f).sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = lineAlpha)
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        // No timestamp column: the reference layout is pure lyrics,
-                                        // and the words get the full width instead.
-
-                                    }
-                                }
-                            }
+                            SyncedLyricsList(
+                                trackId = track?.id, lines = parsedLines, activeIndex = activeIndex,
+                                isPlaying = playbackState.isPlaying, reducedMotion = neo.reducedMotion,
+                                fontSize = activeLyricSp.sp, lineGap = lyricGap,
+                                ink = MaterialTheme.colorScheme.autoInk,
+                                resyncRequest = lyricSeekVersion,
+                                onSeekTo = { time ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSeekTo(time)
+                                },
+                                modifier = Modifier.fillMaxWidth().weight(1f)
+                            )
                         }
 
                         !lyrics?.plainLyrics.isNullOrBlank() -> {
@@ -750,6 +605,7 @@ fun LyricsSheet(
                         },
                         onValueChangeFinished = {
                             onSeekTo((scrubFraction * duration).toLong())
+                            lyricSeekVersion++
                             isScrubbing = false
                         },
                         activeTrackColor = MaterialTheme.colorScheme.autoInk,
@@ -813,31 +669,12 @@ fun LyricsSheet(
                             )
                         }
 
-                        // Play/pause back in its original place, centred in the transport.
-                        Box(
-                            modifier = Modifier
-                                .size(playButton)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.autoInk)
-                                .clickable(onClick = onTogglePlayPause)
-                                .testTag("lyrics_play_pause_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (playbackState.isBuffering && !playbackState.isPlaying) {
-                                CircularProgressIndicator(
-                                    color = playGlyphColor,
-                                    strokeWidth = 2.2.dp,
-                                    modifier = Modifier.size(playIconSize - 6.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = playGlyphColor,
-                                    modifier = Modifier.size(playIconSize)
-                                )
-                            }
-                        }
+                        LyricsPlayPauseButton(
+                            isPlaying = playbackState.isPlaying,
+                            isBuffering = playbackState.isBuffering,
+                            enabled = track != null, reducedMotion = neo.reducedMotion,
+                            onClick = onTogglePlayPause, size = playButton
+                        )
 
                         IconButton(onClick = onNext, modifier = Modifier.size(transportBigButton)) {
                             Icon(

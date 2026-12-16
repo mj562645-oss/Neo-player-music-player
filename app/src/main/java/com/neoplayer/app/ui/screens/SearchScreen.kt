@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -109,7 +112,8 @@ fun SearchScreen(
     streamingErrors: Map<String, String> = emptyMap(),
     playbackError: String? = null,
     onDismissPlaybackError: () -> Unit = {},
-    onRetryPlayback: () -> Unit = {}
+    onRetryPlayback: () -> Unit = {},
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing
 ) {
     val neo = LocalNeoTheme.current
     var rawQuery by remember { mutableStateOf(initialQuery) }
@@ -156,7 +160,7 @@ fun SearchScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(contentWindowInsets).imePadding().testTag("search_safe_content"),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -164,9 +168,7 @@ fun SearchScreen(
                 .widthIn(max = 940.dp)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
-                // Without this the on-screen keyboard sat on top of the result list: the field you
-                // were typing in and the results you were choosing between were both buried.
-                .imePadding()
+                .padding(top = 8.dp)
         ) {
 
             // Live streaming / playback status — never let a tap look like nothing happened.
@@ -353,8 +355,8 @@ fun SearchScreen(
             Spacer(Modifier.height(10.dp))
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                modifier = Modifier.weight(1f).testTag("search_results"),
+                contentPadding = PaddingValues(bottom = com.neoplayer.app.ui.theme.LocalScreenMetrics.current.bottomContentPadding()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (debouncedQuery.isBlank()) {
@@ -409,7 +411,7 @@ fun SearchScreen(
 
                     item {
                         LiquidGlassCard(
-                            modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.55f)
+                            modifier = Modifier.testTag("search_catalogue_info").glassmorphicPhaser(enabled = true, intensity = 0.55f)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

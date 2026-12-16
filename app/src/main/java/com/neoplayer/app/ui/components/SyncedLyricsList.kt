@@ -1,0 +1,116 @@
+package com.neoplayer.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import com.neoplayer.app.data.media.LrcLine
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+
+/** One follow owner. A finger drag cancels following without fighting the user/fling; resume
+ * explicitly, by tapping a line, or after five idle seconds while playing. Paused browsing stays put.
+ */
+@Composable
+internal fun SyncedLyricsList(
+    trackId: Long?,
+    lines: List<LrcLine>,
+    activeIndex: Int,
+    isPlaying: Boolean,
+    reducedMotion: Boolean,
+    fontSize: TextUnit,
+    lineGap: Dp,
+    ink: Color,
+    onSeekTo: (Long) -> Unit,
+    resyncRequest: Int = 0,
+    modifier: Modifier = Modifier
+) {
+    val list = rememberLazyListState()
+    val dragging by list.interactionSource.collectIsDraggedAsState()
+    var following by remember(trackId, lines) { mutableStateOf(true) }
+    var positioned by remember(trackId, lines) { mutableStateOf(false) }
+
+    LaunchedEffect(list.interactionSource, trackId) {
+        list.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
+    }
+    LaunchedEffect(resyncRequest) { following = true }
+    LaunchedEffect(following, dragging, list.isScrollInProgress, isPlaying) {
+        if (!following && !dragging && !list.isScrollInProgress && isPlaying) {
+            delay(5_000)
+            following = true
+        }
+    }
+    LaunchedEffect(trackId, lines, activeIndex, following, dragging, reducedMotion) {
+        if (!following || dragging || activeIndex !in lines.indices) return@LaunchedEffect
+        snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == lines.size }
+        if (!positioned || reducedMotion || abs(activeIndex - list.firstVisibleItemIndex) > 8) {
+            list.scrollToItem(activeIndex)
+        } else {
+            list.animateScrollToItem(activeIndex)
+        }
+        positioned = true
+    }
+
+    BoxWithConstraints(modifier) {
+        // Stable typography prevents each active-line transition from reflowing the list.
+        // Padding leaves context above the sung line and lets the last line reach the same anchor.
+        LazyColumn(state = list,
+            contentPadding = PaddingValues(top = maxHeight * 0.24f, bottom = maxHeight * 0.76f),
+            verticalArrangement = Arrangement.spacedBy(lineGap),
+            modifier = Modifier.fillMaxSize().testTag("synced_lyrics_list")) {
+            itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
+                val active = index == activeIndex
+                val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
+                val alpha by animateFloatAsState(when { active -> 1f; distance == 1 -> 0.72f; else -> 0.42f },
+                    tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
+                val scale by animateFloatAsState(if (active) 1f else 0.97f,
+                    tween(if (reducedMotion) 0 else 240), label = "lyricScale")
+                Text(line.text.ifBlank { "♪" }, style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = fontSize, lineHeight = fontSize * 1.3f, fontWeight = FontWeight.Bold),
+                    color = ink,
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
+                        .clickable(role = Role.Button) { following = true; onSeekTo(line.timeMs) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .semantics { selected = active }.testTag("lyrics_line_$index"))
+            }
+        }
+        if (!following) TextButton(onClick = { following = true },
+            modifier = Modifier.align(Alignment.BottomEnd).testTag("lyrics_resume_sync")) {
+            Text("Resume sync")
+        }
+    }
+}

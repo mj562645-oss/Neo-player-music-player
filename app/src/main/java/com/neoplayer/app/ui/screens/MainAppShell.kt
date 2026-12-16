@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.height
@@ -645,7 +647,7 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column {
+                        Column(modifier = if (currentRouteName.contains("SearchRoute")) Modifier.statusBarsPadding() else Modifier) {
                         if (!currentRouteName.contains("SearchRoute")) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
@@ -1037,6 +1039,9 @@ fun MainAppShell(
                             }
 
                             composable<NeoRoute.SearchRoute> {
+                                // Search owns its safe drawing/IME insets; the shell's padding has
+                                // already covered navigation bars and any selection toolbar.
+                                Box(Modifier.fillMaxSize().consumeWindowInsets(innerPadding)) {
                                 SearchScreen(
                                     initialQuery = searchSeed,
                                     tracks = tracks,
@@ -1094,6 +1099,7 @@ fun MainAppShell(
                                     },
                                     onDownloadOnlineItem = libraryViewModel::downloadOnlineTrack
                                 )
+                                }
                             }
 
                             composable<NeoRoute.DownloadsRoute> {
