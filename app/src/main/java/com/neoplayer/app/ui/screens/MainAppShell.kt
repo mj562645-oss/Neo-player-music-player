@@ -96,6 +96,7 @@ import com.neoplayer.app.ui.theme.autoInk
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.neoplayer.app.ui.theme.WideGlassBackdrop
 import com.neoplayer.app.ui.theme.LocalWideGlassBackdrop
+import com.neoplayer.app.ui.theme.supportsWideGlassSampling
 import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
 import com.neoplayer.app.ui.theme.LocalBottomBarHeight
 import com.neoplayer.app.ui.wrapped.WrappedSummary
@@ -720,7 +721,7 @@ fun MainAppShell(
     NeoPlayerTheme(config = themeConfig) {
         val backgroundLayer = rememberGraphicsLayer()
         val glassBackdrop = remember(wideDevice, backgroundLayer) {
-            if (wideDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) WideGlassBackdrop(backgroundLayer) else null
+            if (wideDevice && supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(backgroundLayer) else null
         }
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
         CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides wideDevice,

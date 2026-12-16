@@ -59,7 +59,7 @@ permissions, new media service, scanner or controller.
 Eight added Robolectric/Compose tests exercise exact drawer item order/callbacks, badge data,
 sidebar width/theme anchoring, search/cast/bell callbacks, hero/shortcuts ratio and actions,
 existing section/banner preservation, 4/6-column shelves, large fonts and portrait fallback.
-Two more tests exercise shared ambient sampling/nested panels/live updates and the Android10 fallback.
+Two more tests exercise shared ambient sampling/nested panels/live updates and the pre-31 fallback capability policy using the pinned SDK36 runtime (not an Android10 device test).
 Required manifest becomes **480 tests / 46 suites**. Android verification is CI-only and evidence
 must refer to the final exact pushed SHA. Remaining device acceptance: physical tablet/phone
 rotation/cutouts/system bars, Chameleon contrast/visual spacing and frame-pacing measurements.

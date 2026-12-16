@@ -27,13 +27,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class WideGlassBackdropTest {
     @get:Rule val compose = createComposeRule()
-    private fun checkSurfaces() {
+    private fun checkSurfaces(forceFallback: Boolean = false) {
         var color by mutableStateOf(Color.Red)
         var calls = 0
         compose.setContent {
             NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
                 val layer = rememberGraphicsLayer()
-                val backdrop = remember(layer) { if (Build.VERSION.SDK_INT >= 31) WideGlassBackdrop(layer) else null }
+                val backdrop = remember(layer) { if (!forceFallback && supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(layer) else null }
                 CompositionLocalProvider(LocalWideGlass provides true, LocalWideGlassBackdrop provides backdrop) {
                     Box(Modifier.size(380.dp, 600.dp)) {
                         Box(Modifier.fillMaxSize().recordWideGlassBackdrop(backdrop).background(color))
@@ -54,5 +54,10 @@ class WideGlassBackdropTest {
         compose.onNodeWithText("Crisp title").assertIsDisplayed()
     }
     @Test fun `shared ambient sampling supports nested panels live background updates and sharp foreground controls`() = checkSurfaces()
-    @Test @Config(sdk = [29]) fun `android ten retains functional translucent glass without unsupported render effects`() = checkSurfaces()
+    @Test fun `pre android twelve capability policy keeps the functional translucent fallback`() {
+        assertFalse(supportsWideGlassSampling(29))
+        assertFalse(supportsWideGlassSampling(30))
+        assertTrue(supportsWideGlassSampling(31))
+        checkSurfaces(forceFallback = true)
+    }
 }

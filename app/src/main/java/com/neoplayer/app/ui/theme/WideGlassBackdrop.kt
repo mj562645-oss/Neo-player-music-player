@@ -24,6 +24,8 @@ import androidx.compose.ui.layout.positionInRoot
 internal class WideGlassBackdrop(val layer: GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
 }
+internal fun supportsWideGlassSampling(sdk: Int): Boolean = sdk >= Build.VERSION_CODES.S
+
 internal val LocalWideGlassBackdrop = staticCompositionLocalOf<WideGlassBackdrop?> { null }
 
 internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?): Modifier =
@@ -36,7 +38,7 @@ internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?): Mod
 
 internal fun Modifier.sampleWideGlassBackdrop(): Modifier = composed {
     val backdrop = LocalWideGlassBackdrop.current
-    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) this else {
+    if (backdrop == null || !supportsWideGlassSampling(Build.VERSION.SDK_INT)) this else {
         val sample = rememberGraphicsLayer()
         var origin by remember { mutableStateOf(Offset.Zero) }
         sample.renderEffect = remember { BlurEffect(30f, 30f, TileMode.Clamp) }
