@@ -536,8 +536,9 @@ fun MainAppShell(
     val wideFolders = remember(wideTracks, wideDevice) { if (wideDevice) libraryFolders(wideTracks) else emptyList() }
     val widePins = remember(widePlaylists, wideFolders, prefs.sidebarPins) { (widePlaylists + wideFolders).filter { it.key in prefs.sidebarPins } }
     var selectionDestination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(currentRouteName, libraryPage) {
-        val destination = "$currentRouteName:$libraryPage"
+    LaunchedEffect(currentRouteName, libraryPage, wideDevice, wideSource, wideFolderMode, wideOpenCollection) {
+        val destination = "$currentRouteName:$libraryPage" +
+            if (wideDevice) ":${wideSource.name}:$wideFolderMode:${wideOpenCollection.orEmpty()}" else ""
         if (selectionDestination.isNotEmpty() && selectionDestination != destination) songSelection = SongSelection()
         selectionDestination = destination
         songContext = null
