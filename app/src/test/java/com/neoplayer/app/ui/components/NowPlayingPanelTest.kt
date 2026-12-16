@@ -47,16 +47,16 @@ class NowPlayingPanelTest {
     private fun assertInsets() {
         val outer = bounds("panel_frame")
         val panel = bounds("now_playing_panel")
-        assertEquals(30f, panel.left - outer.left, 1f)
-        assertEquals(32f, panel.top - outer.top, 1f)
-        assertEquals(22f, outer.right - panel.right, 1f)
-        assertEquals(36f, outer.bottom - panel.bottom, 1f)
+        assertEquals(0f, panel.left - outer.left, 1f)
+        assertEquals(24f, panel.top - outer.top, 1f)
+        assertEquals(0f, outer.right - panel.right, 1f)
+        assertEquals(0f, outer.bottom - panel.bottom, 1f)
     }
-    @Test fun `whole panel stays inside status navigation and cutout bounds with visible margins`() {
+    @Test fun `whole panel is full bleed below status bar without side or bottom margins`() {
         compose.setContent { frame { Box(Modifier.fillMaxSize()) } }
         assertInsets()
     }
-    @Test fun `portrait panel is framed too without changing to a wide presentation`() {
+    @Test fun `portrait panel is full bleed without changing to a wide presentation`() {
         compose.setContent { frame(380.dp, 800.dp) { player(false) } }
         assertInsets()
         compose.onNodeWithText("Album").assertIsDisplayed()
@@ -64,14 +64,19 @@ class NowPlayingPanelTest {
         assertEquals(bounds("now_playing_panel").center.x, art.center.x, 1f)
         assertTrue(art.bottom < bounds("now_playing_track_header").top)
     }
-    @Test fun `safe insets are consumed once for descendant chrome`() {
+    @Test fun `only top inset is consumed so descendant chrome still protects cutouts and navigation`() {
         compose.setContent { frame {
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
                 Box(Modifier.fillMaxSize().testTag("inset_child"))
             }
         } }
         assertInsets()
-        assertEquals(bounds("now_playing_panel"), bounds("inset_child"))
+        val panel = bounds("now_playing_panel")
+        val child = bounds("inset_child")
+        assertEquals(panel.top, child.top, 1f)
+        assertEquals(panel.left + 18f, child.left, 1f)
+        assertEquals(panel.right - 10f, child.right, 1f)
+        assertEquals(panel.bottom - 28f, child.bottom, 1f)
     }
     @Test fun `wide lyrics keeps artwork split and controls inside the frame then restores standard player`() {
         var mode by mutableStateOf(true)

@@ -44,5 +44,6 @@
   "com.neoplayer.app.data.local.SidebarPinsTest": 1,
   "com.neoplayer.app.ui.components.NowPlayingPanelTest": 5,
   "com.neoplayer.app.ui.components.UnifiedWideHomeTest": 8,
-  "com.neoplayer.app.ui.components.WideGlassBackdropTest": 2
+  "com.neoplayer.app.ui.components.WideGlassBackdropTest": 2,
+  "com.neoplayer.app.ui.components.PortraitGlassLayoutTest": 6
 }
