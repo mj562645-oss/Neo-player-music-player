@@ -150,4 +150,73 @@ class SongActionsUiTest {
         compose.runOnIdle { assertEquals(1,reads);assertEquals(listOf(3L,1L,2L),opened) }
     }
 
+    private val menuKeys = listOf("play", "next", "queue", "playlist", "radio", "why_neo", "artist_radio", "album_radio",
+        "artist", "album", "edit", "fix", "favourite", "share", "select", "select_all", "playlist_remove", "remove", "delete", "playback")
+
+    @Test fun `organized menu keeps every action reachable and dismisses before dispatch`() {
+        val events = mutableListOf<String>()
+        compose.setContent { MaterialTheme {
+            SongActionSheet(song, menuKeys.map { key ->
+                SongSheetAction(key, "Action $key", key == "delete") { events += key }
+            }, { events += "dismiss" })
+        } }
+        menuKeys.forEach { key ->
+            compose.onNodeWithTag("song_action_list").performScrollToNode(hasTestTag("song_action_$key"))
+            compose.onNodeWithTag("song_action_$key").assertIsDisplayed().performClick()
+        }
+        compose.runOnIdle { assertEquals(menuKeys.flatMap { listOf("dismiss", it) }, events) }
+    }
+
+    @Test fun `song summary and close remain visible after scrolling to file actions`() {
+        var dismissed = false
+        var invoked = false
+        compose.setContent { MaterialTheme {
+            SongActionSheet(song, menuKeys.map { SongSheetAction(it, "Action $it") { invoked = true } }, { dismissed = true })
+        } }
+        compose.onNodeWithTag("song_action_list").performScrollToNode(hasTestTag("song_action_delete"))
+        compose.onNodeWithTag("song_action_summary").assertIsDisplayed()
+        compose.onNodeWithText("Song options").assertIsDisplayed()
+        compose.onNodeWithTag("song_action_close").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(dismissed); assertFalse(invoked) }
+    }
+
+    @Test fun `large text uses single column and preserves selection count and file explanations`() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(density.density, fontScale = 1.8f)) {
+                MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+                    SongActionSheet(song, listOf(
+                        SongSheetAction("select", "Select songs") {},
+                        SongSheetAction("select_all", "Select all 1037 songs in this collection") {},
+                        SongSheetAction("remove", "Remove from Neo…") {},
+                        SongSheetAction("delete", "Delete from device…", true) {}
+                    ), {})
+                }
+            }
+        }
+        compose.onNodeWithTag("song_action_list").performScrollToNode(hasTestTag("song_action_select_all"))
+        compose.onNodeWithText("Select all 1037 songs").assertIsDisplayed()
+        compose.onNodeWithText("In this collection").assertExists()
+        compose.onNodeWithTag("song_action_list").performScrollToNode(hasTestTag("song_action_remove"))
+        compose.onNodeWithText("Keep the audio file on your device").assertIsDisplayed()
+        compose.onNodeWithTag("song_action_list").performScrollToNode(hasTestTag("song_action_delete"))
+        compose.onNodeWithText("Review before deleting any files").assertIsDisplayed()
+    }
+
+    @Test fun `unknown actions remain available and light dark theme changes keep close functional`() {
+        var dark by mutableStateOf(false)
+        var called = false
+        var dismissed = false
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()) {
+                SongActionSheet(song, listOf(SongSheetAction("future_action", "Future action") { called = true }), { dismissed = true })
+            }
+        }
+        compose.onNodeWithText("More actions").assertExists()
+        compose.runOnIdle { dark = true }
+        compose.onNodeWithTag("song_action_future_action").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(called); assertTrue(dismissed) }
+    }
+
 }
