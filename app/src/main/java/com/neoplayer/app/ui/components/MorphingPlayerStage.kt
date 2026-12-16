@@ -22,7 +22,8 @@ internal fun MorphingPlayerStage(
     metadata: @Composable () -> Unit,
     lyrics: @Composable () -> Unit,
     controls: @Composable () -> Unit,
-    pills: @Composable () -> Unit
+    pills: @Composable () -> Unit,
+    wideProgress: Float = 0f
 ) {
     Layout(modifier = modifier, content = {
         Box { artwork() }
@@ -34,38 +35,62 @@ internal fun MorphingPlayerStage(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val p = progress.coerceIn(0f, 1f)
-        val gap = 12.dp.roundToPx()
-        fun mix(a: Int, b: Int) = (a + (b - a) * p).roundToInt()
-        fun width(width: Int) = Constraints(minWidth = width, maxWidth = width, maxHeight = h)
-        val pill = slots[4].measure(width(w))
-        val inset = mix(0, 60.dp.roundToPx().coerceAtMost(w))
-        val header = slots[1].measure(width((w - inset).coerceAtLeast(0)))
-        // Short landscape/large text: constrain the overlay below the sticky header. Its scroll
-        // container keeps every transport/volume action reachable rather than covering the header.
+        val wide = wideProgress.coerceIn(0f, 1f)
+        fun blend(a: Int, b: Int, fraction: Float) = (a + (b - a) * fraction).roundToInt()
+        fun mix(a: Int, b: Int) = blend(a, b, p)
+        fun across(a: Int, b: Int) = blend(a, b, wide)
+        val gap = across(12.dp.roundToPx(), if (h < 420.dp.roundToPx()) 4.dp.roundToPx() else 12.dp.roundToPx())
+        val narrowWidth = minOf(w, 388.dp.roundToPx())
+        val narrowX = (w - narrowWidth) / 2
+        val columnGap = 28.dp.roundToPx().coerceAtMost(w)
+        val columnsWidth = (w - columnGap).coerceAtLeast(0)
+        val leftWidth = (columnsWidth * 0.42f).roundToInt()
+            .coerceIn(minOf(280.dp.roundToPx(), columnsWidth), minOf(500.dp.roundToPx(), columnsWidth))
+        val rightX = leftWidth + columnGap
+        val rightWidth = (w - rightX).coerceAtLeast(0)
+        val playerWidth = across(narrowWidth, leftWidth)
+        fun width(width: Int, height: Int = h) = Constraints(minWidth = width, maxWidth = width, maxHeight = height)
+        val pill = slots[4].measure(width(playerWidth))
+        val inset = across(mix(0, 60.dp.roundToPx().coerceAtMost(narrowWidth)), 0)
+        val header = slots[1].measure(width((playerWidth - inset).coerceAtLeast(0)))
         val lyricControlHeight = (h - pill.height - max(48.dp.roundToPx(), header.height) - gap * 2).coerceAtLeast(0)
-        val transport = slots[3].measure(Constraints(minWidth = w, maxWidth = w,
-            maxHeight = mix(h, lyricControlHeight)))
-        val hero = minOf(heroSize.roundToPx(), w,
+        // Reserve artwork even in short landscape. The existing transport's scroll container is
+        // an escape hatch for extreme multi-window/font sizes, never the artwork or lyric pane.
+        val wideControlHeight = (h - pill.height - header.height - 64.dp.roundToPx() - gap * 3).coerceAtLeast(0)
+        val transport = slots[3].measure(width(playerWidth, across(mix(h, lyricControlHeight), wideControlHeight)))
+        val hero = minOf(heroSize.roundToPx(), narrowWidth,
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
-        val thumbnail = minOf(48.dp.roundToPx(), w, h)
-        val side = mix(hero, thumbnail)
+        val thumbnail = minOf(48.dp.roundToPx(), narrowWidth, h)
+        val wideArt = minOf(300.dp.roundToPx(), (leftWidth * 0.72f).roundToInt(),
+            (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
+        val side = across(mix(hero, thumbnail), wideArt)
         val art = slots[0].measure(Constraints.fixed(side, side))
         val mainHeight = hero + header.height + transport.height + pill.height + gap * 3
         val mainTop = ((h - mainHeight) / 2).coerceAtLeast(0)
-        val artX = mix((w - hero) / 2, 0)
-        val artY = mix(mainTop, 0)
-        val headerY = mix(mainTop + hero + gap, ((max(thumbnail, header.height) - header.height) / 2))
-        val pillY = mix(mainTop + mainHeight - pill.height, h - pill.height).coerceAtLeast(0)
-        val controlsY = mix(mainTop + hero + header.height + gap * 2, h - pill.height - gap - transport.height).coerceAtLeast(0)
-        val lyricY = (max(artY + art.height, headerY + header.height) + gap).coerceAtMost(h)
-        val lyricHeight = (pillY - gap - lyricY).coerceAtLeast(0)
-        val viewport = slots[2].measure(Constraints.fixed(w, lyricHeight))
+        val wideTop = ((h - wideArt - header.height - transport.height - pill.height - gap * 3) / 2).coerceAtLeast(0)
+        val artX = across(narrowX + mix((narrowWidth - hero) / 2, 0), (leftWidth - wideArt) / 2)
+        val artY = across(mix(mainTop, 0), wideTop)
+        val headerY = across(mix(mainTop + hero + gap, ((max(thumbnail, header.height) - header.height) / 2)), wideTop + wideArt + gap)
+        val pillY = across(mix(mainTop + mainHeight - pill.height, h - pill.height), h - pill.height).coerceAtLeast(0)
+        val controlsY = across(mix(mainTop + hero + header.height + gap * 2, h - pill.height - gap - transport.height),
+            h - pill.height - gap - transport.height).coerceAtLeast(0)
+        val narrowLyricY = (max(artY + art.height, headerY + header.height) + gap).coerceAtMost(h)
+        val lyricY = across(narrowLyricY, 0)
+        val lyricHeight = across((pillY - gap - narrowLyricY).coerceAtLeast(0), h)
+        val viewport = slots[2].measure(Constraints.fixed(across(narrowWidth, rightWidth), lyricHeight))
         layout(w, h) {
-            viewport.placeRelative(0, lyricY)
-            art.placeRelative(artX, artY)
-            header.placeRelative(inset, headerY)
-            transport.placeRelative(0, controlsY)
-            pill.placeRelative(0, pillY)
+            // Physical left/right as requested; lyric text itself still respects its script's direction.
+            viewport.place(across(narrowX, rightX), lyricY)
+            art.place(artX, artY)
+            header.place(across(narrowX, 0) + inset, headerY)
+            transport.place(across(narrowX, 0), controlsY)
+            pill.place(across(narrowX, 0), pillY)
         }
     }
 }
+
+/** Use actual window constraints, not device orientation or a font-adjusted height heuristic.
+ * Narrow split-screen windows retain the portrait presentation even on landscape tablets.
+ */
+internal fun useWideLyricsLayout(width: Dp, height: Dp): Boolean =
+    width >= 840.dp || (width >= 600.dp && width > height)

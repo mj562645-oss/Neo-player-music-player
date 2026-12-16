@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -62,10 +66,13 @@ internal fun SyncedLyricsList(
     onSeekTo: (Long) -> Unit,
     resyncRequest: Int = 0,
     modifier: Modifier = Modifier,
-    softenInactive: Boolean = false
+    softenInactive: Boolean = false,
+    centerActive: Boolean = false,
+    positionMs: Long = 0L
 ) {
     val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
+    val viewportHeight by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height } }
     var following by remember(trackId, lines) { mutableStateOf(true) }
     var positioned by remember(trackId, lines) { mutableStateOf(false) }
     var tappedIndex by remember(trackId, lines) { mutableStateOf<Int?>(null) }
@@ -84,14 +91,22 @@ internal fun SyncedLyricsList(
             following = true
         }
     }
-    LaunchedEffect(trackId, lines, activeIndex, tappedIndex, following, dragging, reducedMotion) {
+    LaunchedEffect(trackId, lines, activeIndex, tappedIndex, following, dragging, reducedMotion, centerActive, viewportHeight) {
         val target = tappedIndex ?: activeIndex
         if (!following || dragging || target !in lines.indices) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == lines.size }
-        if (!positioned || reducedMotion || (tappedIndex == null && abs(target - list.firstVisibleItemIndex) > 8)) {
+        var targetInfo = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+        if (centerActive && targetInfo == null) {
+            // Materialize a far seek's target once; only composed/visible lines are measured.
             list.scrollToItem(target)
+            targetInfo = snapshotFlow { list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target } }.first { it != null }
+        }
+        val offset = if (centerActive && targetInfo != null)
+            list.layoutInfo.beforeContentPadding - (viewportHeight - targetInfo.size) / 2 else 0
+        if (!positioned || reducedMotion || (tappedIndex == null && abs(target - list.firstVisibleItemIndex) > 8)) {
+            list.scrollToItem(target, offset)
         } else {
-            list.animateScrollToItem(target)
+            list.animateScrollToItem(target, offset)
         }
         positioned = true
     }
@@ -100,17 +115,17 @@ internal fun SyncedLyricsList(
         // Stable typography prevents each active-line transition from reflowing the list.
         // Padding leaves context above the sung line and lets the last line reach the same anchor.
         LazyColumn(state = list,
-            contentPadding = PaddingValues(top = maxHeight * 0.24f, bottom = maxHeight * 0.76f),
+            contentPadding = PaddingValues(top = maxHeight * (if (centerActive) 0.5f else 0.24f), bottom = maxHeight * (if (centerActive) 0.5f else 0.76f)),
             verticalArrangement = Arrangement.spacedBy(lineGap),
             modifier = Modifier.fillMaxSize().testTag("synced_lyrics_list")) {
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
                 val active = index == activeIndex
                 val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
-                val alpha by animateFloatAsState(when { active -> 1f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
+                val alpha by animateFloatAsState(when { active -> 1f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
                 val scale by animateFloatAsState(if (active) 1f else 0.97f,
                     tween(if (reducedMotion) 0 else 240), label = "lyricScale")
-                Text(line.text.ifBlank { "♪" }, style = MaterialTheme.typography.headlineSmall.copy(
+                Text(if (centerActive) timedLyricText(line, active, positionMs, ink) else AnnotatedString(line.text.ifBlank { "♪" }), style = MaterialTheme.typography.headlineSmall.copy(
                     fontSize = fontSize, lineHeight = fontSize * 1.3f, fontWeight = FontWeight.Bold),
                     color = ink,
                     modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
@@ -124,6 +139,17 @@ internal fun SyncedLyricsList(
         if (!following) TextButton(onClick = { following = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).liquidGlass(RoundedCornerShape(50)).testTag("lyrics_resume_sync")) {
             Text("Resume sync")
+        }
+    }
+}
+
+/** Only real Enhanced LRC word onsets illuminate separately. Ordinary LRC stays line-synced. */
+internal fun timedLyricText(line: LrcLine, active: Boolean, positionMs: Long, ink: Color): AnnotatedString = buildAnnotatedString {
+    append(line.text.ifBlank { "♪" })
+    if (active && line.words.isNotEmpty()) {
+        addStyle(SpanStyle(color = ink.copy(alpha = 0.35f)), 0, length)
+        line.words.filter { positionMs >= it.timeMs }.forEach { word ->
+            addStyle(SpanStyle(color = ink), word.start, word.end)
         }
     }
 }

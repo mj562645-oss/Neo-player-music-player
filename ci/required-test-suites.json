@@ -35,5 +35,7 @@
   "com.neoplayer.app.playback.PlaybackFailureDetailsTest": 7,
   "com.neoplayer.app.ui.components.LyricsInteractionsTest": 10,
   "com.neoplayer.app.ui.components.SearchInsetsTest": 3,
-  "com.neoplayer.app.ui.components.LyricsViewTest": 14
+  "com.neoplayer.app.ui.components.LyricsViewTest": 14,
+  "com.neoplayer.app.ui.components.WideLyricsLayoutTest": 10,
+  "com.neoplayer.app.data.media.LrcWordTimingTest": 6
 }

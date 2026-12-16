@@ -1,12 +1,38 @@
 package com.neoplayer.app.data.media
 
+/** Optional Enhanced LRC word onsets; offsets address the cleaned line text, never guessed. */
+data class LrcWord(val timeMs: Long, val start: Int, val end: Int)
+
 data class LrcLine(
     val timeMs: Long,
-    val text: String
+    val text: String,
+    val words: List<LrcWord> = emptyList()
 )
 
 object LrcParser {
     private val lineRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?](.*)""")
+
+    private val wordRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
+
+    private fun timestamp(match: MatchResult): Long {
+        val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+        return match.groupValues[1].toLong() * 60_000L + match.groupValues[2].toLong() * 1_000L + fraction
+    }
+
+    private fun timedLine(timeMs: Long, raw: String): LrcLine {
+        val marks = wordRegex.findAll(raw).toList()
+        if (marks.isEmpty()) return LrcLine(timeMs, raw)
+        val text = StringBuilder(raw.substring(0, marks.first().range.first))
+        val words = marks.mapIndexedNotNull { index, mark ->
+            val part = raw.substring(mark.range.last + 1, marks.getOrNull(index + 1)?.range?.first ?: raw.length)
+            val start = text.length
+            text.append(part)
+            if (part.isBlank()) null else LrcWord(timestamp(mark), start, text.length)
+        }
+        val valid = marks.all { it.groupValues[2].toInt() < 60 } &&
+            words.all { it.timeMs >= timeMs } && words.zipWithNext().all { (a, b) -> a.timeMs <= b.timeMs }
+        return LrcLine(timeMs, text.toString(), if (valid) words else emptyList())
+    }
 
     fun parse(lrcContent: String): List<LrcLine> {
         if (lrcContent.isBlank()) return emptyList()
@@ -25,11 +51,15 @@ object LrcParser {
                 }
                 val text = match.groupValues[4].trim()
                 if (text.isNotEmpty()) {
-                    lines.add(LrcLine(timeMs = min * 60_000L + sec * 1_000L + ms, text = text))
+                    lines.add(timedLine(min * 60_000L + sec * 1_000L + ms, text))
                 }
             }
         }
-        return lines.sortedBy { it.timeMs }
+        val sorted = lines.sortedBy { it.timeMs }
+        return sorted.mapIndexed { index, line ->
+            val next = sorted.getOrNull(index + 1)?.timeMs ?: Long.MAX_VALUE
+            if (line.words.any { it.timeMs >= next }) line.copy(words = emptyList()) else line
+        }
     }
 
     fun findActiveIndex(lines: List<LrcLine>, positionMs: Long): Int {

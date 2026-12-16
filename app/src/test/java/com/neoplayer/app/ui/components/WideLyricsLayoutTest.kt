@@ -1,0 +1,156 @@
+package com.neoplayer.app.ui.components
+
+import android.app.Application
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.neoplayer.app.data.local.LyricsEntity
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.ui.screens.NowPlayingScreen
+import com.neoplayer.app.ui.theme.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w1000dp-h700dp-land-mdpi")
+class WideLyricsLayoutTest {
+    @get:Rule val compose = createComposeRule()
+    private val track = TrackEntity(id = 1, title = "Song title", artist = "Artist", album = "Album", contentUri = "content://media/external/audio/media/1")
+    private val lyrics = LyricsEntity(1, syncedLrc = (0..79).joinToString("\n") { "[${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}.00]Line $it" })
+
+    @Composable private fun player(width: Dp = 960.dp, height: Dp = 600.dp, mode: Boolean = true,
+        onLyrics: () -> Unit = {}, onPlay: () -> Unit = {}, onSeek: (Long) -> Unit = {},
+        position: Long = 20_000L, playing: Boolean = false, reduced: Boolean = true,
+        onEq: () -> Unit = {}, onQueue: () -> Unit = {}, onOptions: () -> Unit = {},
+        onLike: () -> Unit = {}, onFix: () -> Unit = {}) {
+        NeoPlayerTheme(NeoThemeConfig(reducedMotion = reduced)) {
+            Box(Modifier.size(width, height).testTag("frame")) {
+                NowPlayingScreen(PlaybackUiState(currentTrack = track, isPlaying = playing, durationMs = 80_000, positionMs = position),
+                    true, ArtworkMode.ALBUM_COVER, {}, {}, onPlay, {}, {}, onSeek, {}, {}, onLike, {},
+                    onLyrics, onEq, onQueue, onOptions, onAutoFix = onFix,
+                    onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode, lyrics = lyrics)
+            }
+        }
+    }
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    @Test fun `window policy supports landscape and portrait tablets but not narrow multiwindow`() {
+        assertTrue(useWideLyricsLayout(800.dp, 360.dp))
+        assertTrue(useWideLyricsLayout(900.dp, 1200.dp))
+        assertFalse(useWideLyricsLayout(400.dp, 300.dp))
+        assertFalse(useWideLyricsLayout(700.dp, 1000.dp))
+    }
+
+    @Test fun `wide lyrics uses balanced left player and full height right pane`() {
+        compose.setContent { player() }
+        val stage = bounds("now_playing_stage")
+        val pills = bounds("now_playing_pills")
+        val pane = bounds("now_playing_lyrics_viewport")
+        assertTrue(pills.right < pane.left)
+        assertEquals(0.42f, pills.width / (pills.width + pane.width), 0.02f)
+        assertEquals(stage.top, pane.top, 1f)
+        assertEquals(stage.bottom, pane.bottom, 1f)
+        assertEquals(stage.bottom, pills.bottom, 1f)
+        assertTrue(bounds("now_playing_artwork").bottom <= bounds("now_playing_track_header").top)
+        assertTrue(bounds("now_playing_track_header").bottom <= bounds("now_playing_controls").top)
+        assertTrue(bounds("now_playing_controls").bottom <= pills.top)
+    }
+
+    @Test fun `wide top label hidden while handle buttons and song identity remain`() {
+        compose.setContent { player() }
+        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Song title").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_collapse_button").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_top_options_button").assertIsDisplayed()
+        compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
+        compose.onAllNodesWithTag("now_playing_play_pause_button").assertCountEquals(1)
+    }
+
+    @Test fun `wide controls do not disappear after playback idle`() {
+        compose.setContent { player(playing = true) }
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.onNodeWithTag("now_playing_play_pause_button").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_seek_slider").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
+    }
+
+    @Test fun `wide pill exits to original centered standard album view with title restored`() {
+        var mode by mutableStateOf(true)
+        compose.setContent { player(mode = mode, onLyrics = { mode = !mode }) }
+        compose.onNodeWithTag("now_playing_lyrics_btn").performClick()
+        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_lyrics_viewport").assertDoesNotExist()
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
+        assertEquals(bounds("frame").center.x, bounds("now_playing_artwork").center.x, 1f)
+    }
+
+    @Test fun `short landscape scales artwork and keeps all custom controls visible`() {
+        compose.setContent { player(width = 800.dp, height = 411.dp) }
+        compose.onNodeWithTag("now_playing_artwork").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        listOf("play_pause_button", "seek_slider", "volume_slider", "lyrics_btn", "eq_btn", "queue_btn", "options_btn").forEach {
+            compose.onNodeWithTag("now_playing_$it").assertIsDisplayed()
+        }
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous Track").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next Track").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertIsDisplayed()
+    }
+
+    @Test fun `same control callbacks work in split mode`() {
+        val calls = IntArray(6)
+        compose.setContent { player(onPlay = { calls[0]++ }, onEq = { calls[1]++ }, onQueue = { calls[2]++ },
+            onOptions = { calls[3]++ }, onLike = { calls[4]++ }, onFix = { calls[5]++ }) }
+        listOf("play_pause_button", "eq_btn", "queue_btn", "options_btn", "like_button", "autofix_button").forEach {
+            compose.onNodeWithTag("now_playing_$it").performClick()
+        }
+        compose.runOnIdle { assertArrayEquals(intArrayOf(1, 1, 1, 1, 1, 1), calls) }
+    }
+
+    @Test fun `tap seeks actual timestamp and centers lyric in right pane`() {
+        var position by mutableStateOf(20_000L)
+        compose.setContent { player(position = position, onSeek = { position = it }) }
+        compose.onNodeWithTag("lyrics_line_20").assertIsSelected().assertIsDisplayed()
+        assertEquals(bounds("now_playing_lyrics_viewport").center.y, bounds("lyrics_line_20").center.y, 2f)
+        compose.onNodeWithTag("lyrics_line_21").performClick()
+        compose.runOnIdle { assertEquals(21_000L, position) }
+        compose.onNodeWithTag("lyrics_line_21").assertIsSelected().assertIsDisplayed()
+        assertEquals(bounds("now_playing_lyrics_viewport").center.y, bounds("lyrics_line_21").center.y, 2f)
+    }
+
+    @Test fun `portrait retains requested top title and resizing reuses lyric follow state`() {
+        var width by mutableStateOf(960.dp)
+        var height by mutableStateOf(600.dp)
+        compose.setContent { player(width, height) }
+        compose.onNodeWithTag("synced_lyrics_list").performTouchInput { swipeDown(durationMillis = 400) }
+        compose.onNodeWithTag("lyrics_resume_sync").assertExists()
+        compose.runOnIdle { width = 380.dp; height = 640.dp }
+        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithTag("lyrics_resume_sync").assertExists()
+        compose.runOnIdle { width = 960.dp; height = 600.dp }
+        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithTag("lyrics_resume_sync").performClick()
+        compose.onNodeWithTag("lyrics_line_20").assertIsSelected().assertIsDisplayed()
+    }
+
+    @Test fun `animated transition finishes with a single player and lyric pane`() {
+        var mode by mutableStateOf(false)
+        compose.setContent { player(mode = mode, onLyrics = { mode = !mode }, reduced = false) }
+        compose.onNodeWithTag("now_playing_lyrics_btn").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
+        compose.onAllNodesWithTag("synced_lyrics_list").assertCountEquals(1)
+        assertTrue(bounds("now_playing_pills").right < bounds("now_playing_lyrics_viewport").left)
+    }
+}

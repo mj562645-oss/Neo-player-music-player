@@ -14,6 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -27,18 +32,19 @@ import com.neoplayer.app.ui.theme.LocalScreenMetrics
 internal fun NowPlayingLyricsViewport(
     trackId: Long?, lyrics: LyricsEntity?, positionMs: Long,
     playing: Boolean, fetching: Boolean, reducedMotion: Boolean, resyncRequest: Int,
-    onSeek: (Long) -> Unit, onFetch: () -> Unit, onTools: () -> Unit, modifier: Modifier = Modifier
+    onSeek: (Long) -> Unit, onFetch: () -> Unit, onTools: () -> Unit, modifier: Modifier = Modifier,
+    wide: Boolean = false
 ) {
     // The track may change one frame before the Room lyrics/parsed flow catches up. Never offer
     // stale timestamps or another song's plain words in that window.
     val current = lyrics?.takeIf { it.trackId == trackId }
     val lines = remember(current?.syncedLrc) { LrcParser.parse(current?.syncedLrc.orEmpty()) }
-    Box(modifier) {
+    Box(modifier.then(if (wide) Modifier.lyricsEdgeFade() else Modifier)) {
         when {
             current != null && lines.isNotEmpty() -> SyncedLyricsList(
                 trackId, lines, LrcParser.findActiveIndex(lines, positionMs), playing, reducedMotion,
                 (if (LocalScreenMetrics.current.compactWidth) 25 else 30).sp, 18.dp, Color.White,
-                onSeek, resyncRequest, Modifier.fillMaxSize(), softenInactive = true)
+                onSeek, resyncRequest, Modifier.fillMaxSize(), softenInactive = true, centerActive = wide, positionMs = positionMs)
             !current?.plainLyrics.isNullOrBlank() -> LazyColumn(Modifier.fillMaxSize().testTag("now_playing_plain_lyrics")) {
                 item { Text(current?.plainLyrics.orEmpty(), color = Color.White.copy(alpha = 0.88f),
                     fontSize = 25.sp, lineHeight = 34.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) }
@@ -61,4 +67,13 @@ internal fun NowPlayingLyricsViewport(
             }
         }
     }
+}
+
+/** One bounded offscreen layer for the pane, not a backdrop blur or a layer per lyric word. */
+internal fun Modifier.lyricsEdgeFade(): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    val mask = Brush.verticalGradient(0f to Color.Transparent, 0.10f to Color.Black,
+        0.90f to Color.Black, 1f to Color.Transparent)
+    onDrawWithContent { drawContent(); drawRect(mask, blendMode = BlendMode.DstIn) }
 }

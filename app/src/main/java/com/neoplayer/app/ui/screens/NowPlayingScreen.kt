@@ -5,6 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.neoplayer.app.ui.components.useWideLyricsLayout
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -145,243 +148,256 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
-    BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
-    val neo = LocalNeoTheme.current
-    val track = playbackState.currentTrack
-    val haptics = LocalHapticFeedback.current
-    val controls = rememberLyricsControlsVisibility(lyricsMode, playbackState.isPlaying, playbackState.isBuffering, track?.id)
-    val controlsVisible = controls.visible(lyricsMode, playbackState.isPlaying, playbackState.isBuffering)
-    val morph by animateFloatAsState(if (lyricsMode) 1f else 0f,
-        tween(if (neo.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "playerLyricsMorph")
-    var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
-    var swipeDragX by remember(track?.id) { mutableFloatStateOf(0f) }
-    val animatedSwipeX by animateFloatAsState(swipeDragX,
-        spring(dampingRatio = 0.74f, stiffness = 420f), label = "nowPlayingSwipeX")
-    val describeLine = remember(track?.album, track?.artist, track?.year, track?.genre) {
-        com.neoplayer.app.data.media.SongDescription(
-            album = track?.album
-                ?.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }
-                .orEmpty(),
-            artist = track?.artist
-                ?.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
-                .orEmpty(),
-            year = track?.year ?: 0,
-            genre = track?.genre
-                ?.takeUnless {
-                    it.isBlank() || it.equals("Other", ignoreCase = true) ||
-                        it.equals("Unknown", ignoreCase = true)
-                }
-                .orEmpty()
-        ).describe()
-    }
-    val codecLabel = remember(track?.mimeType) {
-        val m = track?.mimeType.orEmpty()
-        when {
-            m.contains("flac", true) -> "FLAC"
-            m.contains("mp4", true) || m.contains("m4a", true) -> "M4A"
-            m.contains("wav", true) -> "WAV"
-            m.contains("ogg", true) -> "OGG"
-            else -> "MP3"
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wideLyrics = lyricsMode && useWideLyricsLayout(maxWidth, maxHeight)
+        val wideMorph by animateFloatAsState(if (wideLyrics) 1f else 0f,
+            tween(if (LocalNeoTheme.current.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "wideLyricsMorph")
+        BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
+        val neo = LocalNeoTheme.current
+        val track = playbackState.currentTrack
+        val haptics = LocalHapticFeedback.current
+        val controls = rememberLyricsControlsVisibility(lyricsMode && !wideLyrics, playbackState.isPlaying, playbackState.isBuffering, track?.id)
+        val controlsVisible = controls.visible(lyricsMode && !wideLyrics, playbackState.isPlaying, playbackState.isBuffering)
+        val morph by animateFloatAsState(if (lyricsMode) 1f else 0f,
+            tween(if (neo.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "playerLyricsMorph")
+        var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
+        var swipeDragX by remember(track?.id) { mutableFloatStateOf(0f) }
+        val animatedSwipeX by animateFloatAsState(swipeDragX,
+            spring(dampingRatio = 0.74f, stiffness = 420f), label = "nowPlayingSwipeX")
+        val describeLine = remember(track?.album, track?.artist, track?.year, track?.genre) {
+            com.neoplayer.app.data.media.SongDescription(
+                album = track?.album
+                    ?.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }
+                    .orEmpty(),
+                artist = track?.artist
+                    ?.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
+                    .orEmpty(),
+                year = track?.year ?: 0,
+                genre = track?.genre
+                    ?.takeUnless {
+                        it.isBlank() || it.equals("Other", ignoreCase = true) ||
+                            it.equals("Unknown", ignoreCase = true)
+                    }
+                    .orEmpty()
+            ).describe()
         }
-    }
-
-
-    val swipeModifier = if (lyricsMode) Modifier.lyricsControlTouches(controls, playbackState.isPlaying, playbackState.isBuffering)
-    else Modifier.pointerInput(track?.id) {
-        detectHorizontalDragGestures(
-            onDragEnd = {
-                if (swipeDragX < -85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onNext() }
-                else if (swipeDragX > 85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPrevious() }
-                swipeDragX = 0f
-            }, onDragCancel = { swipeDragX = 0f },
-            onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
-    }
-    Box(modifier.fillMaxSize().then(swipeModifier).semantics {
-        if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
-    }.testTag("now_playing_surface")) {
-        if (track != null && track.artworkUri.isNullOrBlank()) {
-            NeoAlbumArtwork(
-                artworkUri = null,
-                seed = "${track.album}-${track.artist}",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = 0.72f
-                        scaleX = 1.05f
-                        scaleY = 1.05f
-                    },
-                cornerRadius = 0.dp
-            )
+        val codecLabel = remember(track?.mimeType) {
+            val m = track?.mimeType.orEmpty()
+            when {
+                m.contains("flac", true) -> "FLAC"
+                m.contains("mp4", true) || m.contains("m4a", true) -> "M4A"
+                m.contains("wav", true) -> "WAV"
+                m.contains("ogg", true) -> "OGG"
+                else -> "MP3"
+            }
         }
 
-        AmbientChromaticCanvas(
-            modifier = if (track != null && track.artworkUri.isNullOrBlank()) {
-                Modifier.fillMaxSize().graphicsLayer { alpha = 0.72f }
-            } else {
-                Modifier.fillMaxSize()
-            },
-            artworkUri = track?.artworkUri,
-            forceNowPlayingArtwork = true,
-            gentleArtBlur = true
-        )
 
-
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            // Full-width adaptive top bar (matches phone & tablet screenshots)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
-                        vertical = 4.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                GlassCircleIconButton(
-                    icon = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "Collapse Now Playing",
-                    onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
-                    modifier = Modifier.testTag("now_playing_collapse_button")
-                )
-
-                Column(
+        val swipeModifier = if (lyricsMode) Modifier.lyricsControlTouches(controls, playbackState.isPlaying, playbackState.isBuffering)
+        else Modifier.pointerInput(track?.id) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (swipeDragX < -85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onNext() }
+                    else if (swipeDragX > 85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPrevious() }
+                    swipeDragX = 0f
+                }, onDragCancel = { swipeDragX = 0f },
+                onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
+        }
+        Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
+            if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
+        }.testTag("now_playing_surface")) {
+            if (track != null && track.artworkUri.isNullOrBlank()) {
+                NeoAlbumArtwork(
+                    artworkUri = null,
+                    seed = "${track.album}-${track.artist}",
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(30.dp)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.28f))
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = track?.album?.takeIf { it.isNotBlank() } ?: "Neo Player",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                GlassCircleIconButton(
-                    icon = Icons.Filled.MoreHoriz,
-                    contentDescription = "Track & Playback Options",
-                    onClick = onOpenTrackOptions
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = 0.72f
+                            scaleX = 1.05f
+                            scaleY = 1.05f
+                        },
+                    cornerRadius = 0.dp
                 )
             }
 
+            AmbientChromaticCanvas(
+                modifier = if (track != null && track.artworkUri.isNullOrBlank()) {
+                    Modifier.fillMaxSize().graphicsLayer { alpha = 0.72f }
+                } else {
+                    Modifier.fillMaxSize()
+                },
+                artworkUri = track?.artworkUri,
+                forceNowPlayingArtwork = true,
+                gentleArtBlur = !wideLyrics
+            )
 
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val metrics = LocalScreenMetrics.current
-                val compactHeight = metrics.compactHeight || maxHeight < 620.dp
-                val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
-                val fraction = when {
-                    metrics.hugeFont -> 0.26f
-                    metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
-                    veryCompactHeight -> 0.30f
-                    compactHeight -> 0.36f
-                    else -> 0.43f
+
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                // Full-width adaptive top bar (matches phone & tablet screenshots)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
+                            vertical = 4.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    GlassCircleIconButton(
+                        icon = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Collapse Now Playing",
+                        onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
+                        modifier = Modifier.testTag("now_playing_collapse_button")
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(30.dp)
+                                .height(3.dp)
+                                .testTag("now_playing_drag_handle")
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.28f))
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = track?.album?.takeIf { it.isNotBlank() } ?: "Neo Player",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            // Portrait retains its title. Only the wide lyric presentation suppresses
+                            // this duplicate; reserve the space to keep the floating chrome stable.
+                            modifier = Modifier.graphicsLayer { alpha = 1f - wideMorph }
+                                .then(if (wideLyrics) Modifier.clearAndSetSemantics { } else Modifier)
+                        )
+                    }
+
+                    GlassCircleIconButton(
+                        icon = Icons.Filled.MoreHoriz,
+                        contentDescription = "Track & Playback Options",
+                        onClick = onOpenTrackOptions,
+                        modifier = Modifier.testTag("now_playing_top_options_button")
+                    )
                 }
-                val floor = if (metrics.hugeFont) 120.dp else if (metrics.compactWidth) 150.dp else 180.dp
-                val heroSize = (maxHeight * fraction).coerceIn(minOf(floor, maxHeight), 380.dp).coerceAtMost(maxHeight)
-                MorphingPlayerStage(progress = morph, heroSize = heroSize,
-                    modifier = Modifier.widthIn(max = 436.dp).fillMaxSize()
-                        .padding(horizontal = if (metrics.compactWidth) 14.dp else 24.dp).testTag("now_playing_stage"),
-                    artwork = {
-                        Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
-                            translationX = if (lyricsMode) 0f else animatedSwipeX
-                            rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
-                        }) {
-                            if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
-                                SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
-                                    playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
-                                    Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
-                            } else {
-                                val corner = (22f - 11f * morph).dp
-                                NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                    Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
-                                        ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
-                                        .clip(RoundedCornerShape(corner)), cornerRadius = corner)
-                            }
-                        }
-                    },
-                    metadata = {
-                        val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, morph)
-                        Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
-                            playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
-                                color = neo.palette.accent, modifier = Modifier.padding(bottom = 6.dp)) }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(track?.title ?: "No Track Selected",
-                                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * morph).sp,
-                                            fontWeight = FontWeight.Bold, lineHeight = (29f - 11f * morph).sp), color = ink,
-                                        maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * morph).sp, lineHeight = (20f - 6f * morph).sp),
-                                        color = ink.copy(alpha = 0.68f), maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
-                                    if (track != null) Text(codecLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = ink.copy(alpha = 0.48f))
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
-                                    tint = if (track?.isFavourite == true) neo.palette.accent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Box(Modifier.testTag("now_playing_more_button")) {
-                                    AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
-                                        Modifier.testTag("now_playing_autofix_button"))
+
+
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val metrics = LocalScreenMetrics.current
+                    val compactHeight = metrics.compactHeight || maxHeight < 620.dp
+                    val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
+                    val fraction = when {
+                        metrics.hugeFont -> 0.26f
+                        metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
+                        veryCompactHeight -> 0.30f
+                        compactHeight -> 0.36f
+                        else -> 0.43f
+                    }
+                    val floor = if (metrics.hugeFont) 120.dp else if (metrics.compactWidth) 150.dp else 180.dp
+                    val heroSize = (maxHeight * fraction).coerceIn(minOf(floor, maxHeight), 380.dp).coerceAtMost(maxHeight)
+                    MorphingPlayerStage(progress = morph, heroSize = heroSize, wideProgress = wideMorph,
+                        modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize()
+                            .padding(horizontal = if (metrics.compactWidth) 14.dp else 24.dp).testTag("now_playing_stage"),
+                        artwork = {
+                            Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
+                                translationX = if (lyricsMode) 0f else animatedSwipeX
+                                rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
+                            }) {
+                                if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
+                                    SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
+                                        playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
+                                        Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
+                                } else {
+                                    val corner = (22f - 11f * morph * (1f - wideMorph)).dp
+                                    NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
+                                        Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
+                                            ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+                                            .clip(RoundedCornerShape(corner)), cornerRadius = corner)
                                 }
                             }
-                        }
-                    },
-                    lyrics = {
-                        if (lyricsMode || morph > 0f) {
-                            NowPlayingLyricsViewport(track?.id, lyrics, playbackState.positionMs,
-                                playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
-                                onSeekTo, onFetchLyrics, onManageLyrics,
-                                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }.testTag("now_playing_lyrics_viewport"))
-                        }
-                    },
-                    controls = {
-                        androidx.compose.animation.AnimatedVisibility(visible = controlsVisible,
-                            enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
-                            exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode) Modifier.background(
-                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.80f)))) else Modifier)
-                                .padding(top = if (lyricsMode) 16.dp else 0.dp)) {
-                                NowPlayingControlStack(playbackState, showRemainingTime, compactHeight,
-                                    veryCompactHeight && !lyricsMode, lyricsMode,
-                                    onTogglePlayPause, onPrevious, onNext, { time -> lyricSeekVersion++; onSeekTo(time) },
-                                    onToggleShuffle, onCycleRepeat, onVolumeChange)
+                        },
+                        metadata = {
+                            val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, morph)
+                            val textMorph = morph * (1f - 0.45f * wideMorph)
+                            Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
+                                playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
+                                    color = neo.palette.accent, modifier = Modifier.padding(bottom = 6.dp)) }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(track?.title ?: "No Track Selected",
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * textMorph).sp,
+                                                fontWeight = FontWeight.Bold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
+                                            maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
+                                            color = ink.copy(alpha = 0.68f), maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
+                                        if (track != null) Text(codecLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = ink.copy(alpha = 0.48f))
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                        "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
+                                        tint = if (track?.isFavourite == true) neo.palette.accent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(Modifier.testTag("now_playing_more_button")) {
+                                        AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
+                                            Modifier.testTag("now_playing_autofix_button"))
+                                    }
+                                }
                             }
-                        }
-                    },
-                    pills = {
-                        Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
-                                Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics)
-                            UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
-                                Modifier.weight(1f).testTag("now_playing_eq_btn"))
-                            UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
-                                Modifier.weight(1f).testTag("now_playing_queue_btn"))
-                            UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode) "More" else when {
-                                playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
-                                playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
-                                else -> "More"
-                            }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"))
-                        }
-                    })
+                        },
+                        lyrics = {
+                            if (lyricsMode || morph > 0f) {
+                                NowPlayingLyricsViewport(track?.id, lyrics, playbackState.positionMs,
+                                    playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
+                                    onSeekTo, onFetchLyrics, onManageLyrics,
+                                    Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }.testTag("now_playing_lyrics_viewport"),
+                                    wide = wideLyrics)
+                            }
+                        },
+                        controls = {
+                            androidx.compose.animation.AnimatedVisibility(visible = controlsVisible,
+                                enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                                exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
+                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode && !wideLyrics) Modifier.background(
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.80f)))) else Modifier)
+                                    .padding(top = if (lyricsMode && !wideLyrics) 16.dp else 0.dp)) {
+                                    NowPlayingControlStack(playbackState, showRemainingTime || wideLyrics, compactHeight,
+                                        veryCompactHeight && !lyricsMode, lyricsMode,
+                                        onTogglePlayPause, onPrevious, onNext, { time -> lyricSeekVersion++; onSeekTo(time) },
+                                        onToggleShuffle, onCycleRepeat, onVolumeChange, dense = wideLyrics && maxHeight < 440.dp)
+                                }
+                            }
+                        },
+                        pills = {
+                            Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (wideLyrics) 4.dp else 8.dp)) {
+                                UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
+                                    Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = wideLyrics)
+                                UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
+                                    Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = wideLyrics)
+                                UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
+                                    Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = wideLyrics)
+                                UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode) "More" else when {
+                                    playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
+                                    playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
+                                    else -> "More"
+                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = wideLyrics)
+                            }
+                        })
+                }
             }
         }
     }
@@ -393,7 +409,8 @@ private fun NowPlayingControlStack(
     compactHeight: Boolean, veryCompactHeight: Boolean, lyricsMode: Boolean,
     onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onSeekTo: (Long) -> Unit, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit,
-    onVolumeChange: (Float) -> Unit
+    onVolumeChange: (Float) -> Unit,
+    dense: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
     val ink = if (lyricsMode) Color.White else MaterialTheme.colorScheme.autoInk
@@ -454,7 +471,7 @@ private fun NowPlayingControlStack(
             )
         }
 
-        Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
+        Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
 
         // Transport Controls Row
         Row(
@@ -587,7 +604,7 @@ private fun NowPlayingControlStack(
         // go: the device's own volume keys do the same thing, and keeping the row pushed
         // the four utility pills off the bottom of the screen.
         if (!veryCompactHeight) {
-            Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
+            Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
 
             // Sleek Fluid Volume Row
             Row(
@@ -708,7 +725,8 @@ private fun UtilityPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    compact: Boolean = false
 ) {
     Row(
         modifier = modifier
@@ -716,22 +734,22 @@ private fun UtilityPill(
             .then(if (active) Modifier.border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50)) else Modifier)
             .semantics { selected = active }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = if (compact) 3.dp else 8.dp, vertical = if (compact) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
-            modifier = Modifier.size(15.dp)
+            tint = (if (compact) Color.White else MaterialTheme.colorScheme.autoInk).copy(alpha = 0.92f),
+            modifier = Modifier.size(if (compact) 13.dp else 15.dp)
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(if (compact) 3.dp else 5.dp))
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = if (compact) 11.sp else 12.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.95f),
+            color = (if (compact) Color.White else MaterialTheme.colorScheme.autoInk).copy(alpha = 0.95f),
             maxLines = 1
         )
     }
