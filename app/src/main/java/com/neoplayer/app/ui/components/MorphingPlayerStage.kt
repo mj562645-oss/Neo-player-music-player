@@ -56,7 +56,8 @@ internal fun MorphingPlayerStage(
         val lyricControlHeight = (h - pill.height - max(48.dp.roundToPx(), header.height) - gap * 2).coerceAtLeast(0)
         // Reserve artwork even in short landscape. The existing transport's scroll container is
         // an escape hatch for extreme multi-window/font sizes, never the artwork or lyric pane.
-        val wideControlHeight = (h - pill.height - header.height - 64.dp.roundToPx() - gap * 3).coerceAtLeast(0)
+        val minimumArt = if (h < 360.dp.roundToPx()) 48.dp.roundToPx() else 64.dp.roundToPx()
+        val wideControlHeight = (h - pill.height - header.height - minimumArt - gap * 3).coerceAtLeast(0)
         val transport = slots[3].measure(width(playerWidth, across(mix(h, lyricControlHeight), wideControlHeight)))
         val hero = minOf(heroSize.roundToPx(), narrowWidth,
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))

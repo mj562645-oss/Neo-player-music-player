@@ -85,7 +85,16 @@ internal fun SyncedLyricsList(
     LaunchedEffect(list.interactionSource, trackId) {
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
     }
-    LaunchedEffect(resyncRequest) { tappedIndex = null; following = true }
+    // Initial composition/restoration is not a new scrub request. Do not overwrite a saved
+    // manual-browse choice just because the effect restarts after Activity recreation.
+    var previousResyncRequest by remember(trackId, lines) { mutableStateOf(resyncRequest) }
+    LaunchedEffect(resyncRequest) {
+        if (previousResyncRequest != resyncRequest) {
+            previousResyncRequest = resyncRequest
+            tappedIndex = null
+            following = true
+        }
+    }
     LaunchedEffect(following, dragging, list.isScrollInProgress, isPlaying) {
         if (!following && !dragging && !list.isScrollInProgress && isPlaying) {
             delay(5_000)

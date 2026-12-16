@@ -100,8 +100,9 @@ class WideLyricsLayoutTest {
         compose.setContent { player(width = 800.dp, height = 411.dp) }
         compose.onNodeWithTag("now_playing_artwork").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         listOf("play_pause_button", "seek_slider", "volume_slider", "lyrics_btn", "eq_btn", "queue_btn", "options_btn").forEach {
-            compose.onNodeWithTag("now_playing_$it").assertIsDisplayed()
+            assertTrue("$it must remain visible in short landscape", compose.onNodeWithTag("now_playing_$it").isDisplayed())
         }
+        assertTrue("Volume must clear the pill bar", bounds("now_playing_volume_slider").bottom <= bounds("now_playing_pills").top)
         compose.onNodeWithContentDescription("Toggle Shuffle").assertIsDisplayed()
         compose.onNodeWithContentDescription("Previous Track").assertIsDisplayed()
         compose.onNodeWithContentDescription("Next Track").assertIsDisplayed()

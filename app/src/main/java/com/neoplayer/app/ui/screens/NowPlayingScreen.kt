@@ -233,7 +233,7 @@ fun NowPlayingScreen(
             )
 
 
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(vertical = 8.dp),
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(vertical = if (wideLyrics) 4.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 // Full-width adaptive top bar (matches phone & tablet screenshots)
                 Row(
@@ -241,7 +241,7 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .padding(
                             horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
-                            vertical = 4.dp
+                            vertical = if (wideLyrics) 0.dp else 4.dp
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
