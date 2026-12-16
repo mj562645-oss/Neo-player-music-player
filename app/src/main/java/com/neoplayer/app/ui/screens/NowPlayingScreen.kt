@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.neoplayer.app.ui.components.PlayerChromeLayout
 import com.neoplayer.app.ui.components.useWideLyricsLayout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -233,68 +234,68 @@ fun NowPlayingScreen(
             )
 
 
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding().padding(vertical = if (wideLyrics) 4.dp else 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                // Full-width adaptive top bar (matches phone & tablet screenshots)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
-                            vertical = if (wideLyrics) 0.dp else 4.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    GlassCircleIconButton(
-                        icon = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Collapse Now Playing",
-                        onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
-                        modifier = Modifier.testTag("now_playing_collapse_button")
-                    )
-
-                    Column(
+            PlayerChromeLayout(wideProgress = wideMorph,
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
+                    .padding(vertical = if (wideLyrics) 4.dp else 8.dp),
+                topBar = {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(30.dp)
-                                .height(3.dp)
-                                .testTag("now_playing_drag_handle")
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.28f))
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = track?.album?.takeIf { it.isNotBlank() } ?: "Neo Player",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
+                                vertical = if (wideLyrics) 0.dp else 4.dp
                             ),
-                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            // Portrait retains its title. Only the wide lyric presentation suppresses
-                            // this duplicate; reserve the space to keep the floating chrome stable.
-                            modifier = Modifier.graphicsLayer { alpha = 1f - wideMorph }
-                                .then(if (wideLyrics) Modifier.clearAndSetSemantics { } else Modifier)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        GlassCircleIconButton(
+                            icon = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Collapse Now Playing",
+                            onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
+                            modifier = Modifier.testTag("now_playing_collapse_button")
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(30.dp)
+                                    .height(3.dp)
+                                    .testTag("now_playing_drag_handle")
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.28f))
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                text = track?.album?.takeIf { it.isNotBlank() } ?: "Neo Player",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                // Portrait retains its title. Only the wide lyric presentation suppresses
+                                // this duplicate; reserve the space to keep the floating chrome stable.
+                                modifier = Modifier.graphicsLayer { alpha = 1f - wideMorph }
+                                    .then(if (wideLyrics) Modifier.clearAndSetSemantics { } else Modifier)
+                            )
+                        }
+
+                        GlassCircleIconButton(
+                            icon = Icons.Filled.MoreHoriz,
+                            contentDescription = "Track & Playback Options",
+                            onClick = onOpenTrackOptions,
+                            modifier = Modifier.testTag("now_playing_top_options_button")
                         )
                     }
-
-                    GlassCircleIconButton(
-                        icon = Icons.Filled.MoreHoriz,
-                        contentDescription = "Track & Playback Options",
-                        onClick = onOpenTrackOptions,
-                        modifier = Modifier.testTag("now_playing_top_options_button")
-                    )
-                }
-
-
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            }, content = {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val metrics = LocalScreenMetrics.current
                     val compactHeight = metrics.compactHeight || maxHeight < 620.dp
                     val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
@@ -399,7 +400,7 @@ fun NowPlayingScreen(
                             }
                         })
                 }
-            }
+            })
         }
     }
 }

@@ -95,3 +95,27 @@ internal fun MorphingPlayerStage(
  */
 internal fun useWideLyricsLayout(width: Dp, height: Dp): Boolean =
     width >= 840.dp || (width >= 600.dp && width > height)
+
+/** Float chrome above the two-column view; portrait still reserves its measured bar height.
+ * The left artwork is horizontally inset beyond the chevron and the right pane has edge fades.
+ */
+@Composable
+internal fun PlayerChromeLayout(
+    wideProgress: Float, modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit, content: @Composable () -> Unit
+) {
+    Layout(modifier = modifier, content = {
+        Box { topBar() }
+        Box { content() }
+    }) { slots, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val chrome = slots[0].measure(Constraints(maxWidth = width, minWidth = width, maxHeight = height))
+        val top = (chrome.height * (1f - wideProgress.coerceIn(0f, 1f))).roundToInt()
+        val body = slots[1].measure(Constraints.fixed(width, (height - top).coerceAtLeast(0)))
+        layout(width, height) {
+            body.placeRelative(0, top)
+            chrome.placeRelative(0, 0)
+        }
+    }
+}

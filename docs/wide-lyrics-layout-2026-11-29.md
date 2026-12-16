@@ -12,12 +12,13 @@
   Controls stay visible during playback in wide mode. Dense landscape reduces spacing, not the
   custom control shapes or callbacks. At extreme short heights/large fonts only transport can
   scroll within its reserved area; artwork/metadata/pills and the separate lyric pane do not scroll.
-- Right: full remaining height below the top bar, independent scrolling, bounded edge fade mask,
+- Right: full safe-area height under the floating top bar, independent scrolling, bounded edge fade mask,
   white bold active line, 35% white inactive lines and existing 0.6/1.2dp supported-device blur.
   Android 10/11 and reduced motion keep the opacity fallback. Active/tapped lines center vertically;
   first/last line padding permits the same center anchor. Manual browsing and resume sync survive
   in-place window resizing and saved-instance restoration. No duplicate player/controller or screenshot/crossfade artwork copies.
-- Wide-only top title fades to zero and is removed from accessibility semantics. The drag handle,
+- Wide-only top title fades to zero and is removed from accessibility semantics. The wide chrome overlays rather than consumes a row of height; its inset animates with
+  the layout. The drag handle,
   chevron and options button remain. Portrait keeps the title, per the user's earlier correction.
 - Existing Chameleon artwork/palette/glass renderer is reused, with its existing heavier artwork
   blur setting in wide Lyrics View. Display cutout padding protects landscape controls.
