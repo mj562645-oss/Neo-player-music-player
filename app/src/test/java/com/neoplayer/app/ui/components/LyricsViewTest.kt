@@ -58,9 +58,9 @@ class LyricsViewTest {
         assertTrue(state.visible(true, true, true))
         assertTrue(state.visible(true, false, false))
         assertFalse(state.visible(true, true, false))
-        state.backgroundTap(false, true)
+        state.reveal()
         assertTrue(state.visible(true, true, false))
-        state.backgroundTap(true, false)
+        state.reveal()
         assertTrue(state.visible(true, false, false))
     }
 
@@ -164,4 +164,44 @@ class LyricsViewTest {
         compose.onNodeWithTag("now_playing_lyrics_tools").performClick()
         compose.runOnIdle { assertEquals(1, tools) }
     }
+    @Composable private fun player(mode: Boolean, onLyrics: () -> Unit, onPlay: () -> Unit = {}) {
+        com.neoplayer.app.ui.theme.NeoPlayerTheme(com.neoplayer.app.ui.theme.NeoThemeConfig(reducedMotion = true)) {
+            com.neoplayer.app.ui.screens.NowPlayingScreen(
+                playbackState = com.neoplayer.app.playback.PlaybackUiState(), showRemainingTime = true,
+                artworkMode = com.neoplayer.app.ui.theme.ArtworkMode.ALBUM_COVER,
+                onToggleArtworkMode = {}, onDismiss = {}, onTogglePlayPause = onPlay,
+                onPrevious = {}, onNext = {}, onSeekTo = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                onToggleLike = {}, onVolumeChange = {}, onOpenLyrics = onLyrics, onOpenEqualizer = {},
+                onOpenQueue = {}, onOpenTrackOptions = {}, onOpenEditMetadata = {}, onOpenAudioOutput = {},
+                lyricsMode = mode)
+        }
+    }
+
+    @Test fun `real player pill toggles integrated view and preserves one surface and artwork`() {
+        var mode by mutableStateOf(false)
+        compose.setContent { player(mode, { mode = !mode }) }
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
+        compose.onNodeWithTag("now_playing_lyrics_viewport").assertIsDisplayed()
+        compose.onAllNodesWithTag("now_playing_surface").assertCountEquals(1)
+        compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
+        compose.onNodeWithTag("now_playing_lyrics_btn").performClick()
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
+        compose.onNodeWithTag("now_playing_lyrics_viewport").assertDoesNotExist()
+    }
+
+    @Test fun `real lyrics player keeps original play seek volume and four pill controls`() {
+        var calls = 0
+        compose.setContent { player(true, {}, { calls++ }) }
+        compose.onNodeWithTag("now_playing_play_pause_button").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, calls) }
+        compose.onNodeWithTag("now_playing_seek_slider").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
+        listOf("lyrics", "eq", "queue", "options").forEach {
+            compose.onNodeWithTag("now_playing_${it}_btn").assertIsDisplayed()
+        }
+        compose.onNodeWithTag("now_playing_autofix_button").assertExists()
+        compose.onNodeWithTag("now_playing_more_button", useUnmergedTree = true).assertExists()
+    }
+
 }

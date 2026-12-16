@@ -32,10 +32,10 @@ empty/plain lyrics tools actions.
 
 ## Verification
 
-New `LyricsViewTest` contains 12 regressions: timeout, held gestures, pause/buffer/normal overrides,
+New `LyricsViewTest` contains 14 regressions: timeout, held gestures, pause/buffer/normal overrides,
 track change, pointer passthrough, 48dp/single artwork, stable viewport/pills, short geometry,
-real timestamp seeking, stale-song rejection, plain text and fetch/studio actions.
-CI required manifest: 412 tests in 37 suites. Python CI tooling: 37 passed locally; `git diff --check`
+real timestamp seeking, stale-song rejection, plain text and fetch/studio actions, plus full-player pill/surface/control integration.
+CI required manifest: 414 tests in 37 suites. Python CI tooling: 37 passed locally; `git diff --check`
 clean. Android build, Robolectric, lint, schema/permissions and R8 verification run **only in CI**;
 see the final handoff for exact pushed SHA/run evidence (baseline results do not validate this change).
 

@@ -1,7 +1,6 @@
 package com.neoplayer.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -355,7 +354,7 @@ fun NowPlayingScreen(
                         }
                     },
                     controls = {
-                        AnimatedVisibility(visible = controlsVisible,
+                        androidx.compose.animation.AnimatedVisibility(visible = controlsVisible,
                             enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
                             exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
                             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode) Modifier.background(

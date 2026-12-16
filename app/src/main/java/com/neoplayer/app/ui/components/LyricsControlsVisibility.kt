@@ -24,7 +24,6 @@ internal class LyricsControlsVisibility {
     fun reveal() { shown = true; activity++ }
     fun beginTouch() { holding = true; reveal() }
     fun endTouch() { holding = false; activity++ }
-    fun backgroundTap(wasVisible: Boolean, mayHide: Boolean) { shown = !mayHide || !wasVisible; activity++ }
     fun hide() { shown = false }
     fun visible(lyrics: Boolean, playing: Boolean, buffering: Boolean): Boolean =
         !lyrics || !playing || buffering || holding || shown
@@ -52,20 +51,14 @@ internal fun Modifier.lyricsControlTouches(
     state: LyricsControlsVisibility, playing: Boolean, buffering: Boolean
 ): Modifier = pointerInput(state, playing, buffering) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val wasVisible = state.visible(true, playing, buffering)
-        var moved = false
-        var consumed = false
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // Every touch reveals; tapping an already visible background renews the grace period,
+        // never unexpectedly hides transport. Children retain ownership of the gesture.
         state.beginTouch()
         try {
             do {
                 val event = awaitPointerEvent(PointerEventPass.Final)
-                event.changes.forEach { change ->
-                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                    consumed = consumed || change.isConsumed
-                }
             } while (event.changes.any { it.pressed })
         } finally { state.endTouch() }
-        if (!moved && !consumed) state.backgroundTap(wasVisible, playing && !buffering)
     }
 }
