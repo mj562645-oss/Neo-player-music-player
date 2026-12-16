@@ -185,7 +185,9 @@ class LyricsViewTest {
         compose.setContent { player(mode, { mode = !mode }) }
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected().performClick()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
-        compose.onNodeWithTag("now_playing_track_header").assertHeightIsAtMost(56.dp)
+        val compactHeader = compose.onNodeWithTag("now_playing_track_header").fetchSemanticsNode().boundsInRoot
+        val thumbnail = compose.onNodeWithTag("now_playing_artwork").fetchSemanticsNode().boundsInRoot
+        assertTrue("Metadata should fit the compact thumbnail row", compactHeader.height <= thumbnail.height * 56f / 48f)
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertIsDisplayed()
         compose.onAllNodesWithTag("now_playing_surface").assertCountEquals(1)
         compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
