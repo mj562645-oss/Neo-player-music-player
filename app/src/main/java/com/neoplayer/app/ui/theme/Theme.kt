@@ -32,7 +32,7 @@ import kotlin.math.PI
 val LocalNeoTheme = staticCompositionLocalOf { NeoThemeConfig() }
 val LocalGlassPhaserState = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
-private val DarkBg = Color(0xFF0B0D13)
+private val DarkBg = Color(0xFF0E0E12)
 private val DarkSurface = Color(0xFF171A23)
 private val DarkSurfaceVariant = Color(0xFF222734)
 
@@ -101,11 +101,11 @@ fun NeoPlayerTheme(
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
             background = darkTintedBg,
-            onBackground = Color(0xFFF7F8FC),
+            onBackground = Color.White,
             surface = darkTintedSurface,
-            onSurface = Color(0xFFF7F8FC),
+            onSurface = Color.White,
             surfaceVariant = darkTintedSurfaceVariant,
-            onSurfaceVariant = Color(0xFFA6ADBD),
+            onSurfaceVariant = Color(0xFFA0A0AB),
             outline = Color.White.copy(alpha = 0.14f)
         )
     } else {

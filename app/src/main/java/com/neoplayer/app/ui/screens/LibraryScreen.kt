@@ -146,7 +146,7 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
     var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
     var sortDescending by remember { mutableStateOf(true) }
-    var isGridView by remember { mutableStateOf(false) }
+    var isGridView by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val songHost = LocalSongActions.current
     val isSelectionMode = songHost.selection.active
     val selectedIds = songHost.selection.selectedIds
@@ -175,10 +175,13 @@ fun LibraryScreen(
 
     val metrics = LocalScreenMetrics.current
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val mediaColumns = if (maxWidth < 340.dp || density.fontScale > 1.5f) 1 else 2
+        val dockClearance = with(density) { com.neoplayer.app.ui.theme.LocalBottomBarHeight.current.toDp() } + 24.dp
         Column(
             modifier = Modifier
                 .widthIn(max = 980.dp)
@@ -552,8 +555,8 @@ fun LibraryScreen(
                 LibraryTab.SONGS, LibraryTab.FAVOURITES, LibraryTab.RECENT -> {
                     if (isGridView) {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(154.dp),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
+                            columns = GridCells.Fixed(mediaColumns),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -605,7 +608,7 @@ fun LibraryScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlass(shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
-                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 186.dp),
+                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = dockClearance),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 itemsIndexed(sortedSongs, key = { _, t -> t.id }) { idx, track ->
@@ -647,8 +650,8 @@ fun LibraryScreen(
 
                 LibraryTab.ALBUMS -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(156.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
+                        columns = GridCells.Fixed(mediaColumns),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -688,8 +691,8 @@ fun LibraryScreen(
 
                 LibraryTab.ARTISTS -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(136.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
+                        columns = GridCells.Fixed(mediaColumns),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {

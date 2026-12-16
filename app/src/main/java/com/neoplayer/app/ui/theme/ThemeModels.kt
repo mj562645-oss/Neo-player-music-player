@@ -63,7 +63,7 @@ enum class ArtworkMode(val label: String) {
  * assuming an ink colour.
  */
 val ColorScheme.autoInk: Color
-    get() = if (this.background.luminance() < 0.4f) Color(0xFFF6F7FB) else Color(0xFF101218)
+    get() = if (this.background.luminance() < 0.4f) Color.White else Color(0xFF101218)
 
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
@@ -84,7 +84,7 @@ data class NeoPalette(
 )
 
 object NeoPalettes {
-    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFFF2D55), Color(0xFF5E5CE6))
+    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFE11D48), Color(0xFF5E5CE6))
     val CobaltStudio = NeoPalette("cobalt", "Cobalt Studio", Color(0xFF0A84FF), Color(0xFF30D158))
     val EmeraldHiFi = NeoPalette("emerald", "Emerald Hi-Fi", Color(0xFF30D158), Color(0xFF64D2FF))
     val AmberVinyl = NeoPalette("amber", "Amber Vinyl", Color(0xFFFF9F0A), Color(0xFFFF375F))

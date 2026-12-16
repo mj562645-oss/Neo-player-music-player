@@ -699,7 +699,7 @@ fun MainAppShell(
                 currentRouteName.contains("FavouritesRoute") ||
                     currentRouteName.contains("RecentRoute") ||
                     (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
-                else -> if (permanent && wideLibraryShell) "library" else ""
+                else -> if (wideLibraryShell || currentRouteName.contains("HomeRoute") || currentRouteName.contains("SongsRoute") || currentRouteName.contains("AlbumsRoute") || currentRouteName.contains("ArtistsRoute") || currentRouteName.contains("PlaylistsRoute")) "library" else ""
             },
             onClose = { if (!permanent) scope.launch { drawerState.close() } },
             onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
@@ -720,14 +720,15 @@ fun MainAppShell(
 
     NeoPlayerTheme(config = themeConfig) {
         val backgroundLayer = rememberGraphicsLayer()
-        val glassBackdrop = remember(wideDevice, backgroundLayer) {
-            if (wideDevice && supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(backgroundLayer) else null
+        val glassBackdrop = remember(backgroundLayer) {
+            if (supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(backgroundLayer) else null
         }
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
-        CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides wideDevice,
+        CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides true,
             LocalWideGlassBackdrop provides glassBackdrop,
             LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
         ModalNavigationDrawer(
+            scrimColor = Color.Black.copy(alpha = 0.48f),
             drawerState = drawerState,
             gesturesEnabled = !wideDevice,
             drawerContent = {
@@ -738,7 +739,7 @@ fun MainAppShell(
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop),
                     artworkUri = visualSeedTrack?.artworkUri,
-                    baseColorOverride = if (wideDevice && themeConfig.isDark) Color(0xFF0E0E12) else null
+                    baseColorOverride = if (themeConfig.isDark) Color(0xFF0E0E12) else null
                 )
 
                 Scaffold(
@@ -1492,7 +1493,7 @@ fun MainAppShell(
                     dismissButton = { TextButton(onClick = { showRestoreRemovedConfirmation = false }) { Text("Cancel") } }
                 )
 
-                // Inset Chameleon panel: background and controls both clear the system bars.
+                // Full-bleed Chameleon screen below the status bar; internal controls keep side/bottom safety.
                 AnimatedVisibility(
                     visible = showNowPlaying,
                     enter = slideInVertically(spring()) { it } + fadeIn(),

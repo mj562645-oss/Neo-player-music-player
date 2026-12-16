@@ -2,6 +2,7 @@ package com.neoplayer.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -130,7 +131,7 @@ fun UnifiedFloatingBottomDock(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
                         0.38f to bgScrimColor.copy(alpha = 0.55f),
-                        1.0f to bgScrimColor.copy(alpha = 0.90f)
+                        1.0f to (if (neo.isDark) Color(0xFF0E0E12) else bgScrimColor).copy(alpha = 0.88f)
                     )
                 )
             }
@@ -142,7 +143,7 @@ fun UnifiedFloatingBottomDock(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 1. Live Album-Art & Glassmorphic Phaser Mini-Player Pill
@@ -192,6 +193,7 @@ fun UnifiedFloatingBottomDock(
                             )
                         }
                         .clickable(onClick = onOpenNowPlaying)
+                        .background(if (neo.isDark) Color(0xFF18181E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.78f), pillShape)
                         .testTag("mini_player_bar")
                 ) {
                     // On a narrow phone the pill keeps art + title + play; every extra icon is a
@@ -386,7 +388,7 @@ fun UnifiedFloatingBottomDock(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(
+                    .testTag("bottom_navigation_pill").liquidGlass(
                         shape = RoundedCornerShape(50),
                         elevated = true
                     )

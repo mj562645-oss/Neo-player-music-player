@@ -81,7 +81,9 @@ fun Modifier.liquidGlass(
     accentTint: Color? = null,
     highlightBorder: Boolean = false,
     borderWidth: Dp = 0.95.dp,
-    elevated: Boolean = false
+    elevated: Boolean = false,
+    smokeAlpha: Float? = null,
+    rimTopAlpha: Float = 0.22f
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
     val wideGlass = LocalWideGlass.current
@@ -93,7 +95,10 @@ fun Modifier.liquidGlass(
 
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
-            if (neo.isDark) {
+            if (wideGlass && neo.isDark) {
+                val smoke = Color(0xFF121218).copy(alpha = smokeAlpha ?: 0.58f)
+                Brush.linearGradient(listOf(smoke, smoke))
+            } else if (neo.isDark) {
                 val topGlass = lerp(Color(0xFF282D3B), chameleonTint, if (neo.hasActiveTrackArt) 0.18f else 0.06f)
                 val midGlass = lerp(Color(0xFF171A24), neo.ambientBackdrop, if (neo.hasActiveTrackArt) 0.24f else 0.08f)
                 val botGlass = lerp(Color(0xFF1E2230), chameleonTint, if (neo.hasActiveTrackArt) 0.16f else 0.06f)
@@ -147,7 +152,7 @@ fun Modifier.liquidGlass(
     }
 
     val rimBrush = if (wideGlass) Brush.linearGradient(listOf(
-        Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
+        Color.White.copy(alpha = rimTopAlpha), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.55f),
@@ -621,7 +626,8 @@ fun AmbientChromaticCanvas(
                     }
             }
             AsyncImage(
-                model = modelUri,
+                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                    .data(modelUri).crossfade(if (neo.reducedMotion) 0 else 800).build(),
                 contentDescription = null,
                 colorFilter = if (wideGlass) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) }) else null,
                 contentScale = ContentScale.Crop,

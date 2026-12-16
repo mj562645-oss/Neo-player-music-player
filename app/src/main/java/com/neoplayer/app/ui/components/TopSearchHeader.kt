@@ -151,7 +151,7 @@ fun TopSearchHeader(
                             .align(Alignment.TopEnd)
                             .offset(x = (-1).dp, y = 1.dp)
                             .clip(CircleShape)
-                            .background(neo.palette.accent)
+                            .background(androidx.compose.ui.graphics.Color(0xFFE11D48))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(

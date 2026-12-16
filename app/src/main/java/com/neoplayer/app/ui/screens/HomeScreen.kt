@@ -442,7 +442,7 @@ fun HomeScreen(
             // 206dp clears the floating dock; a short phone spends that on content instead.
             contentPadding = PaddingValues(
                 top = 6.dp,
-                bottom = if (wideLayout) dockClearance else if (metrics.compactHeight) 190.dp else 206.dp
+                bottom = dockClearance
             ),
             verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
         ) {
@@ -716,15 +716,12 @@ fun HomeScreen(
                     item {
                         SectionHeader(title = "Jump back in", actionLabel = "All Songs", onAction = onNavigateSongs)
                         Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_jump_grid") {
                             items(jumpList, key = { it.id }) { track ->
                                 val isCurrent = activeTrack?.id == track.id
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .homeSongActions(track.id, { jumpList.map { it.id } }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     Box {
@@ -786,14 +783,11 @@ fun HomeScreen(
                             onAction = onNavigateAlbums
                         )
                         Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_album_grid") {
                             items(albums.take(14), key = { "${it.title}-${it.artist}" }) { album ->
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .clickable { onOpenAlbum(album) }
                                 ) {
                                     NeoAlbumArtwork(
@@ -846,7 +840,7 @@ fun HomeScreen(
                             items(mixes, key = { it.first }) { (mixName, collageTracks, playList) ->
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .collectionActions(mixName, playList.map { it.id }) { onPlayTracks(playList, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -930,14 +924,11 @@ fun HomeScreen(
                         }
                         SectionHeader(title = "Rediscover", actionLabel = "Playlists", onAction = onNavigatePlaylists)
                         Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_rediscover_grid") {
                             item(key = "rediscover_mix") {
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .collectionActions("Rediscover Mix", deepCuts.map { it.id }) { onPlayTracks(deepCuts, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -960,7 +951,7 @@ fun HomeScreen(
                             item(key = "time_capsule") {
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .collectionActions("Your Time Capsule", olderGems.map { it.id }) { onPlayTracks(olderGems, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -983,7 +974,7 @@ fun HomeScreen(
                             items(deepCuts.take(6), key = { "rediscover_${it.id}" }) { gem ->
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .homeSongActions(gem.id, { deepCuts.map { it.id } }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
@@ -1006,14 +997,11 @@ fun HomeScreen(
                     item {
                         SectionHeader(title = "Recently Added", actionLabel = "See All", onAction = onNavigateRecent)
                         Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_recent_grid") {
                             items(newlyAdded, key = { "recent_${it.id}" }) { track ->
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).testTag("home_recent_${track.id}").then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).testTag("home_recent_${track.id}").liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
                                         .homeSongActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
@@ -1112,7 +1100,7 @@ private fun HomeLiveHeroStageCard(
     compactWide: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = Modifier

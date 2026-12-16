@@ -45,6 +45,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,12 +89,8 @@ fun NeoDrawerContent(
     onOpenNowPlaying: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
-    val sheetBg = if (neo.isDark) {
-        lerp(Color(0xFF171922), neo.chameleonSurfaceTint, if (neo.hasActiveTrackArt) 0.14f else 0.04f)
-            .copy(alpha = 0.94f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-    }
+    val panelShape = RoundedCornerShape(0.dp)
+    val panelGlass = Modifier.liquidGlass(panelShape, smokeAlpha = 0.55f, rimTopAlpha = 0.20f)
 
     var showMiniCard by rememberSaveable { mutableStateOf(true) }
     @Composable fun drawerBody() {
@@ -247,15 +245,16 @@ fun NeoDrawerContent(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
+                            .then(if (selected) Modifier.liquidGlass(RoundedCornerShape(12.dp)) else Modifier)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+                                if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Color.Transparent
                             )
                             .border(
                                 width = if (selected) 0.75.dp else 0.dp,
                                 color = if (selected) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f) else Color.Transparent,
                                 shape = RoundedCornerShape(12.dp)
                             )
-                            .testTag("drawer_theme_${mode.name}").clickable { onSelectThemeMode(mode) }
+                            .testTag("drawer_theme_${mode.name}").semantics { this.selected = selected }.clickable { onSelectThemeMode(mode) }
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -278,11 +277,11 @@ fun NeoDrawerContent(
             }
         }
     }
-    if (permanent) Box(Modifier.width(250.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
+    if (permanent) Box(Modifier.width(250.dp).fillMaxHeight().then(panelGlass)
         .testTag("unified_wide_sidebar")) { drawerBody() }
-    else ModalDrawerSheet(modifier = Modifier.width(304.dp), drawerContainerColor = sheetBg,
+    else ModalDrawerSheet(modifier = Modifier.width(304.dp).then(panelGlass).testTag("portrait_glass_drawer"), drawerContainerColor = Color.Transparent,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
-        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)) { drawerBody() }
+        drawerShape = panelShape) { drawerBody() }
 }
 
 @Composable
@@ -301,7 +300,7 @@ private fun DrawerRowItem(
             .clip(RoundedCornerShape(14.dp))
             .then(if (selected) Modifier.liquidGlass(RoundedCornerShape(14.dp), accentTint = neo.activeAccent) else Modifier)
             .testTag("drawer_item_$label")
-            .background(if (selected) neo.palette.accent.copy(alpha = 0.18f) else Color.Transparent)
+            .background(if (selected) neo.activeAccent.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -309,7 +308,7 @@ private fun DrawerRowItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(19.dp)
         )
         Spacer(Modifier.width(14.dp))
@@ -318,14 +317,14 @@ private fun DrawerRowItem(
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
-            color = if (selected) neo.palette.accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            color = if (selected) neo.activeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
             modifier = Modifier.weight(1f)
         )
         if (!badgeText.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (badgeHighlighted) neo.palette.accent else Color.Transparent)
+                    .background(if (badgeHighlighted) Color(0xFFE11D48) else Color.Transparent)
                     .padding(horizontal = if (badgeHighlighted) 7.dp else 4.dp, vertical = 2.dp)
             ) {
                 Text(
