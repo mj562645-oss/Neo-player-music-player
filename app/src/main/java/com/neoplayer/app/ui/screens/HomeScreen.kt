@@ -235,7 +235,7 @@ fun HomeScreen(
                                 )
                             )
                             val topGenre = tracks.groupingBy { it.genre }.eachCount().maxByOrNull { it.value }?.key
-                                ?.takeIf { it.isNotBlank() } ?: "Hip-Hop"
+                                ?.takeIf { it.isNotBlank() } ?: "Other"
                             val genreTrack = tracks.firstOrNull { it.genre == topGenre }
                             add(
                                 QuickAccessItem(
@@ -660,7 +660,7 @@ fun HomeScreen(
 
                                     contentPadding = PaddingValues(11.dp),
                                     modifier = Modifier
-                                        .width(mixCardWidth)
+                                        .width(mixCardWidth).testTag("home_neo_mix_${mix.id}")
                                         .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) }
                                         .glassmorphicPhaser(enabled = true, intensity = 0.6f)
                                 ) {
@@ -890,7 +890,7 @@ fun HomeScreen(
                             items(artists.take(14), key = { it.name }) { artist ->
                                 Column(
                                     modifier = Modifier
-                                        .width(artistCardWidth)
+                                        .width(artistCardWidth).testTag("home_artist_${artist.id}")
                                         .clickable { onOpenArtist(artist) },
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
@@ -1013,7 +1013,7 @@ fun HomeScreen(
                             items(newlyAdded, key = { "recent_${it.id}" }) { track ->
                                 Column(
                                     modifier = Modifier
-                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .width(trackCardWidth).testTag("home_recent_${track.id}").then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
                                         .homeSongActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(

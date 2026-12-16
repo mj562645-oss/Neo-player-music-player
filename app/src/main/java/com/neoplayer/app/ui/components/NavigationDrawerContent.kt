@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
@@ -141,6 +142,9 @@ fun NeoDrawerContent(
                 }
             }
 
+            if (permanent && !showMiniCard) TextButton(onClick = { showMiniCard = true }, modifier = Modifier.testTag("drawer_expand_card")) {
+                Text("Now Playing")
+            }
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.outline
