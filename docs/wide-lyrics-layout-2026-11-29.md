@@ -1,5 +1,9 @@
 # Landscape / wide Lyrics View — 2026-11-29
 
+**Follow-up:** standard wide mode now has a 50/50 split too; see
+`wide-album-layout-2026-11-29.md`. Its layout supersedes the original centered-standard exit
+expectation described below. The responsive policy is now named `useWidePlayerLayout`.
+
 ## Scope and layout
 
 - Responsive to the actual Now Playing window: width >= 840dp, or landscape width >= 600dp.

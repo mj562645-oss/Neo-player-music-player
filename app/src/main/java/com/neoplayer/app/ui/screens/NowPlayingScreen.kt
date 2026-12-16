@@ -7,7 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.neoplayer.app.ui.components.PlayerChromeLayout
-import com.neoplayer.app.ui.components.useWideLyricsLayout
+import com.neoplayer.app.ui.components.useWidePlayerLayout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -150,9 +150,10 @@ fun NowPlayingScreen(
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val wideLyrics = lyricsMode && useWideLyricsLayout(maxWidth, maxHeight)
-        val wideMorph by animateFloatAsState(if (wideLyrics) 1f else 0f,
-            tween(if (LocalNeoTheme.current.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "wideLyricsMorph")
+        val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
+        val wideLyrics = lyricsMode && widePlayer
+        val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
+            tween(if (LocalNeoTheme.current.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "widePlayerMorph")
         BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
         val neo = LocalNeoTheme.current
         val track = playbackState.currentTrack
@@ -236,14 +237,14 @@ fun NowPlayingScreen(
 
             PlayerChromeLayout(wideProgress = wideMorph,
                 modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
-                    .padding(vertical = if (wideLyrics) 4.dp else 8.dp),
+                    .padding(vertical = if (widePlayer) 4.dp else 8.dp),
                 topBar = {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
                                 horizontal = if (LocalScreenMetrics.current.compactWidth) 12.dp else 20.dp,
-                                vertical = if (wideLyrics) 0.dp else 4.dp
+                                vertical = if (widePlayer) 0.dp else 4.dp
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -280,10 +281,10 @@ fun NowPlayingScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                // Portrait retains its title. Only the wide lyric presentation suppresses
+                                // Portrait retains its title. Both wide presentations suppress
                                 // this duplicate; reserve the space to keep the floating chrome stable.
                                 modifier = Modifier.graphicsLayer { alpha = 1f - wideMorph }
-                                    .then(if (wideLyrics) Modifier.clearAndSetSemantics { } else Modifier)
+                                    .then(if (widePlayer) Modifier.clearAndSetSemantics { } else Modifier)
                             )
                         }
 
@@ -299,7 +300,7 @@ fun NowPlayingScreen(
                     val metrics = LocalScreenMetrics.current
                     val compactHeight = metrics.compactHeight || maxHeight < 620.dp
                     val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
-                    val denseWideControls = wideLyrics && maxHeight < 440.dp
+                    val denseWideControls = widePlayer && maxHeight < 440.dp
                     val fraction = when {
                         metrics.hugeFont -> 0.26f
                         metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
@@ -322,7 +323,7 @@ fun NowPlayingScreen(
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
                                 } else {
-                                    val corner = (22f - 11f * morph * (1f - wideMorph)).dp
+                                    val corner = (22f - 11f * morph * (1f - wideMorph) + 2f * wideMorph * (1f - morph)).dp
                                     NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
                                         Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
                                             ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -331,7 +332,7 @@ fun NowPlayingScreen(
                             }
                         },
                         metadata = {
-                            val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, morph)
+                            val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, maxOf(morph, wideMorph))
                             val textMorph = morph * (1f - 0.45f * wideMorph)
                             Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
                                 playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
@@ -377,26 +378,26 @@ fun NowPlayingScreen(
                                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode && !wideLyrics) Modifier.background(
                                     Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.80f)))) else Modifier)
                                     .padding(top = if (lyricsMode && !wideLyrics) 16.dp else 0.dp)) {
-                                    NowPlayingControlStack(playbackState, showRemainingTime || wideLyrics, compactHeight,
-                                        veryCompactHeight && !lyricsMode, lyricsMode,
+                                    NowPlayingControlStack(playbackState, showRemainingTime || widePlayer, compactHeight,
+                                        veryCompactHeight && !lyricsMode && !widePlayer, lyricsMode,
                                         onTogglePlayPause, onPrevious, onNext, { time -> lyricSeekVersion++; onSeekTo(time) },
-                                        onToggleShuffle, onCycleRepeat, onVolumeChange, dense = denseWideControls)
+                                        onToggleShuffle, onCycleRepeat, onVolumeChange, dense = denseWideControls, forceWhite = widePlayer)
                                 }
                             }
                         },
                         pills = {
-                            Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (wideLyrics) 4.dp else 8.dp)) {
+                            Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
                                 UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
-                                    Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = wideLyrics)
+                                    Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = widePlayer)
                                 UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
-                                    Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = wideLyrics)
+                                    Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = widePlayer)
                                 UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
-                                    Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = wideLyrics)
-                                UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode) "More" else when {
+                                    Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = widePlayer)
+                                UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode || widePlayer) "More" else when {
                                     playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
                                     playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
                                     else -> "More"
-                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = wideLyrics)
+                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer)
                             }
                         })
                 }
@@ -412,10 +413,11 @@ private fun NowPlayingControlStack(
     onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onSeekTo: (Long) -> Unit, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit,
     onVolumeChange: (Float) -> Unit,
-    dense: Boolean = false
+    dense: Boolean = false,
+    forceWhite: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
-    val ink = if (lyricsMode) Color.White else MaterialTheme.colorScheme.autoInk
+    val ink = if (lyricsMode || forceWhite) Color.White else MaterialTheme.colorScheme.autoInk
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 

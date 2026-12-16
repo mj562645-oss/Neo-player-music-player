@@ -48,7 +48,10 @@ internal fun MorphingPlayerStage(
             .coerceIn(minOf(280.dp.roundToPx(), columnsWidth), minOf(500.dp.roundToPx(), columnsWidth))
         val rightX = leftWidth + columnGap
         val rightWidth = (w - rightX).coerceAtLeast(0)
-        val playerWidth = across(narrowWidth, leftWidth)
+        val halfWidth = columnsWidth / 2
+        val widePlayerWidth = mix(halfWidth, leftWidth)
+        val playerWidth = across(narrowWidth, widePlayerWidth)
+        val widePlayerX = mix(w - halfWidth, 0)
         fun width(width: Int, height: Int = h) = Constraints(minWidth = width, maxWidth = width, maxHeight = height)
         val pill = slots[4].measure(width(playerWidth))
         val inset = across(mix(0, 60.dp.roundToPx().coerceAtMost(narrowWidth)), 0)
@@ -57,24 +60,34 @@ internal fun MorphingPlayerStage(
         // Reserve artwork even in short landscape. The existing transport's scroll container is
         // an escape hatch for extreme multi-window/font sizes, never the artwork or lyric pane.
         val minimumArt = if (h < 360.dp.roundToPx()) 48.dp.roundToPx() else 64.dp.roundToPx()
-        val wideControlHeight = (h - pill.height - header.height - minimumArt - gap * 3).coerceAtLeast(0)
+        val wideLyricControlHeight = (h - pill.height - header.height - minimumArt - gap * 3).coerceAtLeast(0)
+        // The standard wide header sits below the floating options button. Unlike lyrics mode,
+        // artwork has its own half and does not consume any of the transport's vertical budget.
+        val chromeClearance = 48.dp.roundToPx().coerceAtMost(h)
+        val wideAlbumControlHeight = (h - chromeClearance - pill.height - header.height - gap * 2).coerceAtLeast(0)
+        val wideControlHeight = mix(wideAlbumControlHeight, wideLyricControlHeight)
         val transport = slots[3].measure(width(playerWidth, across(mix(h, lyricControlHeight), wideControlHeight)))
         val hero = minOf(heroSize.roundToPx(), narrowWidth,
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
         val thumbnail = minOf(48.dp.roundToPx(), narrowWidth, h)
-        val wideArt = minOf(300.dp.roundToPx(), (leftWidth * 0.72f).roundToInt(),
+        val lyricArt = minOf(300.dp.roundToPx(), (leftWidth * 0.72f).roundToInt(),
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
+        val albumArt = minOf(600.dp.roundToPx(), (halfWidth - 32.dp.roundToPx()).coerceAtLeast(0),
+            (h - 96.dp.roundToPx()).coerceAtLeast(0))
+        val wideArt = mix(albumArt, lyricArt)
         val side = across(mix(hero, thumbnail), wideArt)
         val art = slots[0].measure(Constraints.fixed(side, side))
         val mainHeight = hero + header.height + transport.height + pill.height + gap * 3
         val mainTop = ((h - mainHeight) / 2).coerceAtLeast(0)
-        val wideTop = ((h - wideArt - header.height - transport.height - pill.height - gap * 3) / 2).coerceAtLeast(0)
-        val artX = across(narrowX + mix((narrowWidth - hero) / 2, 0), (leftWidth - wideArt) / 2)
-        val artY = across(mix(mainTop, 0), wideTop)
-        val headerY = across(mix(mainTop + hero + gap, ((max(thumbnail, header.height) - header.height) / 2)), wideTop + wideArt + gap)
+        val lyricTop = ((h - lyricArt - header.height - transport.height - pill.height - gap * 3) / 2).coerceAtLeast(0)
+        val albumGroupTop = max(chromeClearance, (h - header.height - transport.height - pill.height - gap * 2) / 2)
+        val artX = across(narrowX + mix((narrowWidth - hero) / 2, 0), mix((halfWidth - albumArt) / 2, (leftWidth - lyricArt) / 2))
+        val artY = across(mix(mainTop, 0), mix((h - albumArt) / 2, lyricTop))
+        val headerY = across(mix(mainTop + hero + gap, ((max(thumbnail, header.height) - header.height) / 2)),
+            mix(albumGroupTop, lyricTop + lyricArt + gap))
         val pillY = across(mix(mainTop + mainHeight - pill.height, h - pill.height), h - pill.height).coerceAtLeast(0)
         val controlsY = across(mix(mainTop + hero + header.height + gap * 2, h - pill.height - gap - transport.height),
-            h - pill.height - gap - transport.height).coerceAtLeast(0)
+            mix(albumGroupTop + header.height + gap, h - pill.height - gap - transport.height)).coerceAtLeast(0)
         val narrowLyricY = (max(artY + art.height, headerY + header.height) + gap).coerceAtMost(h)
         val lyricY = across(narrowLyricY, 0)
         val lyricHeight = across((pillY - gap - narrowLyricY).coerceAtLeast(0), h)
@@ -83,9 +96,9 @@ internal fun MorphingPlayerStage(
             // Physical left/right as requested; lyric text itself still respects its script's direction.
             viewport.place(across(narrowX, rightX), lyricY)
             art.place(artX, artY)
-            header.place(across(narrowX, 0) + inset, headerY)
-            transport.place(across(narrowX, 0), controlsY)
-            pill.place(across(narrowX, 0), pillY)
+            header.place(across(narrowX, widePlayerX) + inset, headerY)
+            transport.place(across(narrowX, widePlayerX), controlsY)
+            pill.place(across(narrowX, widePlayerX), pillY)
         }
     }
 }
@@ -93,7 +106,7 @@ internal fun MorphingPlayerStage(
 /** Use actual window constraints, not device orientation or a font-adjusted height heuristic.
  * Narrow split-screen windows retain the portrait presentation even on landscape tablets.
  */
-internal fun useWideLyricsLayout(width: Dp, height: Dp): Boolean =
+internal fun useWidePlayerLayout(width: Dp, height: Dp): Boolean =
     width >= 840.dp || (width >= 600.dp && width > height)
 
 /** Float chrome above the two-column view; portrait still reserves its measured bar height.

@@ -45,10 +45,10 @@ class WideLyricsLayoutTest {
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     @Test fun `window policy supports landscape and portrait tablets but not narrow multiwindow`() {
-        assertTrue(useWideLyricsLayout(800.dp, 360.dp))
-        assertTrue(useWideLyricsLayout(900.dp, 1200.dp))
-        assertFalse(useWideLyricsLayout(400.dp, 300.dp))
-        assertFalse(useWideLyricsLayout(700.dp, 1000.dp))
+        assertTrue(useWidePlayerLayout(800.dp, 360.dp))
+        assertTrue(useWidePlayerLayout(900.dp, 1200.dp))
+        assertFalse(useWidePlayerLayout(400.dp, 300.dp))
+        assertFalse(useWidePlayerLayout(700.dp, 1000.dp))
     }
 
     @Test fun `wide lyrics uses balanced left player and full height right pane`() {
@@ -86,14 +86,15 @@ class WideLyricsLayoutTest {
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
     }
 
-    @Test fun `wide pill exits to original centered standard album view with title restored`() {
+    @Test fun `wide pill exits to standard split album view with right controls`() {
         var mode by mutableStateOf(true)
         compose.setContent { player(mode = mode, onLyrics = { mode = !mode }) }
         compose.onNodeWithTag("now_playing_lyrics_btn").performClick()
-        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
-        assertEquals(bounds("frame").center.x, bounds("now_playing_artwork").center.x, 1f)
+        assertTrue(bounds("now_playing_artwork").right < bounds("now_playing_track_header").left)
+        assertTrue(bounds("now_playing_pills").center.x > bounds("frame").center.x)
     }
 
     @Test fun `short landscape scales artwork and keeps all custom controls visible`() {
