@@ -681,41 +681,41 @@ fun MainAppShell(
     val dockSpacePx = if (pillIsOnScreen && (!wideDevice || (prefs.bottomMediaPill && currentTrack != null))) dockHeightPx else 0
 
     @Composable fun UnifiedDrawer(permanent: Boolean = false) {
-                NeoDrawerContent(
-                    permanent = permanent,
-                    onOpenNowPlaying = { if (currentTrack != null) showNowPlaying = true },
-                    currentTrack = currentTrack,
-                    libraryCount = tracks.size,
-                    queueCount = queue.size,
-                    unreadRadarCount = unreadRadarCount,
-                    themeMode = prefs.themeMode,
-                    activeRouteKey = when {
-                        currentRouteName.contains("Settings") ||
-                            currentRouteName.contains("Personalization") -> "settings"
-                        currentRouteName.contains("Discover") -> "discover"
-                        currentRouteName.contains("Downloads") -> "downloads"
-                        currentRouteName.contains("Wrapped") -> "wrapped"
-                        currentRouteName.contains("Stats") -> "stats"
-                        currentRouteName.contains("FavouritesRoute") ||
-                            currentRouteName.contains("RecentRoute") ||
-                            (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
-                        else -> if (permanent && wideLibraryShell) "library" else ""
-                    },
-                    onClose = { if (!permanent) scope.launch { drawerState.close() } },
-                    onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
-                    onImportFolders = { if (permanent) selectWideSection(WideLibrarySection.FOLDERS) else safImportLauncher.launch(arrayOf("audio/*")) },
-                    onOpenQueue = { showQueueSheet = true },
-                    onOpenEqualizer = { showEqualizerSheet = true },
-                    onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
-                    onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
-                    onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
-                    onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
-                    onOpenLyrics = { lyricsViewMode = true; showNowPlaying = true },
-                    onScanMedia = { triggerAudioScanWithPermission() },
-                    onNavigateSettings = { navController.navigate(NeoRoute.SettingsRoute) { launchSingleTop = true } },
-                    onShowAbout = { showAboutDialog = true },
-                    onSelectThemeMode = libraryViewModel::setThemeMode
-                )
+        NeoDrawerContent(
+            permanent = permanent,
+            onOpenNowPlaying = { if (currentTrack != null) showNowPlaying = true },
+            currentTrack = currentTrack,
+            libraryCount = tracks.size,
+            queueCount = queue.size,
+            unreadRadarCount = unreadRadarCount,
+            themeMode = prefs.themeMode,
+            activeRouteKey = when {
+                currentRouteName.contains("Settings") ||
+                    currentRouteName.contains("Personalization") -> "settings"
+                currentRouteName.contains("Discover") -> "discover"
+                currentRouteName.contains("Downloads") -> "downloads"
+                currentRouteName.contains("Wrapped") -> "wrapped"
+                currentRouteName.contains("Stats") -> "stats"
+                currentRouteName.contains("FavouritesRoute") ||
+                    currentRouteName.contains("RecentRoute") ||
+                    (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
+                else -> if (permanent && wideLibraryShell) "library" else ""
+            },
+            onClose = { if (!permanent) scope.launch { drawerState.close() } },
+            onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
+            onImportFolders = { if (permanent) selectWideSection(WideLibrarySection.FOLDERS) else safImportLauncher.launch(arrayOf("audio/*")) },
+            onOpenQueue = { showQueueSheet = true },
+            onOpenEqualizer = { showEqualizerSheet = true },
+            onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+            onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
+            onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
+            onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
+            onOpenLyrics = { lyricsViewMode = true; showNowPlaying = true },
+            onScanMedia = { triggerAudioScanWithPermission() },
+            onNavigateSettings = { navController.navigate(NeoRoute.SettingsRoute) { launchSingleTop = true } },
+            onShowAbout = { showAboutDialog = true },
+            onSelectThemeMode = libraryViewModel::setThemeMode
+        )
     }
 
     NeoPlayerTheme(config = themeConfig) {
@@ -885,37 +885,37 @@ fun MainAppShell(
                         }
 
                         @Composable fun RenderHomePage() {
-HomeScreen(
-                                            tracks = if (wideDevice) hybridTracks else tracks,
-                                            albums = albums,
-                                            artists = artists,
-                                            playlists = playlists,
-                                            favourites = favourites,
-                                            recentTracks = recentTracks,
-                                            heavyRotation = heavyRotation,
-                                            history = history,
-                                            madeForYouMixes = madeForYouMixes,
-                                            isScanning = isScanning,
-                                            playbackState = playbackState,
-                                            onScanDevice = { triggerAudioScanWithPermission() },
-                                            onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
-                                            onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                            onTogglePlayPause = playerViewModel::togglePlayPause,
-                                            onNext = playerViewModel::skipNext,
-                                            onToggleLike = playerViewModel::toggleCurrentFavourite,
-                                            onOpenNowPlaying = { showNowPlaying = true },
-                                            onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
-                                            onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
-                                            onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                            onNavigateSongs = { navigateToDockTab(DockTab.SONGS) },
-                                            onNavigateAlbums = { navigateToDockTab(DockTab.ALBUMS) },
-                                            onNavigateArtists = { navigateToDockTab(DockTab.ARTISTS) },
-                                            onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
-                                            onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
-                                            onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
-                                            onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
-                                            wideLayout = wideDevice
-                                        )
+                            HomeScreen(
+                                tracks = if (wideDevice) hybridTracks else tracks,
+                                albums = albums,
+                                artists = artists,
+                                playlists = playlists,
+                                favourites = favourites,
+                                recentTracks = recentTracks,
+                                heavyRotation = heavyRotation,
+                                history = history,
+                                madeForYouMixes = madeForYouMixes,
+                                isScanning = isScanning,
+                                playbackState = playbackState,
+                                onScanDevice = { triggerAudioScanWithPermission() },
+                                onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
+                                onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) },
+                                onTogglePlayPause = playerViewModel::togglePlayPause,
+                                onNext = playerViewModel::skipNext,
+                                onToggleLike = playerViewModel::toggleCurrentFavourite,
+                                onOpenNowPlaying = { showNowPlaying = true },
+                                onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
+                                onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
+                                onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                onNavigateSongs = { navigateToDockTab(DockTab.SONGS) },
+                                onNavigateAlbums = { navigateToDockTab(DockTab.ALBUMS) },
+                                onNavigateArtists = { navigateToDockTab(DockTab.ARTISTS) },
+                                onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
+                                onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
+                                onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
+                                onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                                wideLayout = wideDevice
+                            )
                         }
 
                         NavHost(

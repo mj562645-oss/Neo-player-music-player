@@ -162,262 +162,262 @@ fun HomeScreen(
 
     @Composable fun liveHero() {
         val hero = heroTrack ?: return
-                        HomeLiveHeroStageCard(
-                            track = hero,
-                            compactWide = wideLayout,
-                            isCurrentTrack = activeTrack?.id == hero.id,
-                            isPlaying = activeTrack?.id == hero.id && playbackState.isPlaying,
-                            progress = if (activeTrack?.id == hero.id && playbackState.durationMs > 0L) {
-                                (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else 0f,
-                            timeMixTitle = timeMixTitle,
-                            onCardClick = {
-                                if (activeTrack?.id == hero.id) {
-                                    onOpenNowPlaying()
-                                } else {
-                                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
-                                    onPlayTracks(tracks, idx)
-                                }
-                            },
-                            onTogglePlayPause = {
-                                if (activeTrack?.id == hero.id) {
-                                    onTogglePlayPause()
-                                } else {
-                                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
-                                    onPlayTracks(tracks, idx)
-                                }
-                            },
-                            onNext = {
-                                if (activeTrack != null) onNext()
-                                else onPlayTracks(tracks.shuffled(), 0)
-                            },
-                            onToggleLike = {
-                                if (activeTrack?.id == hero.id) onToggleLike()
-                            }
-                        )
+        HomeLiveHeroStageCard(
+            track = hero,
+            compactWide = wideLayout,
+            isCurrentTrack = activeTrack?.id == hero.id,
+            isPlaying = activeTrack?.id == hero.id && playbackState.isPlaying,
+            progress = if (activeTrack?.id == hero.id && playbackState.durationMs > 0L) {
+                (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f,
+            timeMixTitle = timeMixTitle,
+            onCardClick = {
+                if (activeTrack?.id == hero.id) {
+                    onOpenNowPlaying()
+                } else {
+                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
+                    onPlayTracks(tracks, idx)
+                }
+            },
+            onTogglePlayPause = {
+                if (activeTrack?.id == hero.id) {
+                    onTogglePlayPause()
+                } else {
+                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
+                    onPlayTracks(tracks, idx)
+                }
+            },
+            onNext = {
+                if (activeTrack != null) onNext()
+                else onPlayTracks(tracks.shuffled(), 0)
+            },
+            onToggleLike = {
+                if (activeTrack?.id == hero.id) onToggleLike()
+            }
+        )
     }
     @Composable fun quickAccess() {
-                    val topArtist = artists.firstOrNull()
-                    val quickItems = remember(
-                        tracks,
-                        favourites,
-                        heavyRotation,
-                        recentTracks,
-                        artists,
-                        timeMixTitle,
-                        activeTrack?.id,
-                        playbackState.isPlaying
-                    ) {
-                        buildList {
-                            add(
-                                QuickAccessItem(
-                                    title = "Liked Songs",
-                                    subtitle = if (favourites.isEmpty()) "Favourite tracks" else "${favourites.size} liked songs",
-                                    artworkUri = favourites.firstOrNull()?.artworkUri,
-                                    isHeartTile = favourites.isEmpty(),
-                                    onClick = {
-                                        if (favourites.isNotEmpty()) onPlayTracks(favourites, 0)
-                                        else onNavigateFavourites()
-                                    }
+        val topArtist = artists.firstOrNull()
+        val quickItems = remember(
+            tracks,
+            favourites,
+            heavyRotation,
+            recentTracks,
+            artists,
+            timeMixTitle,
+            activeTrack?.id,
+            playbackState.isPlaying
+        ) {
+            buildList {
+                add(
+                    QuickAccessItem(
+                        title = "Liked Songs",
+                        subtitle = if (favourites.isEmpty()) "Favourite tracks" else "${favourites.size} liked songs",
+                        artworkUri = favourites.firstOrNull()?.artworkUri,
+                        isHeartTile = favourites.isEmpty(),
+                        onClick = {
+                            if (favourites.isNotEmpty()) onPlayTracks(favourites, 0)
+                            else onNavigateFavourites()
+                        }
+                    )
+                )
+                val repeatTop = heavyRotation.firstOrNull() ?: tracks.firstOrNull()
+                add(
+                    QuickAccessItem(
+                        title = repeatTop?.title ?: "On Repeat",
+                        subtitle = repeatTop?.artist ?: "Heavy Rotation",
+                        artworkUri = repeatTop?.artworkUri,
+                        isLivePlaying = repeatTop != null && activeTrack?.id == repeatTop.id && playbackState.isPlaying,
+                        onClick = {
+                            val list = heavyRotation.ifEmpty { tracks }
+                            onPlayTracks(list, 0)
+                        }
+                    )
+                )
+                val topGenre = tracks.groupingBy { it.genre }.eachCount().maxByOrNull { it.value }?.key
+                    ?.takeIf { it.isNotBlank() } ?: "Other"
+                val genreTrack = tracks.firstOrNull { it.genre == topGenre }
+                add(
+                    QuickAccessItem(
+                        title = "$topGenre Mix",
+                        subtitle = genreTrack?.artist ?: "Studio Session",
+                        artworkUri = genreTrack?.artworkUri,
+                        onClick = {
+                            val list = tracks.filter { it.genre == topGenre }.ifEmpty { tracks }
+                            onPlayTracks(list, 0)
+                        }
+                    )
+                )
+                if (topArtist != null) {
+                    add(
+                        QuickAccessItem(
+                            title = topArtist.name,
+                            subtitle = "${topArtist.trackCount} tracks",
+                            artworkUri = topArtist.artworkUri,
+                            isLivePlaying = activeTrack?.artist.equals(topArtist.name, ignoreCase = true) && playbackState.isPlaying,
+                            onClick = { onOpenArtist(topArtist) }
+                        )
+                    )
+                }
+                val midTrack = tracks.getOrNull(tracks.size / 2) ?: tracks.firstOrNull()
+                add(
+                    QuickAccessItem(
+                        title = "Daily Mix 1",
+                        subtitle = midTrack?.artist ?: "Curated Mix",
+                        artworkUri = midTrack?.artworkUri,
+                        onClick = { onPlayTracks(tracks.shuffled().take(25), 0) }
+                    )
+                )
+                val recTrack = recentTracks.firstOrNull() ?: tracks.lastOrNull()
+                add(
+                    QuickAccessItem(
+                        title = timeMixTitle,
+                        subtitle = recTrack?.artist ?: "For right now",
+                        artworkUri = recTrack?.artworkUri,
+                        onClick = {
+                            val pool = (recentTracks + tracks).distinctBy { it.id }.take(25)
+                            onPlayTracks(pool, 0)
+                        }
+                    )
+                )
+            }.take(6)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (wideLayout) 0.dp else 16.dp).testTag("home_quick_access"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            quickItems.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { item ->
+                        val tileShape = RoundedCornerShape(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f).testTag("home_shortcut_${item.title}")
+                                .liquidGlass(
+                                    shape = tileShape,
+                                    highlightBorder = item.isLivePlaying
                                 )
-                            )
-                            val repeatTop = heavyRotation.firstOrNull() ?: tracks.firstOrNull()
-                            add(
-                                QuickAccessItem(
-                                    title = repeatTop?.title ?: "On Repeat",
-                                    subtitle = repeatTop?.artist ?: "Heavy Rotation",
-                                    artworkUri = repeatTop?.artworkUri,
-                                    isLivePlaying = repeatTop != null && activeTrack?.id == repeatTop.id && playbackState.isPlaying,
-                                    onClick = {
-                                        val list = heavyRotation.ifEmpty { tracks }
-                                        onPlayTracks(list, 0)
-                                    }
+                                .glassmorphicPhaser(
+                                    enabled = item.isLivePlaying,
+                                    intensity = 0.9f
                                 )
-                            )
-                            val topGenre = tracks.groupingBy { it.genre }.eachCount().maxByOrNull { it.value }?.key
-                                ?.takeIf { it.isNotBlank() } ?: "Other"
-                            val genreTrack = tracks.firstOrNull { it.genre == topGenre }
-                            add(
-                                QuickAccessItem(
-                                    title = "$topGenre Mix",
-                                    subtitle = genreTrack?.artist ?: "Studio Session",
-                                    artworkUri = genreTrack?.artworkUri,
-                                    onClick = {
-                                        val list = tracks.filter { it.genre == topGenre }.ifEmpty { tracks }
-                                        onPlayTracks(list, 0)
-                                    }
+                                .clickable(onClick = item.onClick)
+                        ) {
+                            // Subtle live artwork color wash inside each tile so it feels colorful & alive!
+                            if (!item.artworkUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = item.artworkUri,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer { alpha = if (neo.isDark) 0.22f else 0.12f }
                                 )
-                            )
-                            if (topArtist != null) {
-                                add(
-                                    QuickAccessItem(
-                                        title = topArtist.name,
-                                        subtitle = "${topArtist.trackCount} tracks",
-                                        artworkUri = topArtist.artworkUri,
-                                        isLivePlaying = activeTrack?.artist.equals(topArtist.name, ignoreCase = true) && playbackState.isPlaying,
-                                        onClick = { onOpenArtist(topArtist) }
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    Color(0xAD0D1018),
+                                                    Color(0x660D1018)
+                                                )
+                                            )
+                                        )
                                 )
                             }
-                            val midTrack = tracks.getOrNull(tracks.size / 2) ?: tracks.firstOrNull()
-                            add(
-                                QuickAccessItem(
-                                    title = "Daily Mix 1",
-                                    subtitle = midTrack?.artist ?: "Curated Mix",
-                                    artworkUri = midTrack?.artworkUri,
-                                    onClick = { onPlayTracks(tracks.shuffled().take(25), 0) }
-                                )
-                            )
-                            val recTrack = recentTracks.firstOrNull() ?: tracks.lastOrNull()
-                            add(
-                                QuickAccessItem(
-                                    title = timeMixTitle,
-                                    subtitle = recTrack?.artist ?: "For right now",
-                                    artworkUri = recTrack?.artworkUri,
-                                    onClick = {
-                                        val pool = (recentTracks + tracks).distinctBy { it.id }.take(25)
-                                        onPlayTracks(pool, 0)
-                                    }
-                                )
-                            )
-                        }.take(6)
-                    }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = if (wideLayout) 0.dp else 16.dp).testTag("home_quick_access"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        quickItems.chunked(2).forEach { pair ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                pair.forEach { item ->
-                                    val tileShape = RoundedCornerShape(20.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f).testTag("home_shortcut_${item.title}")
-                                            .liquidGlass(
-                                                shape = tileShape,
-                                                highlightBorder = item.isLivePlaying
-                                            )
-                                            .glassmorphicPhaser(
-                                                enabled = item.isLivePlaying,
-                                                intensity = 0.9f
-                                            )
-                                            .clickable(onClick = item.onClick)
-                                    ) {
-                                        // Subtle live artwork color wash inside each tile so it feels colorful & alive!
-                                        if (!item.artworkUri.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = item.artworkUri,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .matchParentSize()
-                                                    .graphicsLayer { alpha = if (neo.isDark) 0.22f else 0.12f }
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .matchParentSize()
-                                                    .background(
-                                                        Brush.horizontalGradient(
-                                                            listOf(
-                                                                Color(0xAD0D1018),
-                                                                Color(0x660D1018)
-                                                            )
-                                                        )
-                                                    )
-                                            )
-                                        }
-
-                                        Row(
+                                val ringColor = if (item.isLivePlaying) {
+                                    neo.activeAccent
+                                } else {
+                                    MaterialTheme.colorScheme.autoInk.copy(alpha = 0.28f)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .border(if (item.isLivePlaying) 1.8.dp else 1.dp, ringColor, CircleShape)
+                                        .padding(2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (item.isHeartTile) {
+                                        Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(neo.palette.accent, neo.palette.secondary)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            val ringColor = if (item.isLivePlaying) {
-                                                neo.activeAccent
-                                            } else {
-                                                MaterialTheme.colorScheme.autoInk.copy(alpha = 0.28f)
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(46.dp)
-                                                    .clip(CircleShape)
-                                                    .border(if (item.isLivePlaying) 1.8.dp else 1.dp, ringColor, CircleShape)
-                                                    .padding(2.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (item.isHeartTile) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                Brush.linearGradient(
-                                                                    listOf(neo.palette.accent, neo.palette.secondary)
-                                                                )
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Favorite,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.autoInk,
-                                                            modifier = Modifier.size(19.dp)
-                                                        )
-                                                    }
-                                                } else {
-                                                    NeoAlbumArtwork(
-                                                        artworkUri = item.artworkUri,
-                                                        seed = item.title,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                        isCircular = true
-                                                    )
-                                                }
-                                            }
-
-                                            Spacer(Modifier.width(10.dp))
-
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    if (item.isLivePlaying) {
-                                                        LiveEqualizerBars(
-                                                            isPlaying = true,
-                                                            color = neo.activeAccent,
-                                                            barCount = 3,
-                                                            barWidth = 2.dp,
-                                                            modifier = Modifier.height(10.dp)
-                                                        )
-                                                        Spacer(Modifier.width(5.dp))
-                                                    }
-                                                    Text(
-                                                        text = item.title,
-                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                Spacer(Modifier.height(1.dp))
-                                                Text(
-                                                    text = item.subtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Filled.Favorite,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.autoInk,
+                                                modifier = Modifier.size(19.dp)
+                                            )
                                         }
+                                    } else {
+                                        NeoAlbumArtwork(
+                                            artworkUri = item.artworkUri,
+                                            seed = item.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            isCircular = true
+                                        )
                                     }
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+
+                                Spacer(Modifier.width(10.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (item.isLivePlaying) {
+                                            LiveEqualizerBars(
+                                                isPlaying = true,
+                                                color = neo.activeAccent,
+                                                barCount = 3,
+                                                barWidth = 2.dp,
+                                                modifier = Modifier.height(10.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                        }
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.height(1.dp))
+                                    Text(
+                                        text = item.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 
     BoxWithConstraints(
