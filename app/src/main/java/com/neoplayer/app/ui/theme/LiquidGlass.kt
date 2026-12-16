@@ -511,7 +511,8 @@ fun AmbientChromaticCanvas(
     modifier: Modifier = Modifier,
     artworkUri: String? = null,
     forceNowPlayingArtwork: Boolean = false,
-    gentleArtBlur: Boolean = true
+    gentleArtBlur: Boolean = true,
+    baseColorOverride: Color? = null
 ) {
     val neo = LocalNeoTheme.current
     val duration = if (neo.reducedMotion) 100 else 800
@@ -551,7 +552,7 @@ fun AmbientChromaticCanvas(
     )
 
     val baseBg by animateColorAsState(
-        targetValue = if (forceNowPlayingArtwork && neo.isDark) {
+        targetValue = if (baseColorOverride != null) baseColorOverride else if (forceNowPlayingArtwork && neo.isDark) {
             lerp(Color(0xFF07090F), neo.ambientBackdrop, 0.80f)
         } else {
             MaterialTheme.colorScheme.background

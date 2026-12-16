@@ -1,0 +1,267 @@
+package com.neoplayer.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.data.media.NeoGeneratedMix
+import com.neoplayer.app.ui.theme.*
+
+@Composable
+internal fun WideLibraryWorkspace(
+    enabled: Boolean, section: WideLibrarySection, title: String, source: LibrarySource,
+    onSource: (LibrarySource) -> Unit, onSection: (WideLibrarySection) -> Unit,
+    pins: List<WideLibraryCollection>, onOpen: (WideLibraryCollection) -> Unit,
+    onSearch: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    if (!enabled) { content(); return }
+    val ink = MaterialTheme.colorScheme.autoInk
+    val bottom = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }
+    CompositionLocalProvider(LocalWideLibrary provides true) {
+        Row(modifier.fillMaxSize().testTag("wide_library_workspace")) {
+            LazyColumn(Modifier.width(240.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
+                .background(ink.copy(alpha = 0.05f)).drawBehind {
+                    drawLine(ink.copy(alpha = 0.10f), Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+                }.testTag("wide_library_sidebar"), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, bottom + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item { Row(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = onSearch).padding(12.dp).testTag("wide_library_search"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Search, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text("Search library")
+                }; Spacer(Modifier.height(18.dp)) }
+                item { Text("YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.5f), modifier = Modifier.padding(8.dp)) }
+                items(WideLibrarySection.entries, key = { it.name }) { item ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                        .background(if (item == section) ink.copy(alpha = 0.12f) else Color.Transparent)
+                        .semantics { selected = item == section }.clickable(role = Role.Tab) { onSection(item) }
+                        .padding(12.dp).testTag("wide_library_nav_${item.name}"), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(when(item) {
+                            WideLibrarySection.HOME -> Icons.Filled.Home
+                            WideLibrarySection.TRACKS -> Icons.Filled.MusicNote
+                            WideLibrarySection.ALBUMS -> Icons.Filled.Album
+                            WideLibrarySection.ARTISTS -> Icons.Filled.People
+                            WideLibrarySection.PLAYLISTS -> Icons.Filled.PlaylistPlay
+                            WideLibrarySection.FOLDERS -> Icons.Filled.Folder
+                        }, null, Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text(item.title)
+                    }
+                }
+                item { Spacer(Modifier.height(18.dp)); Text("PINNED / QUICK ACCESS", style = MaterialTheme.typography.labelSmall,
+                    color = ink.copy(alpha = 0.5f), modifier = Modifier.padding(8.dp)) }
+                if (pins.isEmpty()) item { Text("Pin a playlist or folder from its card for quick access.", style = MaterialTheme.typography.bodySmall,
+                    color = ink.copy(alpha = 0.6f), modifier = Modifier.padding(8.dp)) }
+                items(pins, key = { it.key }) { pin ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(pin) }
+                        .padding(6.dp).testTag("wide_library_pinned_${pin.key}"), verticalAlignment = Alignment.CenterVertically) {
+                        NeoAlbumArtwork(pin.artwork, pin.title, Modifier.size(34.dp), cornerRadius = 8.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(pin.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            Text(collectionSourceBadge(pin.tracks), style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.5f))
+                        }
+                    }
+                }
+                item { TextButton(onClick = onMore, modifier = Modifier.testTag("wide_library_more")) { Text("More · Settings & tools") } }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
+                    @Composable fun switcher() {
+                        Row(Modifier.liquidGlass(RoundedCornerShape(50)).testTag("wide_library_source_switcher")) {
+                            LibrarySource.entries.forEach { item ->
+                                Text(item.label, style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.clip(RoundedCornerShape(50))
+                                        .background(if (source == item) ink.copy(alpha = 0.12f) else Color.Transparent)
+                                        .semantics { selected = source == item }
+                                        .clickable(role = Role.Tab) { onSource(item) }.padding(horizontal = 12.dp, vertical = 12.dp)
+                                        .testTag("wide_library_source_${item.name}"))
+                            }
+                        }
+                    }
+                    if (maxWidth < 640.dp || LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        switcher()
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        switcher()
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().testTag("wide_library_main")) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WideLibraryContent(
+    section: WideLibrarySection, tracks: List<TrackEntity>, playlists: List<WideLibraryCollection>,
+    mixes: List<NeoGeneratedMix>, currentTrackId: Long?, pins: Set<String>,
+    openCollection: String?, onOpen: (WideLibraryCollection) -> Unit, onBack: () -> Unit,
+    onPin: (String) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit,
+    onFavourite: (Long, Boolean) -> Unit, onSearch: () -> Unit, onCreatePlaylist: () -> Unit,
+    source: LibrarySource
+) {
+    val byId = remember(tracks) { tracks.associateBy { it.id } }
+    val folders = remember(tracks) { libraryFolders(tracks) }
+    val quick = remember(tracks, mixes) {
+        val generated = mixes.mapNotNull { mix ->
+            val songs = mix.tracks.mapNotNull { byId[it.id] }
+            if (songs.isEmpty()) null else WideLibraryCollection("mix:${mix.id}", mix.title, mix.description, songs)
+        }
+        (generated + listOf(
+            WideLibraryCollection("quick:favourites", "Your favourites", "Songs you love", tracks.filter { it.isFavourite }),
+            WideLibraryCollection("quick:added", "Recently added", "Your latest local files", tracks.filter { it.dateAdded > 0 && trackOrigin(it) == TrackOrigin.LOCAL }.sortedByDescending { it.dateAdded }.take(50)),
+            WideLibraryCollection("quick:streams", "Streaming queue", "Known streams from this session", tracks.filter { trackOrigin(it) == TrackOrigin.STREAMING })
+        )).filter { it.tracks.isNotEmpty() }.distinctBy { it.key }.take(4)
+    }
+    val albums = remember(tracks) { tracks.groupBy { it.album to it.artist }.map { (id, songs) ->
+        WideLibraryCollection("album:${id.first}\u0000${id.second}", id.first.ifBlank { "Unknown album" }, id.second, songs)
+    } }
+    val artists = remember(tracks) { tracks.groupBy { it.artist }.map { (name, songs) -> WideLibraryCollection("artist:$name", name, "${songs.size} tracks", songs) } }
+    val recent = remember(tracks) { tracks.filter { it.lastPlayedAt > 0 }.sortedByDescending { it.lastPlayedAt }.take(20) }
+    val collection = (folders + quick).firstOrNull { it.key == openCollection }
+    val rowTracks = when {
+        openCollection != null -> collection?.tracks.orEmpty()
+        section == WideLibrarySection.TRACKS -> tracks
+        else -> null
+    }
+    val actionTracks = remember(rowTracks) { rowTracks.orEmpty().filter { it.id > 0 } }
+    val sourceKey = "wide:${section.name}:${openCollection.orEmpty()}:${source.name}"
+    val songHost = LocalSongActions.current
+    LaunchedEffect(sourceKey, rowTracks) { songHost.refreshSource(sourceKey, rowTracks.orEmpty().filter { it.id > 0 }.map { it.id }) }
+    val bottom = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        val columns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale))
+        val featuredColumns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale), true)
+        if (rowTracks != null) LazyColumn(Modifier.fillMaxSize().testTag("wide_library_tracks"),
+            contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (openCollection != null) item { Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to library") }
+                Text(collection?.title ?: "Collection unavailable", style = MaterialTheme.typography.titleLarge)
+            } }
+            item { Text("${rowTracks.size} tracks · ${collectionSourceBadge(rowTracks)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp)) }
+            if (rowTracks.isEmpty()) item { EmptySource(onSearch, source) }
+            itemsIndexed(rowTracks, key = { _, track -> track.id }) { index, track ->
+                if (track.id > 0) TrackListRow(track = track, isActive = track.id == currentTrackId,
+                    onClick = { onPlay(rowTracks, index) },
+                    onToggleFavourite = { onFavourite(track.id, !track.isFavourite) }, onPlayNext = {}, onAddToPlaylist = {},
+                    onEditMetadata = {}, onEnrich = {}, onDelete = {}, collectionTracks = actionTracks, sourceKey = sourceKey)
+                else WideStreamingTrackRow(track) { onPlay(rowTracks, index) }
+            }
+        } else LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().testTag("wide_library_grid"),
+            contentPadding = PaddingValues(bottom = bottom), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            fun heading(label: String) { item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) } }
+            if (section == WideLibrarySection.HOME) {
+                heading("Quick mixes")
+                if (quick.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptySource(onSearch, source) }
+                quick.chunked(featuredColumns).forEachIndexed { index, group ->
+                    item(key = "mixrow:$index", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            group.forEach { item -> Box(Modifier.weight(1f)) { LibraryCollectionCard(item, onOpen, tall = true) } }
+                            repeat(featuredColumns - group.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                if (recent.isNotEmpty()) {
+                    heading("Recently played")
+                    items(recent, key = { "recent:${it.id}" }) { track -> LibraryCollectionCard(
+                        WideLibraryCollection("recent:${track.id}", track.title, track.artist, listOf(track)),
+                        { onPlay(recent, recent.indexOf(track)) }) }
+                }
+                heading("Albums")
+            }
+            val cards = when(section) {
+                WideLibrarySection.HOME, WideLibrarySection.ALBUMS -> albums
+                WideLibrarySection.ARTISTS -> artists
+                WideLibrarySection.PLAYLISTS -> playlists
+                WideLibrarySection.FOLDERS -> folders
+                else -> emptyList()
+            }
+            if (section == WideLibrarySection.PLAYLISTS) item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = onCreatePlaylist, modifier = Modifier.testTag("wide_create_playlist")) { Text("Create playlist") }
+            }
+            if (cards.isEmpty() && section != WideLibrarySection.HOME) item(span = { GridItemSpan(maxLineSpan) }) { EmptySource(onSearch, source) }
+            items(cards, key = { it.key }) { item -> LibraryCollectionCard(item, onOpen, pinned = item.key in pins,
+                onPin = if (item.key.startsWith("playlist:") || item.key.startsWith("folder:")) ({ onPin(item.key) }) else null) }
+            if (section == WideLibrarySection.HOME && playlists.isNotEmpty()) {
+                heading("Playlists")
+                items(playlists, key = { it.key }) { item -> LibraryCollectionCard(item, onOpen, pinned = item.key in pins, onPin = { onPin(item.key) }) }
+            }
+        }
+    }
+}
+
+@Composable private fun EmptySource(onSearch: () -> Unit, source: LibrarySource) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("No ${if (source == LibrarySource.STREAMING) "known streaming entries" else "items"} in this view yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (source != LibrarySource.LOCAL) TextButton(onClick = onSearch) { Text("Search licensed online catalogues") }
+    }
+}
+
+@Composable
+internal fun LibraryCollectionCard(item: WideLibraryCollection, onOpen: (WideLibraryCollection) -> Unit,
+    pinned: Boolean = false, onPin: (() -> Unit)? = null, tall: Boolean = false) {
+    val ink = MaterialTheme.colorScheme.autoInk
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ink.copy(alpha = 0.05f))
+        .border(1.dp, ink.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).testTag("wide_library_card_${item.key}")) {
+        Box(Modifier.fillMaxWidth().then(if (tall) Modifier.height(220.dp) else Modifier.aspectRatio(1f))
+            .clickable(role = Role.Button) { onOpen(item) }) {
+            NeoAlbumArtwork(item.artwork, item.title, Modifier.fillMaxSize(), cornerRadius = 16.dp)
+            if (tall) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,
+                Color(item.tracks.first().dominantColorArgb).copy(alpha = 0.5f), Color.Black.copy(alpha = 0.85f)))))
+            if (tall) Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+            }
+        }
+        if (!tall) Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable { onOpen(item) }) {
+                Text(item.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}", style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.5f))
+            }
+            if (onPin != null) IconButton(onClick = onPin, modifier = Modifier.size(40.dp).testTag("wide_library_pin_${item.key}")) {
+                Icon(if (pinned) Icons.Filled.PushPin else Icons.Filled.Add, if (pinned) "Unpin ${item.title}" else "Pin ${item.title}", Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WideStreamingTrackRow(track: TrackEntity, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.04f))
+                    .clickable(onClick = onClick).padding(12.dp).testTag("wide_stream_row_${track.id}"), verticalAlignment = Alignment.CenterVertically) {
+                    NeoAlbumArtwork(track.artworkUri, track.title, Modifier.size(44.dp), cornerRadius = 10.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(track.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${track.artist} · ${trackSourceBadge(track)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Filled.PlayArrow, "Play ${track.title}")
+                }
+}

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.neoplayer.app.playback.EqBands
@@ -71,7 +72,8 @@ data class UserPreferences(
     val radarReleaseAlerts: Boolean = true,
     val radarDeviceNotifications: Boolean = false,
     val radarRegion: String = "US",
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    val sidebarPins: Set<String> = emptySet()
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -122,6 +124,7 @@ class PreferencesRepository(private val context: Context) {
         val RADAR_RELEASES = booleanPreferencesKey("radar_releases")
         val RADAR_PUSH = booleanPreferencesKey("radar_device_notifications")
         val RADAR_REGION = stringPreferencesKey("radar_region")
+        val SIDEBAR_PINS = stringSetPreferencesKey("wide_sidebar_pins")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
     }
 
@@ -177,10 +180,16 @@ class PreferencesRepository(private val context: Context) {
             radarReleaseAlerts = p[Keys.RADAR_RELEASES] ?: true,
             radarDeviceNotifications = p[Keys.RADAR_PUSH] ?: false,
             radarRegion = p[Keys.RADAR_REGION] ?: "US",
+            sidebarPins = p[Keys.SIDEBAR_PINS].orEmpty(),
             recentSearches = (p[Keys.RECENT_SEARCHES] ?: "")
                 .split("||")
                 .filter { it.isNotBlank() }
         )
+    }
+
+    suspend fun toggleSidebarPin(key: String) = update { prefs ->
+        val current = prefs[Keys.SIDEBAR_PINS].orEmpty()
+        prefs[Keys.SIDEBAR_PINS] = if (key in current) current - key else current + key
     }
 
     suspend fun getSnapshot(): UserPreferences = preferencesFlow.first()

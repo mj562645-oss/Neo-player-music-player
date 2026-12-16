@@ -186,6 +186,7 @@ fun TrackListRow(
         else -> Color.Transparent
     }
 
+    val wideLibrary = LocalWideLibrary.current
     val codec = remember(track.mimeType) {
         when {
             track.mimeType.contains("flac", true) -> "FLAC"
@@ -247,7 +248,7 @@ fun TrackListRow(
             val moodSnippet = track.moodTag.substringBefore(" ·").takeIf { it.isNotBlank() }
             Text(
                 text = buildString {
-                    append("${track.artist} · ${track.album} · $codec")
+                    append("${track.artist} · ${track.album} · ${if (wideLibrary) trackSourceBadge(track) else codec}")
                     if (moodSnippet != null) append(" · $moodSnippet")
                 },
                 style = MaterialTheme.typography.bodySmall,

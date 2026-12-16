@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.neoplayer.app.ui.components.LocalWideLibrary
+import com.neoplayer.app.ui.components.WideStreamingTrackRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -147,6 +150,7 @@ fun CollectionDetailScreen(
     onDeleteTrack: (Long) -> Unit
 ) {
     val neo = LocalNeoTheme.current
+    val wideLibrary = LocalWideLibrary.current
     val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
     androidx.compose.runtime.LaunchedEffect(tracks, title, playlist?.id) {
         songHost.refreshSource("detail:$title:${playlist?.id}", tracks.map { it.id })
@@ -183,6 +187,28 @@ fun CollectionDetailScreen(
         if (uri != null && playlist != null && onRenamePlaylist != null) {
             onRenamePlaylist(playlist.name, uri.toString())
         }
+    }
+
+    @Composable fun detailTrack(idx: Int, track: TrackEntity) {
+        if (wideLibrary && track.id < 0) WideStreamingTrackRow(track) { onPlayAll(tracks, idx) }
+        else TrackListRow(
+                                track = track,
+                                indexNumber = idx + 1,
+                                collectionTracks = tracks,
+                                sourcePlaylistId = playlist?.id,
+                                sourceKey = "detail:$title:${playlist?.id}",
+                                isActive = track.id == currentTrackId,
+                                onClick = { onPlayAll(tracks, idx) },
+                                onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
+                                onPlayNext = { onPlayNext(track) },
+                                onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
+                                onEditMetadata = { onEditMetadata(track) },
+                                onEnrich = { onEnrichTrack(track) },
+                                onDelete = {
+                                    if (onRemoveFromPlaylist != null) onRemoveFromPlaylist(track.id)
+                                    else onDeleteTrack(track.id)
+                                }
+                            )
     }
 
     Box(
@@ -720,7 +746,13 @@ fun CollectionDetailScreen(
                 }
             }
 
-            if (tracks.isNotEmpty()) {
+            if (tracks.isNotEmpty() && wideLibrary) {
+                itemsIndexed(tracks, key = { _, track -> track.id }) { idx, track ->
+                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f), RoundedCornerShape(14.dp))) {
+                        detailTrack(idx, track)
+                    }
+                }
+            } else if (tracks.isNotEmpty()) {
                 item {
                     if (isCircularArtwork) {
                         Text(
@@ -737,24 +769,7 @@ fun CollectionDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         tracks.forEachIndexed { idx, track ->
-                            TrackListRow(
-                                track = track,
-                                indexNumber = idx + 1,
-                                collectionTracks = tracks,
-                                sourcePlaylistId = playlist?.id,
-                                sourceKey = "detail:$title:${playlist?.id}",
-                                isActive = track.id == currentTrackId,
-                                onClick = { onPlayAll(tracks, idx) },
-                                onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
-                                onPlayNext = { onPlayNext(track) },
-                                onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
-                                onEditMetadata = { onEditMetadata(track) },
-                                onEnrich = { onEnrichTrack(track) },
-                                onDelete = {
-                                    if (onRemoveFromPlaylist != null) onRemoveFromPlaylist(track.id)
-                                    else onDeleteTrack(track.id)
-                                }
-                            )
+                            detailTrack(idx, track)
                         }
                     }
                 }

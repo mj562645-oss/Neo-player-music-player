@@ -148,6 +148,11 @@ class LibraryViewModel(
     val followedArtists: StateFlow<List<ArtistEntity>> = artistDao.observeFollowedArtists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val playlistMembers = playlistDao.observeAvailableMembers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun toggleSidebarPin(key: String) { viewModelScope.launch { prefsRepo.toggleSidebarPin(key) } }
+
     val allPlaylists: StateFlow<List<PlaylistEntity>> = playlistDao.observeAllPlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

@@ -9,6 +9,8 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class PlaylistMemberRow(val playlistId: Long, val trackId: Long)
+
 data class QueueTrackRow(
     val queueId: Long,
     val position: Int,
@@ -185,6 +187,10 @@ interface ArtistDao {
 
 @Dao
 interface PlaylistDao {
+    // Read-only projection for source-filtered wide grids; no per-card subscriptions or schema change.
+    @Query("SELECT ref.playlistId, ref.trackId FROM playlist_track_cross_ref ref INNER JOIN tracks t ON t.id = ref.trackId WHERE t.availability = 'AVAILABLE' AND t.isExcluded = 0 ORDER BY ref.playlistId, ref.position")
+    fun observeAvailableMembers(): Flow<List<PlaylistMemberRow>>
+
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observeAllPlaylists(): Flow<List<PlaylistEntity>>
 
