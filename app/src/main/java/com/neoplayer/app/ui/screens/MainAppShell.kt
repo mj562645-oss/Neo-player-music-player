@@ -675,13 +675,10 @@ fun MainAppShell(
     // theme so every screen beneath it can read it.
     val dockSpacePx = if (pillIsOnScreen && (!wideDevice || (prefs.bottomMediaPill && currentTrack != null))) dockHeightPx else 0
 
-    NeoPlayerTheme(config = themeConfig) {
-        // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
-        CompositionLocalProvider(LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
+    @Composable fun UnifiedDrawer(permanent: Boolean = false) {
                 NeoDrawerContent(
+                    permanent = permanent,
+                    onOpenNowPlaying = { if (currentTrack != null) showNowPlaying = true },
                     currentTrack = currentTrack,
                     libraryCount = tracks.size,
                     queueCount = queue.size,
@@ -697,11 +694,11 @@ fun MainAppShell(
                         currentRouteName.contains("FavouritesRoute") ||
                             currentRouteName.contains("RecentRoute") ||
                             (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
-                        else -> ""
+                        else -> if (permanent && wideLibraryShell) "library" else ""
                     },
-                    onClose = { scope.launch { drawerState.close() } },
+                    onClose = { if (!permanent) scope.launch { drawerState.close() } },
                     onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
-                    onImportFolders = { safImportLauncher.launch(arrayOf("audio/*")) },
+                    onImportFolders = { if (permanent) selectWideSection(WideLibrarySection.FOLDERS) else safImportLauncher.launch(arrayOf("audio/*")) },
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { showEqualizerSheet = true },
                     onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
@@ -714,13 +711,24 @@ fun MainAppShell(
                     onShowAbout = { showAboutDialog = true },
                     onSelectThemeMode = libraryViewModel::setThemeMode
                 )
+    }
+
+    NeoPlayerTheme(config = themeConfig) {
+        // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
+        CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides wideDevice,
+            LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = !wideDevice,
+            drawerContent = {
+                if (!wideDevice) UnifiedDrawer()
             }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize(),
                     artworkUri = visualSeedTrack?.artworkUri,
-                    baseColorOverride = if (wideLibraryShell && themeConfig.isDark) Color(0xFF0E0E12) else null
+                    baseColorOverride = if (wideDevice && themeConfig.isDark) Color(0xFF0E0E12) else null
                 )
 
                 Scaffold(
@@ -728,8 +736,8 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column(modifier = if (currentRouteName.contains("SearchRoute") || wideLibraryShell) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !wideLibraryShell) {
+                        Column(modifier = if (currentRouteName.contains("SearchRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
+                        if (!currentRouteName.contains("SearchRoute") && !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
                                 isMusicPlaying = playbackState.isPlaying,
@@ -757,16 +765,22 @@ fun MainAppShell(
                         }
                     }
                 ) { innerPadding ->
-                    WideLibraryWorkspace(enabled = wideLibraryShell, section = wideSection, title = wideTitle,
+                    WideLibraryWorkspace(enabled = wideDevice, section = wideSection, title = wideTitle,
                         source = wideSource, onSource = { wideSource = it; songSelection = SongSelection(); songContext = null },
                         onSection = ::selectWideSection, pins = widePins, onOpen = ::openWideCollection,
                         onSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                         onMore = { scope.launch { drawerState.open() } },
-                        modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
+                        sidebar = { UnifiedDrawer(permanent = true) },
+                        utilityHeader = { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
+                            { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
+                            { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
+                            { showRadarDialog = true }, showMenu = false) },
+                        showSectionHeader = wideLibraryShell && (wideSection != WideLibrarySection.HOME || wideOpenCollection != null)) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (!wideLibraryShell) Modifier.padding(innerPadding) else Modifier)
+                            .then(if (!wideDevice) Modifier.padding(innerPadding) else Modifier)
                     ) {
                         val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
                             when (newTab) {
@@ -786,6 +800,7 @@ fun MainAppShell(
                                 playerViewModel::playTracks, libraryViewModel::toggleFavourite,
                                 { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                                 { showCreatePlaylistDialog = true }, wideSource,
+                                onImportFolder = { safImportLauncher.launch(arrayOf("audio/*")) },
                                 onImportPlaylist = { m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
                                 onCurate = libraryViewModel::curateMadeForYouByNeo,
                                 onSyncArtists = libraryViewModel::syncArtistPortraitsNow,
@@ -859,26 +874,9 @@ fun MainAppShell(
                             }
                         }
 
-                        NavHost(
-                            navController = navController,
-                            startDestination = NeoRoute.HomeRoute
-                        ) {
-                            composable<NeoRoute.HomeRoute> {
-                                BackHandler(enabled = libraryPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
-                                    if (wideDevice) libraryPage = 0 else scope.launch { pagerState.animateScrollToPage(0) }
-                                }
-                                BackHandler(enabled = wideLibraryShell && (wideOpenCollection != null || wideFolderMode) && !showNowPlaying && !showLyricsSheet) {
-                                    if (wideOpenCollection != null) wideOpenCollection = null else wideFolderMode = false
-                                }
-                                if (wideLibraryShell) RenderWideContent()
-                                else HorizontalPager(
-                                    state = pagerState,
-                                    beyondViewportPageCount = 1,
-                                    modifier = Modifier.fillMaxSize()
-                                ) { page ->
-                                    when (pagerDockTabs[page]) {
-                                        DockTab.HOME -> HomeScreen(
-                                            tracks = tracks,
+                        @Composable fun RenderHomePage() {
+HomeScreen(
+                                            tracks = if (wideDevice) hybridTracks else tracks,
                                             albums = albums,
                                             artists = artists,
                                             playlists = playlists,
@@ -905,8 +903,32 @@ fun MainAppShell(
                                             onNavigatePlaylists = { navigateToDockTab(DockTab.PLAYLISTS) },
                                             onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
                                             onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
-                                            onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } }
+                                            onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                                            wideLayout = wideDevice
                                         )
+                        }
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = NeoRoute.HomeRoute
+                        ) {
+                            composable<NeoRoute.HomeRoute> {
+                                BackHandler(enabled = libraryPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
+                                    if (wideDevice) libraryPage = 0 else scope.launch { pagerState.animateScrollToPage(0) }
+                                }
+                                BackHandler(enabled = wideLibraryShell && (wideOpenCollection != null || wideFolderMode) && !showNowPlaying && !showLyricsSheet) {
+                                    if (wideOpenCollection != null) wideOpenCollection = null else wideFolderMode = false
+                                }
+                                if (wideLibraryShell) {
+                                    if (wideSection == WideLibrarySection.HOME && wideOpenCollection == null) RenderHomePage()
+                                    else RenderWideContent()
+                                } else HorizontalPager(
+                                    state = pagerState,
+                                    beyondViewportPageCount = 1,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    when (pagerDockTabs[page]) {
+                                        DockTab.HOME -> RenderHomePage()
                                         DockTab.ALBUMS -> RenderLibraryTabPage(LibraryTab.ALBUMS)
                                         DockTab.SONGS -> RenderLibraryTabPage(LibraryTab.SONGS)
                                         DockTab.PLAYLISTS -> RenderLibraryTabPage(LibraryTab.PLAYLISTS)
@@ -1341,7 +1363,7 @@ fun MainAppShell(
                         playerViewModel::toggleShuffle, playerViewModel::cycleRepeat, playerViewModel::toggleCurrentFavourite,
                         { lyricsViewMode = true; showNowPlaying = true }, { showQueueSheet = true }, playerViewModel::setMediaVolumeRatio,
                         { lyricsViewMode = false; showNowPlaying = true },
-                        Modifier.align(Alignment.BottomCenter).onSizeChanged { dockHeightPx = it.height })
+                        Modifier.align(Alignment.BottomCenter).padding(start = 250.dp).onSizeChanged { dockHeightPx = it.height })
                     else if (!wideDevice) UnifiedFloatingBottomDock(
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,

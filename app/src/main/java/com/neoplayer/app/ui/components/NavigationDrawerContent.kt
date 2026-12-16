@@ -41,7 +41,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,7 +81,9 @@ fun NeoDrawerContent(
     onScanMedia: () -> Unit,
     onNavigateSettings: () -> Unit,
     onShowAbout: () -> Unit,
-    onSelectThemeMode: (ThemeMode) -> Unit
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    permanent: Boolean = false,
+    onOpenNowPlaying: () -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     val sheetBg = if (neo.isDark) {
@@ -89,23 +93,20 @@ fun NeoDrawerContent(
         MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
     }
 
-    ModalDrawerSheet(
-        modifier = Modifier.width(304.dp),
-        drawerContainerColor = sheetBg,
-        drawerContentColor = MaterialTheme.colorScheme.onSurface,
-        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
-    ) {
+    var showMiniCard by rememberSaveable { mutableStateOf(true) }
+    @Composable fun drawerBody() {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(if (permanent) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding().navigationBarsPadding())
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Row(
+            if (!permanent || showMiniCard) Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .liquidGlass(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenNowPlaying)
+                    .padding(horizontal = 4.dp, vertical = 6.dp).testTag("drawer_now_playing"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NeoAlbumArtwork(
@@ -130,10 +131,10 @@ fun NeoDrawerContent(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = { if (permanent) showMiniCard = false else onClose() }, modifier = Modifier.size(34.dp)) {
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = "Close Menu",
+                        contentDescription = if (permanent) "Collapse now playing card" else "Close Menu",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -229,7 +230,7 @@ fun NeoDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(shape = RoundedCornerShape(16.dp))
-                    .padding(4.dp),
+                    .testTag("drawer_theme_switcher").padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 listOf(
@@ -250,7 +251,7 @@ fun NeoDrawerContent(
                                 color = if (selected) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f) else Color.Transparent,
                                 shape = RoundedCornerShape(12.dp)
                             )
-                            .clickable { onSelectThemeMode(mode) }
+                            .testTag("drawer_theme_${mode.name}").clickable { onSelectThemeMode(mode) }
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -273,6 +274,11 @@ fun NeoDrawerContent(
             }
         }
     }
+    if (permanent) Box(Modifier.width(250.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
+        .testTag("unified_wide_sidebar")) { drawerBody() }
+    else ModalDrawerSheet(modifier = Modifier.width(304.dp), drawerContainerColor = sheetBg,
+        drawerContentColor = MaterialTheme.colorScheme.onSurface,
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)) { drawerBody() }
 }
 
 @Composable
@@ -289,6 +295,8 @@ private fun DrawerRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            .then(if (selected) Modifier.liquidGlass(RoundedCornerShape(14.dp), accentTint = neo.activeAccent) else Modifier)
+            .testTag("drawer_item_$label")
             .background(if (selected) neo.palette.accent.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),

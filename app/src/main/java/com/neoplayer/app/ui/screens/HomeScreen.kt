@@ -45,6 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import com.neoplayer.app.ui.theme.LocalBottomBarHeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,10 +136,11 @@ fun HomeScreen(
     onNavigatePlaylists: () -> Unit,
     onNavigateFavourites: () -> Unit,
     onNavigateRecent: () -> Unit = onNavigateSongs,
-    onOpenStats: () -> Unit
+    onOpenStats: () -> Unit,
+    wideLayout: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
-    var selectedFilter by remember { mutableStateOf(HomeFilter.ALL) }
+    var selectedFilter by rememberSaveable { mutableStateOf(HomeFilter.ALL) }
     val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
 
     val (greeting, timeMixTitle) = remember {
@@ -153,224 +160,30 @@ fun HomeScreen(
 
     val metrics = LocalScreenMetrics.current
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 980.dp)
-                .fillMaxSize(),
-            // 206dp clears the floating dock; a short phone spends that on content instead.
-            contentPadding = PaddingValues(
-                top = 6.dp,
-                bottom = if (metrics.compactHeight) 190.dp else 206.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
-        ) {
-            // 1. Living Greeting Header + Sonic Pulse Pill + Capsule Filter Bar
-            item {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    val inlineHeader = maxWidth >= 660.dp
-
-                    @Composable
-                    fun GreetingAndLiveStatus() {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = greeting,
-                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(
-                                    text = when {
-                                        activeTrack != null && playbackState.isPlaying ->
-                                            "Spinning ${activeTrack.artist} · Chameleon Glass Active"
-                                        tracks.isNotEmpty() ->
-                                            "${tracks.size} songs · ${albums.size} albums ready for $timeMixTitle"
-                                        else ->
-                                            "Scan or import music to ignite your studio"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (tracks.isNotEmpty()) {
-                                Spacer(Modifier.width(10.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .liquidGlass(
-                                            shape = RoundedCornerShape(50),
-                                            highlightBorder = playbackState.isPlaying
-                                        )
-                                        .clickable {
-                                            if (activeTrack != null) onOpenNowPlaying()
-                                            else onPlayTracks(tracks.shuffled(), 0)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LiveEqualizerBars(
-                                        isPlaying = playbackState.isPlaying,
-                                        color = neo.activeAccent,
-                                        barCount = 4,
-                                        barWidth = 2.5.dp,
-                                        modifier = Modifier.height(12.dp)
-                                    )
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        text = if (playbackState.isPlaying) "LIVE" else "SHUFFLE",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                        color = MaterialTheme.colorScheme.autoInk
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    @Composable
-                    fun GlassFilterCapsule() {
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HomeFilter.entries.forEach { filter ->
-                                val active = filter == selectedFilter
-                                LiquidGlassChip(
-                                    selected = active,
-                                    insideCapsuleTrack = true,
-                                    onClick = { selectedFilter = filter }
-                                ) {
-                                    Text(
-                                        text = filter.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        GreetingAndLiveStatus()
-                        if (inlineHeader) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start
-                            ) {
-                                GlassFilterCapsule()
-                            }
-                        } else {
-                            GlassFilterCapsule()
-                        }
-                    }
-                }
-            }
-
-            if (tracks.isEmpty()) {
-                item {
-                    LiquidGlassCard(
-                        shape = RoundedCornerShape(28.dp),
-                        highlightBorder = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .glassmorphicPhaser(enabled = true, intensity = 1.0f)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LibraryMusic,
-                                contentDescription = null,
-                                tint = neo.palette.accent,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "No songs here yet",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                // Say what will happen, not what the button is called. The old copy
-                                // asked people to "scan", which sounds like work; nothing here is.
-                                text = "Allow access to your files and your music appears here automatically — " +
-                                    "and stays up to date as you add more. MP3, FLAC, M4A, WAV, OGG.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                LiquidGlassButton(
-                                    isPrimary = true,
-                                    onClick = onScanDevice,
-                                    modifier = Modifier.testTag("empty_scan_button")
-                                ) {
-                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        if (isScanning) "Adding your songs..." else "Allow Access",
-                                        color = MaterialTheme.colorScheme.autoInk
-                                    )
-                                }
-                                LiquidGlassButton(
-                                    onClick = onPickSafFiles,
-                                    modifier = Modifier.testTag("empty_import_button")
-                                ) {
-                                    Icon(Icons.Filled.FolderOpen, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Pick Audio")
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // 2. LIVE Album-Art Hero Stage Card with Glassmorphic Phasers
-                if (heroTrack != null && selectedFilter == HomeFilter.ALL) {
-                    item {
+    @Composable fun liveHero() {
+        val hero = heroTrack ?: return
                         HomeLiveHeroStageCard(
-                            track = heroTrack,
-                            isCurrentTrack = activeTrack?.id == heroTrack.id,
-                            isPlaying = activeTrack?.id == heroTrack.id && playbackState.isPlaying,
-                            progress = if (activeTrack?.id == heroTrack.id && playbackState.durationMs > 0L) {
+                            track = hero,
+                            compactWide = wideLayout,
+                            isCurrentTrack = activeTrack?.id == hero.id,
+                            isPlaying = activeTrack?.id == hero.id && playbackState.isPlaying,
+                            progress = if (activeTrack?.id == hero.id && playbackState.durationMs > 0L) {
                                 (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
                             } else 0f,
                             timeMixTitle = timeMixTitle,
                             onCardClick = {
-                                if (activeTrack?.id == heroTrack.id) {
+                                if (activeTrack?.id == hero.id) {
                                     onOpenNowPlaying()
                                 } else {
-                                    val idx = tracks.indexOfFirst { it.id == heroTrack.id }.coerceAtLeast(0)
+                                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
                                     onPlayTracks(tracks, idx)
                                 }
                             },
                             onTogglePlayPause = {
-                                if (activeTrack?.id == heroTrack.id) {
+                                if (activeTrack?.id == hero.id) {
                                     onTogglePlayPause()
                                 } else {
-                                    val idx = tracks.indexOfFirst { it.id == heroTrack.id }.coerceAtLeast(0)
+                                    val idx = tracks.indexOfFirst { it.id == hero.id }.coerceAtLeast(0)
                                     onPlayTracks(tracks, idx)
                                 }
                             },
@@ -379,14 +192,11 @@ fun HomeScreen(
                                 else onPlayTracks(tracks.shuffled(), 0)
                             },
                             onToggleLike = {
-                                if (activeTrack?.id == heroTrack.id) onToggleLike()
+                                if (activeTrack?.id == hero.id) onToggleLike()
                             }
                         )
-                    }
-                }
-
-                // 3. Vibrant 2x3 Living Quick-Pick Capsules (each tinted by its own cover art + phaser glow)
-                item {
+    }
+    @Composable fun quickAccess() {
                     val topArtist = artists.firstOrNull()
                     val quickItems = remember(
                         tracks,
@@ -476,7 +286,7 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = if (wideLayout) 0.dp else 16.dp).testTag("home_quick_access"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         quickItems.chunked(2).forEach { pair ->
@@ -488,7 +298,7 @@ fun HomeScreen(
                                     val tileShape = RoundedCornerShape(20.dp)
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .weight(1f).testTag("home_shortcut_${item.title}")
                                             .liquidGlass(
                                                 shape = tileShape,
                                                 highlightBorder = item.isLivePlaying
@@ -608,6 +418,225 @@ fun HomeScreen(
                             }
                         }
                     }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        fun cardWidth(default: Dp, min: Dp, maxColumns: Int): Dp {
+            if (!wideLayout) return default
+            val available = (maxWidth - 32.dp).coerceAtLeast(0.dp)
+            val count = ((available.value + 14f) / (min.value * scale + 14f)).toInt().coerceIn(1, maxColumns)
+            return ((available - 14.dp * (count - 1)) / count).coerceAtLeast(1.dp)
+        }
+        val trackCardWidth = cardWidth(158.dp, 140.dp, 5)
+        val mixCardWidth = cardWidth(184.dp, 170.dp, 4)
+        val artistCardWidth = cardWidth(114.dp, 112.dp, 6)
+        val dockClearance = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = if (wideLayout) 1800.dp else 980.dp)
+                .fillMaxSize().testTag("home_feed"),
+            // 206dp clears the floating dock; a short phone spends that on content instead.
+            contentPadding = PaddingValues(
+                top = 6.dp,
+                bottom = if (wideLayout) dockClearance else if (metrics.compactHeight) 190.dp else 206.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
+        ) {
+            // 1. Living Greeting Header + Sonic Pulse Pill + Capsule Filter Bar
+            item {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    val inlineHeader = maxWidth >= 660.dp
+
+                    @Composable
+                    fun GreetingAndLiveStatus() {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = greeting,
+                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = when {
+                                        activeTrack != null && playbackState.isPlaying ->
+                                            "Spinning ${activeTrack.artist} · Chameleon Glass Active"
+                                        tracks.isNotEmpty() ->
+                                            "${tracks.size} songs · ${albums.size} albums ready for $timeMixTitle"
+                                        else ->
+                                            "Scan or import music to ignite your studio"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (tracks.isNotEmpty()) {
+                                Spacer(Modifier.width(10.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .liquidGlass(
+                                            shape = RoundedCornerShape(50),
+                                            highlightBorder = playbackState.isPlaying
+                                        )
+                                        .clickable {
+                                            if (activeTrack != null) onOpenNowPlaying()
+                                            else onPlayTracks(tracks.shuffled(), 0)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LiveEqualizerBars(
+                                        isPlaying = playbackState.isPlaying,
+                                        color = neo.activeAccent,
+                                        barCount = 4,
+                                        barWidth = 2.5.dp,
+                                        modifier = Modifier.height(12.dp)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (playbackState.isPlaying) "LIVE" else "SHUFFLE",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                        color = MaterialTheme.colorScheme.autoInk
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    @Composable
+                    fun GlassFilterCapsule() {
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HomeFilter.entries.forEach { filter ->
+                                val active = filter == selectedFilter
+                                LiquidGlassChip(
+                                    selected = active,
+                                    insideCapsuleTrack = true,
+                                    onClick = { selectedFilter = filter },
+                                    modifier = Modifier.testTag("home_filter_${filter.name}").semantics { selected = active }
+                                ) {
+                                    Text(
+                                        text = filter.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        GreetingAndLiveStatus()
+                        if (inlineHeader) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                GlassFilterCapsule()
+                            }
+                        } else {
+                            GlassFilterCapsule()
+                        }
+                    }
+                }
+            }
+
+            if (tracks.isEmpty()) {
+                item {
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(28.dp),
+                        highlightBorder = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .glassmorphicPhaser(enabled = true, intensity = 1.0f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LibraryMusic,
+                                contentDescription = null,
+                                tint = neo.palette.accent,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = "No songs here yet",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                // Say what will happen, not what the button is called. The old copy
+                                // asked people to "scan", which sounds like work; nothing here is.
+                                text = "Allow access to your files and your music appears here automatically — " +
+                                    "and stays up to date as you add more. MP3, FLAC, M4A, WAV, OGG.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LiquidGlassButton(
+                                    isPrimary = true,
+                                    onClick = onScanDevice,
+                                    modifier = Modifier.testTag("empty_scan_button")
+                                ) {
+                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (isScanning) "Adding your songs..." else "Allow Access",
+                                        color = MaterialTheme.colorScheme.autoInk
+                                    )
+                                }
+                                LiquidGlassButton(
+                                    onClick = onPickSafFiles,
+                                    modifier = Modifier.testTag("empty_import_button")
+                                ) {
+                                    Icon(Icons.Filled.FolderOpen, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Pick Audio")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    if (wideLayout && maxWidth >= 900.dp && LocalDensity.current.fontScale <= 1.3f && heroTrack != null && selectedFilter == HomeFilter.ALL) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home_wide_hero_split"),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(0.45f)) { liveHero() }
+                            Box(Modifier.weight(0.55f)) { quickAccess() }
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (heroTrack != null && selectedFilter == HomeFilter.ALL) liveHero()
+                        quickAccess()
+                    }
                 }
 
                 // 3b. Spotify-Style "Made For You · By Neo" Mood & Situation Mixes
@@ -631,7 +660,7 @@ fun HomeScreen(
 
                                     contentPadding = PaddingValues(11.dp),
                                     modifier = Modifier
-                                        .width(184.dp)
+                                        .width(mixCardWidth)
                                         .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) }
                                         .glassmorphicPhaser(enabled = true, intensity = 0.6f)
                                 ) {
@@ -695,8 +724,8 @@ fun HomeScreen(
                                 val isCurrent = activeTrack?.id == track.id
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
-                                        .songActions(track.id, { jumpList.map { it.id } }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .homeSongActions(track.id, { jumpList.map { it.id } }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     Box {
                                         NeoAlbumArtwork(
@@ -764,7 +793,7 @@ fun HomeScreen(
                             items(albums.take(14), key = { "${it.title}-${it.artist}" }) { album ->
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
                                         .clickable { onOpenAlbum(album) }
                                 ) {
                                     NeoAlbumArtwork(
@@ -817,7 +846,7 @@ fun HomeScreen(
                             items(mixes, key = { it.first }) { (mixName, collageTracks, playList) ->
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
                                         .collectionActions(mixName, playList.map { it.id }) { onPlayTracks(playList, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -861,14 +890,14 @@ fun HomeScreen(
                             items(artists.take(14), key = { it.name }) { artist ->
                                 Column(
                                     modifier = Modifier
-                                        .width(114.dp)
+                                        .width(artistCardWidth)
                                         .clickable { onOpenArtist(artist) },
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = artist.artworkUri,
                                         seed = artist.name,
-                                        modifier = Modifier.size(106.dp),
+                                        modifier = if (wideLayout) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.size(106.dp),
                                         isCircular = true
                                     )
                                     Spacer(Modifier.height(8.dp))
@@ -908,7 +937,7 @@ fun HomeScreen(
                             item(key = "rediscover_mix") {
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
                                         .collectionActions("Rediscover Mix", deepCuts.map { it.id }) { onPlayTracks(deepCuts, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -931,7 +960,7 @@ fun HomeScreen(
                             item(key = "time_capsule") {
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
                                         .collectionActions("Your Time Capsule", olderGems.map { it.id }) { onPlayTracks(olderGems, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -954,8 +983,8 @@ fun HomeScreen(
                             items(deepCuts.take(6), key = { "rediscover_${it.id}" }) { gem ->
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
-                                        .songActions(gem.id, { deepCuts.map { it.id } }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .homeSongActions(gem.id, { deepCuts.map { it.id } }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = gem.artworkUri,
@@ -984,8 +1013,8 @@ fun HomeScreen(
                             items(newlyAdded, key = { "recent_${it.id}" }) { track ->
                                 Column(
                                     modifier = Modifier
-                                        .width(158.dp)
-                                        .songActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
+                                        .width(trackCardWidth).then(if (wideLayout) Modifier.liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp) else Modifier)
+                                        .homeSongActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = track.artworkUri,
@@ -1079,7 +1108,8 @@ private fun HomeLiveHeroStageCard(
     onCardClick: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
-    onToggleLike: () -> Unit
+    onToggleLike: () -> Unit,
+    compactWide: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
     val shape = RoundedCornerShape(26.dp)
@@ -1087,7 +1117,8 @@ private fun HomeLiveHeroStageCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = if (compactWide) 0.dp else 16.dp)
+            .liquidGlass(shape).testTag("home_live_hero")
             .clip(shape)
             .border(
                 width = 1.1.dp,
@@ -1101,7 +1132,7 @@ private fun HomeLiveHeroStageCard(
                 shape = shape
             )
             .glassmorphicPhaser(enabled = true, intensity = 1.15f)
-            .songActions(track.id, listOf(track.id), sourceKey = "home:hero", onClick = onCardClick)
+            .homeSongActions(track.id, listOf(track.id), sourceKey = "home:hero", onClick = onCardClick)
     ) {
         // Vivid full-bleed Album Art background (lightly toned for text clarity, NOT heavily blurred!)
         NeoAlbumArtwork(
@@ -1330,3 +1361,8 @@ private fun SectionHeader(
         }
     }
 }
+
+private fun Modifier.homeSongActions(id: Long, ids: List<Long>, sourceKey: String, onClick: () -> Unit): Modifier =
+    if (id > 0) songActions(id, ids.filter { it > 0 }, sourceKey = sourceKey, onClick = onClick) else clickable(onClick = onClick)
+private fun Modifier.homeSongActions(id: Long, ids: () -> List<Long>, sourceKey: String, onClick: () -> Unit): Modifier =
+    if (id > 0) songActions(id, { ids().filter { it > 0 } }, sourceKey = sourceKey, onClick = onClick) else clickable(onClick = onClick)

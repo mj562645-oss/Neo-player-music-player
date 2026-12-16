@@ -3,6 +3,7 @@ package com.neoplayer.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import com.neoplayer.app.ui.theme.LiveEqualizerBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,7 +62,9 @@ internal fun WideMiniPlayer(
             Box(modifier.clickable(onClick = onExpand).testTag("wide_mini_expand")) {
                 Column {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(44.dp), cornerRadius = 10.dp)
+                        NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(44.dp), isCircular = true)
+                        LiveEqualizerBars(isPlaying = state.isPlaying, color = neo.activeAccent, barCount = 3,
+                            barWidth = 2.dp, modifier = Modifier.padding(start = 8.dp).height(14.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis,

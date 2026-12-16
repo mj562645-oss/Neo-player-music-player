@@ -36,6 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -63,6 +66,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Wide shell glass policy; portrait and the user's other themes keep their existing rendering. */
+internal val LocalWideGlass = staticCompositionLocalOf { false }
+
 /**
  * Breathable 3D Convex Liquid Glass with live Glassmorphic Phaser refraction:
  * - Translucent Chameleon-tinted crystal body (airy enough for vibrant colors & art to glow through)
@@ -78,6 +84,7 @@ fun Modifier.liquidGlass(
     elevated: Boolean = false
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
+    val wideGlass = LocalWideGlass.current
     val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
     val resolvedStyle = style ?: neo.glassStyle
     val accent = accentTint ?: neo.activeAccent
@@ -139,7 +146,8 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (highlightBorder) {
+    val rimBrush = if (wideGlass) Brush.linearGradient(listOf(
+        Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.55f),
@@ -181,7 +189,7 @@ fun Modifier.liquidGlass(
         .then(shadowMod)
         .clip(resolvedShape)
         .background(brush = surfaceBrush, shape = resolvedShape)
-        .border(BorderStroke(borderWidth, rimBrush), shape = resolvedShape)
+        .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
             if (resolvedStyle != GlassStyle.SOLID && neo.isDark) {
                 val cushionH = (size.height * 0.30f).coerceIn(6f, 24f)
@@ -515,6 +523,7 @@ fun AmbientChromaticCanvas(
     baseColorOverride: Color? = null
 ) {
     val neo = LocalNeoTheme.current
+    val wideGlass = LocalWideGlass.current
     val duration = if (neo.reducedMotion) 100 else 800
 
     val useArtColors = forceNowPlayingArtwork ||
@@ -575,6 +584,7 @@ fun AmbientChromaticCanvas(
         if (shouldRenderArtBackdrop && !modelUri.isNullOrBlank()) {
             // Gentle blur on Now Playing so the album art is clearly recognizable as the background!
             val blurRadius = when {
+                wideGlass && !forceNowPlayingArtwork -> 80f
                 forceNowPlayingArtwork && gentleArtBlur -> (neo.glassBlurPx * 0.48f).coerceIn(10f, 18f)
                 forceNowPlayingArtwork -> (neo.glassBlurPx * 1.15f).coerceIn(24f, 38f)
                 else -> (neo.glassBlurPx * 1.55f).coerceIn(28f, 48f)
@@ -612,6 +622,7 @@ fun AmbientChromaticCanvas(
             AsyncImage(
                 model = modelUri,
                 contentDescription = null,
+                colorFilter = if (wideGlass) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) }) else null,
                 contentScale = ContentScale.Crop,
                 modifier = artModifier
             )

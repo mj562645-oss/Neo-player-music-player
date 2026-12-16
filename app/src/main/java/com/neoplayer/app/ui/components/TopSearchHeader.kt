@@ -45,7 +45,8 @@ fun TopSearchHeader(
     onOpenSearch: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenRadarAlerts: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showMenu: Boolean = true
 ) {
     val neo = LocalNeoTheme.current
     Box(
@@ -61,7 +62,7 @@ fun TopSearchHeader(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            if (showMenu) Box(
                 modifier = Modifier
                     .size(44.dp)
                     .liquidGlass(shape = CircleShape, elevated = true)
@@ -77,7 +78,7 @@ fun TopSearchHeader(
                 )
             }
 
-            Spacer(Modifier.width(10.dp))
+            if (showMenu) Spacer(Modifier.width(10.dp))
 
             Row(
                 modifier = Modifier

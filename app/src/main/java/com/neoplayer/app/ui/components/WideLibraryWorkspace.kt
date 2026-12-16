@@ -41,6 +41,9 @@ internal fun WideLibraryWorkspace(
     onSource: (LibrarySource) -> Unit, onSection: (WideLibrarySection) -> Unit,
     pins: List<WideLibraryCollection>, onOpen: (WideLibraryCollection) -> Unit,
     onSearch: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier,
+    sidebar: (@Composable () -> Unit)? = null,
+    utilityHeader: (@Composable () -> Unit)? = null,
+    showSectionHeader: Boolean = true,
     content: @Composable () -> Unit
 ) {
     if (!enabled) { content(); return }
@@ -48,7 +51,7 @@ internal fun WideLibraryWorkspace(
     val bottom = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }
     CompositionLocalProvider(LocalWideLibrary provides true) {
         Row(modifier.fillMaxSize().testTag("wide_library_workspace")) {
-            LazyColumn(Modifier.width(240.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
+            if (sidebar != null) sidebar() else LazyColumn(Modifier.width(240.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
                 .background(ink.copy(alpha = 0.05f)).drawBehind {
                     drawLine(ink.copy(alpha = 0.10f), Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
                 }.testTag("wide_library_sidebar"), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, bottom + 16.dp),
@@ -91,7 +94,15 @@ internal fun WideLibraryWorkspace(
                 item { TextButton(onClick = onMore, modifier = Modifier.testTag("wide_library_more")) { Text("More · Settings & tools") } }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
+                utilityHeader?.invoke()
+                if (sidebar != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                    .testTag("wide_library_categories")) {
+                    WideLibrarySection.entries.forEach { item ->
+                        TextButton(onClick = { onSection(item) }, modifier = Modifier.semantics { selected = section == item }
+                            .testTag("wide_category_${item.name}")) { Text(item.title, color = if (section == item) LocalNeoTheme.current.activeAccent else ink) }
+                    }
+                }
+                if (showSectionHeader) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
                     @Composable fun switcher() {
                         Row(Modifier.horizontalScroll(rememberScrollState()).liquidGlass(RoundedCornerShape(50)).testTag("wide_library_source_switcher")) {
                             LibrarySource.entries.forEach { item ->
@@ -128,7 +139,7 @@ internal fun WideLibraryContent(
     onFavourite: (Long, Boolean) -> Unit, onSearch: () -> Unit, onCreatePlaylist: () -> Unit,
     source: LibrarySource,
     onImportPlaylist: () -> Unit = {}, onCurate: () -> Unit = {}, onSyncArtists: () -> Unit = {},
-    libraryNotice: String? = null, isScanning: Boolean = false
+    libraryNotice: String? = null, isScanning: Boolean = false, onImportFolder: () -> Unit = {}
 ) {
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val folders = remember(tracks) { libraryFolders(tracks) }
@@ -217,6 +228,9 @@ internal fun WideLibraryContent(
                     TextButton(onClick = onCreatePlaylist, modifier = Modifier.testTag("wide_create_playlist")) { Text("Create playlist") }
                     TextButton(onClick = onImportPlaylist) { Text("Import M3U") }
                 }
+            }
+            if (section == WideLibrarySection.FOLDERS) item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = onImportFolder, modifier = Modifier.testTag("wide_import_folder")) { Text("Import audio files") }
             }
             if (section == WideLibrarySection.ARTISTS) item(span = { GridItemSpan(maxLineSpan) }) {
                 TextButton(onClick = onSyncArtists) { Text("Sync artist portraits") }
