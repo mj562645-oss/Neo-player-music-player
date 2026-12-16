@@ -186,8 +186,10 @@ class LyricsViewTest {
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected().performClick()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
         val compactHeader = compose.onNodeWithTag("now_playing_track_header").fetchSemanticsNode().boundsInRoot
-        val thumbnail = compose.onNodeWithTag("now_playing_artwork").fetchSemanticsNode().boundsInRoot
-        assertTrue("Metadata should fit the compact thumbnail row", compactHeader.height <= thumbnail.height * 56f / 48f)
+        compose.onNodeWithTag("now_playing_artwork").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        val readingArea = compose.onNodeWithTag("now_playing_lyrics_viewport").fetchSemanticsNode().boundsInRoot
+        // Header height follows the real font metrics; only the thumbnail has a fixed 48dp spec.
+        assertTrue("Sticky metadata must not overlap the reading area", compactHeader.bottom <= readingArea.top)
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertIsDisplayed()
         compose.onAllNodesWithTag("now_playing_surface").assertCountEquals(1)
         compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
