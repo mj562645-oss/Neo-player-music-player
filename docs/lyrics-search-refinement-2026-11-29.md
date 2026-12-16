@@ -18,7 +18,7 @@ No playback engine, empty-buffer fix, scanner, entity/Room schema/migration, man
 
 ## Verification scope
 
-Required full suite: **399 tests / 36 suites** (previous 387 plus 9 LyricsInteractionsTest and 3 SearchInsetsTest). New tests cover play/pause dispatch, buffering/reduced motion, disabled state, animated-control operability, active-line/timestamp seeking, manual browse and resume, idle grace, track reset, explicit scrub resync, top/bottom safe areas, consumed-inset no-double-padding and measured dock clearance.
+Required full suite: **400 tests / 36 suites** (previous 387 plus 10 LyricsInteractionsTest and 3 SearchInsetsTest). New tests cover play/pause dispatch, buffering/reduced motion, disabled state, animated-control operability, active-line/timestamp seeking, manual browse and resume, idle grace, track/source reset including a new song’s instrumental intro before its first timestamp, explicit scrub resync, top/bottom safe areas, consumed-inset no-double-padding and measured dock clearance.
 
 Local CI-tool Python tests, source/manifest parity and whitespace checks run before push. Android execution is exact-final-SHA CI only; test/lint/debug APK/schema/permission/R8 results are in the handoff. No local JDK/Gradle/device run claimed.
 

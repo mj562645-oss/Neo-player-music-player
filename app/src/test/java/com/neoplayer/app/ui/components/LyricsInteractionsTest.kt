@@ -127,4 +127,16 @@ class LyricsInteractionsTest {
         compose.onNodeWithTag("lyrics_line_20").assertIsDisplayed().assertIsSelected()
     }
 
+    @Test fun `next song with an instrumental intro resets to its first lyric before any line is active`() {
+        var track by mutableLongStateOf(1)
+        var active by mutableIntStateOf(50)
+        compose.setContent { MaterialTheme { Box(Modifier.size(320.dp, 300.dp)) {
+            SyncedLyricsList(track, lines, active, false, true, 24.sp, 10.dp, Color.White, {})
+        } } }
+        compose.onNodeWithTag("lyrics_line_50").assertIsDisplayed()
+        compose.runOnIdle { track = 2; active = -1 }
+        compose.onNodeWithTag("lyrics_line_0").assertIsDisplayed().assertIsNotSelected()
+        compose.onNodeWithTag("lyrics_line_50").assertDoesNotExist()
+    }
+
 }

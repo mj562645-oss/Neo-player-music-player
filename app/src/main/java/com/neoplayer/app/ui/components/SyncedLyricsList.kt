@@ -3,6 +3,7 @@ package com.neoplayer.app.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.neoplayer.app.data.media.LrcLine
+import com.neoplayer.app.ui.theme.liquidGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -59,7 +62,7 @@ internal fun SyncedLyricsList(
     resyncRequest: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val list = rememberLazyListState()
+    val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     var following by remember(trackId, lines) { mutableStateOf(true) }
     var positioned by remember(trackId, lines) { mutableStateOf(false) }
@@ -109,7 +112,7 @@ internal fun SyncedLyricsList(
             }
         }
         if (!following) TextButton(onClick = { following = true },
-            modifier = Modifier.align(Alignment.BottomEnd).testTag("lyrics_resume_sync")) {
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).liquidGlass(RoundedCornerShape(50)).testTag("lyrics_resume_sync")) {
             Text("Resume sync")
         }
     }
