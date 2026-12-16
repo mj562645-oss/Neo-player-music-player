@@ -82,7 +82,8 @@ internal fun WideMiniPlayer(
                     "Favourite", onLike, active = track.isFavourite)
                 WideMiniAction(NeoStudioIcons.LyricsQuote, "Lyrics", onLyrics)
                 WideMiniAction(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onQueue)
-                Box {
+                if (inlineVolume) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(10.dp).size(20.dp))
+                else Box {
                     WideMiniAction(Icons.AutoMirrored.Filled.VolumeUp, "Volume", { volumeOpen = !volumeOpen })
                     DropdownMenu(expanded = volumeOpen && !inlineVolume, onDismissRequest = { volumeOpen = false }) {
                         Column(Modifier.width(220.dp).padding(16.dp)) {
@@ -110,7 +111,7 @@ internal fun WideMiniPlayer(
 }
 
 @Composable private fun WideMiniAction(icon: ImageVector, label: String, action: () -> Unit, active: Boolean = false) {
-    IconButton(onClick = action, modifier = Modifier.size(40.dp).testTag("wide_mini_${label.lowercase()}")) {
+    IconButton(onClick = action, modifier = Modifier.size(40.dp).testTag("wide_mini_${if (label == "Volume") "volume_toggle" else label.lowercase()}")) {
         Icon(icon, label, tint = if (active) LocalNeoTheme.current.activeAccent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
     }
 }

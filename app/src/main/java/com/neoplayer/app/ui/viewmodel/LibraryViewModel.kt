@@ -151,7 +151,11 @@ class LibraryViewModel(
     val playlistMembers = playlistDao.observeAvailableMembers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun toggleSidebarPin(key: String) { viewModelScope.launch { prefsRepo.toggleSidebarPin(key) } }
+    fun toggleSidebarPin(key: String) { viewModelScope.launch {
+        try { prefsRepo.toggleSidebarPin(key) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { _events.emit(LibraryUiEvent.Message("Could not save this pin. Try again.")) }
+    } }
 
     val allPlaylists: StateFlow<List<PlaylistEntity>> = playlistDao.observeAllPlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

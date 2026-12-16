@@ -508,12 +508,21 @@ fun MainAppShell(
     val pagerDockTabs = remember {
         listOf(DockTab.HOME, DockTab.ALBUMS, DockTab.SONGS, DockTab.PLAYLISTS, DockTab.ARTISTS)
     }
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pagerDockTabs.size })
+    var libraryPage by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = libraryPage, pageCount = { pagerDockTabs.size })
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteName = navBackStackEntry?.destination?.route.orEmpty()
     val window = LocalConfiguration.current
     val wideDevice = isWideScreen && useWideLibrary(window.screenWidthDp, window.screenHeightDp)
+    // Wide navigation must not wait for an uncomposed HorizontalPager's first layout. One saved
+    // section index bridges sidebar navigation and phone swipes, including in-place resizing.
+    LaunchedEffect(wideDevice) {
+        if (!wideDevice) {
+            pagerState.scrollToPage(libraryPage)
+            androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { libraryPage = it }
+        }
+    }
     val memberFlow = remember(wideDevice) { if (wideDevice) libraryViewModel.playlistMembers else kotlinx.coroutines.flow.flowOf(emptyList()) }
     val playlistMembers by memberFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val wideLibraryShell = wideDevice && (currentRouteName.isBlank() || listOf("HomeRoute", "SongsRoute", "AlbumsRoute", "ArtistsRoute",
@@ -527,8 +536,8 @@ fun MainAppShell(
     val wideFolders = remember(wideTracks, wideDevice) { if (wideDevice) libraryFolders(wideTracks) else emptyList() }
     val widePins = remember(widePlaylists, wideFolders, prefs.sidebarPins) { (widePlaylists + wideFolders).filter { it.key in prefs.sidebarPins } }
     var selectionDestination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(currentRouteName, pagerState.currentPage) {
-        val destination = "$currentRouteName:${pagerState.currentPage}"
+    LaunchedEffect(currentRouteName, libraryPage) {
+        val destination = "$currentRouteName:$libraryPage"
         if (selectionDestination.isNotEmpty() && selectionDestination != destination) songSelection = SongSelection()
         selectionDestination = destination
         songContext = null
@@ -541,7 +550,7 @@ fun MainAppShell(
         currentRouteName.contains("PlaylistsRoute") -> DockTab.PLAYLISTS
         currentRouteName.contains("ArtistsRoute") -> DockTab.ARTISTS
         currentRouteName.contains("FavouritesRoute") || currentRouteName.contains("RecentRoute") -> DockTab.SONGS
-        else -> pagerDockTabs.getOrElse(pagerState.currentPage) { DockTab.HOME }
+        else -> pagerDockTabs.getOrElse(libraryPage) { DockTab.HOME }
     }
 
     val wideSection = when {
@@ -612,7 +621,8 @@ fun MainAppShell(
         if (!currentRouteName.contains("HomeRoute")) {
             navController.popBackStack(NeoRoute.HomeRoute, inclusive = false)
         }
-        scope.launch { pagerState.animateScrollToPage(targetPage) }
+        if (wideDevice) libraryPage = targetPage
+        else scope.launch { pagerState.animateScrollToPage(targetPage) }
     }
 
     fun openWideCollection(item: WideLibraryCollection) {
@@ -683,7 +693,7 @@ fun MainAppShell(
                         currentRouteName.contains("Stats") -> "stats"
                         currentRouteName.contains("FavouritesRoute") ||
                             currentRouteName.contains("RecentRoute") ||
-                            (currentRouteName.contains("HomeRoute") && pagerState.currentPage > 0) -> "library"
+                            (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
                         else -> ""
                     },
                     onClose = { scope.launch { drawerState.close() } },
@@ -772,7 +782,11 @@ fun MainAppShell(
                                 wideOpenCollection, ::openWideCollection, { wideOpenCollection = null }, libraryViewModel::toggleSidebarPin,
                                 playerViewModel::playTracks, libraryViewModel::toggleFavourite,
                                 { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
-                                { showCreatePlaylistDialog = true }, wideSource)
+                                { showCreatePlaylistDialog = true }, wideSource,
+                                onImportPlaylist = { m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
+                                onCurate = libraryViewModel::curateMadeForYouByNeo,
+                                onSyncArtists = libraryViewModel::syncArtistPortraitsNow,
+                                libraryNotice = librarySyncSummary?.notice, isScanning = isScanning)
                         }
 
                         @Composable
@@ -847,8 +861,8 @@ fun MainAppShell(
                             startDestination = NeoRoute.HomeRoute
                         ) {
                             composable<NeoRoute.HomeRoute> {
-                                BackHandler(enabled = pagerState.currentPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
-                                    scope.launch { pagerState.animateScrollToPage(0) }
+                                BackHandler(enabled = libraryPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
+                                    if (wideDevice) libraryPage = 0 else scope.launch { pagerState.animateScrollToPage(0) }
                                 }
                                 BackHandler(enabled = wideLibraryShell && (wideOpenCollection != null || wideFolderMode) && !showNowPlaying && !showLyricsSheet) {
                                     if (wideOpenCollection != null) wideOpenCollection = null else wideFolderMode = false

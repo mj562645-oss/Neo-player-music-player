@@ -1,6 +1,8 @@
 package com.neoplayer.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -124,7 +126,9 @@ internal fun WideLibraryContent(
     openCollection: String?, onOpen: (WideLibraryCollection) -> Unit, onBack: () -> Unit,
     onPin: (String) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit,
     onFavourite: (Long, Boolean) -> Unit, onSearch: () -> Unit, onCreatePlaylist: () -> Unit,
-    source: LibrarySource
+    source: LibrarySource,
+    onImportPlaylist: () -> Unit = {}, onCurate: () -> Unit = {}, onSyncArtists: () -> Unit = {},
+    libraryNotice: String? = null, isScanning: Boolean = false
 ) {
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val folders = remember(tracks) { libraryFolders(tracks) }
@@ -160,6 +164,7 @@ internal fun WideLibraryContent(
         val featuredColumns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale), true)
         if (rowTracks != null) LazyColumn(Modifier.fillMaxSize().testTag("wide_library_tracks"),
             contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (isScanning || libraryNotice != null) item { Text(libraryNotice ?: "Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
             if (openCollection != null) item { Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to library") }
                 Text(collection?.title ?: "Collection unavailable", style = MaterialTheme.typography.titleLarge)
@@ -176,9 +181,13 @@ internal fun WideLibraryContent(
             }
         } else LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().testTag("wide_library_grid"),
             contentPadding = PaddingValues(bottom = bottom), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (isScanning || libraryNotice != null) item(span = { GridItemSpan(maxLineSpan) }) { Text(libraryNotice ?: "Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
             fun heading(label: String) { item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) } }
             if (section == WideLibrarySection.HOME) {
-                heading("Quick mixes")
+                item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Quick mixes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onCurate) { Text("Refresh local mixes") }
+                } }
                 if (quick.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptySource(onSearch, source) }
                 quick.chunked(featuredColumns).forEachIndexed { index, group ->
                     item(key = "mixrow:$index", span = { GridItemSpan(maxLineSpan) }) {
@@ -204,7 +213,13 @@ internal fun WideLibraryContent(
                 else -> emptyList()
             }
             if (section == WideLibrarySection.PLAYLISTS) item(span = { GridItemSpan(maxLineSpan) }) {
-                TextButton(onClick = onCreatePlaylist, modifier = Modifier.testTag("wide_create_playlist")) { Text("Create playlist") }
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton(onClick = onCreatePlaylist, modifier = Modifier.testTag("wide_create_playlist")) { Text("Create playlist") }
+                    TextButton(onClick = onImportPlaylist) { Text("Import M3U") }
+                }
+            }
+            if (section == WideLibrarySection.ARTISTS) item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = onSyncArtists) { Text("Sync artist portraits") }
             }
             if (cards.isEmpty() && section != WideLibrarySection.HOME) item(span = { GridItemSpan(maxLineSpan) }) { EmptySource(onSearch, source) }
             items(cards, key = { it.key }) { item -> LibraryCollectionCard(item, onOpen, pinned = item.key in pins,
@@ -234,7 +249,7 @@ internal fun LibraryCollectionCard(item: WideLibraryCollection, onOpen: (WideLib
             .clickable(role = Role.Button) { onOpen(item) }) {
             NeoAlbumArtwork(item.artwork, item.title, Modifier.fillMaxSize(), cornerRadius = 16.dp)
             if (tall) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,
-                Color(item.tracks.first().dominantColorArgb).copy(alpha = 0.5f), Color.Black.copy(alpha = 0.85f)))))
+                Color(item.tracks.firstOrNull()?.dominantColorArgb ?: 0xFF1C1C22.toInt()).copy(alpha = 0.5f), Color.Black.copy(alpha = 0.85f)))))
             if (tall) Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
                 Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))

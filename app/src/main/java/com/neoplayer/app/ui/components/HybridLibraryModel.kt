@@ -46,7 +46,7 @@ internal fun hybridLibraryTracks(local: List<TrackEntity>, queue: List<QueueTrac
     val streams = queue.map { row -> TrackEntity(id = row.trackId, title = row.title, artist = row.artist,
         album = row.album, durationMs = row.durationMs, contentUri = row.contentUri, artworkUri = row.artworkUri,
         isFavourite = row.isFavourite, dateAdded = 0) }.filter { trackOrigin(it) == TrackOrigin.STREAMING }
-    return (local + streams + listOfNotNull(current?.takeIf { trackOrigin(it) == TrackOrigin.STREAMING }))
+    return (local + listOfNotNull(current?.takeIf { trackOrigin(it) == TrackOrigin.STREAMING }) + streams)
         .filter { it.availability == "AVAILABLE" && !it.isExcluded }.distinctBy { it.id }
 }
 internal data class WideLibraryCollection(val key: String, val title: String, val subtitle: String,

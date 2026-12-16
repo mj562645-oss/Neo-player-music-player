@@ -76,4 +76,12 @@ class PlaylistActionTest {
         assertEquals(5,db.trackDao().observeTracksByAlbum("Album").first().size)
     }
 
+    @Test fun `wide member projection preserves order filters unavailable without deleting membership`() = runBlocking {
+        db.playlistDao().appendUnique(pid, ids.reversed())
+        db.trackDao().setExcluded(listOf(ids[1]), true)
+        db.trackDao().setAvailability(ids[2], "MISSING")
+        assertEquals(listOf(ids[3], ids[0]), db.playlistDao().observeAvailableMembers().first().map { it.trackId })
+        assertEquals(ids.reversed(), db.playlistDao().memberIds(pid))
+    }
+
 }
