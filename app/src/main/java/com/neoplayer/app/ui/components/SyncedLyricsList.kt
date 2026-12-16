@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +74,7 @@ internal fun SyncedLyricsList(
     val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     val viewportHeight by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height } }
-    var following by remember(trackId, lines) { mutableStateOf(true) }
+    var following by rememberSaveable(trackId, lines) { mutableStateOf(true) }
     var positioned by remember(trackId, lines) { mutableStateOf(false) }
     var tappedIndex by remember(trackId, lines) { mutableStateOf<Int?>(null) }
     LaunchedEffect(tappedIndex) {

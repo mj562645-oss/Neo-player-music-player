@@ -153,4 +153,36 @@ class WideLyricsLayoutTest {
         compose.onAllNodesWithTag("synced_lyrics_list").assertCountEquals(1)
         assertTrue(bounds("now_playing_pills").right < bounds("now_playing_lyrics_viewport").left)
     }
+    @Test
+    @Config(qualifiers = "w900dp-h1200dp-port-mdpi")
+    fun `portrait tablet uses split without relying on landscape orientation`() {
+        compose.setContent { player(width = 900.dp, height = 1100.dp) }
+        assertTrue(bounds("now_playing_pills").right < bounds("now_playing_lyrics_viewport").left)
+        compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertDoesNotExist()
+    }
+
+    @Test fun `large fonts keep pills separate and volume reachable in short window`() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density, 1.8f)) {
+                player(width = 800.dp, height = 411.dp)
+            }
+        }
+        compose.onNodeWithTag("now_playing_artwork").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_lyrics_btn").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithTag("now_playing_volume_slider").performScrollTo().assertIsDisplayed()
+        assertTrue(bounds("now_playing_pills").right < bounds("now_playing_lyrics_viewport").left)
+    }
+
+    @Test fun `recreation restores manual lyric browsing instead of snapping back`() {
+        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        restoration.setContent { player() }
+        compose.onNodeWithTag("synced_lyrics_list").performTouchInput { swipeDown(durationMillis = 400) }
+        compose.onNodeWithTag("lyrics_resume_sync").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("lyrics_resume_sync").assertExists().performClick()
+        compose.onNodeWithTag("lyrics_line_20").assertIsSelected().assertIsDisplayed()
+    }
+
 }

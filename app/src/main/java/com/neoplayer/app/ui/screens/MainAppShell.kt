@@ -172,7 +172,7 @@ fun MainAppShell(
     val downloadEntries by libraryViewModel.downloadEntries.collectAsStateWithLifecycle()
     val storageSummary by libraryViewModel.storageSummary.collectAsStateWithLifecycle()
 
-    var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
+    var showNowPlaying by androidx.compose.runtime.saveable.rememberSaveable(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
     // Lyrics is a mode of Now Playing; the old sheet remains only as the search/import/edit studio.
     var lyricsViewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }

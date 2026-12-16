@@ -298,6 +298,7 @@ fun NowPlayingScreen(
                     val metrics = LocalScreenMetrics.current
                     val compactHeight = metrics.compactHeight || maxHeight < 620.dp
                     val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
+                    val denseWideControls = wideLyrics && maxHeight < 440.dp
                     val fraction = when {
                         metrics.hugeFont -> 0.26f
                         metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
@@ -378,7 +379,7 @@ fun NowPlayingScreen(
                                     NowPlayingControlStack(playbackState, showRemainingTime || wideLyrics, compactHeight,
                                         veryCompactHeight && !lyricsMode, lyricsMode,
                                         onTogglePlayPause, onPrevious, onNext, { time -> lyricSeekVersion++; onSeekTo(time) },
-                                        onToggleShuffle, onCycleRepeat, onVolumeChange, dense = wideLyrics && maxHeight < 440.dp)
+                                        onToggleShuffle, onCycleRepeat, onVolumeChange, dense = denseWideControls)
                                 }
                             }
                         },

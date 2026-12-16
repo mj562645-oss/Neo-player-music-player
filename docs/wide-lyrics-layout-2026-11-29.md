@@ -16,7 +16,7 @@
   white bold active line, 35% white inactive lines and existing 0.6/1.2dp supported-device blur.
   Android 10/11 and reduced motion keep the opacity fallback. Active/tapped lines center vertically;
   first/last line padding permits the same center anchor. Manual browsing and resume sync survive
-  in-place window resizing. No duplicate player/controller or screenshot/crossfade artwork copies.
+  in-place window resizing and saved-instance restoration. No duplicate player/controller or screenshot/crossfade artwork copies.
 - Wide-only top title fades to zero and is removed from accessibility semantics. The drag handle,
   chevron and options button remain. Portrait keeps the title, per the user's earlier correction.
 - Existing Chameleon artwork/palette/glass renderer is reused, with its existing heavier artwork
@@ -33,13 +33,13 @@ Room schema, entities/DAOs, playback engine and permission declarations are unch
 ## Changed code
 
 `NowPlayingScreen`, `MorphingPlayerStage`/window policy, `NowPlayingLyricsViewport`,
-`SyncedLyricsList`, `LrcParser`; new `WideLyricsLayoutTest` and `LrcWordTimingTest`; CI suite manifest.
+`SyncedLyricsList`, `LrcParser`, `MainAppShell` (save expanded player across recreation); new `WideLyricsLayoutTest` and `LrcWordTimingTest`; CI suite manifest.
 Existing required test tags, studio search/import/edit, Magic Wand fix/undo and playback callbacks
 are preserved. Standard album mode stays centered rather than using the split.
 
 ## Verification and limitations
 
-Initial required manifest: 430 tests / 39 suites (16 new tests). Python CI-tool tests: 37 passing;
+Initial required manifest: 433 tests / 39 suites (19 new tests). Python CI-tool tests: 37 passing;
 Android verification is CI-only, with exact pushed SHA evidence recorded in the final handoff.
 The tests cover window policy, split geometry, chrome, controls/actions, standard-mode exit,
 short landscape, centered seek, resizing/browse state, animation, real word timing and fallbacks.
