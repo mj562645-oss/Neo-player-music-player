@@ -77,7 +77,7 @@ internal fun SyncedLyricsList(
     LaunchedEffect(list.interactionSource, trackId) {
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
     }
-    LaunchedEffect(resyncRequest) { following = true }
+    LaunchedEffect(resyncRequest) { tappedIndex = null; following = true }
     LaunchedEffect(following, dragging, list.isScrollInProgress, isPlaying) {
         if (!following && !dragging && !list.isScrollInProgress && isPlaying) {
             delay(5_000)
@@ -116,7 +116,7 @@ internal fun SyncedLyricsList(
                     modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
                         .then(if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
                             Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
-                        .clickable(role = Role.Button) { tappedIndex = index; following = true; onSeekTo(line.timeMs) }
+                        .clickable(role = Role.Button) { tappedIndex = index.takeUnless { it == activeIndex }; following = true; onSeekTo(line.timeMs) }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                         .semantics { selected = active }.testTag("lyrics_line_$index"))
             }

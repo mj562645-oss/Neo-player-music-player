@@ -324,14 +324,14 @@ fun NowPlayingScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(track?.title ?: "No Track Selected",
                                         style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * morph).sp,
-                                            fontWeight = FontWeight.Bold), color = ink,
+                                            fontWeight = FontWeight.Bold, lineHeight = (29f - 11f * morph).sp), color = ink,
                                         maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(3.dp))
                                     Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * morph).sp),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * morph).sp, lineHeight = (20f - 6f * morph).sp),
                                         color = ink.copy(alpha = 0.68f), maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
                                     if (track != null) Text(codecLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp), color = ink.copy(alpha = 0.48f))
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = ink.copy(alpha = 0.48f))
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,

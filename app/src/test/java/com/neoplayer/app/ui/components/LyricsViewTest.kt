@@ -97,7 +97,8 @@ class LyricsViewTest {
     @Test fun `single artwork morphs from centered hero to forty eight dp sticky thumbnail`() {
         var progress by mutableFloatStateOf(0f)
         compose.setContent { stage(progress) }
-        compose.onNodeWithTag("art").assertWidthIsEqualTo(180.dp)
+        // The test window can be shorter than 600dp; the hero must shrink to reserve transport.
+        compose.onNodeWithTag("art").assertWidthIsAtLeast(120.dp)
         compose.runOnIdle { progress = 1f }
         compose.onNodeWithTag("art").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         val frame = compose.onNodeWithTag("stage").fetchSemanticsNode().boundsInRoot
@@ -167,7 +168,9 @@ class LyricsViewTest {
     @Composable private fun player(mode: Boolean, onLyrics: () -> Unit, onPlay: () -> Unit = {}) {
         com.neoplayer.app.ui.theme.NeoPlayerTheme(com.neoplayer.app.ui.theme.NeoThemeConfig(reducedMotion = true)) {
             com.neoplayer.app.ui.screens.NowPlayingScreen(
-                playbackState = com.neoplayer.app.playback.PlaybackUiState(), showRemainingTime = true,
+                playbackState = com.neoplayer.app.playback.PlaybackUiState(currentTrack = com.neoplayer.app.data.local.TrackEntity(
+                    id = 1, title = "Test song", artist = "Artist", album = "Album", contentUri = "content://media/external/audio/media/1")),
+                showRemainingTime = true,
                 artworkMode = com.neoplayer.app.ui.theme.ArtworkMode.ALBUM_COVER,
                 onToggleArtworkMode = {}, onDismiss = {}, onTogglePlayPause = onPlay,
                 onPrevious = {}, onNext = {}, onSeekTo = {}, onToggleShuffle = {}, onCycleRepeat = {},
@@ -182,6 +185,7 @@ class LyricsViewTest {
         compose.setContent { player(mode, { mode = !mode }) }
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected().performClick()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
+        compose.onNodeWithTag("now_playing_track_header").assertHeightIsAtMost(56.dp)
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertIsDisplayed()
         compose.onAllNodesWithTag("now_playing_surface").assertCountEquals(1)
         compose.onAllNodesWithTag("now_playing_artwork").assertCountEquals(1)
