@@ -29,6 +29,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -60,12 +61,18 @@ internal fun SyncedLyricsList(
     ink: Color,
     onSeekTo: (Long) -> Unit,
     resyncRequest: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    softenInactive: Boolean = false
 ) {
     val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     var following by remember(trackId, lines) { mutableStateOf(true) }
     var positioned by remember(trackId, lines) { mutableStateOf(false) }
+    var tappedIndex by remember(trackId, lines) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(tappedIndex) {
+        if (tappedIndex != null) { delay(1_500); tappedIndex = null }
+    }
+    LaunchedEffect(activeIndex) { if (tappedIndex == activeIndex) tappedIndex = null }
 
     LaunchedEffect(list.interactionSource, trackId) {
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
@@ -77,13 +84,14 @@ internal fun SyncedLyricsList(
             following = true
         }
     }
-    LaunchedEffect(trackId, lines, activeIndex, following, dragging, reducedMotion) {
-        if (!following || dragging || activeIndex !in lines.indices) return@LaunchedEffect
+    LaunchedEffect(trackId, lines, activeIndex, tappedIndex, following, dragging, reducedMotion) {
+        val target = tappedIndex ?: activeIndex
+        if (!following || dragging || target !in lines.indices) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == lines.size }
-        if (!positioned || reducedMotion || abs(activeIndex - list.firstVisibleItemIndex) > 8) {
-            list.scrollToItem(activeIndex)
+        if (!positioned || reducedMotion || (tappedIndex == null && abs(target - list.firstVisibleItemIndex) > 8)) {
+            list.scrollToItem(target)
         } else {
-            list.animateScrollToItem(activeIndex)
+            list.animateScrollToItem(target)
         }
         positioned = true
     }
@@ -98,7 +106,7 @@ internal fun SyncedLyricsList(
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
                 val active = index == activeIndex
                 val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
-                val alpha by animateFloatAsState(when { active -> 1f; distance == 1 -> 0.72f; else -> 0.42f },
+                val alpha by animateFloatAsState(when { active -> 1f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
                 val scale by animateFloatAsState(if (active) 1f else 0.97f,
                     tween(if (reducedMotion) 0 else 240), label = "lyricScale")
@@ -106,7 +114,9 @@ internal fun SyncedLyricsList(
                     fontSize = fontSize, lineHeight = fontSize * 1.3f, fontWeight = FontWeight.Bold),
                     color = ink,
                     modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
-                        .clickable(role = Role.Button) { following = true; onSeekTo(line.timeMs) }
+                        .then(if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
+                            Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
+                        .clickable(role = Role.Button) { tappedIndex = index; following = true; onSeekTo(line.timeMs) }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                         .semantics { selected = active }.testTag("lyrics_line_$index"))
             }

@@ -1,6 +1,18 @@
 package com.neoplayer.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.neoplayer.app.ui.components.MorphingPlayerStage
+import com.neoplayer.app.ui.components.rememberLyricsControlsVisibility
+import com.neoplayer.app.ui.components.lyricsControlTouches
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +24,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -125,58 +139,67 @@ fun NowPlayingScreen(
     canUndoFix: Boolean = false,
     onOpenEditMetadata: (TrackEntity) -> Unit,
     onOpenAudioOutput: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lyricsMode: Boolean = false,
+    lyrics: com.neoplayer.app.data.local.LyricsEntity? = null,
+    isFetchingLyrics: Boolean = false,
+    onFetchLyrics: () -> Unit = {},
+    onManageLyrics: () -> Unit = onOpenLyrics
 ) {
-    BackHandler(onBack = onDismiss)
-
+    BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
     val neo = LocalNeoTheme.current
     val track = playbackState.currentTrack
-
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
-
     val haptics = LocalHapticFeedback.current
+    val controls = rememberLyricsControlsVisibility(lyricsMode, playbackState.isPlaying, playbackState.isBuffering, track?.id)
+    val controlsVisible = controls.visible(lyricsMode, playbackState.isPlaying, playbackState.isBuffering)
+    val morph by animateFloatAsState(if (lyricsMode) 1f else 0f,
+        tween(if (neo.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "playerLyricsMorph")
+    var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
     var swipeDragX by remember(track?.id) { mutableFloatStateOf(0f) }
-    val animatedSwipeX by animateFloatAsState(
-        targetValue = swipeDragX,
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
-        label = "nowPlayingSwipeX"
-    )
-
-    val duration = playbackState.durationMs.coerceAtLeast(1L)
-    val currentFraction = if (isScrubbing) {
-        scrubFraction
-    } else {
-        (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val animatedSwipeX by animateFloatAsState(swipeDragX,
+        spring(dampingRatio = 0.74f, stiffness = 420f), label = "nowPlayingSwipeX")
+    val describeLine = remember(track?.album, track?.artist, track?.year, track?.genre) {
+        com.neoplayer.app.data.media.SongDescription(
+            album = track?.album
+                ?.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }
+                .orEmpty(),
+            artist = track?.artist
+                ?.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
+                .orEmpty(),
+            year = track?.year ?: 0,
+            genre = track?.genre
+                ?.takeUnless {
+                    it.isBlank() || it.equals("Other", ignoreCase = true) ||
+                        it.equals("Unknown", ignoreCase = true)
+                }
+                .orEmpty()
+        ).describe()
     }
-    val displayPositionMs = if (isScrubbing) {
-        (scrubFraction * duration).toLong()
-    } else {
-        playbackState.positionMs
+    val codecLabel = remember(track?.mimeType) {
+        val m = track?.mimeType.orEmpty()
+        when {
+            m.contains("flac", true) -> "FLAC"
+            m.contains("mp4", true) || m.contains("m4a", true) -> "M4A"
+            m.contains("wav", true) -> "WAV"
+            m.contains("ogg", true) -> "OGG"
+            else -> "MP3"
+        }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(track?.id) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        if (swipeDragX < -85f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onNext()
-                        } else if (swipeDragX > 85f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onPrevious()
-                        }
-                        swipeDragX = 0f
-                    },
-                    onDragCancel = { swipeDragX = 0f },
-                    onHorizontalDrag = { _, dragAmount ->
-                        swipeDragX = (swipeDragX + dragAmount * 0.7f).coerceIn(-220f, 220f)
-                    }
-                )
-            }
-    ) {
+
+    val swipeModifier = if (lyricsMode) Modifier.lyricsControlTouches(controls, playbackState.isPlaying, playbackState.isBuffering)
+    else Modifier.pointerInput(track?.id) {
+        detectHorizontalDragGestures(
+            onDragEnd = {
+                if (swipeDragX < -85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onNext() }
+                else if (swipeDragX > 85f) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPrevious() }
+                swipeDragX = 0f
+            }, onDragCancel = { swipeDragX = 0f },
+            onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
+    }
+    Box(modifier.fillMaxSize().then(swipeModifier).semantics {
+        if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
+    }.testTag("now_playing_surface")) {
         if (track != null && track.artworkUri.isNullOrBlank()) {
             NeoAlbumArtwork(
                 artworkUri = null,
@@ -203,17 +226,9 @@ fun NowPlayingScreen(
             gentleArtBlur = true
         )
 
-        // The original glass design, in whichever theme is active: no artwork-specific ink or
-        // surface override on this screen any more.
-        run {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             // Full-width adaptive top bar (matches phone & tablet screenshots)
             Row(
                 modifier = Modifier
@@ -228,7 +243,7 @@ fun NowPlayingScreen(
                 GlassCircleIconButton(
                     icon = Icons.Filled.KeyboardArrowDown,
                     contentDescription = "Collapse Now Playing",
-                    onClick = onDismiss,
+                    onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
                     modifier = Modifier.testTag("now_playing_collapse_button")
                 )
 
@@ -266,450 +281,340 @@ fun NowPlayingScreen(
                 )
             }
 
-            // Centered Responsive Studio Player Stage
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
+
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val metrics = LocalScreenMetrics.current
                 val compactHeight = metrics.compactHeight || maxHeight < 620.dp
                 val veryCompactHeight = metrics.veryCompactHeight || maxHeight < 520.dp
-                // On a 480dp-tall screen the art has to yield to the transport row, otherwise the
-                // play button is the thing that scrolls off.
-                // Large system fonts need vertical room, and the title and controls are the part
-                // that must never be clipped: the artwork is what gives way.
-                val artFraction = when {
+                val fraction = when {
                     metrics.hugeFont -> 0.26f
                     metrics.largeFont -> if (veryCompactHeight) 0.26f else 0.30f
                     veryCompactHeight -> 0.30f
                     compactHeight -> 0.36f
                     else -> 0.43f
                 }
-                val artFloor = when {
-                    metrics.hugeFont -> 120.dp
-                    metrics.compactWidth -> 150.dp
-                    else -> 180.dp
-                }
-                // Never taller than the stage it was given: on a landscape phone that stage is a few
-                // dozen dp, and a floored 150dp cover was painted straight over the title and the
-                // transport.
-                val maxArtSize = (maxHeight * artFraction)
-                    .coerceIn(minOf(artFloor, maxHeight), 380.dp)
-                    .coerceAtMost(maxHeight)
-
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 436.dp)
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = if (metrics.compactWidth) 14.dp else 24.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Hero Album Art / Spinning Vinyl
-                    Box(
-                        modifier = Modifier
-                            .size(maxArtSize)
-                            .aspectRatio(1f)
-                            .graphicsLayer {
-                                translationX = animatedSwipeX
-                                rotationZ = (animatedSwipeX / 28f).coerceIn(-7f, 7f)
-                                alpha = (1f - abs(animatedSwipeX) / 420f).coerceIn(0.65f, 1f)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (artworkMode == ArtworkMode.SPINNING_VINYL) {
-                            SpinningVinylView(
-                                artworkUri = track?.artworkUri,
-                                seed = track?.album ?: "Vinyl",
-                                isPlaying = playbackState.isPlaying && !neo.reducedMotion,
-                                accentColor = neo.activeAccent,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable(onClick = onToggleArtworkMode)
-                            )
-                        } else {
-                            NeoAlbumArtwork(
-                                artworkUri = track?.artworkUri,
-                                seed = "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .shadow(
-                                        elevation = 16.dp,
-                                        shape = RoundedCornerShape(22.dp),
-                                        ambientColor = Color.Black.copy(alpha = 0.40f),
-                                        spotColor = Color.Black.copy(alpha = 0.40f)
-                                    )
-                                    .clip(RoundedCornerShape(22.dp)),
-                                cornerRadius = 22.dp
-                            )
+                val floor = if (metrics.hugeFont) 120.dp else if (metrics.compactWidth) 150.dp else 180.dp
+                val heroSize = (maxHeight * fraction).coerceIn(minOf(floor, maxHeight), 380.dp).coerceAtMost(maxHeight)
+                MorphingPlayerStage(progress = morph, heroSize = heroSize,
+                    modifier = Modifier.widthIn(max = 436.dp).fillMaxSize()
+                        .padding(horizontal = if (metrics.compactWidth) 14.dp else 24.dp).testTag("now_playing_stage"),
+                    artwork = {
+                        Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
+                            translationX = if (lyricsMode) 0f else animatedSwipeX
+                            rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
+                        }) {
+                            if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
+                                SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
+                                    playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
+                                    Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
+                            } else {
+                                val corner = (22f - 11f * morph).dp
+                                NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
+                                    Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
+                                        ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+                                        .clip(RoundedCornerShape(corner)), cornerRadius = corner)
+                            }
                         }
-                    }
-
-                    Spacer(Modifier.height(if (compactHeight) 18.dp else 28.dp))
-
-                    // "This song is…" without a network call: the open track's own identity, minus
-                    // the fields that would just be noise (unknown album, year 0, genre "Other").
-                    val describeLine = remember(track?.album, track?.artist, track?.year, track?.genre) {
-                        com.neoplayer.app.data.media.SongDescription(
-                            album = track?.album
-                                ?.takeUnless { it.isBlank() || it.equals("Unknown Album", ignoreCase = true) }
-                                .orEmpty(),
-                            artist = track?.artist
-                                ?.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
-                                .orEmpty(),
-                            year = track?.year ?: 0,
-                            genre = track?.genre
-                                ?.takeUnless {
-                                    it.isBlank() || it.equals("Other", ignoreCase = true) ||
-                                        it.equals("Unknown", ignoreCase = true)
+                    },
+                    metadata = {
+                        val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, morph)
+                        Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
+                            playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
+                                color = neo.palette.accent, modifier = Modifier.padding(bottom = 6.dp)) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(track?.title ?: "No Track Selected",
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * morph).sp,
+                                            fontWeight = FontWeight.Bold), color = ink,
+                                        maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * morph).sp),
+                                        color = ink.copy(alpha = 0.68f), maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
+                                    if (track != null) Text(codecLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp), color = ink.copy(alpha = 0.48f))
                                 }
-                                .orEmpty()
-                        ).describe()
-                    }
-                    val codecLabel = remember(track?.mimeType) {
-                        val m = track?.mimeType.orEmpty()
-                        when {
-                            m.contains("flac", true) -> "FLAC"
-                            m.contains("mp4", true) || m.contains("m4a", true) -> "M4A"
-                            m.contains("wav", true) -> "WAV"
-                            m.contains("ogg", true) -> "OGG"
-                            else -> "MP3"
-                        }
-                    }
-
-                    playbackState.playbackError?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = neo.palette.accent,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                    }
-
-                    // Track Title + Subtitle + Circular Like & Options Buttons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track?.title ?: "No Track Selected",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = 23.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.autoInk,
-                                // A raised system font would otherwise cut a long title to one
-                                // squeezed line; two lines keeps it readable without moving the
-                                // controls.
-                                maxLines = if (LocalScreenMetrics.current.largeFont) 2 else 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = when {
-                                    track == null -> "Scan or import music to play"
-                                    describeLine.isNotBlank() -> describeLine
-                                    else -> track.artist
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (track != null && describeLine.isNotBlank()) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = codecLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.48f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Spacer(Modifier.width(10.dp))
+                                GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
+                                    tint = if (track?.isFavourite == true) neo.palette.accent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.testTag("now_playing_more_button")) {
+                                    AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
+                                        Modifier.testTag("now_playing_autofix_button"))
+                                }
                             }
                         }
-
-                        Spacer(Modifier.width(10.dp))
-
-                        GlassCircleIconButton(
-                            icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = "Like Track",
-                            tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
-                            size = 38.dp,
-                            iconSize = 17.dp,
-                            onClick = onToggleLike,
-                            modifier = Modifier.testTag("now_playing_like_button")
-                        )
-
-                        Spacer(Modifier.width(8.dp))
-
-                        // The fix button. Now Playing had the same three-dot twice - once in the
-                        // header and once here - so this slot does the thing people actually reach
-                        // for: one tap fixes the song that is playing, and a long press opens the
-                        // undo and the manual search instead of hiding them behind the tap.
-                        Box(Modifier.testTag("now_playing_more_button")) {
-                        AutoFixGlassButton(
-                            isWorking = isAutoFixing,
-                            canUndo = canUndoFix,
-                            onClick = onAutoFix,
-                            onLongClick = onOpenFixSheet,
-                            modifier = Modifier.testTag("now_playing_autofix_button")
-                        )
+                    },
+                    lyrics = {
+                        if (lyricsMode || morph > 0f) {
+                            NowPlayingLyricsViewport(track?.id, lyrics, playbackState.positionMs,
+                                playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
+                                onSeekTo, onFetchLyrics, onManageLyrics,
+                                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }.testTag("now_playing_lyrics_viewport"))
                         }
-                    }
-
-                    Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
-
-                    // Sleek Fluid Seek Bar & Tabular Timestamps
-                    FluidTrackSlider(
-                        value = currentFraction,
-                        onValueChange = {
-                            isScrubbing = true
-                            scrubFraction = it
-                        },
-                        onValueChangeFinished = {
-                            onSeekTo((scrubFraction * duration).toLong())
-                            isScrubbing = false
-                        },
-                        activeTrackColor = MaterialTheme.colorScheme.autoInk,
-                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
-                        thumbColor = MaterialTheme.colorScheme.autoInk,
-                        trackHeight = 4.dp,
-                        thumbRadius = 6.5.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("now_playing_seek_slider")
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = LrcParser.formatTimestamp(displayPositionMs),
-                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
-                        )
-                        Text(
-                            text = if (showRemainingTime) {
-                                LrcParser.formatSignedRemaining(displayPositionMs, duration)
-                            } else {
-                                LrcParser.formatTimestamp(duration)
-                            },
-                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
-                        )
-                    }
-
-                    Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
-
-                    // Transport Controls Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                // Glassmorphic disc; the active state is a tinted wash inside it, not
-                                // a flat accent fill.
-                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                                .background(
-                                    if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
-                                    else Color.Transparent
-                                )
-                                .clickable(onClick = onToggleShuffle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Shuffle,
-                                contentDescription = "Toggle Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent
-                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onPrevious,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = "Previous Track",
-                                tint = MaterialTheme.colorScheme.autoInk,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        val playScale by animateFloatAsState(
-                            targetValue = if (playbackState.isPlaying) 1.0f else 0.96f,
-                            animationSpec = spring(),
-                            label = "playScale"
-                        )
-                        // Glass look kept: the disc is autoInk. The glyph is derived from the disc
-                        // instead of hard-coded, so light mode cannot paint a near-black icon on a
-                        // near-black circle.
-                        val playDiscColor = MaterialTheme.colorScheme.autoInk
-                        val playGlyphColor = if (playDiscColor.luminance() > 0.5f) {
-                            Color(0xFF0A0C12)
-                        } else {
-                            Color.White
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size((66 * playScale).dp)
-                                .shadow(16.dp, CircleShape)
-                                .clip(CircleShape)
-                                // Solid ink disc with a glass rim over it: the primary control stays
-                                // unmistakable while reading as part of the glass family.
-                                .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
-                                .background(playDiscColor)
-                                .clickable(onClick = onTogglePlayPause)
-                                .testTag("now_playing_play_pause_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // While an online stream is being fetched, spin instead of showing a
-                            // play icon that looks like nothing is happening.
-                            if (playbackState.isBuffering && !playbackState.isPlaying) {
-                                CircularProgressIndicator(
-                                    color = playGlyphColor,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = playGlyphColor,
-                                    modifier = Modifier.size(32.dp)
-                                )
+                    },
+                    controls = {
+                        AnimatedVisibility(visible = controlsVisible,
+                            enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                            exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode) Modifier.background(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.80f)))) else Modifier)
+                                .padding(top = if (lyricsMode) 16.dp else 0.dp)) {
+                                NowPlayingControlStack(playbackState, showRemainingTime, compactHeight,
+                                    veryCompactHeight && !lyricsMode, lyricsMode,
+                                    onTogglePlayPause, onPrevious, onNext, { time -> lyricSeekVersion++; onSeekTo(time) },
+                                    onToggleShuffle, onCycleRepeat, onVolumeChange)
                             }
                         }
-
-                        IconButton(
-                            onClick = onNext,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = "Next Track",
-                                tint = MaterialTheme.colorScheme.autoInk,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                                .background(
-                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
-                                    else Color.Transparent
-                                )
-                                .clickable(onClick = onCycleRepeat),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                                contentDescription = "Cycle Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent
-                                else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // On a very short window (landscape) the volume row is the one control that can
-                    // go: the device's own volume keys do the same thing, and keeping the row pushed
-                    // the four utility pills off the bottom of the screen.
-                    if (!veryCompactHeight) {
-                        Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
-
-                        // Sleek Fluid Volume Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "Volume",
-                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            FluidTrackSlider(
-                                value = playbackState.mediaVolumeRatio,
-                                onValueChange = onVolumeChange,
-                                activeTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.96f),
-                                inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.30f),
-                                thumbColor = MaterialTheme.colorScheme.autoInk,
-                                trackHeight = 4.dp,
-                                thumbRadius = 6.dp,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
-
-                    // Bottom 4 Chameleon Fluid Glass Utility Pills: Lyrics | EQ | Queue | More
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        UtilityPill(
-                            icon = NeoStudioIcons.LyricsQuote,
-                            label = "Lyrics",
-                            onClick = onOpenLyrics,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("now_playing_lyrics_btn")
-                        )
-                        UtilityPill(
-                            icon = NeoStudioIcons.SlidersHorizontal,
-                            label = "EQ",
-                            onClick = onOpenEqualizer,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("now_playing_eq_btn")
-                        )
-                        UtilityPill(
-                            icon = Icons.AutoMirrored.Filled.QueueMusic,
-                            label = "Queue",
-                            onClick = onOpenQueue,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("now_playing_queue_btn")
-                        )
-                        UtilityPill(
-                            icon = Icons.Filled.MoreHoriz,
-                            label = when {
-                                playbackState.sleepRemainingSeconds > 0 ->
-                                    "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
-                                playbackState.playbackSpeed != 1.0f ->
-                                    "${playbackState.playbackSpeed}x"
+                    },
+                    pills = {
+                        Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
+                                Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics)
+                            UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
+                                Modifier.weight(1f).testTag("now_playing_eq_btn"))
+                            UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
+                                Modifier.weight(1f).testTag("now_playing_queue_btn"))
+                            UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode) "More" else when {
+                                playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
+                                playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
                                 else -> "More"
-                            },
-                            onClick = onOpenTrackOptions,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+                            }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"))
+                        }
+                    })
             }
         }
+    }
+}
+
+@Composable
+private fun NowPlayingControlStack(
+    playbackState: PlaybackUiState, showRemainingTime: Boolean,
+    compactHeight: Boolean, veryCompactHeight: Boolean, lyricsMode: Boolean,
+    onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit,
+    onVolumeChange: (Float) -> Unit
+) {
+    val neo = LocalNeoTheme.current
+    val ink = if (lyricsMode) Color.White else MaterialTheme.colorScheme.autoInk
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+    val duration = playbackState.durationMs.coerceAtLeast(1L)
+    val currentFraction = if (isScrubbing) {
+        scrubFraction
+    } else {
+        (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    }
+    val displayPositionMs = if (isScrubbing) {
+        (scrubFraction * duration).toLong()
+    } else {
+        playbackState.positionMs
+    }
+
+    Column(Modifier.fillMaxWidth().testTag("now_playing_controls")) {
+        // Sleek Fluid Seek Bar & Tabular Timestamps
+        FluidTrackSlider(
+            value = currentFraction,
+            onValueChange = {
+                isScrubbing = true
+                scrubFraction = it
+            },
+            onValueChangeFinished = {
+                onSeekTo((scrubFraction * duration).toLong())
+                isScrubbing = false
+            },
+            activeTrackColor = ink,
+            inactiveTrackColor = ink.copy(alpha = 0.30f),
+            thumbColor = ink,
+            trackHeight = 4.dp,
+            thumbRadius = 6.5.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("now_playing_seek_slider")
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = LrcParser.formatTimestamp(displayPositionMs),
+                style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f))
+            )
+            Text(
+                text = if (showRemainingTime) {
+                    LrcParser.formatSignedRemaining(displayPositionMs, duration)
+                } else {
+                    LrcParser.formatTimestamp(duration)
+                },
+                style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f))
+            )
         }
+
+        Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
+
+        // Transport Controls Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    // Glassmorphic disc; the active state is a tinted wash inside it, not
+                    // a flat accent fill.
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+                    .background(
+                        if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
+                        else Color.Transparent
+                    )
+                    .clickable(onClick = onToggleShuffle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = "Toggle Shuffle",
+                    tint = if (playbackState.shuffleEnabled) neo.palette.accent
+                    else ink.copy(alpha = 0.78f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onPrevious,
+                modifier = Modifier
+                    .size(48.dp)
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = "Previous Track",
+                    tint = ink,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+
+            val playScale by animateFloatAsState(
+                targetValue = if (playbackState.isPlaying) 1.0f else 0.96f,
+                animationSpec = tween(if (neo.reducedMotion) 0 else 180),
+                label = "playScale"
+            )
+            // Glass look kept: the disc is autoInk. The glyph is derived from the disc
+            // instead of hard-coded, so light mode cannot paint a near-black icon on a
+            // near-black circle.
+            val playDiscColor = ink
+            val playGlyphColor = if (playDiscColor.luminance() > 0.5f) {
+                Color(0xFF0A0C12)
+            } else {
+                Color.White
+            }
+            Box(Modifier.then(if (lyricsMode) Modifier.testTag("lyrics_play_pause_button") else Modifier)) {
+            Box(
+                modifier = Modifier
+                    .size((66 * playScale).dp)
+                    .shadow(16.dp, CircleShape)
+                    .clip(CircleShape)
+                    // Solid ink disc with a glass rim over it: the primary control stays
+                    // unmistakable while reading as part of the glass family.
+                    .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
+                    .background(playDiscColor)
+                    .clickable(onClick = onTogglePlayPause)
+                    .testTag("now_playing_play_pause_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                // While an online stream is being fetched, spin instead of showing a
+                // play icon that looks like nothing is happening.
+                if (playbackState.isBuffering && !playbackState.isPlaying) {
+                    CircularProgressIndicator(
+                        color = playGlyphColor,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(26.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                        tint = playGlyphColor,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+
+            }
+
+            IconButton(
+                onClick = onNext,
+                modifier = Modifier
+                    .size(48.dp)
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "Next Track",
+                    tint = ink,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+                    .background(
+                        if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                        else Color.Transparent
+                    )
+                    .clickable(onClick = onCycleRepeat),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                    contentDescription = "Cycle Repeat",
+                    tint = if (playbackState.repeatMode > 0) neo.palette.accent
+                    else ink.copy(alpha = 0.78f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // On a very short window (landscape) the volume row is the one control that can
+        // go: the device's own volume keys do the same thing, and keeping the row pushed
+        // the four utility pills off the bottom of the screen.
+        if (!veryCompactHeight) {
+            Spacer(Modifier.height(if (compactHeight) 10.dp else 16.dp))
+
+            // Sleek Fluid Volume Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = "Volume",
+                    tint = ink.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                FluidTrackSlider(
+                    value = playbackState.mediaVolumeRatio,
+                    onValueChange = onVolumeChange,
+                    activeTrackColor = ink.copy(alpha = 0.96f),
+                    inactiveTrackColor = ink.copy(alpha = 0.30f),
+                    thumbColor = ink,
+                    trackHeight = 4.dp,
+                    thumbRadius = 6.dp,
+                    modifier = Modifier.weight(1f).testTag("now_playing_volume_slider")
+                )
+            }
+        }
+
     }
 }
 
@@ -796,17 +701,22 @@ internal fun GlassCircleIconButton(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun UtilityPill(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true)
-            .clickable(onClick = onClick)
+            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true, highlightBorder = active)
+            .then(if (active) Modifier.border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50)) else Modifier)
+            .semantics { selected = active }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

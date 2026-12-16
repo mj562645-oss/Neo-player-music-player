@@ -173,6 +173,8 @@ fun MainAppShell(
     val storageSummary by libraryViewModel.storageSummary.collectAsStateWithLifecycle()
 
     var showNowPlaying by remember(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
+    // Lyrics is a mode of Now Playing; the old sheet remains only as the search/import/edit studio.
+    var lyricsViewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     // A genre/browse tile hands its term to Search by setting this; Search reads it as its seed.
     var searchSeed by remember { mutableStateOf("") }
@@ -586,6 +588,8 @@ fun MainAppShell(
     BackHandler(enabled = showLyricsSheet || showNowPlaying) {
         if (showLyricsSheet) {
             showLyricsSheet = false
+        } else if (showNowPlaying && lyricsViewMode) {
+            lyricsViewMode = false
         } else if (showNowPlaying) {
             showNowPlaying = false
         }
@@ -628,7 +632,7 @@ fun MainAppShell(
                     onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
                     onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
                     onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
-                    onOpenLyrics = { showLyricsSheet = true },
+                    onOpenLyrics = { lyricsViewMode = true; showNowPlaying = true },
                     onScanMedia = { triggerAudioScanWithPermission() },
                     onNavigateSettings = { navController.navigate(NeoRoute.SettingsRoute) { launchSingleTop = true } },
                     onShowAbout = { showAboutDialog = true },
@@ -1342,6 +1346,11 @@ fun MainAppShell(
                 ) {
                     NowPlayingScreen(
                         playbackState = playbackState,
+                        lyricsMode = lyricsViewMode,
+                        lyrics = lyrics,
+                        isFetchingLyrics = isFetchingLyrics || isReadingFileLyrics,
+                        onFetchLyrics = playerViewModel::fetchLyricsForCurrentTrack,
+                        onManageLyrics = { showLyricsSheet = true },
                         showRemainingTime = prefs.showRemainingTime,
                         artworkMode = prefs.artworkMode,
                         onToggleArtworkMode = {
@@ -1352,7 +1361,7 @@ fun MainAppShell(
                             }
                             libraryViewModel.setArtworkMode(next)
                         },
-                        onDismiss = { showNowPlaying = false },
+                        onDismiss = { showNowPlaying = false; lyricsViewMode = false },
                         onTogglePlayPause = playerViewModel::togglePlayPause,
                         onPrevious = playerViewModel::skipPrevious,
                         onNext = playerViewModel::skipNext,
@@ -1361,7 +1370,7 @@ fun MainAppShell(
                         onCycleRepeat = playerViewModel::cycleRepeat,
                         onToggleLike = playerViewModel::toggleCurrentFavourite,
                         onVolumeChange = playerViewModel::setMediaVolumeRatio,
-                        onOpenLyrics = { showLyricsSheet = true },
+                        onOpenLyrics = { lyricsViewMode = !lyricsViewMode },
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
                         onOpenTrackOptions = {
@@ -1390,7 +1399,7 @@ fun MainAppShell(
                     )
                 }
 
-                // Full-screen Chameleon Synchronized Lyrics Overlay
+                // Optional Lyrics Studio (search/import/edit); the pill itself morphs Now Playing.
                 AnimatedVisibility(
                     visible = showLyricsSheet,
                     enter = slideInVertically(spring()) { it } + fadeIn(),
@@ -1462,7 +1471,9 @@ fun MainAppShell(
                         },
                         onFetchLyrics = {
                             playerViewModel.fetchLyricsForCurrentTrack()
-                            showLyricsSheet = true
+                            showTrackOptionsModal = false
+                            lyricsViewMode = true
+                            showNowPlaying = true
                         },
                         onSelectSpeed = playerViewModel::setPlaybackSpeed,
                         onSetCrossfadeSeconds = playerViewModel::setCrossfadeSeconds,
