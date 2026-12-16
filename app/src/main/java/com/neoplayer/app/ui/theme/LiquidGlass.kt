@@ -188,6 +188,7 @@ fun Modifier.liquidGlass(
     this
         .then(shadowMod)
         .clip(resolvedShape)
+        .then(if (wideGlass) Modifier.sampleWideGlassBackdrop() else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
         .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {

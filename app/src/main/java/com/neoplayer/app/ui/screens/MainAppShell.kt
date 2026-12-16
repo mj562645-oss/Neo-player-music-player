@@ -93,6 +93,10 @@ import com.neoplayer.app.ui.theme.NeoPlayerTheme
 import com.neoplayer.app.ui.theme.NeoThemeConfig
 import com.neoplayer.app.ui.theme.ThemeMode
 import com.neoplayer.app.ui.theme.autoInk
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import com.neoplayer.app.ui.theme.WideGlassBackdrop
+import com.neoplayer.app.ui.theme.LocalWideGlassBackdrop
+import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
 import com.neoplayer.app.ui.theme.LocalBottomBarHeight
 import com.neoplayer.app.ui.wrapped.WrappedSummary
 import com.neoplayer.app.ui.viewmodel.LibraryUiEvent
@@ -714,8 +718,13 @@ fun MainAppShell(
     }
 
     NeoPlayerTheme(config = themeConfig) {
+        val backgroundLayer = rememberGraphicsLayer()
+        val glassBackdrop = remember(wideDevice, backgroundLayer) {
+            if (wideDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) WideGlassBackdrop(backgroundLayer) else null
+        }
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
         CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides wideDevice,
+            LocalWideGlassBackdrop provides glassBackdrop,
             LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -726,7 +735,7 @@ fun MainAppShell(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AmbientChromaticCanvas(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop),
                     artworkUri = visualSeedTrack?.artworkUri,
                     baseColorOverride = if (wideDevice && themeConfig.isDark) Color(0xFF0E0E12) else null
                 )

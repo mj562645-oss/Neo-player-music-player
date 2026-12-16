@@ -39,11 +39,13 @@ ambient artwork layer uses an 80px Android RenderEffect blur (API31+) and 1.4x s
 by the existing ambient glow/alpha treatment. Existing pre-31 reduced-alpha fallback is retained;
 this is not a claim of pixel-identical CSS rendering on Android10/11. Wide LiquidGlass rims are
 1dp directional white .20 → .05. Existing adaptive frosted fills, Chameleon tint and phaser effects
-remain the glass surface implementation; there is **no true 30px backdrop-sampling blur / 1.5x
-backdrop saturation on each individual panel**. Blurring an entire Compose surface would blur its
-text/controls too. A dedicated backdrop-sampling renderer would be needed for that literal effect;
-we avoid misrepresenting the current translucent frosted treatment as such. No per-card blur
-RenderEffects are stacked over scrolling lists, and no measured 60fps claim is made.
+remain the glass surface treatment. On API31+ the shell records that shared ambient canvas into
+one GraphicsLayer; each visible glass surface samples it at real root coordinates through its own
+30px blur / 1.5x saturation layer, before drawing its text/controls and specular rim. There are no
+bitmap captures/readbacks and no foreground hierarchy recursion. Android10/11 retain translucent
+frosted fills because native RenderEffect is unsupported. This samples the shared **ambient canvas**,
+not a screenshot of overlapping foreground panels. No measured 60fps claim is made; native layer
+compositing/frame pacing still needs physical-device profiling.
 
 Option A is implemented: navigation belongs to the sidebar/top category row, with a single floating
 mini-player confined to the main pane (never on the sidebar's theme pill). Circular art and live
