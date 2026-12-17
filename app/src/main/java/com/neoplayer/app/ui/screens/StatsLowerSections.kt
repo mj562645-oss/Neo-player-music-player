@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.ListeningHistoryEntity
@@ -149,6 +148,6 @@ internal fun statsGenreSummaries(history: List<ListeningHistoryEntity>): List<St
                 fontSize = 13.sp, color = StatsMuted, maxLines = 1)
         }
         HorizontalDivider(Modifier.align(Alignment.BottomCenter).padding(start = 56.dp).testTag("stats_log_divider_${event.id}"),
-            thickness = Dp.Hairline, color = if (neo.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f))
+            thickness = with(LocalDensity.current) { 1f.toDp() }, color = if (neo.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f))
     }
 }

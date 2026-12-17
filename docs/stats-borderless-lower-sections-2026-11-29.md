@@ -8,4 +8,6 @@
 - The private-device retention note remains 12sp muted text with at least 160dp bottom clearance; taller measured docks reserve more via the existing shared clearance policy.
 - Weekly/Monthly/All Time filtering, measured durations, top-artist/song ranking/playback, reset confirmation, privacy retention and database schema are unchanged.
 
+Exact history-row geometry is measured with Robolectric native font rendering (the legacy text shadow reports artificial 36dp text metrics); inset dividers reserve exactly one physical pixel rather than a zero-height hairline.
+
 Regression additions: six Compose tests plus four policy tests cover album geometry/actions, chart peak selection, genre progress, history geometry/current-track color, aura ownership during scrolling, taller-dock clearance, large type, exact canvas/fade/track tokens and real-data aggregation. Required Android manifest: 633 tests (also includes the preceding screenshot-style playback refinement that could not be pushed during the earlier GitHub outage). CI-tool suite: 50 tests. Exact-SHA remote Android tests/lint/schema/APK signature/publication/R8 results are reported at delivery; physical-device visual QA remains pending.
