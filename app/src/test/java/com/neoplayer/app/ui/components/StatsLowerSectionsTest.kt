@@ -78,7 +78,9 @@ class StatsLowerSectionsTest {
             StatsPlaybackLogRow(event(1), 1)
             StatsPlaybackLogRow(event(2), 1)
         } } }
-        compose.onNodeWithTag("stats_log_1").assertHeightIsEqualTo(58.dp)
+        val titleBounds = compose.onNodeWithText("Song 1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val captionBounds = compose.onAllNodesWithText("Artist · Album 1", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        assertEquals("row=${bounds("stats_log_1")}; art=${bounds("stats_log_art_1")}; title=$titleBounds; caption=$captionBounds", 58f, bounds("stats_log_1").height, 0.5f)
         compose.onNodeWithTag("stats_log_2").assertHeightIsEqualTo(58.dp)
         compose.onNodeWithTag("stats_log_art_1", useUnmergedTree = true).assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         assertEquals(bounds("stats_log_1").left + 56f, bounds("stats_log_divider_1").left, 1f)
