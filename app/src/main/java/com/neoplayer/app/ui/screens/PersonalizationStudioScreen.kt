@@ -393,7 +393,7 @@ fun PersonalizationStudioScreen(
                         // Switch Cards: Now Playing Album Art Background & Bottom Media Pill
                         StudioSwitchBox(
                             title = "Now Playing Album Art Background",
-                            subtitle = "Use the playing track's album artwork behind Now Playing, adapted to your Light/Dark mode and palette",
+                            subtitle = "Use the playing track's album artwork behind Now Playing, adapted to the dark Chameleon palette",
                             checked = preferences.nowPlayingArtBackground,
                             onCheckedChange = onSetNowPlayingArtBg
                         )

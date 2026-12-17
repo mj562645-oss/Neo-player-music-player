@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
  * actual telephony/audio-mode signals, not a guess that every transient focus loss is a call.
  * System-enforced fading/muting (Android 12+) cannot be overridden by this listener.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class CallAwareAudioFocus(
     private val context: Context,
     private val player: Player,
@@ -75,6 +76,12 @@ internal class CallAwareAudioFocus(
         override fun pause() = this@CallAwareAudioFocus.pause()
         override fun setPlayWhenReady(playWhenReady: Boolean) {
             if (playWhenReady) play() else pause()
+        }
+        override fun setAudioAttributes(audioAttributes: androidx.media3.common.AudioAttributes, handleAudioFocus: Boolean) {
+            // Keep the service's focus owner even if a connected controller asks Media3 to manage it.
+            player.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
         }
         override fun stop() { cancelResume(); player.stop() }
         override fun clearMediaItems() { cancelResume(); player.clearMediaItems() }

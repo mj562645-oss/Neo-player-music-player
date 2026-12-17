@@ -52,5 +52,6 @@ swipe/haptic behavior without translation/fade.
 
 Tests cover dark preference fallback and device-light appearance, remaining theme controls, both
 swipe variants, threshold/cancel/tap/vertical-axis behavior, call-only pause/resume ownership,
-non-call focus loss without volume changes, focus denial and audio-mode detection on older Android.
+non-call focus loss without volume changes, focus denial, headphone removal, end-of-stream/Stop cancellation and audio-mode detection.
+Pre-31 fallback is implemented but still requires device acceptance; CI uses its pinned API 36 SDK.
 No database schema or file-recovery behavior changes.

@@ -23,6 +23,7 @@ class CallAwareAudioFocusTest {
         var plays = 0
         var pauses = 0
         var items = 1
+        var managedFocus: Boolean? = null
         val listeners = mutableListOf<Player.Listener>()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
@@ -32,6 +33,7 @@ class CallAwareAudioFocusTest {
                 "pause" -> { playing = false; pauses++; null }
                 "stop" -> { playing = false; null }
                 "clearMediaItems" -> { items = 0; playing = false; null }
+                "setAudioAttributes" -> { managedFocus = args!![1] as Boolean; null }
                 "getPlayWhenReady", "isPlaying" -> playing
                 "getMediaItemCount" -> items
                 "getPlayerError" -> null
@@ -109,8 +111,7 @@ class CallAwareAudioFocusTest {
             assertFalse(deck.playing); assertEquals(0, deck.plays)
         }
     }
-    @Config(sdk = [29])
-    @Test fun `permission free audio modes identify ringing cellular and communication calls on older android`() = runTest {
+    @Test fun `permission free audio modes identify ringing cellular and communication calls`() = runTest {
         val manager = audio()
         val deck = Deck()
         CallAwareAudioFocus(context, deck.player, backgroundScope, monitor = false).use { focus ->
@@ -122,4 +123,37 @@ class CallAwareAudioFocusTest {
             assertFalse(focus.readCallSignal())
         }
     }
+    @Test fun `headphone removal while call paused cancels resume and closes observers`() = runTest {
+        audio()
+        val deck = Deck(); var call = false
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { call }).use { focus ->
+            focus.play(); call = true; focus.refreshCallState()
+            context.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            call = false; focus.refreshCallState()
+            assertFalse(deck.playing); assertEquals(1, deck.plays)
+        }
+        assertTrue(deck.listeners.isEmpty())
+    }
+    @Test fun `end of stream and explicit stop cancel pending call resume`() = runTest {
+        audio()
+        for (stop in listOf(false, true)) {
+            val deck = Deck(); var call = false
+            CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { call }, monitor = false).use { focus ->
+                focus.play(); call = true; focus.refreshCallState()
+                if (stop) focus.sessionPlayer.stop() else deck.listeners.forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
+                call = false; focus.refreshCallState()
+                assertFalse(deck.playing); assertEquals(1, deck.plays)
+            }
+        }
+    }
+    @Test fun `session clients cannot reenable media3 automatic focus handling`() = runTest {
+        audio()
+        val deck = Deck()
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { false }, monitor = false).use { focus ->
+            focus.sessionPlayer.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            assertEquals(false, deck.managedFocus)
+        }
+    }
+
 }

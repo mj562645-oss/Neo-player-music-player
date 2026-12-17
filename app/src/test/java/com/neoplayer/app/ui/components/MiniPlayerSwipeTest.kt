@@ -78,10 +78,10 @@ class MiniPlayerSwipeTest {
         compose.runOnIdle { assertTrue(calls.isEmpty()); assertEquals(0, buzzes) }
     }
     @Test fun `vertical gestures remain available to scrolling ancestor and never skip tracks`() {
-        var position = 0
+        lateinit var scrollState: androidx.compose.foundation.ScrollState
         compose.setContent { theme {
             val scroll = rememberScrollState()
-            SideEffect { position = scroll.value }
+            SideEffect { scrollState = scroll }
             Column(Modifier.size(400.dp, 800.dp).verticalScroll(scroll)) {
                 dock()
                 Spacer(Modifier.height(2000.dp))
@@ -90,7 +90,7 @@ class MiniPlayerSwipeTest {
         compose.onNodeWithTag("mini_player_bar").performTouchInput {
             swipe(Offset(120f, bottom - 4f), Offset(120f, 2f), 250)
         }
-        compose.runOnIdle { assertTrue(calls.isEmpty()); assertEquals(0, buzzes); assertTrue(position > 0) }
+        compose.runOnIdle { assertTrue(calls.isEmpty()); assertEquals(0, buzzes); assertTrue("Vertical swipe should scroll the ancestor", scrollState.value > 0) }
     }
     @Test fun `reduced motion preserves both swipe actions without automatic playback or opening`() {
         compose.setContent { theme(reduced = true) { Box(Modifier.width(400.dp)) { dock() } } }
