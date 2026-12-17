@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -225,8 +226,17 @@ fun StatsScreen(
                 }
             }
             item {
-                Text(statsEditorialHeadline(totalMinutes, range.label), fontSize = 26.sp, lineHeight = 32.sp,
-                    color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("stats_headline"))
+                val headline = statsEditorialHeadline(totalMinutes, range.label)
+                val duration = "${totalMinutes / 60}h ${totalMinutes % 60}m"
+                val durationStart = headline.indexOf(duration)
+                val headlineInk = MaterialTheme.colorScheme.onSurface
+                Text(androidx.compose.ui.text.buildAnnotatedString {
+                    append(headline)
+                    addStyle(androidx.compose.ui.text.SpanStyle(color = headlineInk,
+                        fontWeight = FontWeight.Bold), durationStart, durationStart + duration.length)
+                }, fontSize = 26.sp, lineHeight = 32.sp,
+                    color = if (neo.isDark) Color(0xFFB0B0BC) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("stats_headline"))
                 Spacer(Modifier.height(8.dp))
                 Text("${filteredHistory.size} plays · $sessionCount sessions · Peak: ${if (filteredHistory.isEmpty()) "—" else bucketLabels[peakBucketIdx]}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -257,7 +267,7 @@ fun StatsScreen(
             }
             // When You Listen Bar Chart
             item {
-                Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(20.dp)).padding(16.dp).testTag("stats_activity"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(20.dp), backdropBlur = 30f, backdropSaturation = 1.5f).padding(16.dp).testTag("stats_activity"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if (maxWidth < 500.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column {
                             Text("When You Listen", fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -273,7 +283,7 @@ fun StatsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(132.dp),
+                                .heightIn(min = 132.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.Bottom
                         ) {

@@ -1,0 +1,120 @@
+package com.neoplayer.app.ui.components
+
+import android.app.Application
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.neoplayer.app.data.local.*
+import com.neoplayer.app.data.media.NeoGeneratedMix
+import com.neoplayer.app.data.media.SongSelection
+import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.ui.screens.*
+import com.neoplayer.app.ui.theme.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w1000dp-h1000dp-port-mdpi")
+class EditorialScreensTest {
+    @get:Rule val compose = createComposeRule()
+    private val track = TrackEntity(1, title = "Measured Song", artist = "Measured Artist", album = "Album", contentUri = "content://media/1")
+    private val host = SongActionHost(SongSelection(), { _, _, _, _ -> }, {}, { _, _, _, _ -> }, { _, _ -> }, {})
+    private val event = ListeningHistoryEntity(1, 1, track.title, track.artist, track.album, "Rock", durationListenedMs = 240_000)
+    @Composable private fun theme(content: @Composable () -> Unit) {
+        NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { CompositionLocalProvider(LocalSongActions provides host) { content() } }
+    }
+    @Composable private fun home() {
+        val tracks = (1..14).map { track.copy(id = it.toLong(), title = "Song $it") }
+        HomeScreen(tracks, emptyList(), emptyList(), emptyList(), tracks.take(1), tracks, tracks, emptyList(),
+            listOf(NeoGeneratedMix("mix", "True Local Mix", "LOCAL", "Real local songs", "Local Files", tracks.take(4))), false,
+            onScanDevice = {}, onPickSafFiles = {}, onPlayTracks = { _, _ -> }, onOpenAlbum = {}, onOpenArtist = {}, onOpenPlaylist = {},
+            onNavigateSongs = {}, onNavigateAlbums = {}, onNavigateArtists = {}, onNavigatePlaylists = {}, onNavigateFavourites = {}, onOpenStats = {})
+    }
+    @Test fun `home removes greeting status and category capsule and scroll collapses only editorial title`() {
+        compose.setContent { theme { Box(Modifier.size(400.dp, 900.dp)) { home() } } }
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("All").assertDoesNotExist()
+        compose.onNodeWithTag("home_filter_ALL").assertDoesNotExist()
+        compose.onNodeWithText("Chameleon Glass Active", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("open_drawer_button").assertIsDisplayed()
+        val expanded = compose.onNodeWithTag("home_editorial_header").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("home_feed").performScrollToIndex(3)
+        val compact = compose.onNodeWithTag("home_editorial_header").fetchSemanticsNode().boundsInRoot
+        assertTrue(compact.height < expanded.height)
+        compose.onNodeWithTag("home_editorial_title").assertIsDisplayed()
+    }
+    @Test fun `featured real mix card is sixty two percent wide and three by four tall`() {
+        compose.setContent { theme { Box(Modifier.size(400.dp, 900.dp)) { home() } } }
+        val card = compose.onNodeWithTag("home_feature_mix").fetchSemanticsNode().boundsInRoot
+        assertEquals(248f, card.width, 1f)
+        assertEquals(0.75f, card.width / card.height, 0.01f)
+        compose.onNodeWithText("NEO MIX").assertIsDisplayed()
+    }
+    @Test fun `wide editorial header retains live and no portrait action clutter`() {
+        var live = 0
+        compose.setContent { theme { EditorialHomeHeader(false, true, true, { live++ }, {}, {}, 9) } }
+        compose.onNodeWithTag("home_live_pill").performClick()
+        compose.runOnIdle { assertEquals(1, live) }
+        compose.onNodeWithTag("open_drawer_button").assertDoesNotExist()
+        compose.onNodeWithText("Spinning", substring = true).assertDoesNotExist()
+    }
+    @Test fun `new portrait dock keeps exact geometry shared playback callbacks and animated detached search`() {
+        val calls = mutableListOf<String>()
+        compose.setContent { theme { Box(Modifier.size(400.dp, 850.dp)) {
+            PortraitEditorialDock(PlaybackUiState(currentTrack = track), true, DockTab.HOME, { calls += it.name }, {},
+                { calls += "play" }, { calls += "next" }, { calls += "search" })
+        } } }
+        val mini = compose.onNodeWithTag("mini_player_bar").fetchSemanticsNode().boundsInRoot
+        val nav = compose.onNodeWithTag("bottom_navigation_pill").fetchSemanticsNode().boundsInRoot
+        val search = compose.onNodeWithTag("dock_search_button").fetchSemanticsNode().boundsInRoot
+        assertEquals(56f, mini.height, 1f); assertEquals(54f, nav.height, 1f)
+        assertEquals(8f, nav.top - mini.bottom, 1f); assertEquals(10f, search.left - nav.right, 1f)
+        compose.onNodeWithTag("mini_play_pause_button").performClick()
+        compose.onNodeWithTag("mini_next_button").performClick()
+        compose.onNodeWithTag("nav_tab_songs").performClick()
+        compose.onNodeWithTag("dock_search_button").performClick()
+        compose.onNodeWithTag("dock_expanded_search").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("play", "next", "SONGS", "search"), calls) }
+    }
+    @Test fun `empty stats is a clean accurate headline with no fake ranks and reset requires confirmation`() {
+        var resets = 0
+        compose.setContent { theme { Box(Modifier.size(400.dp, 900.dp)) { StatsScreen(emptyList(), emptyList(), onBack = {}, onClearHistory = { resets++ }, onPlayTracks = { _, _ -> }) } } }
+        compose.onNodeWithText("You listened for 0h 0m this week.").assertIsDisplayed()
+        compose.onNodeWithTag("stats_empty").assertExists()
+        compose.onNodeWithText("Total Time").assertDoesNotExist()
+        compose.onNodeWithTag("stats_reset_button").performClick()
+        compose.runOnIdle { assertEquals(0, resets) }
+        compose.onNodeWithTag("stats_confirm_reset").performClick()
+        compose.runOnIdle { assertEquals(1, resets) }
+    }
+    @Test fun `stats uses real measured minutes ranked artists songs and working time periods`() {
+        val old = event.copy(id = 2, durationListenedMs = 120_000, playedAt = System.currentTimeMillis() - 12L * 86_400_000L)
+        compose.setContent { theme { Box(Modifier.size(400.dp, 950.dp)) { StatsScreen(listOf(event, old), listOf(track), onBack = {}, onClearHistory = {}, onPlayTracks = { _, _ -> }) } } }
+        compose.onNodeWithText("You listened for 0h 4m this week.").assertExists()
+        compose.onNodeWithTag("stats_period_MONTHLY").performClick()
+        compose.onNodeWithText("You listened for 0h 6m this month.").assertExists()
+        compose.onNodeWithTag("stats_feed").performScrollToNode(hasText("Your Top Artists ›"))
+        compose.onNodeWithText("Measured Artist").assertExists()
+        compose.onNodeWithTag("stats_feed").performScrollToNode(hasText("Your Top Songs ›"))
+        compose.onNodeWithText("Measured Song").assertExists()
+    }
+    @Test fun `large font activity chart keeps heading and peak metadata on separate lines`() {
+        compose.setContent { theme { CompositionLocalProvider(LocalDensity provides Density(1f, 1.8f)) { Box(Modifier.size(400.dp, 950.dp)) {
+            StatsScreen(listOf(event), listOf(track), onBack = {}, onClearHistory = {}, onPlayTracks = { _, _ -> })
+        } } } }
+        compose.onNodeWithTag("stats_feed").performScrollToNode(hasTestTag("stats_activity"))
+        val title = compose.onNodeWithText("When You Listen").fetchSemanticsNode().boundsInRoot
+        val peak = compose.onNodeWithText("Most active:", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(peak.top >= title.bottom)
+    }
+}

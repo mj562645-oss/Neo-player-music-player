@@ -83,7 +83,9 @@ fun Modifier.liquidGlass(
     borderWidth: Dp = 0.95.dp,
     elevated: Boolean = false,
     smokeAlpha: Float? = null,
-    rimTopAlpha: Float = 0.22f
+    rimTopAlpha: Float = 0.22f,
+    backdropBlur: Float = 32f,
+    backdropSaturation: Float = 1.6f
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
     val wideGlass = LocalWideGlass.current
@@ -193,7 +195,7 @@ fun Modifier.liquidGlass(
     this
         .then(shadowMod)
         .clip(resolvedShape)
-        .then(if (wideGlass) Modifier.sampleWideGlassBackdrop() else Modifier)
+        .then(if (wideGlass) Modifier.sampleWideGlassBackdrop(backdropBlur, backdropSaturation) else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
         .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {

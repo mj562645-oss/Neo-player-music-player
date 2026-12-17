@@ -89,7 +89,7 @@ fun NeoDrawerContent(
 ) {
     val neo = LocalNeoTheme.current
     val panelShape = RoundedCornerShape(0.dp)
-    val panelGlass = Modifier.liquidGlass(panelShape, smokeAlpha = 0.55f, rimTopAlpha = 0.20f)
+    val panelGlass = Modifier.liquidGlass(panelShape, smokeAlpha = 0.55f, rimTopAlpha = 0.20f, backdropBlur = 30f, backdropSaturation = 1.5f)
 
     var showMiniCard by rememberSaveable { mutableStateOf(true) }
     @Composable fun drawerBody() {

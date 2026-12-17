@@ -36,13 +36,13 @@ internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?): Mod
             drawLayer(backdrop.layer)
         }
 
-internal fun Modifier.sampleWideGlassBackdrop(): Modifier = composed {
+internal fun Modifier.sampleWideGlassBackdrop(radius: Float = 32f, saturation: Float = 1.6f): Modifier = composed {
     val backdrop = LocalWideGlassBackdrop.current
     if (backdrop == null || !supportsWideGlassSampling(Build.VERSION.SDK_INT)) this else {
         val sample = rememberGraphicsLayer()
         var origin by remember { mutableStateOf(Offset.Zero) }
-        sample.renderEffect = remember { BlurEffect(32f, 32f, TileMode.Clamp) }
-        sample.colorFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.6f) }) }
+        sample.renderEffect = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
+        sample.colorFilter = remember(saturation) { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) }) }
         this.onGloballyPositioned { origin = it.positionInRoot() }.drawWithContent {
             sample.record {
                 translate(backdrop.origin.x - origin.x, backdrop.origin.y - origin.y) { drawLayer(backdrop.layer) }

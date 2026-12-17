@@ -44,8 +44,8 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                         Spacer(Modifier.width(8.dp))
                         LiveEqualizerBars(state.isPlaying, Modifier.height(12.dp), barWidth = 2.dp, barCount = 3)
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text(track.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White).clickable(onClick = onPlay)
                             .testTag("mini_play_pause_button"), contentAlignment = Alignment.Center) {
@@ -73,7 +73,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(if (active) tab.selectedIcon else tab.unselectedIcon, tab.label, Modifier.size(18.dp),
                                     tint = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (tab == DockTab.SONGS) "Tracks" else tab.label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (tab == DockTab.SONGS) "Tracks" else tab.label, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

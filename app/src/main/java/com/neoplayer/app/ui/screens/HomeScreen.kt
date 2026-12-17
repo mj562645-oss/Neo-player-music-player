@@ -524,9 +524,7 @@ fun HomeScreen(
                 }
 
                 // 3b. Spotify-Style "Made For You · By Neo" Mood & Situation Mixes
-                if (madeForYouMixes.isNotEmpty() &&
-                    true
-                ) {
+                if (madeForYouMixes.isNotEmpty()) {
                     item {
                         SectionHeader(
                             title = "Made For You · By Neo",
@@ -595,7 +593,7 @@ fun HomeScreen(
                 }
 
                 // 4. Jump back in
-                if (true) {
+                run {
                     val jumpList = recentTracks.ifEmpty { tracks.take(12) }
                     item {
                         SectionHeader(title = "Jump back in", actionLabel = "All Songs", onAction = onNavigateSongs)
@@ -703,7 +701,7 @@ fun HomeScreen(
                 }
 
                 // 6. Made For You Smart Mixes
-                if (true) {
+                run {
                     item {
                         SectionHeader(title = "Made For You", actionLabel = "All Playlists", onAction = onNavigatePlaylists)
                         Spacer(Modifier.height(14.dp))

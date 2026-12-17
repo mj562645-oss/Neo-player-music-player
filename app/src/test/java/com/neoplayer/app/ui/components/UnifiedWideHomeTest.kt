@@ -146,9 +146,8 @@ class UnifiedWideHomeTest {
         compose.onNodeWithTag("drawer_theme_switcher").assertIsDisplayed()
         compose.onNodeWithTag("drawer_item_Settings").performScrollTo().assertIsDisplayed()
     }
-    @Test fun `portrait home keeps stacked hero and portrait search keeps menu`() {
+    @Test fun `portrait home keeps editorial menu and featured carousel`() {
         compose.setContent { theme { Column(Modifier.size(400.dp, 950.dp)) {
-            TopSearchHeader(0, false, {}, {}, {}, {})
             Box(Modifier.weight(1f)) { home(wide = false) }
         } } }
         compose.onNodeWithTag("open_drawer_button").assertIsDisplayed()

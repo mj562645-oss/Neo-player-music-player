@@ -798,7 +798,7 @@ class NeoPlayerUnitTest {
     }
 
     @Test
-    fun `insights slides keep the numbers and the words in step`() {
+    fun `editorial stats keep the numbers and the words in step`() {
         val now = System.currentTimeMillis()
         val history = (1..6).map {
             insightPlay("Song", "Artist", genre = "Pop", minutes = 10, playedAt = now - it * 60_000L)

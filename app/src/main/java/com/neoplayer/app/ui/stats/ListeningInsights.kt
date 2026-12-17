@@ -3,11 +3,11 @@ package com.neoplayer.app.ui.stats
 import com.neoplayer.app.data.local.ListeningHistoryEntity
 
 /**
- * A year (or any window) of listening distilled into the handful of facts a listening report story needs.
+ * A year (or any window) of listening distilled into the handful of facts listening insights need.
  *
  * This is computed from `ListeningHistoryEntity` rather than from play counts, so a track you played
  * ten times for twenty seconds each does not beat one you listened to all the way through. Every
- * field is derived here and nowhere else, which keeps the story slides and the tests honest about
+ * field is derived here and nowhere else, which keeps the listening insights and the tests honest about
  * what the numbers mean.
  */
 data class ListeningInsights(
@@ -36,12 +36,12 @@ data class ListeningInsights(
     val busiestDayMinutes: Int,
     /** Total distinct artists discovered in the window (first-ever listen falls inside it). */
     val newArtists: Int,
-    /** True when there is not yet enough listening to tell a story. */
+    /** True when there is not yet enough listening to infer trends. */
     val isEmpty: Boolean
 ) {
     companion object {
         /** Below this, the numbers are noise: a couple of preview plays is not a listening report. */
-        const val MIN_PLAYS_FOR_STORY = 5
+        const val MIN_PLAYS_FOR_INSIGHTS = 5
 
         private const val MINUTE_MS = 60_000L
         private const val DAY_MS = 86_400_000L
@@ -141,12 +141,12 @@ data class ListeningInsights(
                 } ?: 0,
                 topGenre = topGenreEntry?.key,
                 topGenrePercent = topGenrePercent,
-                favouriteTimeOfDay = if (plays >= MIN_PLAYS_FOR_STORY) favouriteTime else null,
+                favouriteTimeOfDay = if (plays >= MIN_PLAYS_FOR_INSIGHTS) favouriteTime else null,
                 longestStreakDays = longestStreak(days),
                 busiestDay = busiestDayEpoch?.let { formatDay(it) },
                 busiestDayMinutes = busiestMinutes,
                 newArtists = newArtistCount,
-                isEmpty = plays < MIN_PLAYS_FOR_STORY
+                isEmpty = plays < MIN_PLAYS_FOR_INSIGHTS
             )
         }
 
