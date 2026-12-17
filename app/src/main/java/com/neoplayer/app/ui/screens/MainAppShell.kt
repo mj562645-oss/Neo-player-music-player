@@ -596,12 +596,19 @@ fun MainAppShell(
     }
     val browseOptions = remember { LibraryTab.entries.associateWith { BrowseOptionsState() } }
     val homeOptions = remember { BrowseOptionsState() }
-    val currentBrowseOptions = when (wideSection) {
+    val currentBrowseOptions = when {
+        currentRouteName.contains("FavouritesRoute") -> browseOptions.getValue(LibraryTab.FAVOURITES)
+        currentRouteName.contains("RecentRoute") -> browseOptions.getValue(LibraryTab.RECENT)
+        else -> when (wideSection) {
         WideLibrarySection.TRACKS -> browseOptions.getValue(LibraryTab.SONGS)
         WideLibrarySection.ALBUMS -> browseOptions.getValue(LibraryTab.ALBUMS)
         WideLibrarySection.ARTISTS -> browseOptions.getValue(LibraryTab.ARTISTS)
         WideLibrarySection.PLAYLISTS -> browseOptions.getValue(LibraryTab.PLAYLISTS)
         else -> homeOptions
+        }
+    }
+    LaunchedEffect(currentBrowseOptions) {
+        (browseOptions.values + homeOptions).forEach { it.expanded = false }
     }
     @Composable fun BrowseTitle() {
         BrowseEditorialHeader(wideSection.title, "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists",

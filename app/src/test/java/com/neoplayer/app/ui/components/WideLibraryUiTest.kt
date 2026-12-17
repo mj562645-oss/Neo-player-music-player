@@ -85,9 +85,12 @@ class WideLibraryUiTest {
         compose.setContent { theme { Box(Modifier.size(800.dp, 650.dp)) {
             content(WideLibrarySection.PLAYLISTS, pins = pins, onPin = { pins = if (it in pins) pins - it else pins + it })
         } } }
-        compose.onNodeWithContentDescription("Pin Playlist").performClick()
+        compose.onNodeWithText("Pin Playlist").assertDoesNotExist()
+        compose.onNodeWithTag("wide_library_card_playlist:1").performTouchInput { longClick() }
+        compose.onNodeWithText("Pin Playlist").performClick()
         compose.runOnIdle { assertEquals(setOf("playlist:1"), pins) }
-        compose.onNodeWithContentDescription("Unpin Playlist").performClick()
+        compose.onNodeWithTag("wide_library_card_playlist:1").performTouchInput { longClick() }
+        compose.onNodeWithText("Unpin Playlist").performClick()
         compose.runOnIdle { assertTrue(pins.isEmpty()) }
     }
     @Test fun `hybrid rows seek selected row in the exact visible queue and label sources`() {
