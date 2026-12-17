@@ -961,7 +961,7 @@ class LibraryViewModel(
     suspend fun repairCollection(ids: List<Long>, artist: String?, progress: (Int, Int) -> Unit): String {
         if (!scopedRepairMutex.tryLock()) return "A collection repair is already running"
         try {
-            if (_autoFixBatchState.value.isRunning) return "Wait for the current library repair to finish"
+            if (_autoFixBatchState.value.isRunning || pendingBatchTracks.isNotEmpty() || _isEnriching.value) return "Wait for the current library repair to finish"
             val targets = ids.filter { it > 0 }.distinct().chunked(400).flatMap { trackDao.getTrackByIds(it) }
             if (targets.isEmpty()) return "No accessible local tracks to fix"
             val sender = withContext(Dispatchers.IO) { tagEditor.createBatchWriteConsentIfNeeded(targets) }

@@ -385,7 +385,7 @@ fun UnifiedFloatingBottomDock(
 
                         if (wideLabels) {
                             val itemMod = if (active) {
-                                Modifier.liquidGlassLensBubble(shape = RoundedCornerShape(50))
+                                Modifier.liquidGlassLensBubble(shape = RoundedCornerShape(50)).background(neo.activeAccent.copy(alpha = 0.17f), RoundedCornerShape(50))
                             } else {
                                 Modifier.clip(RoundedCornerShape(50))
                             }
@@ -403,7 +403,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (active) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
-                                    tint = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (active) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(7.dp))
@@ -411,7 +411,7 @@ fun UnifiedFloatingBottomDock(
                                     text = tab.label,
                                     fontSize = 12.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (active) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
                             }
@@ -424,7 +424,7 @@ fun UnifiedFloatingBottomDock(
                             val bubbleMod = if (active) {
                                 Modifier
                                     .size(bubbleSize)
-                                    .liquidGlassLensBubble(shape = CircleShape)
+                                    .liquidGlassLensBubble(shape = CircleShape).background(neo.activeAccent.copy(alpha = 0.17f), CircleShape)
                             } else {
                                 Modifier
                                     .size(bubbleSize)
@@ -442,7 +442,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (active) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
-                                    tint = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (active) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(if (metrics.veryCompactWidth) 20.dp else 22.dp)
                                 )
                             }

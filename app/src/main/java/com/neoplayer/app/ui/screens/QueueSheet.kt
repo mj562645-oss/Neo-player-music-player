@@ -77,8 +77,8 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(Triple("Shuffle", playbackState.shuffleEnabled, onShuffle), Triple("Repeat", playbackState.repeatMode > 0, onRepeat),
                         Triple("Autoplay", playbackState.autoplayEnabled, onAutoplay), Triple("Crossfade", crossfade > 0, onCrossfade)).forEach { (label, selected, click) ->
-                        Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent)
-                            .clickable(onClick = click), contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, maxLines = 1) }
+                        Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) LocalNeoTheme.current.activeAccent.copy(alpha = 0.17f) else Color.Transparent)
+                            .clickable(onClick = click), contentAlignment = Alignment.Center) { Text(label, color = if (selected) LocalNeoTheme.current.activeAccent else MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, maxLines = 1) }
                     }
                 }
             }
@@ -99,7 +99,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.size(48.dp), cornerRadius = 8.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(track?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track?.title ?: "Nothing playing", color = LocalNeoTheme.current.activeAccent, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(track?.artist.orEmpty(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }

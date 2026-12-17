@@ -613,21 +613,9 @@ fun MainAppShell(
                 { safImportLauncher.launch(arrayOf("audio/*")) }, { libraryViewModel.autoFixAllSongs() }) })
     }
 
-    /**
-     * Route-aware dock visibility.
-     *
-     * The player pill is the way back to the music from anywhere, so it is visible on every screen
-     * **except the settings area** — Settings and the Personalization Studio, which is reached from
-     * Settings and is part of the same configuration flow. It used to be hidden across Search,
-     * Downloads, Stats and all the detail pages too, which meant losing the player the moment you
-     * opened one of them.
-     *
-     * Two exceptions remain, both covered separately below: it hides while the keyboard is open
-     * (otherwise it covers the field being typed into) and while Now Playing or Lyrics is up (they
-     * have their own transport).
-     */
-    val hideFloatingDock = currentRouteName.contains("SearchRoute") || currentRouteName.contains("SettingsRoute") ||
-        currentRouteName.contains("PersonalizationRoute")
+    // Settings now retains the dock; measured clearance is supplied to its grouped feed.
+    // Search and the dedicated customization form still own their input surfaces.
+    val hideFloatingDock = currentRouteName.contains("SearchRoute") || currentRouteName.contains("PersonalizationRoute")
 
     // Search owns its input surface; removing the dock also resets its one-shot expansion on Back.
     // Other browsing routes keep the pill, including the pager's initially blank route name.
@@ -723,7 +711,6 @@ fun MainAppShell(
             onOpenNowPlaying = { if (currentTrack != null) showNowPlaying = true },
             currentTrack = currentTrack,
             libraryCount = tracks.size,
-                                    topArtist = remember(tracks) { tracks.filter { it.playCount > 0 }.groupBy { it.artist }.maxByOrNull { (_, songs) -> songs.sumOf { it.playCount.toLong() } }?.key },
             queueCount = queue.size,
             unreadRadarCount = unreadRadarCount,
             themeMode = prefs.themeMode,

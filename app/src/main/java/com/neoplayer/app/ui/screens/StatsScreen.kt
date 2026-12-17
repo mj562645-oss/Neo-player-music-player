@@ -166,7 +166,7 @@ fun StatsScreen(
             }
     }
 
-    val ringColors = remember(neo.palette) {
+    val ringColors = remember(neo.activeAccent) {
         listOf(
             neo.activeAccent,
             Color(0xFF5E5CE6),
