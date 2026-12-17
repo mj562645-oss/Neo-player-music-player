@@ -3,6 +3,7 @@ package com.neoplayer.app.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -24,7 +25,7 @@ internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boo
     unread: Int, onMenu: () -> Unit, onAlerts: () -> Unit, onLive: () -> Unit) {
     val neo = LocalNeoTheme.current
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "browseTitleCollapse")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = (12f - 5f * p).dp)
+    Row(Modifier.fillMaxWidth().then(if (collapsed) Modifier.liquidGlass(RoundedCornerShape(0.dp)) else Modifier).padding(horizontal = 16.dp, vertical = (12f - 5f * p).dp)
         .testTag("browse_editorial_header"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = (34f - 12f * p).sp, lineHeight = (40f - 12f * p).sp,

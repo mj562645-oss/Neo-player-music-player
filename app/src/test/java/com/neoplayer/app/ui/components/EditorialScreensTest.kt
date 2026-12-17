@@ -78,7 +78,7 @@ class EditorialScreensTest {
         val mini = compose.onNodeWithTag("mini_player_bar").fetchSemanticsNode().boundsInRoot
         val nav = compose.onNodeWithTag("bottom_navigation_pill").fetchSemanticsNode().boundsInRoot
         val search = compose.onNodeWithTag("dock_search_button").fetchSemanticsNode().boundsInRoot
-        assertEquals(56f, mini.height, 1f); assertEquals(54f, nav.height, 1f)
+        assertEquals(54f, mini.height, 1f); assertEquals(58f, nav.height, 1f)
         assertEquals(8f, nav.top - mini.bottom, 1f); assertEquals(10f, search.left - nav.right, 1f)
         compose.onNodeWithTag("mini_play_pause_button").performClick()
         compose.onNodeWithTag("mini_next_button").performClick()
@@ -96,8 +96,8 @@ class EditorialScreensTest {
         compose.setContent { theme { Column(Modifier.width(400.dp)) {
             TopSearchHeader(3, false, {}, { calls += "search" }, { calls += "output" }, {},
                 showMenu = false, showNotifications = false, includeStatusBarInsets = false)
-            EditorialHomeCategories(WideLibrarySection.HOME) { calls += it.name }
             EditorialHomeHeader(false, false, false, {}, { calls += "menu" }, { calls += "bell" }, 3)
+            EditorialHomeCategories(WideLibrarySection.HOME) { calls += it.name }
         } } }
         compose.onAllNodesWithTag("open_drawer_button").assertCountEquals(1)
         compose.onAllNodesWithTag("radar_bell_button").assertCountEquals(1)

@@ -95,7 +95,8 @@ class WideLibraryUiTest {
         compose.setContent { theme { Box(Modifier.size(800.dp, 600.dp)) {
             content(WideLibrarySection.TRACKS, onPlay = { list, i -> played = list.map { it.id }; index = i })
         } } }
-        compose.onNodeWithText("Artist · Local album · Local Files · MP3").assertIsDisplayed()
+        compose.onNodeWithText("Artist · Local album").assertIsDisplayed()
+        compose.onNodeWithText("Local Files · MP3").assertIsDisplayed()
         compose.onNodeWithTag("wide_stream_row_-2").performClick()
         compose.runOnIdle { assertEquals(listOf(1L, -2L), played); assertEquals(1, index) }
         compose.onNodeWithContentDescription("Song actions for Stream song").assertDoesNotExist()

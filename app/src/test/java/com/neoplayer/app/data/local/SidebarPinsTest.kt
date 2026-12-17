@@ -3,6 +3,8 @@ package com.neoplayer.app.data.local
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.neoplayer.app.ui.theme.GlassStyle
+import com.neoplayer.app.ui.theme.CornerStyle
 import com.neoplayer.app.ui.theme.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -27,4 +29,21 @@ class SidebarPinsTest {
         assertEquals(setOf("folder:ABCD:Music/Live"), repository.getSnapshot().sidebarPins)
         assertEquals(ThemeMode.LIGHT, repository.getSnapshot().themeMode)
     }
+    @Test fun `OS 26 material persists atomic defaults and permits manual blur geometry overrides`() = runBlocking {
+        val repository = PreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
+        repository.setGlassStyle(GlassStyle.OS_26)
+        val selected = repository.getSnapshot()
+        assertEquals(GlassStyle.OS_26, selected.glassStyle)
+        assertEquals(32f, selected.glassBlurPx)
+        assertEquals(CornerStyle.PILLOWY, selected.cornerStyle)
+        repository.setGlassBlur(21f)
+        repository.setCornerStyle(CornerStyle.BALANCED)
+        val restored = PreferencesRepository(ApplicationProvider.getApplicationContext<Context>()).getSnapshot()
+        assertEquals(GlassStyle.OS_26, restored.glassStyle)
+        assertEquals(21f, restored.glassBlurPx)
+        assertEquals(CornerStyle.BALANCED, restored.cornerStyle)
+        repository.setGlassStyle(GlassStyle.FROSTED)
+        assertEquals(21f, repository.getSnapshot().glassBlurPx)
+    }
+
 }

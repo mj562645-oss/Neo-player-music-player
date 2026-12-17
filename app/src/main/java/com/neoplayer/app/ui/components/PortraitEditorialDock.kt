@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
@@ -89,7 +90,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 .clickable { when (key) {
                                     "home" -> onTab(DockTab.HOME); "songs" -> onTab(DockTab.SONGS)
                                     "radio" -> onRadio(); else -> onLibrary()
-                                } }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
+                                } }.semantics { selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 OpticalDockIcon(key, ink, Modifier.size(22.dp))
                                 Text(label, color = ink, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,

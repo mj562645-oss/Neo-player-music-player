@@ -27,11 +27,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class WideGlassBackdropTest {
     @get:Rule val compose = createComposeRule()
-    private fun checkSurfaces(forceFallback: Boolean = false) {
+    private fun checkSurfaces(forceFallback: Boolean = false, style: GlassStyle = GlassStyle.FROSTED) {
         var color by mutableStateOf(Color.Red)
         var calls = 0
         compose.setContent {
-            NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            NeoPlayerTheme(NeoThemeConfig(reducedMotion = true, glassStyle = style)) {
                 val layer = rememberGraphicsLayer()
                 val backdrop = remember(layer) { if (!forceFallback && supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(layer) else null }
                 CompositionLocalProvider(LocalWideGlass provides true, LocalWideGlassBackdrop provides backdrop) {
@@ -60,4 +60,7 @@ class WideGlassBackdropTest {
         assertTrue(supportsWideGlassSampling(31))
         checkSurfaces(forceFallback = true)
     }
+    @Test fun `optical glass renders nested live surfaces without stealing child taps`() = checkSurfaces(style = GlassStyle.OS_26)
+    @Test fun `optical glass retains crisp functional children without native backdrop effects`() = checkSurfaces(forceFallback = true, style = GlassStyle.OS_26)
+
 }

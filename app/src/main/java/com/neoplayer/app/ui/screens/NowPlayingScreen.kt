@@ -224,11 +224,7 @@ fun NowPlayingScreen(
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
             AmbientChromaticCanvas(
-                modifier = if (track != null && track.artworkUri.isNullOrBlank()) {
-                    Modifier.fillMaxSize().graphicsLayer { alpha = 0.72f }
-                } else {
-                    Modifier.fillMaxSize()
-                },
+                modifier = Modifier.fillMaxSize(),
                 artworkUri = track?.artworkUri,
                 forceNowPlayingArtwork = true,
                 gentleArtBlur = false, blurRadiusOverride = 80f
@@ -236,9 +232,8 @@ fun NowPlayingScreen(
 
 
             PlayerChromeLayout(wideProgress = wideMorph,
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(
-                    (LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing).only(WindowInsetsSides.Top))
-                    .navigationBarsPadding().displayCutoutPadding().padding(top = 12.dp, bottom = if (widePlayer) 4.dp else 8.dp)
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing)
+                    .padding(top = 12.dp, bottom = if (widePlayer) 4.dp else 8.dp)
                     .testTag("now_playing_foreground_safe_area"),
                 topBar = {
                     Row(

@@ -197,7 +197,8 @@ fun TrackListRow(
             track.mimeType.contains("mp4", true) || track.mimeType.contains("m4a", true) -> "M4A"
             track.mimeType.contains("wav", true) -> "WAV"
             track.mimeType.contains("ogg", true) -> "OGG"
-            else -> "MP3"
+            track.mimeType.contains("mpeg", true) || track.mimeType.contains("mp3", true) -> "MP3"
+            else -> "Audio"
         }
     }
 
