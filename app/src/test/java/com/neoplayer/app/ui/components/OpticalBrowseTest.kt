@@ -61,6 +61,9 @@ class OpticalBrowseTest {
         assertTrue(rect("top_search_bar").bottom <= rect("browse_editorial_header").top)
         assertTrue(rect("browse_editorial_header").bottom <= rect("wide_library_categories").top)
         assertTrue(rect("wide_library_categories").bottom < rect("featured").top)
+        val sourceMenu = rect("wide_library_source_menu")
+        val workspace = rect("wide_library_workspace")
+        assertEquals(16f, workspace.right - sourceMenu.right, 0.5f)
         compose.onNodeWithTag("wide_library_source_menu").performClick()
         compose.onNodeWithTag("wide_library_source_STREAMING").performClick()
         compose.runOnIdle { assertEquals(LibrarySource.STREAMING, selectedSource) }
@@ -166,6 +169,37 @@ class OpticalBrowseTest {
         compose.onNodeWithTag("mix_card").performTouchInput { longClick() }
         compose.onNodeWithText("About this mix").performClick()
         compose.onNodeWithText("A real listening reason", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `all browse titles keep sixteen dp open canvas alignment expanded and collapsed`() {
+        var page by mutableStateOf("Home")
+        var collapsed by mutableStateOf(false)
+        var width by mutableStateOf(400.dp)
+        var options = 0
+        var alerts = 0
+        compose.setContent { theme {
+            CompositionLocalProvider(LocalWideGlass provides true) {
+                Box(Modifier.width(width).testTag("header_canvas")) {
+                    BrowseEditorialHeader(page, "Real library counts", collapsed, false, 0,
+                        { options++ }, { alerts++ }, {})
+                }
+            }
+        } }
+        for (viewport in listOf(400.dp, 1000.dp)) {
+            for (title in listOf("Home", "Tracks", "Albums", "Artists", "Playlists", "Folders")) {
+                for (compact in listOf(false, true)) {
+                    compose.runOnIdle { page = title; collapsed = compact; width = viewport }
+                    val canvas = rect("header_canvas")
+                    val heading = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+                    val bell = rect("radar_bell_button")
+                    assertEquals(16f, heading.left - canvas.left, 0.5f)
+                    assertEquals(16f, canvas.right - bell.right, 0.5f)
+                    compose.onNodeWithTag("library_more_button").performClick()
+                    compose.onNodeWithTag("radar_bell_button").performClick()
+                }
+            }
+        }
+        compose.runOnIdle { assertEquals(24, options); assertEquals(24, alerts) }
     }
 
 }

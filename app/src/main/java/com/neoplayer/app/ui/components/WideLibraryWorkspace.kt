@@ -99,7 +99,8 @@ internal fun WideLibraryWorkspace(
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 utilityHeader?.invoke()
-                if (editorialHeader != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (editorialHeader != null) Row(Modifier.fillMaxWidth()
+                    .padding(end = if (showCompactSourceMenu) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { editorialHeader() }
                     if (showCompactSourceMenu) {
                         var sourceMenu by remember { mutableStateOf(false) }

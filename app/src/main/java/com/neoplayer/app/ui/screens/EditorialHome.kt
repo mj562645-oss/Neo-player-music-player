@@ -42,8 +42,8 @@ internal fun EditorialHomeHeader(collapsed: Boolean, wide: Boolean, playing: Boo
     onMenu: () -> Unit, onNotifications: () -> Unit, unread: Int) {
     val neo = LocalNeoTheme.current
     val progress by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 260), label = "editorialHeaderCollapse")
-    Column(Modifier.fillMaxWidth().then(if (collapsed) Modifier.liquidGlass(RoundedCornerShape(0.dp)) else Modifier)
-        .testTag("home_editorial_header")) {
+    // Standalone Home follows the same open-canvas rule as the shell-owned browse title.
+    Column(Modifier.fillMaxWidth().testTag("home_editorial_header")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = (16f - 6f * progress).dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Home", fontSize = (34f - 12f * progress).sp, fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.autoInk, maxLines = 1,

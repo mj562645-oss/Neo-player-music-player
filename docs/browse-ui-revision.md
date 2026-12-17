@@ -10,6 +10,9 @@ This supersedes the media-card, browse-header, dock and material portions of the
 - Tap still plays/opens the real collection. Long press exposes mix playback, song actions, save-to-playlist
   and full attribution/explanations. Wide collection pinning and Home hero playback actions move to long-press
   menus rather than plus buttons or floating play circles. The mini-player transport is unchanged.
+- Browse title rows remain on the open canvas in both expanded and scrolled/collapsed states: no enclosing
+  glass, fill, border or card inset. Titles and outermost controls keep 16dp horizontal page alignment,
+  including the wide source action. Standalone Home follows the same rule.
 - Browse utility rows own the drawer button, followed by Search. The large title row owns library options
   next to notifications. Per-tab shell-owned options state keeps sorting, direction and grid mode connected
   to the visible library page, including offscreen pager composition. Scan, import, selection and Auto-Fix
@@ -26,7 +29,7 @@ This supersedes the media-card, browse-header, dock and material portions of the
 
 ## Checks
 
-The test manifest now requires 507 tests across the existing 49 suites. Coverage includes header positioning,
+The test manifest now requires 508 tests across the existing 49 suites. Coverage includes header positioning,
 shared title options and callback wiring, missing-file notice suppression, generated mix long-press save and
 explanation, artwork ratio, dock routing/geometry, legacy preference fallback and remaining material rendering.
 Android tests, lint, schema checks, debug APK validation and R8 run through the pinned-revision Android workflow.
