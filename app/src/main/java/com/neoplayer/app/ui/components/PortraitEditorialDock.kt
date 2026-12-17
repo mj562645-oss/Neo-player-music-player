@@ -90,7 +90,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 .clickable { when (key) {
                                     "home" -> onTab(DockTab.HOME); "songs" -> onTab(DockTab.SONGS)
                                     "radio" -> onRadio(); else -> onLibrary()
-                                } }.semantics { selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
+                                } }.semantics { this.selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 OpticalDockIcon(key, ink, Modifier.size(22.dp))
                                 Text(label, color = ink, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,

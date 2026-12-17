@@ -29,7 +29,9 @@
 - Lyrics controls have a separate bottom 38%-of-stage shadow layer, with transparent → .78 → .94
   stops, a progressive 16px backdrop sample of **only the lyric pane**, and an API29/30 shadow-only
   fallback. The shadow, transport and four utility pills fade with the existing visibility owner;
-  hidden mode retains only a minimal bottom fade. The recording layer excludes the controls, so
+  hidden mode retains only a minimal bottom fade. The measured pill-slot height is retained during
+  fade-out so lyric scroll bounds do not jump. The scrim grows beyond 38% when necessary to start
+  above the actual scrubber on short windows. The recording layer excludes the controls, so
   there is no recursive readback or blur of the buttons themselves.
 - The fifth material, **OS 26 Glass**, is persisted through the existing DataStore enum handling.
   Selection atomically sets 32px blur and Pillowy corners. Manual blur/geometry overrides persist.
@@ -62,7 +64,7 @@ Updated regressions reflect intentional superseding geometry/copy contracts. New
 portrait/wide header order, real pins/category callbacks, pin editing, menu-only library actions,
 four-destination dock routing/geometry, atomic material defaults and manual overrides, and optical
 sampling/tap preservation with and without a native backdrop. Foreground safe-inset tests now assert
-full-bleed ambient bounds separately from drag-handle/art bounds. Required manifest: **504 tests in
+full-bleed ambient bounds separately from drag-handle/art bounds. Required manifest: **505 tests in
 49 suites**. Android build, Robolectric, lint, schema/permission checks and R8 run in CI only; final
 chat reports the exact verified SHA. Physical device status/cutout handling, scroll animation,
 backdrop appearance, touch-target comfort and GPU frame pacing still need visual/device acceptance.

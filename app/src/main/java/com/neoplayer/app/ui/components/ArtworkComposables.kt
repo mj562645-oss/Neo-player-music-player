@@ -240,9 +240,9 @@ fun TrackListRow(
                 color = if (neo.isDark) Color(0xFF9898A2) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(if (wideLibrary) trackSourceBadge(track) else codec, fontSize = 9.sp, maxLines = 1,
+        Text(if (trackOrigin(track) == TrackOrigin.STREAMING) "Online" else codec, fontSize = 9.sp, maxLines = 1,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp).width(42.dp), overflow = TextOverflow.Ellipsis)
+            modifier = Modifier.padding(start = 6.dp).width(42.dp).semantics { contentDescription = trackSourceBadge(track) }, overflow = TextOverflow.Ellipsis)
         IconButton(onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
             modifier = Modifier.size(40.dp)) {
             Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)

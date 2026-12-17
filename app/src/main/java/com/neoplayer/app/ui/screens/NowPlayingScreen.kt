@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -87,6 +88,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -161,6 +163,7 @@ fun NowPlayingScreen(
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
+        var measuredPillHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
         val wideLyrics = lyricsMode && widePlayer
         val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
@@ -384,10 +387,11 @@ fun NowPlayingScreen(
                         },
                         controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, lyricBackdrop, Modifier.fillMaxSize()) },
                         pills = {
+                            Box(Modifier.fillMaxWidth().heightIn(min = with(androidx.compose.ui.platform.LocalDensity.current) { measuredPillHeight.toDp() })) {
                             androidx.compose.animation.AnimatedVisibility(visible = !lyricsMode || controlsVisible,
                                 enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
                                 exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
-                            Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
+                            Row(Modifier.fillMaxWidth().onSizeChanged { measuredPillHeight = it.height }.testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
                                 UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
                                     Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = widePlayer)
                                 UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
@@ -399,6 +403,7 @@ fun NowPlayingScreen(
                                     playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
                                     else -> "More"
                                 }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer)
+                            }
                             }
                             }
                         })

@@ -655,8 +655,11 @@ fun MainAppShell(
     fun openWideCollection(item: WideLibraryCollection) {
         when {
             item.key.startsWith("playlist:") -> navController.navigate(NeoRoute.PlaylistDetailRoute(item.key.substringAfter(':').toLong())) { launchSingleTop = true }
-            item.key.startsWith("album:") -> item.tracks.firstOrNull()?.let { navController.navigate(NeoRoute.AlbumDetailRoute(it.album, it.artist)) }
-            item.key.startsWith("artist:") -> item.tracks.firstOrNull()?.let { navController.navigate(NeoRoute.ArtistDetailRoute(it.artist)) }
+            item.key.startsWith("album:") -> {
+                val identity = item.key.substringAfter(':').split('\u0000', limit = 2)
+                navController.navigate(NeoRoute.AlbumDetailRoute(identity.first(), identity.getOrElse(1) { item.subtitle }))
+            }
+            item.key.startsWith("artist:") -> navController.navigate(NeoRoute.ArtistDetailRoute(item.key.substringAfter(':')))
             else -> {
                 if (!currentRouteName.contains("HomeRoute")) navController.popBackStack(NeoRoute.HomeRoute, false)
                 libraryPage = 0

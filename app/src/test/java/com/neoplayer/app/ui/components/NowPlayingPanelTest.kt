@@ -35,8 +35,8 @@ class NowPlayingPanelTest {
             }
         }
     }
-    @Composable private fun player(lyricsMode: Boolean, onLyrics: () -> Unit = {}, onPlay: () -> Unit = {}) {
-        NowPlayingScreen(playbackState = PlaybackUiState(currentTrack = track, durationMs = 10_000, positionMs = 1000),
+    @Composable private fun player(lyricsMode: Boolean, onLyrics: () -> Unit = {}, onPlay: () -> Unit = {}, playing: Boolean = false) {
+        NowPlayingScreen(playbackState = PlaybackUiState(currentTrack = track, isPlaying = playing, durationMs = 10_000, positionMs = 1000),
             showRemainingTime = true, artworkMode = ArtworkMode.ALBUM_COVER, onToggleArtworkMode = {}, onDismiss = {},
             onTogglePlayPause = onPlay, onPrevious = {}, onNext = {}, onSeekTo = {}, onToggleShuffle = {},
             onCycleRepeat = {}, onToggleLike = {}, onVolumeChange = {}, onOpenLyrics = onLyrics,
@@ -105,4 +105,23 @@ class NowPlayingPanelTest {
         assertTrue(bounds("now_playing_volume_slider").bottom <= panel.bottom)
         assertTrue(bounds("now_playing_pills").bottom <= panel.bottom)
     }
+    @Test fun `reading mode fades entire control zone without resizing lyric viewport and pause restores it`() {
+        var playing by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { frame(400.dp, 850.dp) { player(true, playing = playing) } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        val viewport = bounds("now_playing_lyrics_viewport")
+        compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("now_playing_pills").assertDoesNotExist()
+        assertEquals(viewport, bounds("now_playing_lyrics_viewport"))
+        compose.onNodeWithTag("lyrics_control_scrim").assertExists()
+        compose.runOnIdle { playing = false }
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
+    }
+
 }
