@@ -584,10 +584,11 @@ fun MainAppShell(
      * (otherwise it covers the field being typed into) and while Now Playing or Lyrics is up (they
      * have their own transport).
      */
-    val hideFloatingDock = currentRouteName.contains("SettingsRoute") ||
+    val hideFloatingDock = currentRouteName.contains("SearchRoute") || currentRouteName.contains("SettingsRoute") ||
         currentRouteName.contains("PersonalizationRoute")
 
-    // Every route now keeps the pill, including a blank route name (the pager's first page).
+    // Search owns its input surface; removing the dock also resets its one-shot expansion on Back.
+    // Other browsing routes keep the pill, including the pager's initially blank route name.
     val showFloatingDock = !hideFloatingDock
 
     // One rule, read by both the overlay and the content beneath it, so the two can never disagree
@@ -738,7 +739,7 @@ fun MainAppShell(
                     topBar = {
                         Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
                         if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") &&
-                            !(currentRouteName.contains("HomeRoute") && libraryPage == 0) && !wideDevice) {
+                            !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
                                 isMusicPlaying = playbackState.isPlaying,
@@ -748,8 +749,14 @@ fun MainAppShell(
                                     playerViewModel.refreshAudioOutputName()
                                     showAudioOutputDialog = true
                                 },
-                                onOpenRadarAlerts = { showRadarDialog = true }
+                                onOpenRadarAlerts = { showRadarDialog = true },
+                                showMenu = !(currentRouteName.contains("HomeRoute") && libraryPage == 0 && !wideFolderMode),
+                                showNotifications = !(currentRouteName.contains("HomeRoute") && libraryPage == 0 && !wideFolderMode),
+                                includeStatusBarInsets = !currentRouteName.contains("HomeRoute")
                             )
+                        }
+                        if (!wideDevice && currentRouteName.contains("HomeRoute")) {
+                            EditorialHomeCategories(wideSection, ::selectWideSection)
                         }
                         SongSelectionToolbar(songSelection,
                             onAll = { songSelection = songSelection.all() },
@@ -776,7 +783,7 @@ fun MainAppShell(
                         utilityHeader = if (currentRouteName.contains("StatsRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
                             { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                             { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
-                            { showRadarDialog = true }, showMenu = false) } },
+                            { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false) } },
                         showCategories = !currentRouteName.contains("StatsRoute"),
                         showSectionHeader = wideLibraryShell && (wideSection != WideLibrarySection.HOME || wideOpenCollection != null)) {
                     Box(
@@ -920,12 +927,14 @@ fun MainAppShell(
                                 BackHandler(enabled = libraryPage != 0 && !showNowPlaying && !showLyricsSheet && !drawerState.isOpen) {
                                     if (wideDevice) libraryPage = 0 else scope.launch { pagerState.animateScrollToPage(0) }
                                 }
-                                BackHandler(enabled = wideLibraryShell && (wideOpenCollection != null || wideFolderMode) && !showNowPlaying && !showLyricsSheet) {
+                                BackHandler(enabled = (wideOpenCollection != null || wideFolderMode) && !showNowPlaying && !showLyricsSheet) {
                                     if (wideOpenCollection != null) wideOpenCollection = null else wideFolderMode = false
                                 }
                                 if (wideLibraryShell) {
                                     if (wideSection == WideLibrarySection.HOME && wideOpenCollection == null) RenderHomePage()
                                     else RenderWideContent()
+                                } else if (wideFolderMode) {
+                                    RenderWideContent(WideLibrarySection.FOLDERS)
                                 } else HorizontalPager(
                                     state = pagerState,
                                     beyondViewportPageCount = 1,

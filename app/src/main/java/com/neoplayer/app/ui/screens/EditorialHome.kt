@@ -3,6 +3,8 @@ package com.neoplayer.app.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
@@ -20,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.neoplayer.app.ui.components.WideLibrarySection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -42,11 +47,13 @@ internal fun EditorialHomeHeader(collapsed: Boolean, wide: Boolean, playing: Boo
             Text("Home", fontSize = (34f - 12f * progress).sp, fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.autoInk, maxLines = 1,
                 modifier = Modifier.weight(1f).testTag("home_editorial_title"))
-            if (wide) Row(Modifier.liquidGlass(RoundedCornerShape(50)).clickable(onClick = onLive).padding(10.dp).testTag("home_live_pill"),
+            Row(Modifier.liquidGlass(RoundedCornerShape(50)).clickable(onClick = onLive).padding(10.dp).testTag("home_live_pill"),
                 verticalAlignment = Alignment.CenterVertically) {
                 LiveEqualizerBars(playing, Modifier.height(12.dp), barWidth = 2.dp)
                 Text(" LIVE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            } else {
+            }
+            if (!wide) {
+                Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onMenu, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("open_drawer_button")) {
                     Icon(Icons.Filled.Menu, "Open Menu", Modifier.size(18.dp))
                 }
@@ -93,6 +100,20 @@ internal fun FeaturedNeoCarousel(mixes: List<NeoGeneratedMix>, tracks: List<Trac
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Navigation destinations, not the removed All/Music/category content filter. */
+@Composable
+internal fun EditorialHomeCategories(selected: WideLibrarySection, onSelect: (WideLibrarySection) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+        .testTag("home_navigation_strip")) {
+        WideLibrarySection.entries.forEach { section ->
+            TextButton(onClick = { onSelect(section) }, modifier = Modifier.semantics { this.selected = selected == section }
+                .testTag("home_destination_${section.name}")) {
+                Text(section.title, color = if (selected == section) LocalNeoTheme.current.activeAccent else MaterialTheme.colorScheme.onSurface)
             }
         }
     }

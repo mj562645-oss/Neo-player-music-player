@@ -70,8 +70,9 @@ class EditorialScreensTest {
     }
     @Test fun `new portrait dock keeps exact geometry shared playback callbacks and animated detached search`() {
         val calls = mutableListOf<String>()
+        var showDock by mutableStateOf(true)
         compose.setContent { theme { Box(Modifier.size(400.dp, 850.dp)) {
-            PortraitEditorialDock(PlaybackUiState(currentTrack = track), true, DockTab.HOME, { calls += it.name }, {},
+            if (showDock) PortraitEditorialDock(PlaybackUiState(currentTrack = track), true, DockTab.HOME, { calls += it.name }, {},
                 { calls += "play" }, { calls += "next" }, { calls += "search" })
         } } }
         val mini = compose.onNodeWithTag("mini_player_bar").fetchSemanticsNode().boundsInRoot
@@ -84,7 +85,29 @@ class EditorialScreensTest {
         compose.onNodeWithTag("nav_tab_songs").performClick()
         compose.onNodeWithTag("dock_search_button").performClick()
         compose.onNodeWithTag("dock_expanded_search").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(listOf("play", "next", "SONGS", "search"), calls) }
+        compose.runOnIdle { assertEquals(listOf("play", "next", "SONGS", "search"), calls); showDock = false }
+        compose.onNodeWithTag("dock_expanded_search").assertDoesNotExist()
+        compose.runOnIdle { showDock = true }
+        compose.onNodeWithTag("dock_search_button").assertIsDisplayed()
+        compose.onNodeWithTag("dock_expanded_search").assertDoesNotExist()
+    }
+    @Test fun `portrait utility preserves search output bell and destination navigation without duplicate actions`() {
+        val calls = mutableListOf<String>()
+        compose.setContent { theme { Column(Modifier.width(400.dp)) {
+            TopSearchHeader(3, false, {}, { calls += "search" }, { calls += "output" }, {},
+                showMenu = false, showNotifications = false, includeStatusBarInsets = false)
+            EditorialHomeCategories(WideLibrarySection.HOME) { calls += it.name }
+            EditorialHomeHeader(false, false, false, {}, { calls += "menu" }, { calls += "bell" }, 3)
+        } } }
+        compose.onAllNodesWithTag("open_drawer_button").assertCountEquals(1)
+        compose.onAllNodesWithTag("radar_bell_button").assertCountEquals(1)
+        compose.onNodeWithTag("top_search_bar").performClick()
+        compose.onNodeWithContentDescription("Audio Output Device").performClick()
+        compose.onNodeWithTag("open_drawer_button").performClick()
+        compose.onNodeWithTag("radar_bell_button").performClick()
+        compose.onNodeWithTag("home_navigation_strip").performScrollToNode(hasTestTag("home_destination_FOLDERS"))
+        compose.onNodeWithTag("home_destination_FOLDERS").performClick()
+        compose.runOnIdle { assertEquals(listOf("search", "output", "menu", "bell", "FOLDERS"), calls) }
     }
     @Test fun `empty stats is a clean accurate headline with no fake ranks and reset requires confirmation`() {
         var resets = 0

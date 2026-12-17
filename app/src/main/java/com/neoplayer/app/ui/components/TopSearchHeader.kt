@@ -46,13 +46,15 @@ fun TopSearchHeader(
     onOpenAudioOutput: () -> Unit,
     onOpenRadarAlerts: () -> Unit,
     modifier: Modifier = Modifier,
-    showMenu: Boolean = true
+    showMenu: Boolean = true,
+    showNotifications: Boolean = true,
+    includeStatusBarInsets: Boolean = true
 ) {
     val neo = LocalNeoTheme.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding(),
+            .then(if (includeStatusBarInsets) Modifier.statusBarsPadding() else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -125,6 +127,7 @@ fun TopSearchHeader(
                 }
             }
 
+            if (showNotifications) {
             Spacer(Modifier.width(10.dp))
 
             Box(
@@ -171,6 +174,7 @@ fun TopSearchHeader(
                             .background(neo.activeAccent)
                     )
                 }
+            }
             }
         }
     }

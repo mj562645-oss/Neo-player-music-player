@@ -1,5 +1,9 @@
 package com.neoplayer.app.ui.components
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +33,7 @@ import kotlinx.coroutines.delay
 internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, selected: DockTab, onTab: (DockTab) -> Unit,
     onExpand: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
     val neo = LocalNeoTheme.current
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     var searchOpen by remember { mutableStateOf(false) }
     // Animate the detached capsule into a search bar, then hand input/results to existing Search.
     LaunchedEffect(searchOpen) { if (searchOpen) { delay(if (neo.reducedMotion) 0 else 240); onSearch() } }
@@ -37,7 +43,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showMini && state.currentTrack != null) {
                 val track = state.currentTrack
-                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).liquidGlass(RoundedCornerShape(28.dp))
+                Box(Modifier.fillMaxWidth().height(maxOf(56.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(28.dp))
                     .clickable(onClick = onExpand).testTag("mini_player_bar")) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(40.dp), cornerRadius = 8.dp)
@@ -58,12 +64,15 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(1.dp).background(neo.activeAccent))
                 }
             }
-            AnimatedContent(targetState = searchOpen, label = "dockSearchExpansion") { expanded ->
+            AnimatedContent(targetState = searchOpen, transitionSpec = {
+                val duration = if (neo.reducedMotion) 0 else 240
+                fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+            }, label = "dockSearchExpansion") { expanded ->
                 if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).liquidGlass(RoundedCornerShape(27.dp))
                     .padding(horizontal = 16.dp).testTag("dock_expanded_search"), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).heightIn(min = 54.dp).liquidGlass(RoundedCornerShape(27.dp)).padding(4.dp)
+                    Row(Modifier.weight(1f).height(maxOf(54.dp, (34f + 12f * fontScale).dp)).liquidGlass(RoundedCornerShape(27.dp)).padding(4.dp)
                         .testTag("bottom_navigation_pill"), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf(DockTab.HOME, DockTab.SONGS, DockTab.ALBUMS, DockTab.PLAYLISTS).forEach { tab ->
                             val active = selected == tab
