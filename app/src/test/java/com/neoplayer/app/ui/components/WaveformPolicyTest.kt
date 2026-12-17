@@ -42,20 +42,20 @@ class WaveformPolicyTest {
         assertEquals(Color(0xFF0E0E12).copy(alpha = 0.82f), dockFadeStops(true)[1].second)
         assertEquals(0f, dockFadeStops(true).first().second.alpha)
     }
-    @Test fun `live motion animates the whole envelope including both ends within safe bounds`() {
-        for (index in 0..51) {
-            val values = (0..20).map { liveWaveformMotion(index, it * 0.31f, 1f) }
-            assertTrue(values.all { it in 0.759f..1.241f })
-            assertTrue("bar $index must move", values.maxOrNull()!! - values.minOrNull()!! > 0.10f)
-        }
+    @Test fun `static waveform heights retain enlarged envelope in regular and compact layouts`() {
+        assertEquals(10f, waveformBarHeight(0f, false), 0f)
+        assertEquals(44f, waveformBarHeight(1f, false), 0f)
+        assertEquals(8f, waveformBarHeight(0f, true), 0f)
+        assertEquals(34f, waveformBarHeight(1f, true), 0f)
     }
-    @Test fun `paused and reduced motion strength stops all bars and live loop is seamless`() {
-        for (index in 0..51) {
-            assertEquals(1f, liveWaveformMotion(index, 0f, 0f), 0f)
-            assertEquals(1f, liveWaveformMotion(index, 4f, 0f), 0f)
-            assertEquals(liveWaveformMotion(index, 0f, 1f), liveWaveformMotion(index, 6.283185f, 1f), 0.00001f)
+    @Test fun `static envelope stays bounded and preserves contracted side insets`() {
+        for (compact in listOf(false, true)) {
+            val peaks = proceduralWaveform("static")
+            val bounds = if (compact) 8f..34f else 10f..44f
+            assertTrue(peaks.all { waveformBarHeight(it, compact) in bounds })
+            assertEquals(waveformBarHeight(0f, compact), waveformBarHeight(-1f, compact), 0f)
+            assertEquals(waveformBarHeight(1f, compact), waveformBarHeight(2f, compact), 0f)
         }
         assertEquals(16.dp, WaveformSideInset)
     }
-
 }

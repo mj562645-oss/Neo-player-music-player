@@ -25,7 +25,6 @@ import com.neoplayer.app.ui.theme.playbackTextBlend
 import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.tabularNumericStyle
-import kotlinx.coroutines.isActive
 import kotlin.math.*
 
 /** Deterministic decorative envelope, not a claim to have decoded the track's audio samples. */
@@ -50,14 +49,13 @@ internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, co
 
 internal val WaveformSideInset = 16.dp
 
-/** Decorative live motion across the entire envelope, not just a tiny playhead ripple.
- * It is animation, not decoded audio amplitude; a zero strength is exactly stationary. */
-internal fun liveWaveformMotion(index: Int, phase: Float, strength: Float): Float =
-    1f + (0.16f * sin(phase + index * 0.71f) +
-        0.08f * sin(phase * 2f - index * 0.37f)) * strength.coerceIn(0f, 1f)
+/** Static envelope: playback time and play/pause state never change bar geometry. */
+internal fun waveformBarHeight(peak: Float, compact: Boolean): Float =
+    if (compact) 8f + 26f * peak.coerceIn(0f, 1f) else 10f + 34f * peak.coerceIn(0f, 1f)
 
 /** One seek on release (or accessibility action); ticks never send repeated player/network seeks. */
 @Composable
+@Suppress("UNUSED_PARAMETER") // isPlaying is retained for call-site compatibility, not animation.
 internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Long, isPlaying: Boolean,
     onSeek: (Long) -> Unit, modifier: Modifier = Modifier, showRemaining: Boolean = true,
     tag: String = "now_playing_seek_slider", style: ScrubberStyle = ScrubberStyle.WAVEFORM, compact: Boolean = false) {
@@ -75,14 +73,8 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val tickEnabled by rememberUpdatedState(neo.hapticFeedback)
     val fraction = preview ?: if (enabled) (positionMs.coerceIn(0L, durationMs).toDouble() / durationMs).toFloat() else 0f
     val shownPosition = if (preview != null) waveformTarget(fraction, durationMs) else positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-    // Only draw observes this clock: playback micro-motion does not recompose the control hierarchy.
+    // Only the explicit Classic/Waveform style change fades; the waveform itself stays static.
     val blend by animateFloatAsState(if (style == ScrubberStyle.WAVEFORM) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "scrubberStyleFade")
-    val moving = isPlaying && !neo.reducedMotion && style == ScrubberStyle.WAVEFORM
-    val phase: State<Float> = if (moving) rememberInfiniteTransition(label = "waveformPulse").animateFloat(
-        0f, 6.283185f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "waveformPhase")
-        else remember(trackKey) { mutableFloatStateOf(0f) }
-    val pulse = remember(trackKey) { Animatable(0f) }
-    LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
     Column(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
             contentDescription = if (style == ScrubberStyle.WAVEFORM) "Song position waveform" else "Song position"
@@ -134,11 +126,8 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             val scale = waveWidth / (bars.size * 2.5f + (bars.size - 1) * 2f)
             val barWidth = 2.5f * scale
             val gap = 2f * scale
-            val playhead = fraction * (bars.size - 1)
             bars.forEachIndexed { index, peak ->
-                val motion = liveWaveformMotion(index, phase.value, pulse.value)
-                val touched = preview != null && index == playhead.roundToInt()
-                val height = ((if (compact) 8.dp.toPx() + 26.dp.toPx() * peak else 10.dp.toPx() + 34.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f)
+                val height = waveformBarHeight(peak, compact).dp.toPx()
                     .coerceAtMost((size.height - 4.dp.toPx()).coerceAtLeast(1f))
                 val color = if (index.toFloat() < fraction * bars.size) played else unplayed
                 drawRoundRect(color.copy(alpha = color.alpha * blend),

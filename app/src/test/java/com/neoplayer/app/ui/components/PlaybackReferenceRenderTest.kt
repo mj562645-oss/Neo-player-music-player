@@ -101,13 +101,14 @@ class PlaybackReferenceRenderTest {
         assertTrue("glass=$center", center.red < 0.40f && center.green < 0.40f && center.blue < 0.45f)
         assertTrue(center.blue > center.green) // the underlying purple is still present
     }
-    @Test fun `live waveform pixels change while playing then settle when paused without seeking`() {
+    @Test fun `waveform pixels stay static while playing and paused but still show progress changes`() {
         var playing by mutableStateOf(true)
+        var position by mutableStateOf(25_000L)
         var seeks = 0
         compose.mainClock.autoAdvance = false
         compose.setContent { CaptureRoot {
             NeoPlayerTheme(NeoThemeConfig(reducedMotion = false)) {
-                Box(Modifier.width(320.dp)) { WaveformScrubber("live", 25_000, 100_000, playing, { seeks++ }) }
+                Box(Modifier.width(320.dp)) { WaveformScrubber("static", position, 100_000, playing, { seeks++ }) }
             }
         } }
         compose.mainClock.advanceTimeBy(500)
@@ -116,12 +117,16 @@ class PlaybackReferenceRenderTest {
         val second = capture("now_playing_seek_slider")
         fun differs(a: androidx.compose.ui.graphics.PixelMap, b: androidx.compose.ui.graphics.PixelMap): Boolean =
             (0 until a.width).any { x -> (0 until a.height).any { y -> a[x, y] != b[x, y] } }
-        assertTrue("playing bars must visibly move", differs(first, second))
+        assertFalse("playing must not animate bars", differs(first, second))
         compose.runOnIdle { playing = false }
         compose.mainClock.advanceTimeBy(600)
         val paused = capture("now_playing_seek_slider")
         compose.mainClock.advanceTimeBy(300)
-        assertFalse("paused bars must settle", differs(paused, capture("now_playing_seek_slider")))
+        assertFalse("paused bars must stay static", differs(paused, capture("now_playing_seek_slider")))
+        assertFalse("play-pause must not change geometry", differs(first, paused))
+        compose.runOnIdle { position = 75_000L }
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("progress colour must still advance", differs(paused, capture("now_playing_seek_slider")))
         compose.runOnIdle { assertEquals(0, seeks) }
     }
 
