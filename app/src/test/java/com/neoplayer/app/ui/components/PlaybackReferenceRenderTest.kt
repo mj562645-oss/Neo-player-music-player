@@ -1,16 +1,22 @@
 package com.neoplayer.app.ui.components
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,13 +37,34 @@ import org.robolectric.annotation.GraphicsMode
 class PlaybackReferenceRenderTest {
     @get:Rule val compose = createComposeRule()
     private val colors = ArtworkColors.playback(ChameleonSwatches(-1, -1, -1, -1), false)
+    private lateinit var root: View
+    @Composable private fun CaptureRoot(content: @Composable () -> Unit) {
+        val view = LocalView.current
+        SideEffect { root = view }
+        content()
+    }
+    // PixelCopy-based captureToImage waits for a real Window frame callback unavailable on
+    // Robolectric SDK 36. Draw the actual Compose root through native Canvas instead.
+    private fun capture(tag: String): androidx.compose.ui.graphics.PixelMap {
+        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        var pixels: androidx.compose.ui.graphics.PixelMap? = null
+        compose.runOnIdle {
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bitmap))
+            val crop = Bitmap.createBitmap(bitmap, bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt())
+            pixels = crop.asImageBitmap().toPixelMap()
+            if (crop !== bitmap) crop.recycle()
+            bitmap.recycle()
+        }
+        return pixels!!
+    }
     @Test fun `white art is shaded once with a continuous near black bottom not a pale veil`() {
-        compose.setContent {
+        compose.setContent { CaptureRoot {
             ArtworkBackdropLayers(Modifier.size(200.dp, 400.dp).testTag("art"), colors) {
                 Box(Modifier.fillMaxSize().background(Color.White))
             }
-        }
-        val pixels = compose.onNodeWithTag("art").captureToImage().toPixelMap()
+        } }
+        val pixels = capture("art")
         val middle = pixels[100, 160]; val bottom = pixels[100, 398]
         assertTrue("middle=$middle", middle.red in 0.40f..0.46f)
         assertTrue("bottom=$bottom", bottom.red < 0.06f)
@@ -45,20 +72,20 @@ class PlaybackReferenceRenderTest {
         for (y in 1 until pixels.height) assertTrue(kotlin.math.abs(pixels[100, y].red - pixels[100, y - 1].red) < 0.02f)
     }
     @Test fun `distinct cover colors and edges survive the production shade`() {
-        compose.setContent {
+        compose.setContent { CaptureRoot {
             ArtworkBackdropLayers(Modifier.size(200.dp, 400.dp).testTag("art"), colors) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(Color.Red, size = Size(size.width / 2f, size.height))
                     drawRect(Color.Blue, topLeft = Offset(size.width / 2f, 0f), size = Size(size.width / 2f, size.height))
                 }
             }
-        }
-        val pixels = compose.onNodeWithTag("art").captureToImage().toPixelMap()
+        } }
+        val pixels = capture("art")
         assertTrue(pixels[99, 160].red > 0.40f); assertTrue(pixels[99, 160].blue < 0.01f)
         assertTrue(pixels[100, 160].blue > 0.40f); assertTrue(pixels[100, 160].red < 0.01f)
     }
     @Test fun `reference glass is translucent over dark artwork even with light library selected`() {
-        compose.setContent {
+        compose.setContent { CaptureRoot {
             NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
                 CompositionLocalProvider(LocalArtworkColors provides colors) {
                     Box(Modifier.size(100.dp).background(Color(0xFF302438))) {
@@ -66,8 +93,8 @@ class PlaybackReferenceRenderTest {
                     }
                 }
             }
-        }
-        val center = compose.onNodeWithTag("glass").captureToImage().toPixelMap()[40, 40]
+        } }
+        val center = capture("glass")[40, 40]
         assertTrue("glass=$center", center.red < 0.40f && center.green < 0.40f && center.blue < 0.45f)
         assertTrue(center.blue > center.green) // the underlying purple is still present
     }

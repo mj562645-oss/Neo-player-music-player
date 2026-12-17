@@ -16,7 +16,7 @@ data class PlaybackForeground(
     val onPlay: Color,
     val deepInk: Boolean
 ) {
-    val inactiveIcon: Color get() = primary.copy(alpha = 0.72f)
+    val inactiveIcon: Color get() = Color.White.copy(alpha = 0.72f)
     val textBlend: BlendMode get() = BlendMode.SrcOver
     companion object {
         fun reference() = PlaybackForeground(
