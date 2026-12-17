@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -459,16 +460,17 @@ fun PersonalizationStudioScreen(
                                         Spacer(Modifier.width(6.dp))
                                         Text("Glass Surface Material & Shaders", style = MaterialTheme.typography.labelLarge)
                                     }
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         GlassStyle.entries.forEach { gs ->
                                             StudioSelectPill(
                                                 label = gs.label,
                                                 selected = preferences.glassStyle == gs,
                                                 onClick = { onSetGlassStyle(gs) },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.testTag("glass_material_${gs.name}")
                                             )
                                         }
                                     }

@@ -201,7 +201,13 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.CUSTOM_ACCENT] = accent
         it[Keys.CUSTOM_SECONDARY] = secondary
     }
-    suspend fun setGlassStyle(style: GlassStyle) = update { it[Keys.GLASS_STYLE] = style.name }
+    suspend fun setGlassStyle(style: GlassStyle) = update {
+        it[Keys.GLASS_STYLE] = style.name
+        if (style == GlassStyle.OS_26) {
+            it[Keys.GLASS_BLUR] = 32f
+            it[Keys.CORNER_STYLE] = CornerStyle.PILLOWY.name
+        }
+    }
     suspend fun setGlassPhaserMode(mode: GlassPhaserMode) = update { it[Keys.GLASS_PHASER] = mode.name }
     suspend fun setGlassBlur(blur: Float) = update { it[Keys.GLASS_BLUR] = blur.coerceIn(0f, 48f) }
     suspend fun setCornerStyle(corner: CornerStyle) = update { it[Keys.CORNER_STYLE] = corner.name }
