@@ -30,7 +30,6 @@ import java.util.Locale
 
 internal val StatsMuted = Color(0xFF8E8E93)
 internal fun statsInkColor(dark: Boolean) = if (dark) Color.White else Color.Black
-internal fun statsCanvasColor(dark: Boolean) = if (dark) Color(0xFF0E0E12) else Color.White
 internal fun statsTrackColor(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
 
 internal data class StatsAlbumSummary(val title: String, val artist: String, val events: List<ListeningHistoryEntity>) {

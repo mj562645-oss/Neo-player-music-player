@@ -92,13 +92,12 @@ class StatsLowerSectionsTest {
         assertEquals(NeoPalettes.CobaltStudio.accent, color("Song 1"))
         assertNotEquals(color("Song 1"), color("Song 2"))
     }
-    @Test fun `aura scrolls out before lower sections and privacy note clears taller accessibility dock`() {
+    @Test fun `stats has no private aura and privacy note clears taller accessibility dock`() {
         val history = (1L..25L).map { event(it) }
         compose.setContent { theme { CompositionLocalProvider(LocalBottomBarHeight provides 240) {
             Box(Modifier.size(420.dp, 900.dp)) { StatsScreen(history, emptyList(), onBack = {}, onClearHistory = {}, onPlayTracks = { _, _ -> }) }
         } } }
-        val aura = bounds("stats_top_aura"); val intro = bounds("stats_intro")
-        assertEquals(intro, aura)
+        compose.onNodeWithTag("stats_top_aura").assertDoesNotExist()
         compose.onNodeWithTag("stats_feed").performScrollToNode(hasTestTag("stats_genres"))
         compose.onNodeWithTag("stats_top_aura").assertDoesNotExist()
         compose.onNodeWithTag("stats_feed").performScrollToNode(hasTestTag("stats_privacy_note"))

@@ -9,16 +9,13 @@ import org.junit.Test
 class StatsLowerPolicyTest {
     private fun event(id: Long, album: String = "Album", artist: String = "Artist", genre: String = "Rock", ms: Long = 120_000) =
         ListeningHistoryEntity(id, id, "Song", artist, album, genre, durationListenedMs = ms)
-    @Test fun `aura ends in the exact solid canvas before the lower third in both themes`() {
-        assertEquals(Color(0xFF0E0E12), statsCanvasColor(true))
-        assertEquals(Color.White, statsCanvasColor(false))
-        for (dark in listOf(true, false)) {
-            val stops = statsAuraFadeStops(dark)
-            assertEquals(0f, stops.first().second.alpha, 0f)
-            assertEquals(0.70f, stops[2].first, 0f)
-            assertEquals(statsCanvasColor(dark), stops[2].second)
-            assertEquals(statsCanvasColor(dark), stops.last().second)
-        }
+    @Test fun `browse hero fades the image to transparent rather than an opaque stats canvas`() {
+        val stops = com.neoplayer.app.ui.theme.browseHeroFadeStops()
+        assertEquals(0f, stops.first().first, 0f)
+        assertEquals(1f, stops.first().second.alpha, 0f)
+        assertEquals(0.55f, stops[1].first, 0f)
+        assertEquals(1f, stops.last().first, 0f)
+        assertEquals(0f, stops.last().second.alpha, 0f)
     }
     @Test fun `chart and breakdown backgrounds have requested neutral opacities`() {
         assertEquals(Color.White.copy(alpha = 0.12f), statsTrackColor(true))

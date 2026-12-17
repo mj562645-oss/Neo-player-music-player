@@ -1,8 +1,5 @@
 package com.neoplayer.app.ui.screens
 
-import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
-import com.neoplayer.app.ui.theme.LocalArtworkColors
-import com.neoplayer.app.ui.theme.ArtworkMesh
 
 import kotlinx.coroutines.launch
 import android.content.Intent
@@ -46,7 +43,6 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     onAdd: (List<Long>) -> Unit, onRelease: (ArtistDiscographyRelease) -> Unit,
     onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onCover: (() -> Unit)?,
     onSearch: (() -> Unit)?, onFix: (suspend (List<Long>, (Int, Int) -> Unit) -> String)? = null, extra: @Composable () -> Unit = {}, row: @Composable (Int, TrackEntity) -> Unit) {
-    AdaptiveArtworkTheme(artwork, title) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -57,23 +53,19 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     var bio by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var allSongs by remember(title) { mutableStateOf(false) }
-    val canvas = LocalArtworkColors.current!!.canvas
     val releases = remember(profile, tracks) { profile?.releases.orEmpty().ifEmpty {
         tracks.groupBy { it.album }.map { (album, songs) -> ArtistDiscographyRelease("local:$album", album, songs.first().artist,
             songs.maxOf { it.year }.takeIf { it > 0 }?.toString().orEmpty(), songs.maxOf { it.year },
             if (songs.size <= 3) "Single" else "Album", songs.firstOrNull()?.artworkUri, true, false) }
     } }
     val latest = releases.maxByOrNull { it.releaseDate }
-    BoxWithConstraints(Modifier.fillMaxSize().background(canvas).testTag("adaptive_collection")) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("adaptive_collection")) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
         val artHeight = if (wide) maxHeight * 0.46f else maxHeight * 0.46f
         val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(androidx.compose.ui.platform.LocalDensity.current) { LocalBottomBarHeight.current.toDp() }, 28.dp)
         @Composable fun hero() {
             Box(Modifier.fillMaxWidth().height(artHeight + 146.dp).testTag("collection_hero")) {
-                NeoAlbumArtwork(artwork, title, Modifier.fillMaxWidth().height(artHeight), cornerRadius = 0.dp)
-                Box(Modifier.fillMaxWidth().height(artHeight).background(Brush.verticalGradient(
-                    0f to Color.Transparent, 0.64f to Color.Transparent, 0.78f to canvas.copy(alpha = 0.25f),
-                    0.9f to canvas.copy(alpha = 0.78f), 1f to canvas)))
+                NeoAlbumArtwork(artwork, title, Modifier.fillMaxWidth().height(artHeight).browseHeroFade(), cornerRadius = 0.dp)
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title, fontSize = 32.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp,
@@ -87,7 +79,7 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                         DetailCircle(if (artist) Icons.Filled.Info else Icons.Filled.Shuffle, if (artist) "Artist biography" else "Shuffle", 44.dp,
                             onClick = { if (artist) bio = true else onShuffle() })
                         Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape).clickable(onClick = onPlay).testTag("collection_play"), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.PlayArrow, "Play", Modifier.size(32.dp), tint = if (LocalArtworkColors.current?.bright == true) Color.White else Color.Black)
+                            Icon(Icons.Filled.PlayArrow, "Play", Modifier.size(32.dp), tint = MaterialTheme.colorScheme.surface)
                         }
                         DetailCircle(if (artist) { if (followed == true) Icons.Filled.Star else Icons.Filled.StarBorder } else Icons.Filled.Add,
                             if (artist) "Follow artist" else "Add songs to playlist", 44.dp, onClick = {
@@ -189,12 +181,11 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     }
     if (bio) AlertDialog(onDismissRequest = { bio = false }, title = { Text(title) }, text = { Text(profile?.bioSummary?.takeIf { it.isNotBlank() } ?: "No biography is cached for this artist. Refresh to check available metadata.") },
         confirmButton = { TextButton(onClick = { bio = false }) { Text("Done") } })
-    }
 }
 
 @Composable
 private fun DetailCircle(icon: ImageVector, description: String, size: androidx.compose.ui.unit.Dp, navigation: Boolean = false, onClick: () -> Unit) {
-    val navGlass = if (LocalArtworkColors.current?.bright == true) Color.White.copy(alpha = 0.65f) else Color(0xFF1E1E22).copy(alpha = 0.45f)
+    val navGlass = if (!LocalNeoTheme.current.isDark) Color.White.copy(alpha = 0.65f) else Color(0xFF1E1E22).copy(alpha = 0.45f)
     IconButton(onClick = onClick, modifier = Modifier.size(size).liquidGlass(CircleShape, borderWidth = androidx.compose.ui.unit.Dp.Hairline,
         rimTopAlpha = 0.28f, backdropBlur = 24f, backdropSaturation = 1.5f).then(if (navigation) Modifier.background(navGlass, CircleShape) else Modifier)) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
 }

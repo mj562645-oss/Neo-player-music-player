@@ -368,8 +368,6 @@ fun LibraryScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp).testTag("library_summary_footer")) }
                             }
 
-                            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
 
                             if (letterAnchors.size >= 4) {
                                 AlphabetIndexRail(

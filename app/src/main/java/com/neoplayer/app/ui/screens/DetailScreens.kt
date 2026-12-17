@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.BrowseBottomSheet
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -245,11 +247,10 @@ fun CollectionDetailScreen(
     // Playable & Downloadable Artist Discography Release Modal Sheet
     if (allowRemoteArtistContent && selectedDiscographyRelease != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        BrowseBottomSheet(
             onDismissRequest = onCloseDiscographyRelease,
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-        ) {
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

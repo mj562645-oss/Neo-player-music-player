@@ -78,14 +78,12 @@ fun StatsScreen(history: List<ListeningHistoryEntity>, allTracks: List<TrackEnti
         confirmButton = { TextButton(onClick = { showReset = false; onClearHistory() }, modifier = Modifier.testTag("stats_confirm_reset")) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } })
 
-    Box(Modifier.fillMaxSize().background(statsCanvasColor(neo.isDark)).testTag("stats_canvas")) {
+    Box(Modifier.fillMaxSize().testTag("stats_canvas")) {
         LazyColumn(Modifier.widthIn(max = 1000.dp).fillMaxSize().align(Alignment.TopCenter).testTag("stats_feed"),
             contentPadding = PaddingValues(bottom = LocalScreenMetrics.current.bottomContentPadding().coerceAtLeast(160.dp))) {
             item(key = "intro") {
-                // The aura belongs to the scrolling intro, not a fixed-height background behind
-                // every section. Its final third is opaque canvas before ranked/lower content.
+                // Browse destinations all reveal the same Home artwork wash.
                 Box(Modifier.fillMaxWidth().testTag("stats_intro")) {
-                    StatsTopAura(artistRanks.firstOrNull()?.value?.firstOrNull()?.artworkUri, artistRanks.firstOrNull()?.key, Modifier.matchParentSize())
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             IconButton(onClick = onBack, modifier = Modifier.size(40.dp).liquidGlass(CircleShape).testTag("stats_back_button")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }

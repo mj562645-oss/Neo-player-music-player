@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.BrowseBottomSheet
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -133,10 +135,9 @@ fun EqualizerSheet(
     // squeezing the ten track slots until they overlap.
     val faderBankHeight = metrics.rowHeight(if (compactHeight) 176.dp else 208.dp, grow = 0.28f)
 
-    ModalBottomSheet(
+    BrowseBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(

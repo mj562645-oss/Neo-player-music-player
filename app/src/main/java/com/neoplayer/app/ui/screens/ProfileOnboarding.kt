@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.BrowseBottomSheet
+
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -71,7 +73,7 @@ fun ProfileGate(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalListenerProfile provides loaded?.profile, LocalProfileStore provides store) {
         if (loaded == null) Box(Modifier.fillMaxSize().background(Color(0xFF0E0E12)))
-        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = prefs.reducedMotion)) { ProfileWelcome() }
+        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = prefs.reducedMotion)) { Box(Modifier.fillMaxSize()) { BrowseBackground(Modifier.fillMaxSize()); ProfileWelcome() } }
         else content()
     }
 }
@@ -90,16 +92,14 @@ internal fun ProfileWelcome() {
     var setup by rememberSaveable { mutableStateOf(false) }
     Crossfade(setup, label = "welcomeProfile") { second ->
         if (second) ProfileSetupForm(onBack = { setup = false }, onFinished = {}, finishLabel = "Enter Neo")
-        else BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0A0A0E)).testTag("profile_welcome")) {
-            SurfaceSystemBars(false)
-            Image(painterResource(R.drawable.neo_welcome_hero), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent,
-                0.75f to Color(0xE00A0A0E), 1f to Color(0xFF0A0A0E))))
+        else BoxWithConstraints(Modifier.fillMaxSize().testTag("profile_welcome")) {
+            SurfaceSystemBars(!LocalNeoTheme.current.isDark)
+            Image(painterResource(R.drawable.neo_welcome_hero), null, Modifier.fillMaxSize().browseHeroFade(), contentScale = ContentScale.Crop)
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().safeDrawingPadding().padding(24.dp)) {
-                Text("Feel the Music", color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
+                Text("Feel the Music", color = MaterialTheme.colorScheme.onSurface, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
                 Text("Live the Moment", color = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.height(10.dp))
-                Text("Enjoy effortless music, perfectly tuned for every moment.", Modifier.widthIn(max = 290.dp), fontSize = 14.sp, color = Color(0xFFA0A0AB))
+                Text("Enjoy effortless music, perfectly tuned for every moment.", Modifier.widthIn(max = 290.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(28.dp))
                 SwipeWelcome { setup = true }
             }
@@ -140,7 +140,7 @@ internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finish
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> crop = uri?.toString() }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(24.dp).testTag("profile_setup"), horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Text(if (initial == null) "Welcome to Neo" else "Your profile", fontSize = 30.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
@@ -234,25 +234,22 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
     val swatches by produceState<ChameleonSwatches?>(null, profile.avatarUri) {
         value = profile.avatarUri?.let { DominantColorExtractor.extractChameleonFromUri(context, it, profile.handle) }
     }
-    val bright = swatches?.brightArtwork ?: !neo.isDark
+    val bright = !neo.isDark
     val ink = if (bright) Color(0xFF1C1C1E) else Color.White
     val tone = swatches?.let { if (bright) ArtworkColors.from(it).canvas else Color(it.deepBackdropArgb) } ?: fallback
-    val canvas = if (neo.isDark) Color(0xFF0E0E12) else Color(0xFFF2F2F7)
     val share = {
         context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
             .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,
                 "${profile.name} · @${profile.handle}\n$libraryCount in library · $playlistCount playlists\nShared from Neo Player"), "Share profile"))
     }
     val photoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.38f).dp.coerceIn(240.dp, 460.dp)
-    Column(Modifier.fillMaxWidth().background(canvas).testTag("settings_profile")) {
+    Column(Modifier.fillMaxWidth().testTag("settings_profile")) {
         Box(Modifier.fillMaxWidth().height(photoHeight + 172.dp)) {
-            Box(Modifier.fillMaxWidth().height(photoHeight).background(tone)) {
+            Box(Modifier.fillMaxWidth().height(photoHeight).browseHeroFade().background(tone)) {
                 if (profile.avatarUri != null) AsyncImage(profile.avatarUri, "Profile banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent,
                     0.55f to Color.Transparent, 0.72f to tone.copy(alpha = 0.28f), 0.86f to tone.copy(alpha = 0.82f), 1f to tone)))
             }
-            Box(Modifier.fillMaxWidth().height(200.dp).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(0f to tone, 0.60f to tone, 1f to canvas)))
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(profile.name, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black,
                     letterSpacing = (-0.5).sp, color = ink, textAlign = TextAlign.Center, maxLines = 2)
@@ -287,9 +284,9 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
             catch (_: Exception) { photoError = "Could not save your photo. Please try again." }
         }
     } }
-    if (edit) ModalBottomSheet(onDismissRequest = { edit = false },
+    if (edit) BrowseBottomSheet(onDismissRequest = { edit = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = canvas, modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
+        modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
         ProfileSetupForm({ edit = false }, { edit = false })
     }
 }

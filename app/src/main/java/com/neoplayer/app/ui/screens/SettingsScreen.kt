@@ -131,7 +131,7 @@ fun SettingsScreen(
     val compactWidth = metrics.compactWidth
 
     Box(
-        modifier = Modifier.fillMaxSize().background(if (neo.isDark) Color(0xFF0E0E12) else Color(0xFFF2F2F7)),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(

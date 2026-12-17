@@ -1,10 +1,9 @@
 package com.neoplayer.app.ui.screens
 
-import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.BrowseBottomSheet
+
 import com.neoplayer.app.ui.theme.LocalPlaybackForeground
 import com.neoplayer.app.ui.theme.playbackTextBlend
-import com.neoplayer.app.ui.theme.LocalArtworkColors
-import com.neoplayer.app.ui.theme.ArtworkMesh
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -55,23 +54,19 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
     onShuffle: () -> Unit, onRepeat: () -> Unit, onVolume: (Float) -> Unit, onLike: () -> Unit,
     onWand: () -> Unit, onCrossfade: () -> Unit, onAutoplay: () -> Unit,
     onLyrics: () -> Unit, onEqualizer: () -> Unit, onMore: () -> Unit) {
-    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     val queue = playbackState.queuePresentation
     val track = playbackState.currentTrack
-    val first = LocalArtworkColors.current!!.primary
-    val second = LocalArtworkColors.current!!.secondary
     val list = rememberLazyListState()
     var visible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) visible = false }
     LaunchedEffect(visible, interaction, playbackState.isPlaying) { if (visible && playbackState.isPlaying) { delay(5000); visible = false } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        dragHandle = null, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
+    BrowseBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null, contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, MaterialTheme.colorScheme.background)))
+        BoxWithConstraints(Modifier.fillMaxSize()
             .testTag("neo_queue")) {
-            ArtworkMesh(Modifier.fillMaxSize(), track?.artworkUri)
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
             val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
             val upcoming = queue.manual + queue.context
@@ -130,7 +125,6 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                         items(queue.context, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
                         if (queue.context.isEmpty()) item { Text("End of this source", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)) }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
                 }
             }
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -149,7 +143,6 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                 }
             }
         }
-    }
     }
 }
 

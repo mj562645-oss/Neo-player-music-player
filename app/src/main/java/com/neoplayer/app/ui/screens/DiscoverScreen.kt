@@ -113,7 +113,7 @@ fun DiscoverScreen(
         val matching = tracks.filter { it.artist.equals(item.artistName, true) || it.title.equals(item.title, true) }
         if (matching.isNotEmpty()) onPlaySmartMix(matching)
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
             bottom = metrics.bottomContentPadding() + 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
@@ -195,7 +195,6 @@ fun DiscoverScreen(
             }
             items(radarItems, key = { it.id }) { item -> RadarRowCard(item) { tune(item) } }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
     }
 }
 

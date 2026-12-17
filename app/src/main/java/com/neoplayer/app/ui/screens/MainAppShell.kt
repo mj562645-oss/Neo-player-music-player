@@ -751,6 +751,7 @@ fun MainAppShell(
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
         CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides true,
             LocalWideGlassBackdrop provides glassBackdrop,
+            com.neoplayer.app.ui.theme.LocalBrowseArtwork provides visualSeedTrack?.artworkUri,
             LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
         ModalNavigationDrawer(
             scrimColor = Color.Black.copy(alpha = 0.48f),
@@ -761,10 +762,8 @@ fun MainAppShell(
             }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AmbientChromaticCanvas(
-                    modifier = Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop),
-                    artworkUri = visualSeedTrack?.artworkUri,
-                    baseColorOverride = MaterialTheme.colorScheme.background
+                com.neoplayer.app.ui.theme.BrowseBackground(
+                    Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop)
                 )
 
                 Scaffold(

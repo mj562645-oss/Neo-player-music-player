@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.BrowseBottomSheet
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -186,10 +188,9 @@ fun TrackMetadataSheet(
         }
     }
 
-    ModalBottomSheet(
+    BrowseBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(

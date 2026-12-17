@@ -31,7 +31,6 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
     onPin: (String) -> Unit, onOpen: (WideLibraryCollection) -> Unit, onSection: (WideLibrarySection) -> Unit,
     onSettings: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
     val neo = LocalNeoTheme.current
-    val canvas = MaterialTheme.colorScheme.background
     val state = rememberLazyGridState()
     val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 24 } }
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "libraryCollapse")
@@ -50,7 +49,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
                 }
             }
         } }, confirmButton = { TextButton(onClick = { editing = false }) { Text("Done") } })
-    Column(Modifier.fillMaxSize().background(canvas).testTag("library_overview")) {
+    Column(Modifier.fillMaxSize().testTag("library_overview")) {
         Row(Modifier.fillMaxWidth().then(if (collapsed) Modifier.liquidGlass(RoundedCornerShape(0.dp)) else Modifier)
             .padding(horizontal = 16.dp, vertical = (16f - p * 6f).dp).testTag("library_overview_header"), verticalAlignment = Alignment.CenterVertically) {
             Text("Library", fontSize = (34f - 12f * p).sp, lineHeight = (40f - 12f * p).sp, letterSpacing = (-0.6).sp,
