@@ -105,7 +105,7 @@ internal fun WideLibraryWorkspace(
                     if (showCompactSourceMenu) {
                         var sourceMenu by remember { mutableStateOf(false) }
                         Box {
-                            IconButton(onClick = { sourceMenu = true }, modifier = Modifier.testTag("wide_library_source_menu")) {
+                            IconButton(onClick = { sourceMenu = true }, modifier = Modifier.size(38.dp).testTag("wide_library_source_menu")) {
                                 Icon(Icons.Filled.MoreHoriz, "Library source filter")
                             }
                             DropdownMenu(sourceMenu, { sourceMenu = false }) {
