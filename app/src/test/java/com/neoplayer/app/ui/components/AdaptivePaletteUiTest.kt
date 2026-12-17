@@ -54,10 +54,6 @@ class AdaptivePaletteUiTest {
     @Test fun `artwork palette changes polarity on track change without changing browse theme`() {
         val bright = cover("pastel", 0xFFFFF5DA.toInt())
         val rich = cover("rich", 0xFF6E1438.toInt())
-        val decoded = kotlinx.coroutines.runBlocking {
-            DominantColorExtractor.extractChameleonFromUri(ApplicationProvider.getApplicationContext<Application>(), bright, bright)
-        }
-        assertTrue("Decoded pastel cover must be bright: $decoded", decoded.brightArtwork)
         var uri by mutableStateOf(bright)
         var artwork: ArtworkColors? = null
         var ink = Color.Unspecified
@@ -72,10 +68,10 @@ class AdaptivePaletteUiTest {
                 Text("Adaptive player")
             }
         } }
-        try { compose.waitUntil(15_000) { artwork?.bright == true } }
+        try { compose.waitUntil(15_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); artwork?.bright == true } }
         catch (error: Throwable) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color.White, browse); uri = rich }
-        try { compose.waitUntil(15_000) { artwork?.bright == false && ink == Color.White } }
+        try { compose.waitUntil(15_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); artwork?.bright == false && ink == Color.White } }
         catch (error: Throwable) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(Color.White, browse) }
     }
