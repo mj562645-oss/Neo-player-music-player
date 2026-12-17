@@ -109,10 +109,11 @@ fun UnifiedFloatingBottomDock(
     onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false,
     onStats: () -> Unit = {}, statsSelected: Boolean = false
 ) {
+    androidx.compose.runtime.CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalDockGlass provides true) {
     if (editorial) {
         PortraitEditorialDock(playbackState, showMiniPlayer, selectedTab, onSelectTab, onOpenNowPlaying,
             onTogglePlayPause, onNext, onSearch, modifier, onRadio, onLibrary, radioSelected, librarySelected, onStats, statsSelected, onPrevious)
-        return
+        return@CompositionLocalProvider
     }
     val neo = LocalNeoTheme.current
     val metrics = LocalScreenMetrics.current
@@ -126,15 +127,6 @@ fun UnifiedFloatingBottomDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.38f to bgScrimColor.copy(alpha = 0.55f),
-                        1.0f to bgScrimColor.copy(alpha = 0.88f)
-                    )
-                )
-            }
             .padding(horizontal = if (metrics.veryCompactWidth) 8.dp else 14.dp, vertical = 6.dp)
             .windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center
@@ -166,7 +158,7 @@ fun UnifiedFloatingBottomDock(
                         )
                         .then(swipe.gestures)
                         .clickable(onClick = onOpenNowPlaying)
-                        .background(if (neo.isDark) Color(0xFF18181E).copy(alpha = 0.78f) else Color.Transparent, pillShape)
+
                         .testTag("mini_player_bar")
                 ) {
                     // On a narrow phone the pill keeps art + title + play; every extra icon is a
@@ -451,5 +443,6 @@ fun UnifiedFloatingBottomDock(
                 }
             }
         }
+    }
     }
 }

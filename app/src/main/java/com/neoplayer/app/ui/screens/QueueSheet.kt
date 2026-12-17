@@ -53,7 +53,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
     onShuffle: () -> Unit, onRepeat: () -> Unit, onVolume: (Float) -> Unit, onLike: () -> Unit,
     onWand: () -> Unit, onCrossfade: () -> Unit, onAutoplay: () -> Unit,
     onLyrics: () -> Unit, onEqualizer: () -> Unit, onMore: () -> Unit) {
-    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb) {
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     val queue = playbackState.queuePresentation
     val track = playbackState.currentTrack

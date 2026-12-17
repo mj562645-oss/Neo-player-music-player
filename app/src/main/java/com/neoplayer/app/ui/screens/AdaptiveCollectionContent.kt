@@ -67,7 +67,7 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     BoxWithConstraints(Modifier.fillMaxSize().background(canvas).testTag("adaptive_collection")) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
         val artHeight = if (wide) maxHeight * 0.46f else maxHeight * 0.46f
-        val bottom = with(androidx.compose.ui.platform.LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 28.dp
+        val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(androidx.compose.ui.platform.LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 28.dp)
         @Composable fun hero() {
             Box(Modifier.fillMaxWidth().height(artHeight + 146.dp).testTag("collection_hero")) {
                 NeoAlbumArtwork(artwork, title, Modifier.fillMaxWidth().height(artHeight), cornerRadius = 0.dp)

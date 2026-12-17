@@ -43,8 +43,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
     var searchOpen by remember { mutableStateOf(false) }
     // Animate the detached capsule into a search bar, then hand input/results to existing Search.
     LaunchedEffect(searchOpen) { if (searchOpen) { delay(if (neo.reducedMotion) 0 else 240); onSearch() } }
-    Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,
-        MaterialTheme.colorScheme.background.copy(alpha = 0.88f))))
+    Box(modifier.fillMaxWidth()
         .navigationBarsPadding().displayCutoutPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showMini && state.currentTrack != null) {

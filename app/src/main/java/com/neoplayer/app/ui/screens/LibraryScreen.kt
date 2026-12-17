@@ -203,7 +203,7 @@ fun LibraryScreen(
     ) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val mediaColumns = when { density.fontScale > 1.5f -> 1; maxWidth >= 1100.dp -> 6; maxWidth >= 840.dp -> 5; maxWidth >= 600.dp -> 4; maxWidth < 340.dp -> 2; else -> 2 }
-        val dockClearance = with(density) { com.neoplayer.app.ui.theme.LocalBottomBarHeight.current.toDp() } + 24.dp
+        val dockClearance = com.neoplayer.app.ui.theme.dockContentClearance(with(density) { com.neoplayer.app.ui.theme.LocalBottomBarHeight.current.toDp() })
         Column(
             modifier = Modifier
                 .widthIn(max = 980.dp)

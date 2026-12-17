@@ -125,6 +125,7 @@ data class NeoThemeConfig(
     val nowPlayingArtBackground: Boolean = true,
     val bottomMediaPill: Boolean = true,
     val reducedMotion: Boolean = false,
+    val hapticFeedback: Boolean = true,
     val ambientPrimary: Color = Color(0xFF223C4A),
     val ambientSecondary: Color = Color(0xFF1A2234),
     val ambientBackdrop: Color = Color(0xFF0A0D14),

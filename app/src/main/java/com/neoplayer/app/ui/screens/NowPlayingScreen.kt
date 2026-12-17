@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.ui.components.WaveformScrubber
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -166,7 +167,7 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
-    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb) {
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
@@ -431,62 +432,11 @@ internal fun NowPlayingControlStack(
 ) {
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.autoInk
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
-
-    val duration = playbackState.durationMs.coerceAtLeast(1L)
-    val currentFraction = if (isScrubbing) {
-        scrubFraction
-    } else {
-        (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    }
-    val displayPositionMs = if (isScrubbing) {
-        (scrubFraction * duration).toLong()
-    } else {
-        playbackState.positionMs
-    }
-
     Column(Modifier.fillMaxWidth().testTag("now_playing_controls")) {
-        // Sleek Fluid Seek Bar & Tabular Timestamps
-        FluidTrackSlider(
-            value = currentFraction,
-            onValueChange = {
-                isScrubbing = true
-                scrubFraction = it
-            },
-            onValueChangeFinished = {
-                onSeekTo((scrubFraction * duration).toLong())
-                isScrubbing = false
-            },
-            activeTrackColor = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent,
-            inactiveTrackColor = ink.copy(alpha = 0.20f),
-            thumbColor = ink,
-            trackHeight = 4.dp,
-            thumbRadius = 6.5.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("now_playing_seek_slider")
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = LrcParser.formatTimestamp(displayPositionMs),
-                style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
-            )
-            Text(
-                text = if (showRemainingTime) {
-                    LrcParser.formatSignedRemaining(displayPositionMs, duration)
-                } else {
-                    LrcParser.formatTimestamp(duration)
-                },
-                style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
-            )
-        }
+        WaveformScrubber(
+            trackKey = playbackState.currentTrack?.let { "${it.id}:${it.contentUri}" } ?: "empty",
+            positionMs = playbackState.positionMs, durationMs = playbackState.durationMs,
+            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = showRemainingTime)
 
         Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
 
@@ -544,7 +494,7 @@ internal fun NowPlayingControlStack(
             // near-black circle.
             val playDiscColor = ink
             val playGlyphColor = if (playDiscColor.luminance() > 0.5f) {
-                Color(0xFF0A0C12)
+                Color(0xFF0E0E12)
             } else {
                 Color.White
             }

@@ -53,7 +53,7 @@ internal fun WideLibraryWorkspace(
 ) {
     if (!enabled) { content(); return }
     val ink = MaterialTheme.colorScheme.autoInk
-    val bottom = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }
+    val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() })
     CompositionLocalProvider(LocalWideLibrary provides true) {
         Row(modifier.fillMaxSize().testTag("wide_library_workspace")) {
             if (sidebar != null) sidebar() else LazyColumn(Modifier.width(240.dp).fillMaxHeight().liquidGlass(RoundedCornerShape(0.dp))
@@ -195,7 +195,7 @@ internal fun WideLibraryContent(
     val sourceKey = "wide:${section.name}:${openCollection.orEmpty()}:${source.name}"
     val songHost = LocalSongActions.current
     LaunchedEffect(sourceKey, rowTracks) { songHost.refreshSource(sourceKey, rowTracks.orEmpty().filter { it.id > 0 }.map { it.id }) }
-    val bottom = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp
+    val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }) + 24.dp
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         val columns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale))
         val featuredColumns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale), true)

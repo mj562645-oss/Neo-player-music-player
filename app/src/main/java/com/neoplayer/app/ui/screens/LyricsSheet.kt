@@ -83,6 +83,7 @@ import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
 import com.neoplayer.app.ui.components.LyricsPlayPauseButton
 import com.neoplayer.app.ui.components.SyncedLyricsList
+import com.neoplayer.app.ui.components.WaveformScrubber
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -125,7 +126,7 @@ fun LyricsSheet(
     isReadingFile: Boolean = false,
     fileLyricsNotice: String? = null
 ) {
-    AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb) {
+    AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb, followAppearance = true) {
 
     BackHandler(onBack = onDismiss)
 
@@ -191,16 +192,6 @@ fun LyricsSheet(
     }
 
     var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
-
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
-    val duration = playbackState.durationMs.coerceAtLeast(1L)
-    val currentFraction = if (isScrubbing) {
-        scrubFraction
-    } else {
-        (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    }
-    val displayPositionMs = if (isScrubbing) (scrubFraction * duration).toLong() else positionMs
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed Chameleon Fluid Backdrop matching Now Playing
@@ -603,42 +594,10 @@ fun LyricsSheet(
                             vertical = if (compactHeight) 8.dp else 12.dp
                         )
                 ) {
-                    FluidTrackSlider(
-                        value = currentFraction,
-                        onValueChange = {
-                            isScrubbing = true
-                            scrubFraction = it
-                        },
-                        onValueChangeFinished = {
-                            onSeekTo((scrubFraction * duration).toLong())
-                            lyricSeekVersion++
-                            isScrubbing = false
-                        },
-                        activeTrackColor = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent,
-                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.20f),
-                        thumbColor = MaterialTheme.colorScheme.autoInk,
-                        trackHeight = 4.dp,
-                        thumbRadius = 6.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = LrcParser.formatTimestamp(displayPositionMs),
-                            style = tabularNumericStyle(11f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
-                        )
-                        Text(
-                            text = if (showRemainingTime) {
-                                LrcParser.formatSignedRemaining(displayPositionMs, duration)
-                            } else {
-                                LrcParser.formatTimestamp(duration)
-                            },
-                            style = tabularNumericStyle(11f, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f))
-                        )
-                    }
+                    WaveformScrubber(trackKey = track?.let { "${it.id}:${it.contentUri}" } ?: "empty",
+                        positionMs = positionMs, durationMs = playbackState.durationMs,
+                        isPlaying = playbackState.isPlaying, showRemaining = showRemainingTime,
+                        tag = "lyrics_seek_waveform", onSeek = { onSeekTo(it); lyricSeekVersion++ })
 
                     Spacer(Modifier.height(vspace(6.dp)))
 

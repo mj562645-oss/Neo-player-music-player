@@ -55,8 +55,10 @@
   "com.neoplayer.app.data.media.SituationPlaylistTest": 6,
   "com.neoplayer.app.playback.QueuePresentationTest": 10,
   "com.neoplayer.app.ui.screens.ProfilePlaylistUiTest": 2,
-  "com.neoplayer.app.ui.theme.AdaptiveColorSystemTest": 10,
+  "com.neoplayer.app.ui.theme.AdaptiveColorSystemTest": 12,
   "com.neoplayer.app.ui.components.AdaptivePaletteUiTest": 3,
   "com.neoplayer.app.ui.components.EditorialRefreshTest": 6,
-  "com.neoplayer.app.data.media.ScopedTrackRepairTest": 6
+  "com.neoplayer.app.data.media.ScopedTrackRepairTest": 6,
+  "com.neoplayer.app.ui.components.WaveformScrubberTest": 8,
+  "com.neoplayer.app.ui.components.WaveformPolicyTest": 4
 }

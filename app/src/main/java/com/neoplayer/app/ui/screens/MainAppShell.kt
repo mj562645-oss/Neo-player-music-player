@@ -496,6 +496,7 @@ fun MainAppShell(
         nowPlayingArtBackground = prefs.nowPlayingArtBackground,
         bottomMediaPill = prefs.bottomMediaPill,
         reducedMotion = prefs.reducedMotion,
+        hapticFeedback = prefs.hapticFeedback,
         ambientPrimary = Color(liveChameleon.primaryArgb),
         ambientSecondary = Color(liveChameleon.secondaryArgb),
         ambientBackdrop = Color(liveChameleon.deepBackdropArgb),
@@ -1419,6 +1420,7 @@ fun MainAppShell(
                 // (`pillIsOnScreen`), and the content beneath reserves its measured height - so the
                 // pill can no longer end up on top of a list or a form.
                 if (pillIsOnScreen) {
+                    com.neoplayer.app.ui.components.DockBottomFade(Modifier.align(Alignment.BottomCenter))
                     UnifiedFloatingBottomDock(
                         editorial = true,
                         onRadio = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },

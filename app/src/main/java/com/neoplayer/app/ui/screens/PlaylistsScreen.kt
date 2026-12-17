@@ -103,7 +103,7 @@ fun PlaylistsContent(
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(158.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 186.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = com.neoplayer.app.ui.theme.LocalScreenMetrics.current.bottomContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

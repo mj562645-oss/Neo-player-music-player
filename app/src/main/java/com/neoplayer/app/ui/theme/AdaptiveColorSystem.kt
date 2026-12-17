@@ -9,6 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -43,16 +47,30 @@ internal fun neoLightColorScheme(accent: Color = NeoLightTokens.coral) = lightCo
 val LocalGroupedSurface = staticCompositionLocalOf { false }
 val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 
-data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean) {
+data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false) {
     val ink: Color get() = if (bright) NeoLightTokens.ink else Color.White
-    val muted: Color get() = ink.copy(alpha = if (bright) 0.35f else 0.45f)
-    val glass: Color get() = if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
+    val muted: Color get() = ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
+    val glass: Color get() = if (playbackSurface) Color.White.copy(alpha = if (bright) 0.68f else 0.09f) else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
     companion object {
         private fun richColor(argb: Int): Color {
             var adjusted = argb
             // Bound every mesh endpoint, not just the canvas, for readable white foregrounds.
             while (ColorUtils.calculateLuminance(adjusted) > 0.16) adjusted = ColorUtils.blendARGB(adjusted, android.graphics.Color.BLACK, 0.08f)
             return Color(adjusted)
+        }
+        /** Playback appearance is listener-owned; cover luminance never flips a chosen mode. */
+        fun playback(swatches: ChameleonSwatches, dark: Boolean): ArtworkColors {
+            fun saturated(argb: Int, factor: Float): Color {
+                val hsl = FloatArray(3); ColorUtils.colorToHSL(argb, hsl)
+                hsl[1] = (hsl[1] * factor).coerceIn(0f, 1f)
+                return Color(ColorUtils.HSLToColor(hsl))
+            }
+            val base = if (dark) Color(0xFF0E0E12) else Color(0xFFF8F8FA)
+            val factor = if (dark) 1.5f else 1.4f
+            val primary = saturated(swatches.artworkPrimaryArgb, factor)
+            val secondary = saturated(swatches.artworkSecondaryArgb, factor)
+            return ArtworkColors(if (dark) richColor(swatches.primaryArgb) else lerp(base, primary, 0.35f),
+                if (dark) richColor(swatches.secondaryArgb) else lerp(base, secondary, 0.35f), base, !dark, true)
         }
         fun from(swatches: ChameleonSwatches): ArtworkColors = if (swatches.brightArtwork) ArtworkColors(
             lerp(Color(swatches.artworkPrimaryArgb), Color.White, 0.78f),
@@ -64,14 +82,14 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
 
 /** A local surface palette: independent of the browse theme. No nested window/system-bar side effects. */
 @Composable
-fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true,
+fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true, followAppearance: Boolean = false,
     content: @Composable () -> Unit) {
     val context = LocalContext.current
     val parent = LocalNeoTheme.current
     val swatches by produceState(DominantColorExtractor.fallbackChameleonSwatches(seed, hintPrimary, hintSecondary), artworkUri, seed, hintPrimary, hintSecondary) {
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
-    val colors = ArtworkColors.from(swatches)
+    val colors = if (followAppearance) ArtworkColors.playback(swatches, parent.isDark) else ArtworkColors.from(swatches)
     if (systemBars) SurfaceSystemBars(colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
@@ -79,7 +97,10 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         surfaceTint = Color.Transparent, outline = colors.ink.copy(alpha = 0.12f))
     val config = parent.copy(darkTheme = !colors.bright, artworkSurface = true, ambientPrimary = colors.primary,
         ambientSecondary = colors.secondary, ambientBackdrop = colors.canvas)
-    CompositionLocalProvider(LocalArtworkColors provides colors, LocalNeoTheme provides config, LocalContentColor provides colors.ink) {
+    val layer = if (followAppearance) rememberGraphicsLayer() else null
+    val ownBackdrop = remember(layer) { layer?.let { if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(it) else null } }
+    CompositionLocalProvider(LocalWideGlass provides (followAppearance || LocalWideGlass.current),
+        LocalWideGlassBackdrop provides (if (followAppearance) ownBackdrop else LocalWideGlassBackdrop.current), LocalArtworkColors provides colors, LocalNeoTheme provides config, LocalContentColor provides colors.ink) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) { content() }
     }
 }
@@ -87,7 +108,11 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 @Composable
 fun ArtworkMesh(modifier: Modifier = Modifier) {
     val colors = LocalArtworkColors.current ?: return
-    Canvas(modifier.background(colors.canvas)) {
+    val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
+    Canvas(modifier.recordWideGlassBackdrop(backdrop).background(colors.canvas).then(
+        if (colors.playbackSurface && android.os.Build.VERSION.SDK_INT >= 31) Modifier.graphicsLayer {
+            renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
+        } else Modifier)) {
         drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
         drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
         drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.25f, size.height), size.maxDimension * 0.70f))

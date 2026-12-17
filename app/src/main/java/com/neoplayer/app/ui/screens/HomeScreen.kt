@@ -386,7 +386,7 @@ fun HomeScreen(
         val trackCardWidth = cardWidth(158.dp, 140.dp, 5)
         val mixCardWidth = cardWidth(184.dp, 170.dp, 4)
         val artistCardWidth = cardWidth(114.dp, 112.dp, 6)
-        val dockClearance = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp
+        val dockClearance = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp)
         val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(state = feedState,
             modifier = Modifier

@@ -92,7 +92,7 @@ data class ScreenMetrics(
     fun bottomContentPadding(): Dp {
         val dockPx = LocalBottomBarHeight.current
         val dock = with(LocalDensity.current) { dockPx.toDp() }
-        return dock + screenBottomPadding
+        return dockContentClearance(dock, screenBottomPadding)
     }
 
     /**
@@ -158,3 +158,6 @@ fun rememberScreenMetrics(): ScreenMetrics {
         fontScale = fontScale
     )
 }
+
+/** Minimum requested scroll tail, expanded when the measured/accessibility dock is taller. */
+internal fun dockContentClearance(dock: Dp, extra: Dp = 24.dp): Dp = maxOf(160.dp, dock + extra)

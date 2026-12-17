@@ -67,6 +67,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Wide shell glass policy; portrait and the user's other themes keep their existing rendering. */
+internal val LocalDockGlass = staticCompositionLocalOf { false }
 internal val LocalWideGlass = staticCompositionLocalOf { false }
 
 /**
@@ -88,6 +89,7 @@ fun Modifier.liquidGlass(
     backdropSaturation: Float = 1.6f
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
+    val dockGlass = LocalDockGlass.current
     val wideGlass = LocalWideGlass.current
     val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
     val resolvedStyle = style ?: neo.glassStyle
@@ -96,7 +98,8 @@ fun Modifier.liquidGlass(
     val chameleonTint = neo.chameleonSurfaceTint
 
     val artwork = LocalArtworkColors.current
-    val surfaceBrush = if (artwork != null) Brush.linearGradient(listOf(artwork.glass, artwork.glass))
+    val surfaceBrush = if (dockGlass) Brush.linearGradient(List(2) { if (neo.isDark) Color(0xFF16161C).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.84f) })
+    else if (artwork != null) Brush.linearGradient(listOf(artwork.glass, artwork.glass))
     else if (!neo.isDark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.76f)))
     else when (resolvedStyle) {
         GlassStyle.FROSTED -> {
@@ -141,7 +144,9 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (!neo.isDark && artwork == null) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.90f))) else if (wideGlass) Brush.linearGradient(listOf(
+    val rimBrush = if (artwork?.playbackSurface == true || dockGlass) Brush.linearGradient(listOf(
+        Color.White.copy(alpha = if (neo.isDark) 0.22f else 0.90f), Color.White.copy(alpha = if (neo.isDark) 0.05f else 0.90f)))
+    else if (!neo.isDark && artwork == null) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.90f))) else if (wideGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = rimTopAlpha), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
         Brush.linearGradient(
             colors = listOf(
@@ -165,10 +170,10 @@ fun Modifier.liquidGlass(
 
     val shadowMod = if (elevated) {
         Modifier.shadow(
-            elevation = 16.dp,
+            elevation = if (artwork?.playbackSurface == true && !neo.isDark) 4.dp else 16.dp,
             shape = resolvedShape,
-            ambientColor = Color.Black.copy(alpha = if (neo.isDark) 0.52f else 0.10f),
-            spotColor = Color.Black.copy(alpha = if (neo.isDark) 0.58f else 0.10f)
+            ambientColor = Color.Black.copy(alpha = if (neo.isDark) 0.52f else if (artwork?.playbackSurface == true) 0.06f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (neo.isDark) 0.58f else if (artwork?.playbackSurface == true) 0.06f else 0.10f)
         )
     } else Modifier
 
@@ -176,9 +181,9 @@ fun Modifier.liquidGlass(
         .then(shadowMod)
         .clip(resolvedShape)
         .then(if (wideGlass) Modifier.sampleWideGlassBackdrop(
-            if (!neo.isDark) 28f else backdropBlur, if (!neo.isDark) 1.8f else backdropSaturation, 1f) else Modifier)
+            if (dockGlass) 30f else if (artwork?.playbackSurface == true || !neo.isDark) 28f else backdropBlur, if (artwork?.playbackSurface == true) (if (neo.isDark) 1.5f else 1.4f) else if (!neo.isDark) 1.8f else backdropSaturation, 1f) else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
-        .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
+        .border(BorderStroke(if (artwork?.playbackSurface == true || dockGlass) Dp.Hairline else if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
             if (resolvedStyle != GlassStyle.SOLID) {
                 val cushionH = (size.height * 0.30f).coerceIn(6f, 24f)
