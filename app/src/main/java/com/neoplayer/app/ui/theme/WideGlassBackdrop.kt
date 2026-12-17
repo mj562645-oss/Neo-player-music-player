@@ -28,21 +28,11 @@ internal fun supportsWideGlassSampling(sdk: Int): Boolean = sdk >= Build.VERSION
 
 internal val LocalWideGlassBackdrop = staticCompositionLocalOf<WideGlassBackdrop?> { null }
 
-internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, underlay: WideGlassBackdrop? = null): Modifier =
+internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?): Modifier =
     if (backdrop == null) this else this
         .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
         .drawWithContent {
-            backdrop.layer.record {
-                // Lyric blur needs an opaque snapshot of art + text. Blurring transparent text
-                // alone would leave the original sharp glyphs visible through its empty pixels.
-                // The underlay is the already recorded artwork, never this layer or controls.
-                if (underlay != null && underlay !== backdrop) {
-                    translate(underlay.origin.x - backdrop.origin.x, underlay.origin.y - backdrop.origin.y) {
-                        drawLayer(underlay.layer)
-                    }
-                }
-                this@drawWithContent.drawContent()
-            }
+            backdrop.layer.record { this@drawWithContent.drawContent() }
             drawLayer(backdrop.layer)
         }
 

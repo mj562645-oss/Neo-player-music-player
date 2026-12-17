@@ -510,11 +510,10 @@ fun AmbientChromaticCanvas(
     gentleArtBlur: Boolean = true,
     baseColorOverride: Color? = null,
     blurRadiusOverride: Float? = null,
-    artSaturation: Float? = null,
-    readingSurface: Boolean = false
+    artSaturation: Float? = null
 ) {
     val neo = LocalNeoTheme.current
-    if (LocalArtworkColors.current != null) { ArtworkMesh(modifier, artworkUri.takeIf { forceNowPlayingArtwork }, readingSurface); return }
+    if (LocalArtworkColors.current != null) { ArtworkMesh(modifier, artworkUri.takeIf { forceNowPlayingArtwork }); return }
     if (!neo.isDark && !forceNowPlayingArtwork) { Box(modifier.background(Color.White)); return }
 
     val wideGlass = LocalWideGlass.current

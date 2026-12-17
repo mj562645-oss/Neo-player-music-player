@@ -24,10 +24,6 @@ internal fun MorphingPlayerStage(
     controls: @Composable () -> Unit,
     pills: @Composable () -> Unit,
     wideProgress: Float = 0f,
-    horizontalInset: Dp = 0.dp,
-    scrimBottomInset: Dp = 0.dp,
-    scrimLeftInset: Dp = 0.dp,
-    scrimRightInset: Dp = 0.dp,
     controlScrim: @Composable () -> Unit = {}
 ) {
     Layout(modifier = modifier, content = {
@@ -38,9 +34,7 @@ internal fun MorphingPlayerStage(
         Box { pills() }
         Box { controlScrim() }
     }) { slots, constraints ->
-        val fullWidth = constraints.maxWidth
-        val edge = horizontalInset.roundToPx().coerceIn(0, fullWidth / 2)
-        val w = fullWidth - edge * 2
+        val w = constraints.maxWidth
         val h = constraints.maxHeight
         val p = progress.coerceIn(0f, 1f)
         val wide = wideProgress.coerceIn(0f, 1f)
@@ -100,19 +94,16 @@ internal fun MorphingPlayerStage(
         val lyricY = across(narrowLyricY, 0)
         val lyricHeight = across((pillY - gap - narrowLyricY).coerceAtLeast(0), h)
         val viewport = slots[2].measure(Constraints.fixed(across(narrowWidth, rightWidth), lyricHeight))
-        val scrimHeight = max((h * 0.38f).roundToInt(), h - controlsY + 48.dp.roundToPx()).coerceIn(0, h)
-        val bottomExtra = scrimBottomInset.roundToPx().coerceAtLeast(0)
-        val leftExtra = scrimLeftInset.roundToPx().coerceAtLeast(0)
-        val rightExtra = scrimRightInset.roundToPx().coerceAtLeast(0)
-        val scrim = slots[5].measure(Constraints.fixed(fullWidth + leftExtra + rightExtra, scrimHeight + bottomExtra))
-        layout(fullWidth, h) {
+        val scrimHeight = max((h * 0.38f).roundToInt(), h - controlsY + 24.dp.roundToPx()).coerceIn(0, h)
+        val scrim = slots[5].measure(Constraints.fixed(w, scrimHeight))
+        layout(w, h) {
             // Physical left/right as requested; lyric text itself still respects its script's direction.
-            viewport.place(edge + across(narrowX, rightX), lyricY)
-            scrim.place(-leftExtra, h - scrimHeight)
-            art.place(edge + artX, artY)
-            header.place(edge + across(narrowX, widePlayerX) + inset, headerY)
-            transport.place(edge + across(narrowX, widePlayerX), controlsY)
-            pill.place(edge + across(narrowX, widePlayerX), pillY)
+            viewport.place(across(narrowX, rightX), lyricY)
+            scrim.place(0, h - scrim.height)
+            art.place(artX, artY)
+            header.place(across(narrowX, widePlayerX) + inset, headerY)
+            transport.place(across(narrowX, widePlayerX), controlsY)
+            pill.place(across(narrowX, widePlayerX), pillY)
         }
     }
 }

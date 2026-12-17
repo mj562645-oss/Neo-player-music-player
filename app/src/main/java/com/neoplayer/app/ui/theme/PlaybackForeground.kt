@@ -39,12 +39,12 @@ internal object PlaybackReferenceStyle {
     val glassBottom = Color(0xFF19151F).copy(alpha = 0.24f)
     val rimTop = Color(0xFFEAD5DF).copy(alpha = 0.52f)
     val rimBottom = Color.White.copy(alpha = 0.10f)
-    fun shadeStops(reading: Boolean = false): Array<Pair<Float, Color>> = arrayOf(
+    fun shadeStops(): Array<Pair<Float, Color>> = arrayOf(
         0f to Color.Black.copy(alpha = 0.60f),
         0.22f to Color.Black.copy(alpha = 0.56f),
         0.50f to Color.Black.copy(alpha = 0.56f),
-        0.72f to Color.Black.copy(alpha = if (reading) 0.56f else 0.72f),
-        1f to Color.Black.copy(alpha = if (reading) 0.60f else 0.96f)
+        0.72f to Color.Black.copy(alpha = 0.72f),
+        1f to Color.Black.copy(alpha = 0.96f)
     )
 }
 

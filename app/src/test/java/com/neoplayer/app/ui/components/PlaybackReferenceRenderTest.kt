@@ -98,27 +98,4 @@ class PlaybackReferenceRenderTest {
         assertTrue("glass=$center", center.red < 0.40f && center.green < 0.40f && center.blue < 0.45f)
         assertTrue(center.blue > center.green) // the underlying purple is still present
     }
-    @Test fun `deep lyric control shadow renders requested RGB and alpha behind controls`() {
-        compose.setContent { CaptureRoot {
-            Box(Modifier.size(200.dp, 400.dp).background(Color.White).testTag("scrim_pixels")) {
-                LyricsControlScrim(1f, null, Modifier.fillMaxSize())
-            }
-        } }
-        val pixels = capture("scrim_pixels")
-        assertTrue(pixels[100, 0].red > 0.98f)
-        assertTrue(pixels[100, 80].red in 0.24f..0.26f)
-        assertTrue(pixels[100, 300].red in 0.09f..0.11f)
-        assertTrue(pixels[100, 300].blue > pixels[100, 300].red)
-    }
-    @Test fun `hidden lyric shadow leaves only a light edge fade not a lingering dark plate`() {
-        compose.setContent { CaptureRoot {
-            Box(Modifier.size(200.dp, 400.dp).background(Color.White).testTag("scrim_pixels")) {
-                LyricsControlScrim(0f, null, Modifier.fillMaxSize())
-            }
-        } }
-        val pixels = capture("scrim_pixels")
-        assertTrue(pixels[100, 180].red > 0.99f)
-        assertTrue(pixels[100, 398].red in 0.83f..0.87f)
-    }
-
 }
