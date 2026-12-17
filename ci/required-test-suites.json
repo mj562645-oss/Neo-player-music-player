@@ -53,6 +53,6 @@
   "com.neoplayer.app.ui.components.MiniPlayerSwipeTest": 5,
   "com.neoplayer.app.data.local.LocalProfileTest": 2,
   "com.neoplayer.app.data.media.SituationPlaylistTest": 6,
-  "com.neoplayer.app.playback.QueuePresentationTest": 6,
+  "com.neoplayer.app.playback.QueuePresentationTest": 10,
   "com.neoplayer.app.ui.screens.ProfilePlaylistUiTest": 2
 }

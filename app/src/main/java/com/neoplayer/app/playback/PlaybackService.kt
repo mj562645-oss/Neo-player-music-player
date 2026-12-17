@@ -86,6 +86,7 @@ class PlaybackService : MediaSessionService() {
     private val measurementScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var radioExtension: Job? = null
     private var activeRadioSessionId: String? = null
+    private val playedQueueOccurrences = mutableSetOf<String>()
     private val restoreGuard = PlaybackRestoreGuard()
     private val checkpointGate = PlaybackCheckpointGate()
     private val measuredCheckpointGate = MeasuredCheckpointGate()
@@ -422,11 +423,13 @@ class PlaybackService : MediaSessionService() {
         val radio = withContext(Dispatchers.IO) { app.database.intelligenceDao().activeRadio() }
         val owner = radioForRestoredQueue(radio?.id,
             radio?.let { com.neoplayer.app.data.media.NeoIntelligenceRepository.decodeIds(it.seenIdsJson) }.orEmpty(),available.map { it.id })
-        val items = available.map { it.toMediaItem(owner) }
+        val items = QueueOwnershipStore(this).restore(available.map { it.toMediaItem(owner) })
         val safeIndex = retainAvailableQueue(tracks, savedIndex, available.associateBy { it.id }).second.takeIf { it >= 0 } ?: 0
         // Validation/Room reads can finish after a tap has already started a fresh queue.
         // No suspensions between this ownership check and the paused installation.
         if (!restoreGuard.mayRestore(restoreRevision, player.mediaItemCount > 0, player.playWhenReady)) return
+        playedQueueOccurrences.clear()
+        items.take(safeIndex).mapNotNullTo(playedQueueOccurrences) { it.mediaMetadata.extras?.getString(QUEUE_TOKEN) }
         player.setMediaItems(items, safeIndex, savedPositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = false
@@ -569,6 +572,8 @@ class PlaybackService : MediaSessionService() {
             }
             if (identity != crossfadeQueueIdentity) crossfade.cancel()
             crossfadeQueueIdentity = identity
+            QueueOwnershipStore(this@PlaybackService).save((0 until player.mediaItemCount).map { player.getMediaItemAt(it) })
+            prioritizeManualShuffle()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -624,6 +629,9 @@ class PlaybackService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int
         ) {
+            if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex || oldPosition.mediaItem != newPosition.mediaItem) {
+                oldPosition.mediaItem?.mediaMetadata?.extras?.getString(QUEUE_TOKEN)?.let { playedQueueOccurrences += it }
+            }
             val oldId = oldPosition.mediaItem?.mediaId?.toLongOrNull()
             val newId = newPosition.mediaItem?.mediaId?.toLongOrNull()
             // Credit only the tail actually reached on the old item, then close at the boundary.
@@ -652,6 +660,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            prioritizeManualShuffle()
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 crossfade.onAutomaticTransition(player.currentMediaItemIndex, SystemClock.elapsedRealtime())
             } else if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
@@ -696,11 +705,38 @@ class PlaybackService : MediaSessionService() {
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             crossfade.cancel()
+            prioritizeManualShuffle()
             serviceScope.launch {
                 app.preferencesRepository.setShuffleEnabled(shuffleModeEnabled)
                 pushWidgetState()
             }
         }
+    }
+
+    private fun prioritizeManualShuffle() {
+        if (!player.shuffleModeEnabled || player.currentMediaItemIndex !in 0 until player.mediaItemCount) return
+        val timeline = player.currentTimeline
+        val order = mutableListOf<Int>()
+        val seen = mutableSetOf<Int>()
+        var cursor = timeline.getFirstWindowIndex(true)
+        while (cursor != C.INDEX_UNSET && seen.add(cursor)) {
+            order += cursor
+            cursor = timeline.getNextWindowIndex(cursor, Player.REPEAT_MODE_OFF, true)
+        }
+        val manual = mutableSetOf<Int>()
+        val played = mutableSetOf<Int>()
+        val liveTokens = mutableSetOf<String>()
+        order.forEach { index ->
+            val extras = player.getMediaItemAt(index).mediaMetadata.extras
+            if (extras?.getBoolean(QUEUE_MANUAL) == true) manual += index
+            extras?.getString(QUEUE_TOKEN)?.let { token ->
+                liveTokens += token
+                if (token in playedQueueOccurrences) played += index
+            }
+        }
+        playedQueueOccurrences.retainAll(liveTokens)
+        val priority = prioritizedShuffleOrder(order, player.currentMediaItemIndex, manual, played)
+        if (priority != order) player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(priority.toIntArray(), 0L))
     }
 
     private fun handleToggleLike() {

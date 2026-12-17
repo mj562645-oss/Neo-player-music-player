@@ -51,4 +51,30 @@ class QueuePresentationTest {
         assertEquals("session", a.radioSessionId)
         assertEquals("Album", a.mediaMetadata.extras!!.getString(QUEUE_SOURCE))
     }
+    @Test fun `shuffle gives manual additions real priority even if inserted before shuffled cursor`() {
+        assertEquals(listOf(0, 3, 1, 4, 2), prioritizedShuffleOrder(listOf(4, 0, 3, 2, 1), 3, setOf(1, 4), emptySet()))
+    }
+    @Test fun `shuffle never returns completed occurrences after current`() {
+        val order = prioritizedShuffleOrder(listOf(0, 2, 1, 3, 4), 2, setOf(3), setOf(1, 4))
+        assertEquals(listOf(0, 1, 4, 2, 3), order)
+        assertEquals((0..4).toSet(), order.toSet())
+    }
+
+    @Test fun `restore keeps per occurrence manual ownership for duplicate songs`() {
+        val item = MediaItem.Builder().setMediaId("9").setUri("content://test/9").build()
+        val snapshot = """[{"id":"9","token":"first","manual":false,"source":"Album"},{"id":"9","token":"next","manual":true,"source":"Album"}]"""
+        val restored = restoreOwnership(listOf(item, item), snapshot)
+        assertFalse(restored[0].mediaMetadata.extras!!.getBoolean(QUEUE_MANUAL))
+        assertTrue(restored[1].mediaMetadata.extras!!.getBoolean(QUEUE_MANUAL))
+        assertEquals("next", restored[1].mediaMetadata.extras!!.getString(QUEUE_TOKEN))
+    }
+    @Test fun `stale or corrupt ownership cannot be assigned to a different queue`() {
+        val item = MediaItem.Builder().setMediaId("9").setUri("content://test/9").build()
+        listOf("bad json", "[]", """[{"id":"8","manual":true}]""").forEach { snapshot ->
+            val restored = restoreOwnership(listOf(item), snapshot).single()
+            assertFalse(restored.mediaMetadata.extras!!.getBoolean(QUEUE_MANUAL))
+            assertEquals("Restored queue", restored.mediaMetadata.extras!!.getString(QUEUE_SOURCE))
+        }
+    }
+
 }

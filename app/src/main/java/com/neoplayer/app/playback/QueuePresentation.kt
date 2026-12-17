@@ -43,3 +43,12 @@ internal fun presentQueue(entries: List<UpcomingQueueEntry>, currentIndex: Int, 
     val upcoming = remaining.mapNotNull(byIndex::get)
     return QueuePresentation(byIndex[currentIndex], upcoming.filter { it.manual }, upcoming.filterNot { it.manual }, source)
 }
+
+/** Keep manual Up Next ahead of source shuffle, without replaying completed occurrences. */
+internal fun prioritizedShuffleOrder(order: List<Int>, current: Int, manual: Set<Int>, played: Set<Int>): List<Int> {
+    val at = order.indexOf(current)
+    if (at < 0) return order
+    val history = order.filterIndexed { index, item -> item != current && (item in played || (index < at && item !in manual)) }
+    val upcoming = order.filter { it != current && it !in history }
+    return history + current + upcoming.filter { it in manual }.sorted() + upcoming.filterNot { it in manual }
+}
