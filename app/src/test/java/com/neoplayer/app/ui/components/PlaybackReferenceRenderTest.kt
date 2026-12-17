@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -98,4 +101,28 @@ class PlaybackReferenceRenderTest {
         assertTrue("glass=$center", center.red < 0.40f && center.green < 0.40f && center.blue < 0.45f)
         assertTrue(center.blue > center.green) // the underlying purple is still present
     }
+    @Test fun `live waveform pixels change while playing then settle when paused without seeking`() {
+        var playing by mutableStateOf(true)
+        var seeks = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent { CaptureRoot {
+            NeoPlayerTheme(NeoThemeConfig(reducedMotion = false)) {
+                Box(Modifier.width(320.dp)) { WaveformScrubber("live", 25_000, 100_000, playing, { seeks++ }) }
+            }
+        } }
+        compose.mainClock.advanceTimeBy(500)
+        val first = capture("now_playing_seek_slider")
+        compose.mainClock.advanceTimeBy(300)
+        val second = capture("now_playing_seek_slider")
+        fun differs(a: androidx.compose.ui.graphics.PixelMap, b: androidx.compose.ui.graphics.PixelMap): Boolean =
+            (0 until a.width).any { x -> (0 until a.height).any { y -> a[x, y] != b[x, y] } }
+        assertTrue("playing bars must visibly move", differs(first, second))
+        compose.runOnIdle { playing = false }
+        compose.mainClock.advanceTimeBy(600)
+        val paused = capture("now_playing_seek_slider")
+        compose.mainClock.advanceTimeBy(300)
+        assertFalse("paused bars must settle", differs(paused, capture("now_playing_seek_slider")))
+        compose.runOnIdle { assertEquals(0, seeks) }
+    }
+
 }

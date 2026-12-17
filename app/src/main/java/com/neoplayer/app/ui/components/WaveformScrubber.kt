@@ -15,8 +15,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -50,15 +48,13 @@ internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, co
     return (available - span) / 2f to span
 }
 
-/** Extend just the scrubber into the existing side gutters; other controls keep their geometry. */
-internal fun Modifier.waveformWidthExpansion(eachSide: Dp): Modifier = layout { measurable, constraints ->
-    val extra = if (constraints.hasBoundedWidth) eachSide.roundToPx().coerceAtLeast(0) else 0
-    val child = measurable.measure(constraints.copy(
-        minWidth = constraints.minWidth + extra * 2,
-        maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra * 2 else constraints.maxWidth
-    ))
-    layout((child.width - extra * 2).coerceAtLeast(0), child.height) { child.place(-extra, 0) }
-}
+internal val WaveformSideInset = 16.dp
+
+/** Decorative live motion across the entire envelope, not just a tiny playhead ripple.
+ * It is animation, not decoded audio amplitude; a zero strength is exactly stationary. */
+internal fun liveWaveformMotion(index: Int, phase: Float, strength: Float): Float =
+    1f + (0.16f * sin(phase + index * 0.71f) +
+        0.08f * sin(phase * 2f - index * 0.37f)) * strength.coerceIn(0f, 1f)
 
 /** One seek on release (or accessibility action); ticks never send repeated player/network seeks. */
 @Composable
@@ -83,7 +79,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val blend by animateFloatAsState(if (style == ScrubberStyle.WAVEFORM) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "scrubberStyleFade")
     val moving = isPlaying && !neo.reducedMotion && style == ScrubberStyle.WAVEFORM
     val phase: State<Float> = if (moving) rememberInfiniteTransition(label = "waveformPulse").animateFloat(
-        0f, 6.283185f, infiniteRepeatable(tween(1650, easing = LinearEasing), RepeatMode.Restart), label = "waveformPhase")
+        0f, 6.283185f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "waveformPhase")
         else remember(trackKey) { mutableFloatStateOf(0f) }
     val pulse = remember(trackKey) { Animatable(0f) }
     LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
@@ -140,10 +136,10 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             val gap = 2f * scale
             val playhead = fraction * (bars.size - 1)
             bars.forEachIndexed { index, peak ->
-                val proximity = (1f - abs(index - playhead) / 5f).coerceIn(0f, 1f)
-                val motion = 1f + sin(phase.value + index * 0.71f) * 0.08f * proximity * pulse.value
+                val motion = liveWaveformMotion(index, phase.value, pulse.value)
                 val touched = preview != null && index == playhead.roundToInt()
-                val height = (if (compact) 8.dp.toPx() + 26.dp.toPx() * peak else 10.dp.toPx() + 34.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
+                val height = ((if (compact) 8.dp.toPx() + 26.dp.toPx() * peak else 10.dp.toPx() + 34.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f)
+                    .coerceAtMost((size.height - 4.dp.toPx()).coerceAtLeast(1f))
                 val color = if (index.toFloat() < fraction * bars.size) played else unplayed
                 drawRoundRect(color.copy(alpha = color.alpha * blend),
                     Offset(waveStart + index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))

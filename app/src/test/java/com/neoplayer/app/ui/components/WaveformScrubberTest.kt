@@ -213,12 +213,12 @@ class WaveformScrubberTest {
         compose.runOnIdle { assertEquals(listOf(0L, 100_000L), seeks) }
     }
 
-    @Test fun `waveform extends twelve dp at each end without widening other controls`() {
+    @Test fun `waveform contracts to highlighted inset while timestamps and seeking stay aligned`() {
         val seeks = mutableListOf<Long>()
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
             Box(Modifier.width(400.dp).padding(horizontal = 40.dp)) {
                 Column(Modifier.fillMaxWidth().testTag("control_column")) {
-                    WaveformScrubber("expanded", 10_000, 100_000, false, { seeks += it }, Modifier.waveformWidthExpansion(12.dp))
+                    WaveformScrubber("expanded", 10_000, 100_000, false, { seeks += it }, Modifier.padding(horizontal = WaveformSideInset))
                     Box(Modifier.fillMaxWidth().height(10.dp).testTag("unchanged_control"))
                 }
             }
@@ -226,9 +226,9 @@ class WaveformScrubberTest {
         val column = compose.onNodeWithTag("control_column").fetchSemanticsNode().boundsInRoot
         val wave = compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot
         val other = compose.onNodeWithTag("unchanged_control").fetchSemanticsNode().boundsInRoot
-        assertEquals(column.left - 12f, wave.left, 1f)
-        assertEquals(column.right + 12f, wave.right, 1f)
-        assertEquals(column.width + 24f, wave.width, 1f)
+        assertEquals(column.left + 16f, wave.left, 1f)
+        assertEquals(column.right - 16f, wave.right, 1f)
+        assertEquals(column.width - 32f, wave.width, 1f)
         assertEquals(column.left, other.left, 1f); assertEquals(column.right, other.right, 1f)
         val (start, span) = scrubberSpan(wave.width, 1f, ScrubberStyle.WAVEFORM)
         compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start, center.y)) }

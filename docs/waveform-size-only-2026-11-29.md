@@ -8,3 +8,11 @@ The only retained feature change relative to 529e5eb is the waveform enlargement
 - Keep drawn endpoints and seek positions aligned. Classic retains its original line/thumb geometry, with the shared slot avoiding a layout jump when switching styles.
 
 Updated span/drag tests and size/alignment/exact-endpoint-seek regressions, including seeking from both expanded ends and unchanged adjacent controls. Required Android manifest: 638 tests. Local CI-tool suite: 50 tests. Remote Android test/lint/APK validation must complete before claiming a verified new APK.
+
+## Screenshot-guided contraction and live movement
+
+The subsequent marked screenshot overrides the extended endpoints above. Remove the 12dp outward overhang and inset only the waveform/timestamp block 16dp inside the original control column. This moves each end inward by 28dp relative to the supplied screenshot, approximately matching its orange marks, without moving or resizing transport, volume, pills, artwork or the scrim. The larger 64dp height (52dp in short landscape) remains.
+
+Replace the barely visible 8% playhead-only ripple with two smooth whole-envelope oscillations (16% + 8%, 1.4-second seamless loop) while playing. Pause settles to the static track envelope in 240ms; reduced motion disables animation. Clamp drag/animation peaks inside the canvas. This is a decorative live animation, **not** a claim of decoded/audio-reactive amplitude. Drawing alone observes the animation clock, and frames never send seek callbacks.
+
+Two new motion policy tests plus a native pixel regression verify whole-envelope motion, safe bounds, a seamless loop, paused stability and no seeks from animation. The endpoint regression now verifies contraction, unchanged neighbouring controls and exact seek actions at both new ends. Required Android manifest: 641 tests. Exact-SHA Android results must be checked before delivering a verified APK.
