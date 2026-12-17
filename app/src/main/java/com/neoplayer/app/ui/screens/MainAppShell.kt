@@ -555,10 +555,10 @@ fun MainAppShell(
     BackHandler(enabled = songSelection.active) { songSelection = SongSelection() }
 
     val selectedDockTab = when {
-        currentRouteName.contains("AlbumsRoute") -> DockTab.ALBUMS
+        currentRouteName.contains("AlbumsRoute") || currentRouteName.contains("AlbumDetailRoute") -> DockTab.ALBUMS
         currentRouteName.contains("SongsRoute") -> DockTab.SONGS
-        currentRouteName.contains("PlaylistsRoute") -> DockTab.PLAYLISTS
-        currentRouteName.contains("ArtistsRoute") -> DockTab.ARTISTS
+        currentRouteName.contains("PlaylistsRoute") || currentRouteName.contains("PlaylistDetailRoute") -> DockTab.PLAYLISTS
+        currentRouteName.contains("ArtistsRoute") || currentRouteName.contains("ArtistDetailRoute") -> DockTab.ARTISTS
         currentRouteName.contains("FavouritesRoute") || currentRouteName.contains("RecentRoute") -> DockTab.SONGS
         else -> pagerDockTabs.getOrElse(libraryPage) { DockTab.HOME }
     }
@@ -1412,7 +1412,8 @@ fun MainAppShell(
                         onRadio = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
                         onLibrary = { navController.navigate(NeoRoute.LibraryOverviewRoute) { launchSingleTop = true } },
                         radioSelected = currentRouteName.contains("DiscoverRoute"),
-                        librarySelected = currentRouteName.contains("LibraryOverviewRoute") ||
+                        librarySelected = currentRouteName.contains("LibraryOverviewRoute") || wideFolderMode ||
+                            currentRouteName.contains("SongCollectionRoute") || currentRouteName.contains("FavouritesRoute") || currentRouteName.contains("RecentRoute") ||
                             (!currentRouteName.contains("DiscoverRoute") && selectedDockTab !in listOf(DockTab.HOME, DockTab.SONGS)),
                         onSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                         playbackState = playbackState,

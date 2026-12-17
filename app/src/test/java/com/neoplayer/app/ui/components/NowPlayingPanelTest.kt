@@ -119,7 +119,9 @@ class NowPlayingPanelTest {
         assertEquals(viewport, bounds("now_playing_lyrics_viewport"))
         compose.onNodeWithTag("lyrics_control_scrim").assertExists()
         compose.runOnIdle { playing = false }
-        compose.mainClock.advanceTimeBy(100)
+        // Resume normal test-clock synchronization after the explicit reading timeout. Android
+        // measure/draw work can enqueue a frame after a manually advanced clock's last tick.
+        compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
     }
