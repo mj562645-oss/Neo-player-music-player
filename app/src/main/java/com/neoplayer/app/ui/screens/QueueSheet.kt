@@ -1,6 +1,8 @@
 package com.neoplayer.app.ui.screens
 
 import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalPlaybackForeground
+import com.neoplayer.app.ui.theme.playbackTextBlend
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 
@@ -69,7 +71,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, MaterialTheme.colorScheme.background)))
             .testTag("neo_queue")) {
-            ArtworkMesh(Modifier.fillMaxSize())
+            ArtworkMesh(Modifier.fillMaxSize(), track?.artworkUri)
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
             val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
             val upcoming = queue.manual + queue.context
@@ -99,9 +101,9 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.size(48.dp), cornerRadius = 8.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(track?.title ?: "Nothing playing", color = LocalNeoTheme.current.activeAccent, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(track?.artist.orEmpty(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        Text(track?.title ?: "Nothing playing", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track?.artist.orEmpty(), modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = onLike, Modifier.size(36.dp)) { Icon(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Like current track", Modifier.size(20.dp)) }
                     IconButton(onClick = onWand, Modifier.size(36.dp)) { Icon(Icons.Filled.AutoFixHigh, "Fix current track", Modifier.size(20.dp)) }
@@ -122,7 +124,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                         item {
                             Column(Modifier.padding(top = 22.dp, bottom = 12.dp)) {
                                 Text("Continue Playing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text(queue.source, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                                Text(queue.source, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         items(queue.context, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
@@ -168,7 +170,7 @@ private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueE
         NeoAlbumArtwork(entry.track.artworkUri, entry.track.title, Modifier.size(44.dp), cornerRadius = 8.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(entry.track.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(entry.track.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.track.artist, modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Filled.DragHandle, "Long press to reorder", Modifier.size(36.dp).padding(7.dp).pointerInput(entry.token, all) {
             detectDragGesturesAfterLongPress(onDragStart = { dragging = true }, onDragCancel = { dragging = false; accumulated = 0f },

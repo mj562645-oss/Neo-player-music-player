@@ -128,6 +128,8 @@ import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.LocalScreenMetrics
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.tabularNumericStyle
+import com.neoplayer.app.ui.theme.LocalPlaybackForeground
+import com.neoplayer.app.ui.theme.playbackTextBlend
 import com.neoplayer.app.ui.theme.autoInk
 import kotlin.math.abs
 import androidx.compose.foundation.combinedClickable
@@ -350,8 +352,10 @@ fun NowPlayingScreen(
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
                                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
+                                            modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
                                         if (track != null) Text(codecLabel,
+                                            modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Spacer(Modifier.width(10.dp))
@@ -485,7 +489,7 @@ internal fun NowPlayingControlStack(
             // instead of hard-coded, so light mode cannot paint a near-black icon on a
             // near-black circle.
             val playDiscColor = ink
-            val playGlyphColor = if (playDiscColor.luminance() > 0.5f) {
+            val playGlyphColor = LocalPlaybackForeground.current?.onPlay ?: if (playDiscColor.luminance() > 0.5f) {
                 Color(0xFF0E0E12)
             } else {
                 Color.White
@@ -573,15 +577,15 @@ internal fun NowPlayingControlStack(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = "Volume",
-                    tint = ink.copy(alpha = 0.65f),
+                    tint = LocalPlaybackForeground.current?.metadata ?: ink.copy(alpha = 0.65f),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 FluidTrackSlider(
                     value = playbackState.mediaVolumeRatio,
                     onValueChange = onVolumeChange,
-                    activeTrackColor = LocalNeoTheme.current.activeAccent,
-                    inactiveTrackColor = ink.copy(alpha = 0.20f),
+                    activeTrackColor = LocalPlaybackForeground.current?.played ?: LocalNeoTheme.current.activeAccent,
+                    inactiveTrackColor = LocalPlaybackForeground.current?.unplayed ?: ink.copy(alpha = 0.20f),
                     thumbColor = ink,
                     trackHeight = 4.dp,
                     thumbRadius = 6.dp,

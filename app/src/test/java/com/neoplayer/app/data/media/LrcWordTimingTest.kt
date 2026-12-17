@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LrcWordTimingTest {
+    @Test fun `only current enhanced word gets tinted glow and pending words retain inactive ink`() {
+        val line = LrcParser.parse("[00:01.00]<00:01.20>Hello <00:01.75>world").single()
+        val primary = Color(0xFFF6EDED); val inactive = primary.copy(alpha = 0.26f)
+        val text = timedLyricText(line, true, 1_800, primary, inactive)
+        assertEquals(inactive, text.spanStyles.first().item.color)
+        assertNull(text.spanStyles[1].item.shadow)
+        assertEquals(primary.copy(alpha = 0.35f), text.spanStyles[2].item.shadow!!.color)
+        assertEquals(12f, text.spanStyles[2].item.shadow!!.blurRadius, 0f)
+        assertTrue(timedLyricText(line, false, 1_800, primary, inactive).spanStyles.isEmpty())
+    }
     @Test fun `ordinary lrc remains line synced without fabricated word timings`() {
         val line = LrcParser.parse("[00:01.25]Hello world").single()
         assertEquals(1_250L, line.timeMs)

@@ -22,7 +22,8 @@ data class ChameleonSwatches(
     val artworkPrimaryArgb: Int = primaryArgb,
     val artworkSecondaryArgb: Int = secondaryArgb,
     val artworkBackdropArgb: Int = deepBackdropArgb,
-    val brightArtwork: Boolean = false
+    val brightArtwork: Boolean = false,
+    val artworkDarkestArgb: Int = artworkBackdropArgb
 )
 
 object DominantColorExtractor {
@@ -51,6 +52,7 @@ object DominantColorExtractor {
 
         // Palette excludes white: inspect source pixels before the dark HSL normalization.
         val sample = Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+        var darkest = dominant; var darkestLuminance = Double.POSITIVE_INFINITY
         var luminance = 0.0; var bright = 0; var saturation = 0f; var count = 0
         var red = 0L; var green = 0L; var blue = 0L
         val hsl = FloatArray(3)
@@ -58,6 +60,7 @@ object DominantColorExtractor {
             val pixel = sample.getPixel(x, y)
             if (android.graphics.Color.alpha(pixel) < 128) continue
             val l = ColorUtils.calculateLuminance(pixel)
+            if (l < darkestLuminance) { darkestLuminance = l; darkest = pixel or (0xFF shl 24) }
             luminance += l; if (l >= 0.70) bright++
             val channels = listOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
             saturation += (channels.max() - channels.min()) / 255f; count++
@@ -68,7 +71,7 @@ object DominantColorExtractor {
         val average = if (count > 0) android.graphics.Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()) else dominant
         return normalizeSwatches(vibrant, secondaryRaw, tertiaryRaw).copy(
             artworkPrimaryArgb = if (highLuminance) average else vibrant, artworkSecondaryArgb = if (highLuminance) average else secondaryRaw,
-            artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance)
+            artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance, artworkDarkestArgb = darkest)
     }
 
     private fun normalizeSwatches(

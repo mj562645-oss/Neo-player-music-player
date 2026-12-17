@@ -80,15 +80,58 @@ class WaveformScrubberTest {
     }
     @Test fun `playback appearance follows selected mode without resetting content`() {
         var dark by mutableStateOf(false); var ink = Color.Unspecified; var canvas = Color.Unspecified
+        var foreground: PlaybackForeground? = null
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
             AdaptiveArtworkTheme(null, "cover", followAppearance = true) {
                 val scheme = MaterialTheme.colorScheme
-                SideEffect { ink = scheme.onSurface; canvas = scheme.background }
+                val tokens = LocalPlaybackForeground.current
+                SideEffect { ink = scheme.onSurface; canvas = scheme.background; foreground = tokens }
                 Text("Playback")
             }
         } }
-        compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color(0xFFF8F8FA), canvas); dark = true }
-        compose.runOnIdle { assertEquals(Color.White, ink); assertEquals(Color(0xFF0E0E12), canvas) }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertTrue(foreground!!.deepInk); dark = true }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); assertEquals(Color(0xFF0E0E12), canvas) }
+    }
+    @Test fun `playback foreground stays local and nested collection restores parent tokens on exit`() {
+        var showDetail by mutableStateOf(false)
+        var playback: PlaybackForeground? = null; var inside: PlaybackForeground? = null
+        var browse: PlaybackForeground? = null; var ink = Color.Unspecified
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            val outside = LocalPlaybackForeground.current
+            SideEffect { browse = outside }
+            AdaptiveArtworkTheme(null, "playback", followAppearance = true) {
+                val tokens = LocalPlaybackForeground.current
+                val color = MaterialTheme.colorScheme.onSurface
+                SideEffect { playback = tokens; ink = color }
+                if (showDetail) AdaptiveArtworkTheme(null, "collection", systemBars = false) {
+                    val detail = LocalPlaybackForeground.current
+                    SideEffect { inside = detail }
+                    Text("Detail")
+                } else Text("Player")
+            }
+        } }
+        compose.runOnIdle { assertNull(browse); assertNotNull(playback); assertEquals(playback!!.primary, ink); showDetail = true }
+        compose.runOnIdle { assertNull(inside); assertNotNull(playback); showDetail = false }
+        compose.onNodeWithText("Player").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(playback!!.primary, ink) }
+    }
+    @Test fun `album tint change updates text without seeking or resetting scrubber state`() {
+        var cover by mutableStateOf(0xFFCC2244.toInt()); var primary = Color.Unspecified
+        var metadata = Color.Unspecified; var seeks = 0
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            AdaptiveArtworkTheme(null, cover.toString(), hintPrimary = cover, hintSecondary = cover, followAppearance = true) {
+                val tokens = LocalPlaybackForeground.current!!
+                val scheme = MaterialTheme.colorScheme
+                SideEffect { primary = scheme.onSurface; metadata = scheme.onSurfaceVariant; assertEquals(tokens.metadata, metadata) }
+                PlaybackScrubber("same-song", 10_000, 100_000, false, { seeks++ })
+            }
+        } }
+        compose.waitForIdle()
+        val first = primary
+        compose.runOnIdle { cover = 0xFF2266DD.toInt() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertNotEquals(first, primary); assertEquals(0, seeks); assertEquals(0.65f, metadata.alpha, 0.005f) }
+        compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
     }
     @Test fun `classic is the playback default and keeps release-only seeking`() {
         val seeks = mutableListOf<Long>()

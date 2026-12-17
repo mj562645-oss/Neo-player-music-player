@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.neoplayer.app.data.media.LrcParser
+import com.neoplayer.app.ui.theme.LocalPlaybackForeground
+import com.neoplayer.app.ui.theme.playbackTextBlend
 import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.tabularNumericStyle
@@ -53,8 +55,10 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     tag: String = "now_playing_seek_slider", style: ScrubberStyle = ScrubberStyle.WAVEFORM) {
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.onSurface
-    val played = neo.activeAccent
-    val unplayed = ink.copy(alpha = if (neo.isDark) 0.25f else 0.20f)
+    val foreground = LocalPlaybackForeground.current
+    val played = foreground?.played ?: neo.activeAccent
+    val unplayed = foreground?.unplayed ?: ink.copy(alpha = if (neo.isDark) 0.25f else 0.20f)
+    val metadata = foreground?.metadata ?: ink.copy(alpha = 0.65f)
     val haptics = LocalHapticFeedback.current
     val enabled = durationMs > 0L
     val bars = remember(trackKey) { proceduralWaveform(trackKey) }
@@ -114,9 +118,9 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                 val (start, width) = scrubberSpan(size.width, density, ScrubberStyle.CLASSIC)
                 val centerY = size.height / 2f
                 val x = start + width * fraction
-                drawLine(ink.copy(alpha = 0.25f * (1f - blend)), Offset(start, centerY), Offset(start + width, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(ink.copy(alpha = 1f - blend), Offset(start, centerY), Offset(x, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-                drawCircle(ink.copy(alpha = 1f - blend), radius, Offset(x, centerY))
+                drawLine(unplayed.copy(alpha = unplayed.alpha * (1f - blend)), Offset(start, centerY), Offset(start + width, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(played.copy(alpha = 1f - blend), Offset(start, centerY), Offset(x, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(played.copy(alpha = 1f - blend), radius, Offset(x, centerY))
             }
             val (waveStart, waveWidth) = scrubberSpan(size.width, density, ScrubberStyle.WAVEFORM, bars.size)
             val scale = waveWidth / (bars.size * 2.5f + (bars.size - 1) * 2f)
@@ -133,10 +137,10 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                     Offset(waveStart + index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f)))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp).playbackTextBlend(foreground), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(11.5f, metadata))
             Text(if (showRemaining || preview != null) LrcParser.formatSignedRemaining(shownPosition, durationMs.coerceAtLeast(0))
-                else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f)))
+                else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(11.5f, metadata))
         }
     }
 }

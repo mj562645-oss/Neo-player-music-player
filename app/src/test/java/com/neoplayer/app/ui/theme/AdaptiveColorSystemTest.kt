@@ -106,13 +106,15 @@ class AdaptiveColorSystemTest {
     @Test fun `playback mode overrides bright cover polarity but not collection detail policy`() {
         val cover = swatches(0xFFFFFAFD.toInt())
         val dark = ArtworkColors.playback(cover, true)
-        assertEquals(Color.White, dark.ink); assertEquals(Color(0xFF0E0E12), dark.canvas)
+        assertEquals(albumMix(Color.White, Color(cover.artworkBackdropArgb), 0.08f), dark.ink); assertEquals(Color(0xFF0E0E12), dark.canvas)
         assertEquals(Color.White.copy(alpha = 0.09f), dark.glass)
         assertTrue(ArtworkColors.from(cover).bright)
     }
     @Test fun `light playback stays luminous even for dark saturated artwork`() {
-        val light = ArtworkColors.playback(swatches(0xFF56143B.toInt()), false)
-        assertEquals(NeoLightTokens.ink, light.ink); assertEquals(Color(0xFFF8F8FA), light.canvas)
+        val source = swatches(0xFF56143B.toInt())
+        val light = ArtworkColors.playback(source, false)
+        assertEquals(albumMix(NeoLightTokens.ink, Color(source.artworkDarkestArgb), 0.18f), light.ink)
+        assertEquals(albumMix(Color.White, Color(source.artworkBackdropArgb), 0.18f), light.canvas)
         assertEquals(Color.White.copy(alpha = 0.72f), light.glass)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.primary.toArgb()) >= 4.5)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.secondary.toArgb()) >= 4.5)

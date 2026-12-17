@@ -94,6 +94,8 @@ import com.neoplayer.app.ui.theme.LiquidGlassCard
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.tabularNumericStyle
+import com.neoplayer.app.ui.theme.LocalPlaybackForeground
+import com.neoplayer.app.ui.theme.playbackTextBlend
 import com.neoplayer.app.ui.theme.autoInk
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -296,7 +298,8 @@ fun LyricsSheet(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = if (compactWidth) 11.sp else 12.sp
                             ),
-                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.68f),
+                            modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -564,7 +567,7 @@ fun LyricsSheet(
                                     Text(
                                         "Fetch time-synced LRC lines from LRCLIB or import a local .lrc file",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.65f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.height(16.dp))
                                     LiquidGlassButton(isPrimary = true, onClick = onAutoFetchLrcLib) {
