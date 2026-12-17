@@ -7,7 +7,8 @@
   title only when hosted by the shell. The standalone Home header remains for isolated embedding.
   A nested-scroll observer collapses the title without consuming list gestures.
 - Removed the Library action, duplicate sub-tab and sort/view pill rows. Scan, import, selection,
-  Auto-Fix, ordering and view mode remain in a compact Library options menu. Ongoing scan/fix
+  Auto-Fix, ordering and view mode remain in a compact Library options menu. Wide All/Streaming/Local source
+  switching is retained in a compact header More menu instead of a second boxed bar. Ongoing scan/fix
   feedback is retained. Song rows no longer have an outer glass enclosure. Shared rows now use
   44dp/8dp art, a favourite dot, two-line title/subtitle, source/format microbadge, action menu,
   an active accent wash and inset hairlines. Library lists include a measured-duration footer.
@@ -29,7 +30,7 @@
 - Lyrics controls have a separate bottom 38%-of-stage shadow layer, with transparent → .78 → .94
   stops, a progressive 16px backdrop sample of **only the lyric pane**, and an API29/30 shadow-only
   fallback. The shadow, transport and four utility pills fade with the existing visibility owner;
-  hidden mode retains only a minimal bottom fade. The measured pill-slot height is retained during
+  hidden mode retains only a minimal bottom fade. The pill slot remains measured, but is disabled and removed from accessibility navigation during
   fade-out so lyric scroll bounds do not jump. The scrim grows beyond 38% when necessary to start
   above the actual scrubber on short windows. The recording layer excludes the controls, so
   there is no recursive readback or blur of the buttons themselves.

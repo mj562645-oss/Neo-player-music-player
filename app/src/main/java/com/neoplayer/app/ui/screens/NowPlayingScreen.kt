@@ -163,7 +163,6 @@ fun NowPlayingScreen(
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        var measuredPillHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
         val wideLyrics = lyricsMode && widePlayer
         val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
@@ -174,6 +173,8 @@ fun NowPlayingScreen(
         val haptics = LocalHapticFeedback.current
         val controls = rememberLyricsControlsVisibility(lyricsMode && !wideLyrics, playbackState.isPlaying, playbackState.isBuffering, track?.id)
         val controlsVisible = controls.visible(lyricsMode && !wideLyrics, playbackState.isPlaying, playbackState.isBuffering)
+        val pillOpacity by animateFloatAsState(if (!lyricsMode || controlsVisible) 1f else 0f,
+            tween(if (neo.reducedMotion) 0 else 220), label = "lyricsPillFade")
         val morph by animateFloatAsState(if (lyricsMode) 1f else 0f,
             tween(if (neo.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "playerLyricsMorph")
         var lyricSeekVersion by remember(track?.id) { mutableIntStateOf(0) }
@@ -387,23 +388,21 @@ fun NowPlayingScreen(
                         },
                         controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, lyricBackdrop, Modifier.fillMaxSize()) },
                         pills = {
-                            Box(Modifier.fillMaxWidth().heightIn(min = with(androidx.compose.ui.platform.LocalDensity.current) { measuredPillHeight.toDp() })) {
-                            androidx.compose.animation.AnimatedVisibility(visible = !lyricsMode || controlsVisible,
-                                enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
-                                exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
-                            Row(Modifier.fillMaxWidth().onSizeChanged { measuredPillHeight = it.height }.testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
+                            // Keep the slot measured while hidden: fading must not move lyric anchors.
+                            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = pillOpacity }
+                                .then(if (lyricsMode && !controlsVisible) Modifier.clearAndSetSemantics { } else Modifier)) {
+                            Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
                                 UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
-                                    Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = widePlayer)
+                                    Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                                 UtilityPill(NeoStudioIcons.SlidersHorizontal, "EQ", onOpenEqualizer,
-                                    Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = widePlayer)
+                                    Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                                 UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
-                                    Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = widePlayer)
+                                    Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                                 UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode || widePlayer) "More" else when {
                                     playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
                                     playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
                                     else -> "More"
-                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer)
-                            }
+                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                             }
                             }
                         })
@@ -737,14 +736,15 @@ private fun UtilityPill(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = modifier
             .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true, highlightBorder = active)
             .then(if (active) Modifier.border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50)) else Modifier)
             .semantics { selected = active }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
             .padding(horizontal = if (compact) 3.dp else 8.dp, vertical = if (compact) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

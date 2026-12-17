@@ -63,7 +63,7 @@ class NowPlayingPanelTest {
         val art = bounds("now_playing_artwork")
         assertTrue(bounds("now_playing_drag_handle").top >= bounds("panel_frame").top + 36f)
         assertTrue(art.top >= bounds("now_playing_collapse_button").bottom)
-        assertEquals(bounds("now_playing_panel").center.x, art.center.x, 1f)
+        assertEquals(bounds("now_playing_foreground_safe_area").center.x, art.center.x, 1f)
         assertTrue(art.bottom < bounds("now_playing_track_header").top)
     }
     @Test fun `ambient consumes no inset while descendant foreground protects all system edges`() {

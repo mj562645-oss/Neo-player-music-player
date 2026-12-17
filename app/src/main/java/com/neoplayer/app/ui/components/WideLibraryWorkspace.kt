@@ -46,6 +46,7 @@ internal fun WideLibraryWorkspace(
     showSectionHeader: Boolean = true,
     showCategories: Boolean = true,
     editorialHeader: (@Composable () -> Unit)? = null,
+    showCompactSourceMenu: Boolean = false,
     content: @Composable () -> Unit
 ) {
     if (!enabled) { content(); return }
@@ -97,7 +98,22 @@ internal fun WideLibraryWorkspace(
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 utilityHeader?.invoke()
-                editorialHeader?.invoke()
+                if (editorialHeader != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { editorialHeader() }
+                    if (showCompactSourceMenu) {
+                        var sourceMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { sourceMenu = true }, modifier = Modifier.testTag("wide_library_source_menu")) {
+                                Icon(Icons.Filled.MoreHoriz, "Library source filter")
+                            }
+                            DropdownMenu(sourceMenu, { sourceMenu = false }) {
+                                LibrarySource.entries.forEach { item -> DropdownMenuItem(text = { Text(item.label) },
+                                    modifier = Modifier.semantics { selected = source == item }.testTag("wide_library_source_${item.name}"),
+                                    onClick = { sourceMenu = false; onSource(item) }) }
+                            }
+                        }
+                    }
+                }
                 if (sidebar != null && showCategories) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
                     .testTag("wide_library_categories")) {
                     WideLibrarySection.entries.forEach { item ->

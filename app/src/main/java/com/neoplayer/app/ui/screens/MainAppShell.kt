@@ -820,6 +820,7 @@ fun MainAppShell(
                             { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false) } },
                         showCategories = browseRoute,
                         editorialHeader = if (browseRoute) ({ BrowseTitle() }) else null,
+                        showCompactSourceMenu = browseRoute,
                         showSectionHeader = false) {
                     Box(
                         modifier = Modifier
@@ -1531,7 +1532,7 @@ fun MainAppShell(
                     dismissButton = { TextButton(onClick = { showRestoreRemovedConfirmation = false }) { Text("Cancel") } }
                 )
 
-                // Full-bleed Chameleon screen below the status bar; internal controls keep side/bottom safety.
+                // Only ambient extends behind the status bar; foreground consumes safe drawing insets inside the player.
                 AnimatedVisibility(
                     visible = showNowPlaying,
                     enter = slideInVertically(spring()) { it } + fadeIn(),

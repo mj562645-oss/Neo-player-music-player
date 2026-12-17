@@ -39,13 +39,17 @@ internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boo
             Text(" LIVE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(6.dp))
-        IconButton(onClick = onMenu, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("browse_menu_button")) {
-            Icon(Icons.Filled.Menu, "Open Menu", Modifier.size(18.dp))
+        Box(Modifier.testTag("browse_menu_button")) {
+            IconButton(onClick = onMenu, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("open_drawer_button")) {
+                Icon(Icons.Filled.Menu, "Open Menu", Modifier.size(18.dp))
+            }
         }
         Spacer(Modifier.width(6.dp))
         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
-            IconButton(onClick = onAlerts, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("browse_alerts_button")) {
-                Icon(Icons.Filled.Notifications, "Radar Notifications", Modifier.size(18.dp))
+            Box(Modifier.testTag("browse_alerts_button")) {
+                IconButton(onClick = onAlerts, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("radar_bell_button")) {
+                    Icon(Icons.Filled.Notifications, "Radar Notifications", Modifier.size(18.dp))
+                }
             }
         }
     }

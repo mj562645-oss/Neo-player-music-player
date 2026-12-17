@@ -44,17 +44,23 @@ class OpticalBrowseTest {
         assertTrue(rect("home_navigation_strip").bottom < rect("featured").top)
         compose.onAllNodesWithTag("browse_menu_button").assertCountEquals(1)
         compose.onAllNodesWithTag("browse_alerts_button").assertCountEquals(1)
+        compose.onNodeWithTag("open_drawer_button").assertIsDisplayed()
+        compose.onNodeWithTag("radar_bell_button").assertIsDisplayed()
     }
     @Test fun `wide shell places display title above destinations with same source of header ownership`() {
+        var selectedSource: LibrarySource? = null
         compose.setContent { theme { Box(Modifier.size(1100.dp, 900.dp)) {
-            WideLibraryWorkspace(true, WideLibrarySection.HOME, "Home", LibrarySource.ALL, {}, {}, emptyList(), {}, {}, {},
-                sidebar = { Box(Modifier.width(250.dp)) }, utilityHeader = { utility() }, editorialHeader = { title() }, showSectionHeader = false) {
+            WideLibraryWorkspace(true, WideLibrarySection.HOME, "Home", LibrarySource.ALL, { selectedSource = it }, {}, emptyList(), {}, {}, {},
+                sidebar = { Box(Modifier.width(250.dp)) }, utilityHeader = { utility() }, editorialHeader = { title() }, showSectionHeader = false, showCompactSourceMenu = true) {
                 Text("Real feed", Modifier.testTag("featured"))
             }
         } } }
         assertTrue(rect("top_search_bar").bottom <= rect("browse_editorial_header").top)
         assertTrue(rect("browse_editorial_header").bottom <= rect("wide_library_categories").top)
         assertTrue(rect("wide_library_categories").bottom < rect("featured").top)
+        compose.onNodeWithTag("wide_library_source_menu").performClick()
+        compose.onNodeWithTag("wide_library_source_STREAMING").performClick()
+        compose.runOnIdle { assertEquals(LibrarySource.STREAMING, selectedSource) }
     }
     @Test fun `overview presents real pinned collections and category actions on open canvas`() {
         val calls = mutableListOf<String>()
