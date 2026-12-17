@@ -16,6 +16,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import com.neoplayer.app.ui.components.BrowseEditorialHeader
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -519,7 +526,7 @@ fun MainAppShell(
             androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { libraryPage = it }
         }
     }
-    val memberFlow = remember(wideDevice) { if (wideDevice) libraryViewModel.playlistMembers else kotlinx.coroutines.flow.flowOf(emptyList()) }
+    val memberFlow = libraryViewModel.playlistMembers
     val playlistMembers by memberFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val wideLibraryShell = wideDevice && (currentRouteName.isBlank() || listOf("HomeRoute", "SongsRoute", "AlbumsRoute", "ArtistsRoute",
         "PlaylistsRoute", "FavouritesRoute", "RecentRoute", "AlbumDetailRoute", "ArtistDetailRoute", "PlaylistDetailRoute", "SongCollectionRoute").any(currentRouteName::contains))
@@ -528,8 +535,14 @@ fun MainAppShell(
     var wideOpenCollection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val hybridTracks = remember(tracks, queue, playbackState.currentTrack, wideDevice) { if (wideDevice) hybridLibraryTracks(tracks, queue, playbackState.currentTrack) else tracks }
     val wideTracks = remember(hybridTracks, wideSource) { hybridTracks.filter(wideSource::accepts) }
-    val widePlaylists = remember(playlists, playlistMembers, hybridTracks, wideSource, wideDevice) { if (wideDevice) libraryPlaylists(playlists, playlistMembers, hybridTracks, wideSource) else emptyList() }
+    val widePlaylists = remember(playlists, playlistMembers, hybridTracks, wideSource) { libraryPlaylists(playlists, playlistMembers, hybridTracks, wideSource) }
     val wideFolders = remember(wideTracks, wideDevice) { if (wideDevice) libraryFolders(wideTracks) else emptyList() }
+    val overviewCollections = remember(albums, artists, tracks, widePlaylists) {
+        widePlaylists + albums.map { album -> WideLibraryCollection("album:${album.title}\u0000${album.artist}", album.title, album.artist,
+            tracks.filter { it.album == album.title && it.artist == album.artist }, album.artworkUri) } +
+            artists.map { artist -> WideLibraryCollection("artist:${artist.name}", artist.name, "${artist.trackCount} songs",
+                tracks.filter { it.artist == artist.name }, artist.artworkUri) }
+    }
     val widePins = remember(widePlaylists, wideFolders, prefs.sidebarPins) { (widePlaylists + wideFolders).filter { it.key in prefs.sidebarPins } }
     var selectionDestination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     LaunchedEffect(currentRouteName, libraryPage, wideDevice, wideSource, wideFolderMode, wideOpenCollection) {
@@ -570,6 +583,22 @@ fun MainAppShell(
         currentRouteName.contains("SongCollectionRoute") -> navBackStackEntry?.toRoute<NeoRoute.SongCollectionRoute>()?.title
         else -> wideSection.title
     } ?: wideSection.title
+
+    val browseRoute = currentRouteName.contains("HomeRoute") || listOf("SongsRoute", "AlbumsRoute", "ArtistsRoute", "PlaylistsRoute", "RecentRoute", "FavouritesRoute").any(currentRouteName::contains)
+    var browseScroll by remember(currentRouteName, libraryPage, wideFolderMode) { mutableFloatStateOf(0f) }
+    val browseScrollConnection = remember(currentRouteName, libraryPage, wideFolderMode) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                browseScroll = (browseScroll - consumed.y).coerceIn(0f, 240f)
+                return Offset.Zero
+            }
+        }
+    }
+    @Composable fun BrowseTitle() {
+        BrowseEditorialHeader(wideSection.title, "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists",
+            browseScroll > 24f, playbackState.isPlaying, unreadRadarCount,
+            { scope.launch { drawerState.open() } }, { showRadarDialog = true }, { showNowPlaying = true })
+    }
 
     /**
      * Route-aware dock visibility.
@@ -670,7 +699,7 @@ fun MainAppShell(
 
     // The height the pill actually occupies, and only while it is on screen. Declared before the
     // theme so every screen beneath it can read it.
-    val dockSpacePx = if (pillIsOnScreen && (!wideDevice || (prefs.bottomMediaPill && currentTrack != null))) dockHeightPx else 0
+    val dockSpacePx = if (pillIsOnScreen) dockHeightPx else 0
 
     @Composable fun UnifiedDrawer(permanent: Boolean = false) {
         NeoDrawerContent(
@@ -688,12 +717,12 @@ fun MainAppShell(
                 currentRouteName.contains("Downloads") -> "downloads"
                 currentRouteName.contains("Stats") -> "stats"
                 currentRouteName.contains("FavouritesRoute") ||
-                    currentRouteName.contains("RecentRoute") ||
+                    currentRouteName.contains("RecentRoute") || currentRouteName.contains("LibraryOverviewRoute") ||
                     (currentRouteName.contains("HomeRoute") && libraryPage > 0) -> "library"
                 else -> if (wideLibraryShell || currentRouteName.contains("HomeRoute") || currentRouteName.contains("SongsRoute") || currentRouteName.contains("AlbumsRoute") || currentRouteName.contains("ArtistsRoute") || currentRouteName.contains("PlaylistsRoute")) "library" else ""
             },
             onClose = { if (!permanent) scope.launch { drawerState.close() } },
-            onNavigateLibrary = { navigateToDockTab(DockTab.SONGS) },
+            onNavigateLibrary = { navController.navigate(NeoRoute.LibraryOverviewRoute) { launchSingleTop = true } },
             onImportFolders = { if (permanent) selectWideSection(WideLibrarySection.FOLDERS) else safImportLauncher.launch(arrayOf("audio/*")) },
             onOpenQueue = { showQueueSheet = true },
             onOpenEqualizer = { showEqualizerSheet = true },
@@ -737,8 +766,8 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") &&
+                        Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
+                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") &&
                             !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
@@ -750,13 +779,15 @@ fun MainAppShell(
                                     showAudioOutputDialog = true
                                 },
                                 onOpenRadarAlerts = { showRadarDialog = true },
-                                showMenu = !(currentRouteName.contains("HomeRoute") && libraryPage == 0 && !wideFolderMode),
-                                showNotifications = !(currentRouteName.contains("HomeRoute") && libraryPage == 0 && !wideFolderMode),
+                                showMenu = !browseRoute,
+                                showNotifications = !browseRoute,
                                 includeStatusBarInsets = !currentRouteName.contains("HomeRoute")
                             )
                         }
-                        if (!wideDevice && currentRouteName.contains("HomeRoute")) {
+                        if (!wideDevice && browseRoute) {
+                            BrowseTitle()
                             EditorialHomeCategories(wideSection, ::selectWideSection)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), thickness = 1.dp)
                         }
                         SongSelectionToolbar(songSelection,
                             onAll = { songSelection = songSelection.all() },
@@ -780,15 +811,16 @@ fun MainAppShell(
                         onMore = { scope.launch { drawerState.open() } },
                         modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
                         sidebar = { UnifiedDrawer(permanent = true) },
-                        utilityHeader = if (currentRouteName.contains("StatsRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
+                        utilityHeader = if (currentRouteName.contains("StatsRoute") || currentRouteName.contains("LibraryOverviewRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
                             { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                             { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
                             { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false) } },
-                        showCategories = !currentRouteName.contains("StatsRoute"),
-                        showSectionHeader = wideLibraryShell && (wideSection != WideLibrarySection.HOME || wideOpenCollection != null)) {
+                        showCategories = browseRoute,
+                        editorialHeader = if (browseRoute) ({ BrowseTitle() }) else null,
+                        showSectionHeader = false) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxSize().nestedScroll(browseScrollConnection)
                             .then(if (!wideDevice) Modifier.padding(innerPadding) else Modifier)
                     ) {
                         val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
@@ -913,7 +945,7 @@ fun MainAppShell(
                                 onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
                                 onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
                                 onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
-                                wideLayout = wideDevice,
+                                wideLayout = wideDevice, showEditorialHeader = false,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onNotifications = { showRadarDialog = true }, unreadNotifications = unreadRadarCount
                             )
@@ -949,6 +981,13 @@ fun MainAppShell(
                                         DockTab.SIDE -> RenderLibraryTabPage(LibraryTab.SONGS)
                                     }
                                 }
+                            }
+
+                            composable<NeoRoute.LibraryOverviewRoute> {
+                                LibraryOverviewScreen(overviewCollections, prefs.sidebarPins, wideDevice,
+                                    libraryViewModel::toggleSidebarPin, ::openWideCollection, ::selectWideSection,
+                                    { navController.navigate(NeoRoute.SettingsRoute) { launchSingleTop = true } },
+                                    { triggerAudioScanWithPermission() }, { safImportLauncher.launch(arrayOf("audio/*")) })
                             }
 
                             composable<NeoRoute.SongsRoute> { RenderLibraryTabPage(LibraryTab.SONGS) }
@@ -1364,14 +1403,13 @@ fun MainAppShell(
                 // (`pillIsOnScreen`), and the content beneath reserves its measured height - so the
                 // pill can no longer end up on top of a list or a form.
                 if (pillIsOnScreen) {
-                    if (wideDevice && prefs.bottomMediaPill && currentTrack != null) WideMiniPlayer(
-                        playbackState, playerViewModel::togglePlayPause, playerViewModel::skipPrevious, playerViewModel::skipNext,
-                        playerViewModel::toggleShuffle, playerViewModel::cycleRepeat, playerViewModel::toggleCurrentFavourite,
-                        { lyricsViewMode = true; showNowPlaying = true }, { showQueueSheet = true }, playerViewModel::setMediaVolumeRatio,
-                        { lyricsViewMode = false; showNowPlaying = true },
-                        Modifier.align(Alignment.BottomCenter).padding(start = 250.dp).onSizeChanged { dockHeightPx = it.height })
-                    else if (!wideDevice) UnifiedFloatingBottomDock(
+                    UnifiedFloatingBottomDock(
                         editorial = true,
+                        onRadio = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
+                        onLibrary = { navController.navigate(NeoRoute.LibraryOverviewRoute) { launchSingleTop = true } },
+                        radioSelected = currentRouteName.contains("DiscoverRoute"),
+                        librarySelected = currentRouteName.contains("LibraryOverviewRoute") ||
+                            (!currentRouteName.contains("DiscoverRoute") && selectedDockTab !in listOf(DockTab.HOME, DockTab.SONGS)),
                         onSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,
@@ -1391,7 +1429,7 @@ fun MainAppShell(
                         onCycleRepeat = playerViewModel::cycleRepeat,
                         onOpenQueue = { showQueueSheet = true },
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
+                            .align(Alignment.BottomCenter).padding(start = if (wideDevice) 250.dp else 0.dp)
                             .onSizeChanged { dockHeightPx = it.height }
                     )
                 }

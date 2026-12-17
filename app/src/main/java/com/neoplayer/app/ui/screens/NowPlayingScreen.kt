@@ -44,6 +44,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.neoplayer.app.ui.components.LocalPlayerSafeInsets
+import com.neoplayer.app.ui.components.LyricsControlScrim
+import com.neoplayer.app.ui.theme.WideGlassBackdrop
+import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
+import com.neoplayer.app.ui.theme.supportsWideGlassSampling
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -205,24 +216,13 @@ fun NowPlayingScreen(
                 }, onDragCancel = { swipeDragX = 0f },
                 onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
         }
+        val lyricLayer = rememberGraphicsLayer()
+        val lyricBackdrop = remember(lyricLayer) {
+            if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(lyricLayer) else null
+        }
         Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
-            if (track != null && track.artworkUri.isNullOrBlank()) {
-                NeoAlbumArtwork(
-                    artworkUri = null,
-                    seed = "${track.album}-${track.artist}",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = 0.72f
-                            scaleX = 1.05f
-                            scaleY = 1.05f
-                        },
-                    cornerRadius = 0.dp
-                )
-            }
-
             AmbientChromaticCanvas(
                 modifier = if (track != null && track.artworkUri.isNullOrBlank()) {
                     Modifier.fillMaxSize().graphicsLayer { alpha = 0.72f }
@@ -231,13 +231,15 @@ fun NowPlayingScreen(
                 },
                 artworkUri = track?.artworkUri,
                 forceNowPlayingArtwork = true,
-                gentleArtBlur = !wideLyrics
+                gentleArtBlur = false, blurRadiusOverride = 80f
             )
 
 
             PlayerChromeLayout(wideProgress = wideMorph,
-                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
-                    .padding(vertical = if (widePlayer) 4.dp else 8.dp),
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(
+                    (LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing).only(WindowInsetsSides.Top))
+                    .navigationBarsPadding().displayCutoutPadding().padding(top = 12.dp, bottom = if (widePlayer) 4.dp else 8.dp)
+                    .testTag("now_playing_foreground_safe_area"),
                 topBar = {
                     Row(
                         modifier = Modifier
@@ -314,7 +316,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize()
                             .padding(horizontal = if (metrics.compactWidth) 14.dp else 24.dp).testTag("now_playing_stage"),
                         artwork = {
-                            Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
+                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).testTag("now_playing_artwork").graphicsLayer {
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
@@ -323,7 +325,7 @@ fun NowPlayingScreen(
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
                                 } else {
-                                    val corner = (22f - 11f * morph * (1f - wideMorph) + 2f * wideMorph * (1f - morph)).dp
+                                    val corner = 24.dp
                                     NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
                                         Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
                                             ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -367,7 +369,8 @@ fun NowPlayingScreen(
                                 NowPlayingLyricsViewport(track?.id, lyrics, playbackState.positionMs,
                                     playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
                                     onSeekTo, onFetchLyrics, onManageLyrics,
-                                    Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }.testTag("now_playing_lyrics_viewport"),
+                                    Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }
+                                        .recordWideGlassBackdrop(lyricBackdrop).testTag("now_playing_lyrics_viewport"),
                                     wide = wideLyrics)
                             }
                         },
@@ -375,8 +378,7 @@ fun NowPlayingScreen(
                             androidx.compose.animation.AnimatedVisibility(visible = controlsVisible,
                                 enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
                                 exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
-                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(if (lyricsMode && !wideLyrics) Modifier.background(
-                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.80f)))) else Modifier)
+                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                                     .padding(top = if (lyricsMode && !wideLyrics) 16.dp else 0.dp)) {
                                     NowPlayingControlStack(playbackState, showRemainingTime || widePlayer, compactHeight,
                                         veryCompactHeight && !lyricsMode && !widePlayer, lyricsMode,
@@ -385,7 +387,11 @@ fun NowPlayingScreen(
                                 }
                             }
                         },
+                        controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, lyricBackdrop, Modifier.fillMaxSize()) },
                         pills = {
+                            androidx.compose.animation.AnimatedVisibility(visible = !lyricsMode || controlsVisible,
+                                enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                                exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
                             Row(Modifier.fillMaxWidth().testTag("now_playing_pills"), horizontalArrangement = Arrangement.spacedBy(if (widePlayer) 4.dp else 8.dp)) {
                                 UtilityPill(NeoStudioIcons.LyricsQuote, "Lyrics", onOpenLyrics,
                                     Modifier.weight(1f).testTag("now_playing_lyrics_btn"), active = lyricsMode, onLongClick = onManageLyrics, compact = widePlayer)
@@ -398,6 +404,7 @@ fun NowPlayingScreen(
                                     playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
                                     else -> "More"
                                 }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer)
+                            }
                             }
                         })
                 }

@@ -23,7 +23,8 @@ internal fun MorphingPlayerStage(
     lyrics: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     pills: @Composable () -> Unit,
-    wideProgress: Float = 0f
+    wideProgress: Float = 0f,
+    controlScrim: @Composable () -> Unit = {}
 ) {
     Layout(modifier = modifier, content = {
         Box { artwork() }
@@ -31,6 +32,7 @@ internal fun MorphingPlayerStage(
         Box { lyrics() }
         Box { controls() }
         Box { pills() }
+        Box { controlScrim() }
     }) { slots, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
@@ -92,9 +94,11 @@ internal fun MorphingPlayerStage(
         val lyricY = across(narrowLyricY, 0)
         val lyricHeight = across((pillY - gap - narrowLyricY).coerceAtLeast(0), h)
         val viewport = slots[2].measure(Constraints.fixed(across(narrowWidth, rightWidth), lyricHeight))
+        val scrim = slots[5].measure(Constraints.fixed(w, (h * 0.38f).roundToInt()))
         layout(w, h) {
             // Physical left/right as requested; lyric text itself still respects its script's direction.
             viewport.place(across(narrowX, rightX), lyricY)
+            scrim.place(0, h - scrim.height)
             art.place(artX, artY)
             header.place(across(narrowX, widePlayerX) + inset, headerY)
             transport.place(across(narrowX, widePlayerX), controlsY)

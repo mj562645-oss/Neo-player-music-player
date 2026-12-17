@@ -45,6 +45,7 @@ internal fun WideLibraryWorkspace(
     utilityHeader: (@Composable () -> Unit)? = null,
     showSectionHeader: Boolean = true,
     showCategories: Boolean = true,
+    editorialHeader: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     if (!enabled) { content(); return }
@@ -96,6 +97,7 @@ internal fun WideLibraryWorkspace(
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 utilityHeader?.invoke()
+                editorialHeader?.invoke()
                 if (sidebar != null && showCategories) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
                     .testTag("wide_library_categories")) {
                     WideLibrarySection.entries.forEach { item ->
@@ -103,6 +105,7 @@ internal fun WideLibraryWorkspace(
                             .testTag("wide_category_${item.name}")) { Text(item.title, color = if (section == item) LocalNeoTheme.current.activeAccent else ink) }
                     }
                 }
+                if (showCategories && editorialHeader != null) HorizontalDivider(color = ink.copy(alpha = 0.08f), thickness = 1.dp)
                 if (showSectionHeader) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
                     @Composable fun switcher() {
                         Row(Modifier.horizontalScroll(rememberScrollState()).liquidGlass(RoundedCornerShape(50)).testTag("wide_library_source_switcher")) {

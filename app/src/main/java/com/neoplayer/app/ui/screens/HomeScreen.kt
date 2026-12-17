@@ -131,7 +131,8 @@ fun HomeScreen(
     onNavigateRecent: () -> Unit = onNavigateSongs,
     onOpenStats: () -> Unit,
     wideLayout: Boolean = false,
-    onOpenDrawer: () -> Unit = {}, onNotifications: () -> Unit = {}, unreadNotifications: Int = 0
+    onOpenDrawer: () -> Unit = {}, onNotifications: () -> Unit = {}, unreadNotifications: Int = 0,
+    showEditorialHeader: Boolean = true
 ) {
     val neo = LocalNeoTheme.current
     val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
@@ -440,7 +441,7 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
         ) {
-            stickyHeader {
+            if (showEditorialHeader) stickyHeader {
                 EditorialHomeHeader(collapsed = feedState.firstVisibleItemIndex > 0 || feedState.firstVisibleItemScrollOffset > 24,
                     wide = wideLayout, playing = playbackState.isPlaying, onLive = onOpenNowPlaying,
                     onMenu = onOpenDrawer, onNotifications = onNotifications, unread = unreadNotifications)

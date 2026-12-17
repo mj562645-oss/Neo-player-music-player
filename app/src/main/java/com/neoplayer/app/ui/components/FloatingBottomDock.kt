@@ -114,11 +114,12 @@ fun UnifiedFloatingBottomDock(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
     editorial: Boolean = false,
-    onSearch: () -> Unit = {}
+    onSearch: () -> Unit = {},
+    onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false
 ) {
     if (editorial) {
         PortraitEditorialDock(playbackState, showMiniPlayer, selectedTab, onSelectTab, onOpenNowPlaying,
-            onTogglePlayPause, onNext, onSearch, modifier)
+            onTogglePlayPause, onNext, onSearch, modifier, onRadio, onLibrary, radioSelected, librarySelected)
         return
     }
     val neo = LocalNeoTheme.current

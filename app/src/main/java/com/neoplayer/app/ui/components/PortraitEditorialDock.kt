@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +33,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, selected: DockTab, onTab: (DockTab) -> Unit,
-    onExpand: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    onExpand: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier,
+    onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false) {
     val neo = LocalNeoTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     var searchOpen by remember { mutableStateOf(false) }
@@ -43,10 +46,10 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showMini && state.currentTrack != null) {
                 val track = state.currentTrack
-                Box(Modifier.fillMaxWidth().height(maxOf(56.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(28.dp))
+                Box(Modifier.fillMaxWidth().height(maxOf(54.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(27.dp), rimTopAlpha = 0.25f, elevated = true)
                     .clickable(onClick = onExpand).testTag("mini_player_bar")) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(40.dp), cornerRadius = 8.dp)
+                        NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(38.dp), cornerRadius = 10.dp)
                         Spacer(Modifier.width(8.dp))
                         LiveEqualizerBars(state.isPlaying, Modifier.height(12.dp), barWidth = 2.dp, barCount = 3)
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -58,7 +61,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                             Icon(if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (state.isPlaying) "Pause" else "Play",
                                 tint = Color(0xFF121218), modifier = Modifier.size(22.dp))
                         }
-                        IconButton(onClick = onNext, modifier = Modifier.size(32.dp).testTag("mini_next_button")) { Icon(Icons.Filled.SkipNext, "Next") }
+                        IconButton(onClick = onNext, modifier = Modifier.size(32.dp).testTag("mini_next_button")) { Icon(Icons.Filled.FastForward, "Next") }
                     }
                     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
                     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(1.dp).background(neo.activeAccent))
@@ -68,25 +71,34 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                 val duration = if (neo.reducedMotion) 0 else 240
                 fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
             }, label = "dockSearchExpansion") { expanded ->
-                if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).liquidGlass(RoundedCornerShape(27.dp))
+                if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).liquidGlass(RoundedCornerShape(29.dp))
                     .padding(horizontal = 16.dp).testTag("dock_expanded_search"), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).height(maxOf(54.dp, (34f + 12f * fontScale).dp)).liquidGlass(RoundedCornerShape(27.dp)).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        listOf(DockTab.HOME, DockTab.SONGS, DockTab.ALBUMS, DockTab.PLAYLISTS).forEach { tab ->
-                            val active = selected == tab
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(23.dp))
-                                .background(if (active) neo.activeAccent.copy(alpha = 0.22f) else Color.Transparent)
-                                .clickable { onTab(tab) }.padding(vertical = 4.dp).testTag("nav_tab_${tab.name.lowercase()}"),
+                    Row(Modifier.weight(1f).height(maxOf(58.dp, (34f + 14f * fontScale).dp)).liquidGlass(RoundedCornerShape(29.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        listOf("home" to "Home", "songs" to "New", "radio" to "Radio", "library" to "Library").forEach { (key, label) ->
+                            val active = when (key) {
+                                "radio" -> radioSelected
+                                "library" -> librarySelected
+                                "home" -> !radioSelected && !librarySelected && selected == DockTab.HOME
+                                else -> !radioSelected && !librarySelected && selected == DockTab.SONGS
+                            }
+                            val ink = if (active) neo.activeAccent else if (neo.isDark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(25.dp))
+                                .background(if (active) Color.White.copy(alpha = if (neo.isDark) 0.14f else 0.65f) else Color.Transparent)
+                                .clickable { when (key) {
+                                    "home" -> onTab(DockTab.HOME); "songs" -> onTab(DockTab.SONGS)
+                                    "radio" -> onRadio(); else -> onLibrary()
+                                } }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(if (active) tab.selectedIcon else tab.unselectedIcon, tab.label, Modifier.size(18.dp),
-                                    tint = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (tab == DockTab.SONGS) "Tracks" else tab.label, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                OpticalDockIcon(key, ink, Modifier.size(22.dp))
+                                Text(label, color = ink, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(54.dp).liquidGlass(CircleShape).testTag("dock_search_button")) {
-                        Icon(Icons.Filled.Search, "Search")
+                    IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(58.dp).liquidGlass(CircleShape, rimTopAlpha = 0.25f, elevated = true).testTag("dock_search_button").semantics { contentDescription = "Search" }) {
+                        OpticalDockIcon("search", MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
                     }
                 }
             }

@@ -52,6 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.neoplayer.app.data.local.TrackEntity
@@ -197,15 +201,16 @@ fun TrackListRow(
         }
     }
 
+    Column(modifier.fillMaxWidth()) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(rowBg)
             .songActions(track.id, { collectionTracks.map { it.id } }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 9.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -213,88 +218,36 @@ fun TrackListRow(
             Checkbox(checked = if (selecting) track.id in songHost.selection.selectedIds else isSelected,
                 onCheckedChange = { if (selecting) songHost.toggle(track.id) else onToggleSelect() })
         } else if (indexNumber != null) {
-            Text(
-                text = indexNumber.toString(),
-                style = tabularNumericStyle(
-                    12.5f,
-                    if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                ),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.width(30.dp)
-            )
+            Text(indexNumber.toString(), modifier = Modifier.width(24.dp), textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.width(4.dp))
         }
-
-        NeoAlbumArtwork(
-            artworkUri = track.artworkUri,
-            seed = "${track.album}-${track.artist}",
-            modifier = Modifier.size(44.dp),
-            cornerRadius = 10.dp
-        )
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            val moodSnippet = track.moodTag.substringBefore(" ·").takeIf { it.isNotBlank() }
-            Text(
-                text = buildString {
-                    append("${track.artist} · ${track.album} · ${if (wideLibrary) trackSourceBadge(track) else codec}")
-                    if (moodSnippet != null) append(" · $moodSnippet")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (track.originalFileName.isNotBlank() &&
-                track.currentFileName.isNotBlank() &&
-                track.originalFileName != track.currentFileName
-            ) {
-                Text(
-                    text = "Prev file: ${track.originalFileName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = neo.activeAccent.copy(alpha = 0.80f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        if (indexNumber == null) {
+            Box(Modifier.width(12.dp).height(32.dp).then(if (track.isFavourite && !selecting)
+                Modifier.clickable(onClick = onToggleFavourite).semantics { contentDescription = "Liked" } else Modifier),
+                contentAlignment = Alignment.CenterStart) {
+                if (track.isFavourite) Box(Modifier.size(4.dp).clip(CircleShape).background(neo.activeAccent))
             }
+            NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}", Modifier.size(44.dp), cornerRadius = 8.dp)
+            Spacer(Modifier.width(12.dp))
         }
-
-        if (track.isFavourite && !selecting) {
-            IconButton(
-                onClick = onToggleFavourite,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = "Liked",
-                    tint = neo.palette.accent,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+        Column(Modifier.weight(1f)) {
+            Text(track.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${track.artist} · ${track.album}", fontSize = 13.sp, lineHeight = 17.sp,
+                color = if (neo.isDark) Color(0xFF9898A2) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-
-        Text(
-            text = LrcParser.formatTimestamp(track.durationMs),
-            style = tabularNumericStyle(12f, MaterialTheme.colorScheme.onSurfaceVariant),
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
-
-        IconButton(
-            onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
-            modifier = Modifier.size(48.dp)
-        ) {
+        Text(if (wideLibrary) trackSourceBadge(track) else codec, fontSize = 9.sp, maxLines = 1,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp).width(42.dp), overflow = TextOverflow.Ellipsis)
+        IconButton(onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
+            modifier = Modifier.size(40.dp)) {
             Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
+        thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.06f else 0.08f))
     }
 }

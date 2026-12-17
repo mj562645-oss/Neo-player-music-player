@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -201,284 +202,28 @@ fun LibraryScreen(
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val wideHeader = maxWidth >= 580.dp
-
-                    @Composable
-                    fun ActionButtonsRow() {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                LiquidGlassButton(
-                                    isPrimary = true,
-                                    onClick = onScanDevice,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                                    modifier = Modifier.testTag("library_scan_button")
-                                ) {
-                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        if (isScanning) "Scanning..." else "Rescan Music Library",
-                                        color = MaterialTheme.colorScheme.autoInk,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            item {
-                                LiquidGlassButton(
-                                    onClick = {
-                                        if (isSelectionMode && selectedIds.isNotEmpty()) {
-                                            val targets = sortedSongs.filter { it.id in selectedIds }
-                                            onEnrichBatch(targets)
-                                            songHost.cancelSelection()
-                                        } else {
-                                            onAutoFixAllSongs()
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .glassmorphicPhaser(enabled = true, intensity = 0.65f)
-                                        .testTag("library_autofix_all_button")
-                                ) {
-                                    if (autoFixBatchState.isRunning) {
-                                        CircularProgressIndicator(
-                                            color = neo.activeAccent,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Filled.AutoFixHigh,
-                                            contentDescription = "Auto-Fix All Songs",
-                                            tint = neo.activeAccent,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (autoFixBatchState.isRunning) {
-                                            "Fixing ${autoFixBatchState.completed}/${autoFixBatchState.total}"
-                                        } else {
-                                            "Fix All Songs"
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            item {
-                                LiquidGlassButton(
-                                    onClick = onPickSafFiles,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                                    modifier = Modifier.testTag("library_pick_saf_button")
-                                ) {
-                                    Icon(NeoStudioIcons.UploadArrow, null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Pick Editable Music", fontSize = 12.sp)
-                                }
-                            }
-                            item {
-                                LiquidGlassButton(
-                                    onClick = {
-                                        if (isSelectionMode) songHost.cancelSelection()
-                                        else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab")
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSelectionMode) Icons.Filled.Close else Icons.Filled.CheckBox,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(if (isSelectionMode) "Cancel (${selectedIds.size})" else "Select", fontSize = 12.sp)
-                                }
-                            }
-                        }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.testTag("library_more_button")) {
+                        Icon(Icons.Filled.MoreHoriz, "Library options")
                     }
-
-                    if (wideHeader) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Library",
-                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(
-                                    text = "${tracks.size} songs  ·  ${albums.size} albums  ·  ${artists.size} artists",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            ActionButtonsRow()
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column {
-                                Text(
-                                    text = "Library",
-                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(
-                                    text = "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            ActionButtonsRow()
-                        }
-                    }
-                }
-
-                // Category Sub-Tabs inside Unified Convex Liquid Glass Capsule
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.15.dp, elevated = true)
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LibraryTab.entries.forEach { tab ->
-                        val active = tab == activeTab
-                        LiquidGlassChip(
-                            selected = active,
-                            insideCapsuleTrack = true,
-                            onClick = { onSelectTab(tab) }
-                        ) {
-                            Text(
-                                text = tab.label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
-                            )
-                        }
-                    }
-                }
-
-                if (activeTab == LibraryTab.SONGS || activeTab == LibraryTab.FAVOURITES || activeTab == LibraryTab.RECENT) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box {
-                            LiquidGlassButton(
-                                onClick = { showSortMenu = true },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    NeoStudioIcons.SortSwap,
-                                    contentDescription = null,
-                                    tint = neo.palette.accent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Sort: ${sortField.label}", fontSize = 12.sp)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                SortField.entries.forEach { sf ->
-                                    DropdownMenuItem(
-                                        text = { Text(sf.label) },
-                                        onClick = { sortField = sf; showSortMenu = false }
-                                    )
-                                }
-                            }
-                        }
-
-                        val orderLabel = when {
-                            sortField == SortField.DATE_ADDED && sortDescending -> "Newest"
-                            sortField == SortField.DATE_ADDED && !sortDescending -> "Oldest"
-                            sortDescending -> "Desc"
-                            else -> "Asc"
-                        }
-                        LiquidGlassButton(
-                            onClick = { sortDescending = !sortDescending },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (sortDescending) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(orderLabel, fontSize = 12.sp)
-                        }
-
-                        // Segmented List | Grid Pill
-                        Row(
-                            modifier = Modifier
-                                .liquidGlass(shape = RoundedCornerShape(50))
-                                .padding(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (!isGridView) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
-                                    )
-                                    .clickable { isGridView = false }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Filled.ViewList,
-                                    contentDescription = "List View",
-                                    tint = if (!isGridView) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (isGridView) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
-                                    )
-                                    .clickable { isGridView = true }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Filled.GridView,
-                                    contentDescription = "Grid View",
-                                    tint = if (isGridView) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-
-                        // Quick One-Tap Fix Icon right in the Songs toolbar too!
-                        LiquidGlassButton(
-                            onClick = {
-                                if (isSelectionMode && selectedIds.isNotEmpty()) {
-                                    val targets = sortedSongs.filter { it.id in selectedIds }
-                                    onEnrichBatch(targets)
-                                    songHost.cancelSelection()
-                                } else {
-                                    onAutoFixAllSongs()
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.AutoFixHigh,
-                                contentDescription = "Auto-Fix All Songs",
-                                tint = neo.activeAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        DropdownMenuItem(text = { Text("Rescan Music Library") }, modifier = Modifier.testTag("library_scan_button"),
+                            onClick = { showSortMenu = false; onScanDevice() })
+                        DropdownMenuItem(text = { Text("Fix All Songs") }, modifier = Modifier.testTag("library_autofix_all_button"),
+                            onClick = { showSortMenu = false; if (isSelectionMode && selectedIds.isNotEmpty()) {
+                                onEnrichBatch(sortedSongs.filter { it.id in selectedIds }); songHost.cancelSelection()
+                            } else onAutoFixAllSongs() })
+                        DropdownMenuItem(text = { Text("Import Music") }, modifier = Modifier.testTag("library_pick_saf_button"),
+                            onClick = { showSortMenu = false; onPickSafFiles() })
+                        DropdownMenuItem(text = { Text(if (isSelectionMode) "Cancel selection" else "Select songs") },
+                            onClick = { showSortMenu = false; if (isSelectionMode) songHost.cancelSelection()
+                                else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab") })
+                        SortField.entries.forEach { field -> DropdownMenuItem(text = { Text("Sort: ${field.label}") },
+                            onClick = { sortField = field; showSortMenu = false }) }
+                        DropdownMenuItem(text = { Text(if (sortDescending) "Oldest first" else "Newest first") },
+                            onClick = { sortDescending = !sortDescending; showSortMenu = false })
+                        DropdownMenuItem(text = { Text(if (isGridView) "List View" else "Grid View") },
+                            onClick = { isGridView = !isGridView; showSortMenu = false })
                     }
                 }
 
@@ -606,15 +351,13 @@ fun LibraryScreen(
                             LazyColumn(
                                 state = songsListState,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .liquidGlass(shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
+                                    .fillMaxWidth().testTag("library_open_tracklist"),
                                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = dockClearance),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 itemsIndexed(sortedSongs, key = { _, t -> t.id }) { idx, track ->
                                     TrackListRow(
                                         track = track,
-                                        indexNumber = idx + 1,
                                         isActive = track.id == currentTrackId,
                                         collectionTracks = sortedSongs,
                                         sourceKey = "library:$activeTab",
@@ -627,6 +370,9 @@ fun LibraryScreen(
                                         onDelete = { pendingDeleteIds = listOf(track.id) }
                                     )
                                 }
+                                item { Text("${sortedSongs.size} songs, ${sortedSongs.sumOf { it.durationMs } / 3_600_000} hours ${sortedSongs.sumOf { it.durationMs } / 60_000 % 60} minutes",
+                                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp).testTag("library_summary_footer")) }
                             }
 
                             if (letterAnchors.size >= 4) {

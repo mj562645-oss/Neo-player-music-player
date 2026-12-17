@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 sealed interface NeoRoute {
     @Serializable data object HomeRoute : NeoRoute
+    @Serializable data object LibraryOverviewRoute : NeoRoute
     @Serializable data object AlbumsRoute : NeoRoute
     @Serializable data object SongsRoute : NeoRoute
     @Serializable data object PlaylistsRoute : NeoRoute
