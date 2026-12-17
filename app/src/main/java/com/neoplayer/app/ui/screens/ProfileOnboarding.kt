@@ -91,6 +91,7 @@ internal fun ProfileWelcome() {
     Crossfade(setup, label = "welcomeProfile") { second ->
         if (second) ProfileSetupForm(onBack = { setup = false }, onFinished = {}, finishLabel = "Enter Neo")
         else BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0A0A0E)).testTag("profile_welcome")) {
+            SurfaceSystemBars(false)
             Image(painterResource(R.drawable.neo_welcome_hero), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent,
                 0.75f to Color(0xE00A0A0E), 1f to Color(0xFF0A0A0E))))

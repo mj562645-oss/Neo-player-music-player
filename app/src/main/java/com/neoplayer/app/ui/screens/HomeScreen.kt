@@ -349,7 +349,7 @@ fun HomeScreen(
                                         }
                                         Text(
                                             text = item.title,
-                                            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                                            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -358,7 +358,7 @@ fun HomeScreen(
                                     Text(
                                         text = item.subtitle,
                                         fontSize = 12.sp, lineHeight = 15.6.sp,
-                                        color = Color(0xFF9898A2),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )

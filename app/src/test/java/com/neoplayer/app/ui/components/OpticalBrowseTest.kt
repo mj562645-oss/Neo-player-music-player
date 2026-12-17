@@ -114,9 +114,9 @@ class OpticalBrowseTest {
         compose.onNodeWithTag("nav_tab_radar").assertIsNotSelected().performClick()
         compose.onNodeWithTag("nav_tab_stats").assertIsNotSelected().performClick()
         compose.runOnIdle { assertEquals(listOf("library", "radio", "stats"), calls) }
-        assertEquals(54f, rect("mini_player_bar").height, 1f)
-        assertEquals(58f, rect("bottom_navigation_pill").height, 1f)
-        assertEquals(58f, rect("dock_search_button").width, 1f)
+        assertEquals(52f, rect("mini_player_bar").height, 1f)
+        assertEquals(56f, rect("bottom_navigation_pill").height, 1f)
+        assertEquals(56f, rect("dock_search_button").width, 1f)
     }
     @Test fun `title options own scan import sorting and grid with no extra content menu or missing file notice`() {
         var scans = 0
@@ -203,7 +203,7 @@ class OpticalBrowseTest {
     }
 
     @Config(qualifiers = "w400dp-h800dp-notnight-mdpi")
-    @Test fun `device light appearance still renders the obsidian dark color scheme`() {
+    @Test fun `explicit dark theme remains obsidian on a light device`() {
         var background = androidx.compose.ui.graphics.Color.Unspecified
         var ink = androidx.compose.ui.graphics.Color.Unspecified
         var dark = false
@@ -211,7 +211,7 @@ class OpticalBrowseTest {
             val scheme = MaterialTheme.colorScheme
             val config = LocalNeoTheme.current
             SideEffect { background = scheme.background; ink = scheme.onBackground; dark = config.isDark }
-            Text("Dark only")
+            Text("Explicit Dark")
         } }
         compose.runOnIdle {
             assertTrue(dark)

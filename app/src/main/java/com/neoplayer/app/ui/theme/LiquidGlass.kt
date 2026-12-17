@@ -197,7 +197,7 @@ fun Modifier.liquidGlass(
             drawContent()
 
             if (resolvedStyle != GlassStyle.SOLID) {
-                val phaserActive = phaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
+                val phaserActive = neo.isDark && phaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
                 val phase = if (phaserActive) phaserState.value else 0f
                 val sweepFrac = if (phaserActive) (sin(phase) * 0.5f + 0.5f) else 0.38f
 
@@ -256,7 +256,7 @@ fun Modifier.glassmorphicPhaser(
     secondaryColor: Color? = null
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
-    if (!enabled || neo.glassPhaserMode == GlassPhaserMode.OFF || neo.reducedMotion) {
+    if (!enabled || !neo.isDark || neo.glassPhaserMode == GlassPhaserMode.OFF || neo.reducedMotion) {
         return@composed this
     }
     val phaserState = LocalGlassPhaserState.current
@@ -395,7 +395,7 @@ fun LiquidGlassButton(
 ) {
     val neo = LocalNeoTheme.current
     val interactionSource = remember { MutableInteractionSource() }
-    val primaryColor = neo.palette.accent
+    val primaryColor = neo.activeAccent
     val bgModifier = if (isPrimary) {
         Modifier.liquidGlassLensBubble(
             shape = shape,

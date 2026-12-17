@@ -490,9 +490,9 @@ fun PersonalizationStudioScreen(
                                         value = preferences.glassBlurPx,
                                         valueRange = 0f..48f,
                                         onValueChange = onSetGlassBlur,
-                                        activeTrackColor = Color.White,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.18f),
-                                        thumbColor = Color.White
+                                        activeTrackColor = MaterialTheme.colorScheme.onSurface,
+                                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                                        thumbColor = MaterialTheme.colorScheme.onSurface
                                     )
 
                                     Text("Ambient Motion Shaders", style = MaterialTheme.typography.labelLarge)

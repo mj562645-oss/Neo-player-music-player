@@ -70,7 +70,7 @@ fun NeoPlayerTheme(
     )
 
     val animatedConfig = config.copy(
-        palette = config.palette.copy(accent = smoothPaletteAccent),
+        palette = config.palette.copy(accent = if (config.isDark) smoothPaletteAccent else NeoLightTokens.coral),
         ambientPrimary = smoothPrimary,
         ambientSecondary = smoothSecondary,
         ambientBackdrop = smoothBackdrop,
@@ -106,13 +106,15 @@ fun NeoPlayerTheme(
         large = RoundedCornerShape((animatedConfig.cornerStyle.cardRadius.value + 6f).dp)
     )
 
+    val barPolarity = remember { SystemBarPolarity() }
+    val brightBars = barPolarity.lightIconsBackground ?: !animatedConfig.isDark
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !animatedConfig.isDark
-            controller.isAppearanceLightNavigationBars = !animatedConfig.isDark
+            controller.isAppearanceLightStatusBars = brightBars
+            controller.isAppearanceLightNavigationBars = brightBars
         }
     }
 
@@ -140,6 +142,7 @@ fun NeoPlayerTheme(
     val metrics = rememberScreenMetrics()
 
     CompositionLocalProvider(
+        LocalSystemBarPolarity provides barPolarity,
         LocalNeoTheme provides animatedConfig,
         LocalGlassPhaserState provides phaserState,
         LocalScreenMetrics provides metrics,

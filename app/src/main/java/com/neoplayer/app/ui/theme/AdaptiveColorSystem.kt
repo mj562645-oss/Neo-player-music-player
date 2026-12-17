@@ -72,21 +72,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
     val colors = ArtworkColors.from(swatches)
-    val view = LocalView.current
-    val window = (context as? android.app.Activity)?.window
-    SideEffect {
-        if (window != null) WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = colors.bright; isAppearanceLightNavigationBars = colors.bright
-        }
-    }
-    DisposableEffect(window, parent.isDark) {
-        onDispose {
-            if (window != null) WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !parent.isDark; isAppearanceLightNavigationBars = !parent.isDark
-            }
-        }
-    }
-
+    SurfaceSystemBars(colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
         primary = colors.ink, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
@@ -106,4 +92,25 @@ fun ArtworkMesh(modifier: Modifier = Modifier) {
         drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
         drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.25f, size.height), size.maxDimension * 0.70f))
     }
+}
+
+/** One ordered registry avoids a dismissed queue restoring browse icons over an open player. */
+internal class SystemBarPolarity {
+    private val layers = mutableStateListOf<Pair<Any, Boolean>>()
+    val lightIconsBackground: Boolean? get() = layers.lastOrNull()?.second
+    fun update(token: Any, bright: Boolean) {
+        val index = layers.indexOfFirst { it.first === token }
+        if (index < 0) layers += token to bright
+        else if (layers[index].second != bright) layers[index] = token to bright
+    }
+    fun remove(token: Any) { layers.removeAll { it.first === token } }
+}
+internal val LocalSystemBarPolarity = staticCompositionLocalOf<SystemBarPolarity?> { null }
+
+@Composable
+internal fun SurfaceSystemBars(bright: Boolean) {
+    val registry = LocalSystemBarPolarity.current
+    val token = remember { Any() }
+    DisposableEffect(registry, token) { registry?.update(token, bright); onDispose { registry?.remove(token) } }
+    SideEffect { registry?.update(token, bright) }
 }

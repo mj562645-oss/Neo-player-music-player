@@ -353,9 +353,9 @@ fun NowPlayingScreen(
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
                                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
-                                            color = ink.copy(alpha = 0.68f), maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
                                         if (track != null) Text(codecLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = ink.copy(alpha = 0.48f))
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -476,7 +476,7 @@ internal fun NowPlayingControlStack(
         ) {
             Text(
                 text = LrcParser.formatTimestamp(displayPositionMs),
-                style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f))
+                style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
             )
             Text(
                 text = if (showRemainingTime) {
@@ -484,7 +484,7 @@ internal fun NowPlayingControlStack(
                 } else {
                     LrcParser.formatTimestamp(duration)
                 },
-                style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f))
+                style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
             )
         }
 

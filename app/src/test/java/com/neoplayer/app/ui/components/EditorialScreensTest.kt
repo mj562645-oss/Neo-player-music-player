@@ -78,7 +78,7 @@ class EditorialScreensTest {
         val mini = compose.onNodeWithTag("mini_player_bar").fetchSemanticsNode().boundsInRoot
         val nav = compose.onNodeWithTag("bottom_navigation_pill").fetchSemanticsNode().boundsInRoot
         val search = compose.onNodeWithTag("dock_search_button").fetchSemanticsNode().boundsInRoot
-        assertEquals(54f, mini.height, 1f); assertEquals(58f, nav.height, 1f)
+        assertEquals(52f, mini.height, 1f); assertEquals(56f, nav.height, 1f)
         assertEquals(8f, nav.top - mini.bottom, 1f); assertEquals(10f, search.left - nav.right, 1f)
         compose.onNodeWithTag("mini_play_pause_button").performClick()
         compose.onNodeWithTag("mini_next_button").performClick()

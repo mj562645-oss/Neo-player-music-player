@@ -38,7 +38,7 @@ internal fun WideMiniPlayer(
     val neo = LocalNeoTheme.current
     var volumeOpen by remember { mutableStateOf(false) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-    BoxWithConstraints(modifier.fillMaxWidth().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+    BoxWithConstraints(modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.88f)))).navigationBarsPadding().displayCutoutPadding().padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center) {
         val inlineVolume = maxWidth >= 1050.dp && LocalDensity.current.fontScale < 1.3f
         val stacked = maxWidth < 800.dp || LocalDensity.current.fontScale > 1.3f

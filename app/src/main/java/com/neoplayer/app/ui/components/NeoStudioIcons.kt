@@ -342,9 +342,9 @@ fun FluidTrackSlider(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     onValueChangeFinished: (() -> Unit)? = null,
-    activeTrackColor: Color = Color.White,
-    inactiveTrackColor: Color = Color.White.copy(alpha = 0.20f),
-    thumbColor: Color = Color.White,
+    activeTrackColor: Color = MaterialTheme.colorScheme.onSurface,
+    inactiveTrackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
+    thumbColor: Color = MaterialTheme.colorScheme.onSurface,
     trackHeight: Dp = 4.5.dp,
     thumbRadius: Dp = 7.dp
 ) {

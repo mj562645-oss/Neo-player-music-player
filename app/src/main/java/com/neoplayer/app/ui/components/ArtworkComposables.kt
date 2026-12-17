@@ -75,14 +75,15 @@ fun NeoAlbumArtwork(
     cornerRadius: Dp = 10.dp,
     isCircular: Boolean = false
 ) {
-    val shape = if (isCircular) CircleShape else RoundedCornerShape(cornerRadius)
+    val coverRadius = if (cornerRadius > 0.dp) 10.dp else 0.dp
+    val shape = if (isCircular) CircleShape else RoundedCornerShape(coverRadius)
     val (c1, c2) = remember(seed) { DominantColorExtractor.fallbackColors(seed) }
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(c1), Color(c2))))
-            .artworkHairline(cornerRadius, isCircular),
+            .artworkHairline(coverRadius, isCircular),
         contentAlignment = Alignment.Center
     ) {
         // Concentric studio disc line-art emblem matching Neo Player screenshots

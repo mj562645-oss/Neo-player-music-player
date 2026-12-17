@@ -78,4 +78,20 @@ class AdaptiveColorSystemTest {
         assertEquals(NeoLightTokens.coral, config.activeAccent)
         assertFalse(config.isDark)
     }
+    @Test fun `nested surface dismissal restores underlying contrast not browse contrast`() {
+        val bars = SystemBarPolarity()
+        val player = Any(); val queue = Any()
+        assertNull(bars.lightIconsBackground)
+        bars.update(player, false)
+        bars.update(queue, true)
+        assertEquals(true, bars.lightIconsBackground)
+        bars.update(player, true)
+        bars.update(player, false)
+        assertEquals(true, bars.lightIconsBackground)
+        bars.remove(queue)
+        assertEquals(false, bars.lightIconsBackground)
+        bars.remove(player)
+        assertNull(bars.lightIconsBackground)
+    }
+
 }

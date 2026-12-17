@@ -523,6 +523,7 @@ private fun EqBandFader(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ink = MaterialTheme.colorScheme.onSurface
     val range = (EqBands.MAX_MB - EqBands.MIN_MB).toFloat()
     val animated by animateFloatAsState(
         targetValue = (valueMb - EqBands.MIN_MB) / range,
@@ -583,14 +584,14 @@ private fun EqBandFader(
 
                 // Rail
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.13f),
+                    color = ink.copy(alpha = 0.13f),
                     topLeft = Offset(cx - trackW / 2f, top),
                     size = androidx.compose.ui.geometry.Size(trackW, usable),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackW / 2f)
                 )
                 // 0 dB centre tick
                 drawLine(
-                    color = Color.White.copy(alpha = 0.30f),
+                    color = ink.copy(alpha = 0.30f),
                     start = Offset(cx - 9.dp.toPx(), centreY),
                     end = Offset(cx + 9.dp.toPx(), centreY),
                     strokeWidth = 1.2.dp.toPx()
@@ -604,7 +605,7 @@ private fun EqBandFader(
                 )
                 // Thumb
                 drawCircle(
-                    brush = Brush.verticalGradient(listOf(Color.White, secondary)),
+                    brush = Brush.verticalGradient(listOf(ink, secondary)),
                     radius = 8.dp.toPx(),
                     center = Offset(cx, valueY)
                 )
@@ -635,6 +636,7 @@ private fun EqResponseCurve(
     secondary: Color,
     modifier: Modifier = Modifier
 ) {
+    val ink = MaterialTheme.colorScheme.onSurface
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -645,7 +647,7 @@ private fun EqResponseCurve(
         listOf(-1f, -0.5f, 0f, 0.5f, 1f).forEach { level ->
             val y = midY - level * amplitude
             drawLine(
-                color = Color.White.copy(alpha = if (level == 0f) 0.22f else 0.09f),
+                color = ink.copy(alpha = if (level == 0f) 0.22f else 0.09f),
                 start = Offset(0f, y),
                 end = Offset(w, y),
                 strokeWidth = if (level == 0f) 1.4f else 1f
@@ -688,7 +690,7 @@ private fun EqResponseCurve(
                 style = Stroke(width = 3.5f, cap = StrokeCap.Round)
             )
             points.forEach { p ->
-                drawCircle(color = Color.White, radius = 4.5f, center = p)
+                drawCircle(color = ink, radius = 4.5f, center = p)
                 drawCircle(color = accent, radius = 2.5f, center = p)
             }
         }

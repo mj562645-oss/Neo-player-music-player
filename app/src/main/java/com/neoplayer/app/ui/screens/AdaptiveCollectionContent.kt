@@ -141,15 +141,15 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
             songs(Modifier.weight(0.58f).fillMaxHeight().statusBarsPadding().padding(top = 54.dp), false)
         } else songs(Modifier.fillMaxSize(), true)
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailCircle(Icons.AutoMirrored.Filled.ArrowBack, "Back", 36.dp, onClick = onBack)
+            DetailCircle(Icons.AutoMirrored.Filled.ArrowBack, "Back", 36.dp, navigation = true, onClick = onBack)
             Spacer(Modifier.weight(1f))
-            DetailCircle(Icons.Filled.Share, "Share collection", 36.dp, onClick = {
+            DetailCircle(Icons.Filled.Share, "Share collection", 36.dp, navigation = true, onClick = {
                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n$subtitle")
                 context.startActivity(Intent.createChooser(intent, "Share collection"))
             })
-            if (artist && onRefresh != null) DetailCircle(Icons.Filled.Refresh, "Refresh artist", 36.dp, onClick = onRefresh)
+            if (artist && onRefresh != null) DetailCircle(Icons.Filled.Refresh, "Refresh artist", 36.dp, navigation = true, onClick = onRefresh)
             Box {
-                DetailCircle(Icons.Filled.MoreHoriz, "Collection options", 36.dp, onClick = { more = true })
+                DetailCircle(Icons.Filled.MoreHoriz, "Collection options", 36.dp, navigation = true, onClick = { more = true })
                 DropdownMenu(more, { more = false }) {
                     DropdownMenuItem(text = { Text("Shuffle collection") }, onClick = { more = false; onShuffle() })
                     DropdownMenuItem(text = { Text("Add songs to playlist") }, onClick = { more = false; onAdd(tracks.filter { it.id > 0 }.map { it.id }) })
@@ -167,7 +167,8 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
 }
 
 @Composable
-private fun DetailCircle(icon: ImageVector, description: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun DetailCircle(icon: ImageVector, description: String, size: androidx.compose.ui.unit.Dp, navigation: Boolean = false, onClick: () -> Unit) {
+    val navGlass = if (LocalArtworkColors.current?.bright == true) Color.White.copy(alpha = 0.65f) else Color(0xFF1E1E22).copy(alpha = 0.45f)
     IconButton(onClick = onClick, modifier = Modifier.size(size).liquidGlass(CircleShape, borderWidth = androidx.compose.ui.unit.Dp.Hairline,
-        rimTopAlpha = 0.28f, backdropBlur = 30f, backdropSaturation = 1.5f)) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        rimTopAlpha = 0.28f, backdropBlur = 24f, backdropSaturation = 1.5f).then(if (navigation) Modifier.background(navGlass, CircleShape) else Modifier)) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
 }

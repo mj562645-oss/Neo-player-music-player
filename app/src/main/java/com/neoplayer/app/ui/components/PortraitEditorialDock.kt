@@ -65,7 +65,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 }
                             }
                         }
-                        Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White).clickable(onClick = onPlay)
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (neo.isDark) Color.White else Color.Transparent).clickable(onClick = onPlay)
                             .testTag("mini_play_pause_button"), contentAlignment = Alignment.Center) {
                             Icon(if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (state.isPlaying) "Pause" else "Play",
                                 tint = Color(0xFF121218), modifier = Modifier.size(22.dp))
@@ -107,7 +107,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                         }
                     }
                     IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(56.dp).liquidGlass(CircleShape, rimTopAlpha = 0.25f, elevated = true).testTag("dock_search_button").semantics { contentDescription = "Search" }) {
-                        OpticalDockIcon("search", MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
+                        OpticalDockIcon("search", if (neo.isDark) Color.White else Color.Black, Modifier.size(24.dp))
                     }
                 }
             }
