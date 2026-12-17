@@ -64,5 +64,7 @@
   "com.neoplayer.app.ui.components.EmptyMusicLibraryTest": 5,
   "com.neoplayer.app.playback.PlaybackRetryTest": 4,
   "com.neoplayer.app.ui.components.AmbientArtworkBlurTest": 2,
-  "com.neoplayer.app.ui.theme.PlaybackForegroundTest": 10
+  "com.neoplayer.app.ui.theme.PlaybackForegroundTest": 10,
+  "com.neoplayer.app.ui.components.StatsLowerSectionsTest": 6,
+  "com.neoplayer.app.ui.components.StatsLowerPolicyTest": 4
 }

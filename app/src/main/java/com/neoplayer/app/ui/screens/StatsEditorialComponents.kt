@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -24,16 +25,22 @@ import com.neoplayer.app.ui.theme.*
 internal fun statsEditorialHeadline(minutes: Int, period: String): String =
     "You listened for ${minutes / 60}h ${minutes % 60}m ${when (period) { "Weekly" -> "this week"; "Monthly" -> "this month"; else -> "in total" }}."
 
-@Composable internal fun StatsTopAura(artwork: String?, artist: String?) {
+internal fun statsAuraFadeStops(dark: Boolean): Array<Pair<Float, Color>> {
+    val canvas = statsCanvasColor(dark)
+    return arrayOf(0f to canvas.copy(alpha = 0f), 0.35f to canvas.copy(alpha = 0.15f),
+        0.70f to canvas, 1f to canvas)
+}
+
+@Composable internal fun StatsTopAura(artwork: String?, artist: String?, modifier: Modifier = Modifier.fillMaxWidth().height(380.dp)) {
     val neo = LocalNeoTheme.current
     val accent = neo.activeAccent
     if (!neo.isDark) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(340.dp)) {
+        androidx.compose.foundation.Canvas(modifier.clipToBounds().testTag("stats_top_aura")) {
             drawRect(Color.White)
             drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.15f, 0f), size.width * 0.90f))
             drawRect(Brush.radialGradient(listOf(Color(0xFF9B68E8).copy(alpha = 0.22f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.6f, 10f), size.width * 0.75f))
             drawRect(Brush.radialGradient(listOf(Color(0xFF50D7ED).copy(alpha = 0.20f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height * 0.2f), size.width * 0.70f))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White)))
+            drawRect(Brush.verticalGradient(*statsAuraFadeStops(false)))
         }
         return
     }
@@ -44,11 +51,10 @@ internal fun statsEditorialHeadline(minutes: Int, period: String): String =
     }
     CompositionLocalProvider(LocalNeoTheme provides neo.copy(ambientPrimary = Color(colors.primaryArgb), ambientSecondary = Color(colors.secondaryArgb),
         ambientBackdrop = Color(colors.deepBackdropArgb), hasActiveTrackArt = true)) {
-        Box(Modifier.fillMaxWidth().height(380.dp)) {
+        Box(modifier.clipToBounds().testTag("stats_top_aura")) {
             AmbientChromaticCanvas(Modifier.matchParentSize(), artworkUri = artwork, forceNowPlayingArtwork = true,
                 gentleArtBlur = false, blurRadiusOverride = 80f, artSaturation = 1.5f)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,
-                Color(0xFF0E0E12)))))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(*statsAuraFadeStops(true))))
         }
     }
 }
