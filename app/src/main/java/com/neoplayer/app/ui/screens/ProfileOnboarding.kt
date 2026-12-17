@@ -73,7 +73,12 @@ fun ProfileGate(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalListenerProfile provides loaded?.profile, LocalProfileStore provides store) {
         if (loaded == null) Box(Modifier.fillMaxSize().background(Color(0xFF0E0E12)))
-        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = prefs.reducedMotion)) { Box(Modifier.fillMaxSize()) { BrowseBackground(Modifier.fillMaxSize()); ProfileWelcome() } }
+        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = prefs.reducedMotion)) {
+            Box(Modifier.fillMaxSize()) {
+                BrowseBackground(Modifier.fillMaxSize())
+                ProfileWelcome()
+            }
+        }
         else content()
     }
 }

@@ -249,8 +249,8 @@ fun CollectionDetailScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         BrowseBottomSheet(
             onDismissRequest = onCloseDiscographyRelease,
-            sheetState = sheetState,
-            ) {
+            sheetState = sheetState
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

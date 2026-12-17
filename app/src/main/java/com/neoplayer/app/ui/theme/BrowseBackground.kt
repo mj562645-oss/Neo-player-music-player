@@ -27,14 +27,20 @@ internal fun browseHeroFadeStops(): Array<Pair<Float, Color>> = arrayOf(
     0f to Color.White, 0.55f to Color.White, 1f to Color.Transparent
 )
 
-internal fun Modifier.browseHeroFade(): Modifier = graphicsLayer {
-    compositingStrategy = CompositingStrategy.Offscreen
-}.drawWithContent {
-    drawContent()
-    drawRect(
-        Brush.verticalGradient(*browseHeroFadeStops()),
-        blendMode = BlendMode.DstIn
-    )
+internal fun Modifier.browseHeroFade(): Modifier = drawWithContent {
+    // Isolate DstIn explicitly: it must mask only the image, never erase the shared canvas.
+    // saveLayer also works on software Canvas (e.g. native-canvas screenshot capture).
+    val canvas = drawContext.canvas
+    canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), Paint())
+    try {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(*browseHeroFadeStops()),
+            blendMode = BlendMode.DstIn
+        )
+    } finally {
+        canvas.restore()
+    }
 }
 
 /** A modal has its own window: redraw the same Home canvas, not a flat surface or local palette. */
