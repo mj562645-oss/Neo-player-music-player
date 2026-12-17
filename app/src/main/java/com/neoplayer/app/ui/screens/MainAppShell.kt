@@ -99,7 +99,6 @@ import com.neoplayer.app.ui.theme.LocalWideGlassBackdrop
 import com.neoplayer.app.ui.theme.supportsWideGlassSampling
 import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
 import com.neoplayer.app.ui.theme.LocalBottomBarHeight
-import com.neoplayer.app.ui.wrapped.WrappedSummary
 import com.neoplayer.app.ui.viewmodel.LibraryUiEvent
 import com.neoplayer.app.ui.viewmodel.LibraryViewModel
 import com.neoplayer.app.ui.viewmodel.PlayerViewModel
@@ -138,15 +137,7 @@ fun MainAppShell(
     val recentTracks by libraryViewModel.recentTracks.collectAsStateWithLifecycle()
     val heavyRotation by libraryViewModel.heavyRotationTracks.collectAsStateWithLifecycle()
     val history by libraryViewModel.listeningHistory.collectAsStateWithLifecycle()
-    // Wrapped is a per-year story; the summary is a pure function of the history, so it is cheap to
-    // recompute only when the history actually changes.
-    val wrappedSummary = remember(history) {
-        WrappedSummary.build(
-            history = history,
-            year = WrappedSummary.yearOf(System.currentTimeMillis()),
-            allHistory = history
-        )
-    }
+
     val madeForYouMixes by libraryViewModel.madeForYouMixes.collectAsStateWithLifecycle()
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
     val unreadRadarCount by libraryViewModel.unreadRadarCount.collectAsStateWithLifecycle()
@@ -694,7 +685,6 @@ fun MainAppShell(
                     currentRouteName.contains("Personalization") -> "settings"
                 currentRouteName.contains("Discover") -> "discover"
                 currentRouteName.contains("Downloads") -> "downloads"
-                currentRouteName.contains("Wrapped") -> "wrapped"
                 currentRouteName.contains("Stats") -> "stats"
                 currentRouteName.contains("FavouritesRoute") ||
                     currentRouteName.contains("RecentRoute") ||
@@ -707,7 +697,6 @@ fun MainAppShell(
             onOpenQueue = { showQueueSheet = true },
             onOpenEqualizer = { showEqualizerSheet = true },
             onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
-            onNavigateWrapped = { navController.navigate(NeoRoute.WrappedRoute) { launchSingleTop = true } },
             onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
             onNavigateRadar = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
             onOpenLyrics = { lyricsViewMode = true; showNowPlaying = true },
@@ -747,8 +736,9 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column(modifier = if (currentRouteName.contains("SearchRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !wideDevice) {
+                        Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
+                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") &&
+                            !(currentRouteName.contains("HomeRoute") && libraryPage == 0) && !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
                                 isMusicPlaying = playbackState.isPlaying,
@@ -783,10 +773,11 @@ fun MainAppShell(
                         onMore = { scope.launch { drawerState.open() } },
                         modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
                         sidebar = { UnifiedDrawer(permanent = true) },
-                        utilityHeader = { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
+                        utilityHeader = if (currentRouteName.contains("StatsRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
                             { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                             { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
-                            { showRadarDialog = true }, showMenu = false) },
+                            { showRadarDialog = true }, showMenu = false) } },
+                        showCategories = !currentRouteName.contains("StatsRoute"),
                         showSectionHeader = wideLibraryShell && (wideSection != WideLibrarySection.HOME || wideOpenCollection != null)) {
                     Box(
                         modifier = Modifier
@@ -915,7 +906,9 @@ fun MainAppShell(
                                 onNavigateFavourites = { navController.navigate(NeoRoute.FavouritesRoute) { launchSingleTop = true } },
                                 onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
                                 onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
-                                wideLayout = wideDevice
+                                wideLayout = wideDevice,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onNotifications = { showRadarDialog = true }, unreadNotifications = unreadRadarCount
                             )
                         }
 
@@ -1292,13 +1285,6 @@ fun MainAppShell(
                                 )
                             }
 
-                            composable<NeoRoute.WrappedRoute> {
-                                WrappedScreen(
-                                    summary = wrappedSummary,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
-
                             composable<NeoRoute.SettingsRoute> {
                                 SettingsScreen(
                                     preferences = prefs,
@@ -1376,6 +1362,8 @@ fun MainAppShell(
                         { lyricsViewMode = false; showNowPlaying = true },
                         Modifier.align(Alignment.BottomCenter).padding(start = 250.dp).onSizeChanged { dockHeightPx = it.height })
                     else if (!wideDevice) UnifiedFloatingBottomDock(
+                        editorial = true,
+                        onSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,
                         selectedTab = selectedDockTab,

@@ -90,14 +90,6 @@ import java.util.Calendar
 import com.neoplayer.app.ui.theme.autoInk
 import com.neoplayer.app.ui.theme.readableSp
 
-private enum class HomeFilter(val label: String) {
-    ALL("All"),
-    MUSIC("Music"),
-    PLAYLISTS("Playlists"),
-    ALBUMS("Albums"),
-    ARTISTS("Artists")
-}
-
 private data class QuickAccessItem(
     val title: String,
     val subtitle: String,
@@ -107,6 +99,7 @@ private data class QuickAccessItem(
     val onClick: () -> Unit
 )
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     tracks: List<TrackEntity>,
@@ -137,19 +130,19 @@ fun HomeScreen(
     onNavigateFavourites: () -> Unit,
     onNavigateRecent: () -> Unit = onNavigateSongs,
     onOpenStats: () -> Unit,
-    wideLayout: Boolean = false
+    wideLayout: Boolean = false,
+    onOpenDrawer: () -> Unit = {}, onNotifications: () -> Unit = {}, unreadNotifications: Int = 0
 ) {
     val neo = LocalNeoTheme.current
-    var selectedFilter by rememberSaveable { mutableStateOf(HomeFilter.ALL) }
     val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
 
-    val (greeting, timeMixTitle) = remember {
+    val timeMixTitle = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         when (hour) {
-            in 5..11 -> "Good morning" to "Morning Mix"
-            in 12..16 -> "Good afternoon" to "Afternoon Mix"
-            in 17..20 -> "Good evening" to "Evening Mix"
-            else -> "Good night" to "Midnight Mix"
+            in 5..11 -> "Morning Mix"
+            in 12..16 -> "Afternoon Mix"
+            in 17..20 -> "Evening Mix"
+            else -> "Midnight Mix"
         }
     }
 
@@ -426,7 +419,7 @@ fun HomeScreen(
     ) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         fun cardWidth(default: Dp, min: Dp, maxColumns: Int): Dp {
-            if (!wideLayout) return default
+            if (!wideLayout) return 152.dp
             val available = (maxWidth - 32.dp).coerceAtLeast(0.dp)
             val count = ((available.value + 14f) / (min.value * scale + 14f)).toInt().coerceIn(1, maxColumns)
             return ((available - 14.dp * (count - 1)) / count).coerceAtLeast(1.dp)
@@ -435,7 +428,8 @@ fun HomeScreen(
         val mixCardWidth = cardWidth(184.dp, 170.dp, 4)
         val artistCardWidth = cardWidth(114.dp, 112.dp, 6)
         val dockClearance = with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 24.dp
-        LazyColumn(
+        val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = feedState,
             modifier = Modifier
                 .widthIn(max = if (wideLayout) 1800.dp else 980.dp)
                 .fillMaxSize().testTag("home_feed"),
@@ -446,121 +440,10 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 16.dp else 22.dp)
         ) {
-            // 1. Living Greeting Header + Sonic Pulse Pill + Capsule Filter Bar
-            item {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    val inlineHeader = maxWidth >= 660.dp
-
-                    @Composable
-                    fun GreetingAndLiveStatus() {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = greeting,
-                                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(
-                                    text = when {
-                                        activeTrack != null && playbackState.isPlaying ->
-                                            "Spinning ${activeTrack.artist} · Chameleon Glass Active"
-                                        tracks.isNotEmpty() ->
-                                            "${tracks.size} songs · ${albums.size} albums ready for $timeMixTitle"
-                                        else ->
-                                            "Scan or import music to ignite your studio"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (tracks.isNotEmpty()) {
-                                Spacer(Modifier.width(10.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .liquidGlass(
-                                            shape = RoundedCornerShape(50),
-                                            highlightBorder = playbackState.isPlaying
-                                        )
-                                        .clickable {
-                                            if (activeTrack != null) onOpenNowPlaying()
-                                            else onPlayTracks(tracks.shuffled(), 0)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LiveEqualizerBars(
-                                        isPlaying = playbackState.isPlaying,
-                                        color = neo.activeAccent,
-                                        barCount = 4,
-                                        barWidth = 2.5.dp,
-                                        modifier = Modifier.height(12.dp)
-                                    )
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        text = if (playbackState.isPlaying) "LIVE" else "SHUFFLE",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                        color = MaterialTheme.colorScheme.autoInk
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    @Composable
-                    fun GlassFilterCapsule() {
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HomeFilter.entries.forEach { filter ->
-                                val active = filter == selectedFilter
-                                LiquidGlassChip(
-                                    selected = active,
-                                    insideCapsuleTrack = true,
-                                    onClick = { selectedFilter = filter },
-                                    modifier = Modifier.testTag("home_filter_${filter.name}").semantics { selected = active }
-                                ) {
-                                    Text(
-                                        text = filter.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        GreetingAndLiveStatus()
-                        if (inlineHeader) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start
-                            ) {
-                                GlassFilterCapsule()
-                            }
-                        } else {
-                            GlassFilterCapsule()
-                        }
-                    }
-                }
+            stickyHeader {
+                EditorialHomeHeader(collapsed = feedState.firstVisibleItemIndex > 0 || feedState.firstVisibleItemScrollOffset > 24,
+                    wide = wideLayout, playing = playbackState.isPlaying, onLive = onOpenNowPlaying,
+                    onMenu = onOpenDrawer, onNotifications = onNotifications, unread = unreadNotifications)
             }
 
             if (tracks.isEmpty()) {
@@ -626,22 +509,23 @@ fun HomeScreen(
                     }
                 }
             } else {
+                if (!wideLayout) item { FeaturedNeoCarousel(madeForYouMixes, tracks, onPlayTracks) }
                 item {
-                    if (wideLayout && maxWidth >= 900.dp && LocalDensity.current.fontScale <= 1.3f && heroTrack != null && selectedFilter == HomeFilter.ALL) {
+                    if (wideLayout && maxWidth >= 900.dp && LocalDensity.current.fontScale <= 1.3f && heroTrack != null) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home_wide_hero_split"),
                             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(0.45f)) { liveHero() }
                             Box(Modifier.weight(0.55f)) { quickAccess() }
                         }
                     } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (heroTrack != null && selectedFilter == HomeFilter.ALL) liveHero()
+                        if (wideLayout && heroTrack != null) liveHero()
                         quickAccess()
                     }
                 }
 
                 // 3b. Spotify-Style "Made For You · By Neo" Mood & Situation Mixes
                 if (madeForYouMixes.isNotEmpty() &&
-                    (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS || selectedFilter == HomeFilter.MUSIC)
+                    true
                 ) {
                     item {
                         SectionHeader(
@@ -711,12 +595,12 @@ fun HomeScreen(
                 }
 
                 // 4. Jump back in
-                if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) {
+                if (true) {
                     val jumpList = recentTracks.ifEmpty { tracks.take(12) }
                     item {
                         SectionHeader(title = "Jump back in", actionLabel = "All Songs", onAction = onNavigateSongs)
                         Spacer(Modifier.height(14.dp))
-                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_jump_grid") {
+                        PortraitMediaShelf(portrait = false, tag = "home_jump_grid") {
                             items(jumpList, key = { it.id }) { track ->
                                 val isCurrent = activeTrack?.id == track.id
                                 Column(
@@ -775,7 +659,7 @@ fun HomeScreen(
                 }
 
                 // 5. Albums featuring songs you like
-                if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ALBUMS) && albums.isNotEmpty()) {
+                if (albums.isNotEmpty()) {
                     item {
                         SectionHeader(
                             title = "Albums featuring songs you like",
@@ -783,7 +667,7 @@ fun HomeScreen(
                             onAction = onNavigateAlbums
                         )
                         Spacer(Modifier.height(14.dp))
-                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_album_grid") {
+                        PortraitMediaShelf(portrait = false, tag = "home_album_grid") {
                             items(albums.take(14), key = { "${it.title}-${it.artist}" }) { album ->
                                 Column(
                                     modifier = Modifier
@@ -819,7 +703,7 @@ fun HomeScreen(
                 }
 
                 // 6. Made For You Smart Mixes
-                if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) {
+                if (true) {
                     item {
                         SectionHeader(title = "Made For You", actionLabel = "All Playlists", onAction = onNavigatePlaylists)
                         Spacer(Modifier.height(14.dp))
@@ -873,7 +757,7 @@ fun HomeScreen(
                 }
 
                 // 7. Recommended Artists
-                if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ARTISTS) && artists.isNotEmpty()) {
+                if (artists.isNotEmpty()) {
                     item {
                         SectionHeader(title = "Recommended Artists", actionLabel = "All Artists", onAction = onNavigateArtists)
                         Spacer(Modifier.height(14.dp))
@@ -914,7 +798,7 @@ fun HomeScreen(
                 }
 
                 // 8. Rediscover Deep Cuts & Time Capsule
-                if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) && tracks.size >= 4) {
+                if (tracks.size >= 4) {
                     item {
                         val deepCuts = remember(tracks) {
                             tracks.sortedBy { it.playCount }.take(20)
@@ -924,7 +808,7 @@ fun HomeScreen(
                         }
                         SectionHeader(title = "Rediscover", actionLabel = "Playlists", onAction = onNavigatePlaylists)
                         Spacer(Modifier.height(14.dp))
-                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_rediscover_grid") {
+                        PortraitMediaShelf(portrait = false, tag = "home_rediscover_grid") {
                             item(key = "rediscover_mix") {
                                 Column(
                                     modifier = Modifier
@@ -993,11 +877,11 @@ fun HomeScreen(
                 }
 
                 // 9. Recently Added Carousel
-                if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.MUSIC) && newlyAdded.isNotEmpty()) {
+                if (newlyAdded.isNotEmpty()) {
                     item {
                         SectionHeader(title = "Recently Added", actionLabel = "See All", onAction = onNavigateRecent)
                         Spacer(Modifier.height(14.dp))
-                        PortraitMediaShelf(portrait = !wideLayout, tag = "home_recent_grid") {
+                        PortraitMediaShelf(portrait = false, tag = "home_recent_grid") {
                             items(newlyAdded, key = { "recent_${it.id}" }) { track ->
                                 Column(
                                     modifier = Modifier
@@ -1013,6 +897,7 @@ fun HomeScreen(
                                     Spacer(Modifier.height(9.dp))
                                     Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(com.neoplayer.app.ui.components.trackSourceBadge(track), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             }
                         }

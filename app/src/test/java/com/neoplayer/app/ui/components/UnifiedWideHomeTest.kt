@@ -36,7 +36,7 @@ class UnifiedWideHomeTest {
         albumName = "Album 1", genre = "Rock", durationListenedMs = 240_000))
     private val host = SongActionHost(SongSelection(), { _, _, _, _ -> }, {}, { _, _, _, _ -> }, { _, _ -> }, {})
     private val labels = listOf("Library", "Folders / Import", "Playing queue", "Equalizer", "Downloads", "Listening stats",
-        "Neo Wrapped", "Music Radar", "Lyrics", "Scan media", "Settings", "About")
+        "Music Radar", "Lyrics", "Scan media", "Settings", "About")
     @Composable private fun theme(content: @Composable () -> Unit) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
             CompositionLocalProvider(LocalSongActions provides host, LocalWideGlass provides true) { content() }
@@ -45,7 +45,7 @@ class UnifiedWideHomeTest {
     @Composable private fun drawer(calls: MutableList<String> = mutableListOf()) {
         NeoDrawerContent(tracks.first(), 20, 7, 12, ThemeMode.DARK, "library", {},
             { calls += "Library" }, { calls += "Folders / Import" }, { calls += "Playing queue" }, { calls += "Equalizer" },
-            { calls += "Listening stats" }, { calls += "Neo Wrapped" }, { calls += "Downloads" }, { calls += "Music Radar" },
+            { calls += "Listening stats" }, { calls += "Downloads" }, { calls += "Music Radar" },
             { calls += "Lyrics" }, { calls += "Scan media" }, { calls += "Settings" }, { calls += "About" },
             { calls += it.name }, permanent = true, onOpenNowPlaying = { calls += "player" })
     }
@@ -153,6 +153,6 @@ class UnifiedWideHomeTest {
         } } }
         compose.onNodeWithTag("open_drawer_button").assertIsDisplayed()
         compose.onNodeWithTag("home_wide_hero_split").assertDoesNotExist()
-        compose.onNodeWithTag("home_live_hero").assertExists()
+        compose.onNodeWithTag("home_featured_carousel").assertExists()
     }
 }

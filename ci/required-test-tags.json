@@ -36,6 +36,7 @@
     "search_input_field",
     "top_search_bar",
     "track_row_${track.id}",
-    "wrapped_close_button"
+    "stats_back_button",
+    "stats_reset_button"
   ]
 }

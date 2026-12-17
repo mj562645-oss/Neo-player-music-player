@@ -44,6 +44,7 @@ internal fun WideLibraryWorkspace(
     sidebar: (@Composable () -> Unit)? = null,
     utilityHeader: (@Composable () -> Unit)? = null,
     showSectionHeader: Boolean = true,
+    showCategories: Boolean = true,
     content: @Composable () -> Unit
 ) {
     if (!enabled) { content(); return }
@@ -95,7 +96,7 @@ internal fun WideLibraryWorkspace(
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 utilityHeader?.invoke()
-                if (sidebar != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                if (sidebar != null && showCategories) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
                     .testTag("wide_library_categories")) {
                     WideLibrarySection.entries.forEach { item ->
                         TextButton(onClick = { onSection(item) }, modifier = Modifier.semantics { selected = section == item }

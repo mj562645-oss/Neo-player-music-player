@@ -1,5 +1,13 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +73,7 @@ import java.util.Date
 import java.util.Locale
 import com.neoplayer.app.ui.theme.autoInk
 
-private enum class StatsRange(val label: String, val days: Int?) {
+internal enum class StatsRange(val label: String, val days: Int?) {
     WEEKLY("Weekly", 7),
     MONTHLY("Monthly", 30),
     ALL_TIME("All Time", null)
@@ -88,7 +96,7 @@ fun StatsScreen(
     onPlayTracks: (List<TrackEntity>, Int) -> Unit
 ) {
     val neo = LocalNeoTheme.current
-    var range by remember { mutableStateOf(StatsRange.WEEKLY) }
+    var range by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(StatsRange.WEEKLY) }
 
     val filteredHistory = remember(history, range) {
         val days = range.days ?: return@remember history
@@ -96,9 +104,8 @@ fun StatsScreen(
         history.filter { it.playedAt >= cutoff }
     }
 
-    val totalMinutes = remember(filteredHistory) {
-        (filteredHistory.sumOf { it.durationListenedMs } / 60_000L).toInt()
-    }
+    val insights = remember(filteredHistory) { com.neoplayer.app.ui.stats.ListeningInsights.build(filteredHistory, year = null) }
+    val totalMinutes = insights.totalMinutes
 
     val sessionCount = remember(filteredHistory) {
         if (filteredHistory.isEmpty()) 0
@@ -169,238 +176,96 @@ fun StatsScreen(
         )
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 920.dp)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .liquidGlass(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-            contentPadding = PaddingValues(
-                start = LocalScreenMetrics.current.gutter,
-                end = LocalScreenMetrics.current.gutter,
-                top = 18.dp,
-                bottom = LocalScreenMetrics.current.bottomContentPadding()
-            ),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            // Header
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = NeoStudioIcons.Headphones,
-                                contentDescription = null,
-                                tint = neo.palette.accent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "${range.label.uppercase()} REPORT",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp
-                                ),
-                                color = neo.palette.accent
-                            )
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Listening Stats",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
+    var showReset by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var periodMenu by remember { mutableStateOf(false) }
+    var allArtists by remember { mutableStateOf(false) }
+    var allSongs by remember { mutableStateOf(false) }
+    val artistRanks = remember(filteredHistory) { filteredHistory.groupBy { it.artistName }.entries.sortedByDescending { it.value.sumOf { row -> row.durationListenedMs } } }
+    val trackById = remember(allTracks) { allTracks.filter { it.availability == "AVAILABLE" && !it.isExcluded }.associateBy { it.id } }
+    if (showReset) AlertDialog(onDismissRequest = { showReset = false }, title = { Text("Reset listening history?") },
+        text = { Text("This clears listening history, play counters and Neo learning. Favourites, playlists and audio files stay unchanged.") },
+        confirmButton = { TextButton(onClick = { showReset = false; onClearHistory() }, modifier = Modifier.testTag("stats_confirm_reset")) { Text("Reset") } },
+        dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } })
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onClearHistory) {
-                            Text(
-                                "Clear",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.5.sp
-                            )
+    Box(Modifier.fillMaxSize().background(if (neo.isDark) Color(0xFF0E0E12) else MaterialTheme.colorScheme.background)) {
+        StatsTopAura(artistRanks.firstOrNull()?.value?.firstOrNull()?.artworkUri, artistRanks.firstOrNull()?.key)
+        LazyColumn(Modifier.widthIn(max = 1000.dp).fillMaxSize().align(Alignment.TopCenter).testTag("stats_feed"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = LocalScreenMetrics.current.bottomContentPadding()),
+            verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(40.dp).liquidGlass(CircleShape).testTag("stats_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                    }
+                    IconButton(onClick = { showReset = true }, modifier = Modifier.size(40.dp).liquidGlass(CircleShape).testTag("stats_reset_button")) {
+                        Icon(Icons.Filled.DeleteOutline, "Reset listening history")
+                    }
+                }
+            }
+            item {
+                // Wrap the period selector under the title on small phones/large type, never collide.
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Listening Stats", fontSize = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.ExtraBold)
+                    Box {
+                        TextButton(onClick = { periodMenu = true }, modifier = Modifier.liquidGlass(RoundedCornerShape(50)).testTag("stats_period_menu")) {
+                            Text("${range.label} ⌄")
                         }
-                        Spacer(Modifier.width(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .liquidGlass(shape = CircleShape, borderWidth = 1.1.dp, elevated = true)
-                                .clickable(onClick = onBack),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close Stats",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        DropdownMenu(periodMenu, onDismissRequest = { periodMenu = false }) {
+                            StatsRange.entries.forEach { period -> DropdownMenuItem(text = { Text(period.label) }, onClick = { range = period; periodMenu = false }) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        StatsRange.entries.forEach { period ->
+                            Text(period.label, color = if (range == period) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (range == period) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.clickable { range = period }.semantics { selected = range == period }
+                                    .padding(vertical = 8.dp).testTag("stats_period_${period.name}"))
                         }
                     }
                 }
             }
-
             item {
-                Text("New plays use measured listening time. Older history may contain full-track estimates. Reset history also clears play counters and Neo learning; favourites and playlists stay.", style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(horizontal=8.dp))
+                Text(statsEditorialHeadline(totalMinutes, range.label), fontSize = 26.sp, lineHeight = 32.sp,
+                    color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("stats_headline"))
+                Spacer(Modifier.height(8.dp))
+                Text("${filteredHistory.size} plays · $sessionCount sessions · Peak: ${if (filteredHistory.isEmpty()) "—" else bucketLabels[peakBucketIdx]}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-
-            // Segmented Range Switcher Capsule-in-Capsule
-            item {
-                Row(
-                    modifier = Modifier
-                        .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.15.dp, elevated = true)
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatsRange.entries.forEach { r ->
-                        val active = range == r
-                        LiquidGlassChip(
-                            selected = active,
-                            insideCapsuleTrack = true,
-                            onClick = { range = r }
-                        ) {
-                            Text(
-                                text = r.label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            if (filteredHistory.isEmpty()) item {
+                Text("Start listening to see your top artists and play stats", textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp).testTag("stats_empty"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                item {
+                    StatsSectionHeader("Your Top Artists", { allArtists = !allArtists })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(artistRanks.take(if (allArtists) 100 else 5), key = { it.key }) { entry ->
+                            val songs = entry.value.mapNotNull { trackById[it.trackId] }.distinctBy { it.id }
+                            RankedStatsCard(artistRanks.indexOf(entry) + 1, entry.key, entry.value, songs.isNotEmpty()) { if (songs.isNotEmpty()) onPlayTracks(songs, 0) }
+                        }
+                    }
+                }
+                item {
+                    StatsSectionHeader("Your Top Songs", { allSongs = !allSongs })
+                    val ranked = filteredHistory.groupBy { it.trackId }.entries.sortedByDescending { it.value.sumOf { row -> row.durationListenedMs } }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(ranked.take(if (allSongs) 100 else 5), key = { it.key }) { entry ->
+                            val song = trackById[entry.key]
+                            RankedStatsCard(ranked.indexOf(entry) + 1, entry.value.first().trackTitle, entry.value, song != null) { song?.let { onPlayTracks(listOf(it), 0) } }
                         }
                     }
                 }
             }
-
-            // Adaptive 4-Card KPI Summary Row (4 columns on tablets, 2x2 on phones)
-            item {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val wideKpi = maxWidth >= 580.dp
-
-                    @Composable
-                    fun TotalTimeKpi(modifier: Modifier) {
-                        KpiSubCard(modifier = modifier) {
-                            Text("Total Time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "${totalMinutes / 60}h ${totalMinutes % 60}m",
-                                style = tabularNumericStyle(21f, MaterialTheme.colorScheme.onSurface).copy(fontWeight = FontWeight.Bold)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text("${filteredHistory.size} plays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-
-                    @Composable
-                    fun SessionsKpi(modifier: Modifier) {
-                        KpiSubCard(modifier = modifier) {
-                            Text("Sessions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = sessionCount.toString(),
-                                style = tabularNumericStyle(21f, MaterialTheme.colorScheme.onSurface).copy(fontWeight = FontWeight.Bold)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text("listening runs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-
-                    @Composable
-                    fun PeakTimeKpi(modifier: Modifier) {
-                        KpiSubCard(modifier = modifier) {
-                            Text("Peak Time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = bucketLabels[peakBucketIdx],
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(bucketRanges[peakBucketIdx], style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurfaceVariant))
-                        }
-                    }
-
-                    @Composable
-                    fun TopArtistKpi(modifier: Modifier) {
-                        KpiSubCard(modifier = modifier) {
-                            if (topArtistEntry != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    NeoAlbumArtwork(
-                                        artworkUri = topArtistEntry.value.firstOrNull()?.artworkUri,
-                                        seed = topArtistEntry.key,
-                                        modifier = Modifier.size(46.dp),
-                                        isCircular = true
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = "TOP ARTIST",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-                                            color = neo.palette.accent
-                                        )
-                                        Text(
-                                            text = topArtistEntry.key,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val artistMin = (topArtistEntry.value.sumOf { it.durationListenedMs } / 60_000L).toInt()
-                                        Text(
-                                            text = "${topArtistEntry.value.size} plays · ${artistMin}m",
-                                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text("TOP ARTIST", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = neo.palette.accent)
-                                Spacer(Modifier.height(6.dp))
-                                Text("No plays yet", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                            }
-                        }
-                    }
-
-                    if (wideKpi) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TotalTimeKpi(Modifier.weight(0.95f))
-                            SessionsKpi(Modifier.weight(0.85f))
-                            PeakTimeKpi(Modifier.weight(0.95f))
-                            TopArtistKpi(Modifier.weight(1.65f))
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                TotalTimeKpi(Modifier.weight(1f))
-                                SessionsKpi(Modifier.weight(1f))
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PeakTimeKpi(Modifier.weight(0.9f))
-                                TopArtistKpi(Modifier.weight(1.4f))
-                            }
-                        }
-                    }
-                }
-            }
-
             // When You Listen Bar Chart
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("When You Listen", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                        Text(
-                            text = "Most active: ${bucketLabels[peakBucketIdx]} (${bucketCounts[peakBucketIdx]} plays)",
-                            style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant)
-                        )
+                Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(20.dp)).padding(16.dp).testTag("stats_activity"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        if (maxWidth < 500.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column {
+                            Text("When You Listen", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("Most active: ${if (filteredHistory.isEmpty()) "—" else bucketLabels[peakBucketIdx]}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("When You Listen", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("Most active: ${if (filteredHistory.isEmpty()) "—" else bucketLabels[peakBucketIdx]}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
 
                     KpiSubCard(modifier = Modifier.fillMaxWidth()) {
@@ -415,7 +280,7 @@ fun StatsScreen(
                             bucketCounts.forEachIndexed { idx, count ->
                                 val frac = count.toFloat() / maxVal.toFloat()
                                 val isPeak = idx == peakBucketIdx && count > 0
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (count > 0) {
                                         Text(
                                             text = count.toString(),
@@ -425,7 +290,7 @@ fun StatsScreen(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .width(30.dp)
+                                            .width(24.dp)
                                             .height((72f * frac).coerceAtLeast(5f).dp)
                                             .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                                             .background(
@@ -445,91 +310,6 @@ fun StatsScreen(
                                         style = tabularNumericStyle(9.5f, MaterialTheme.colorScheme.onSurfaceVariant)
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Top 5 Songs
-            if (topSongs.isNotEmpty()) {
-                item {
-                    val topTracksResolved = topSongs.mapNotNull { (tid, _) -> allTracks.firstOrNull { it.id == tid } }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Top 5 Songs", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                        if (topTracksResolved.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onPlayTracks(topTracksResolved, 0) }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(3.dp))
-                                Text("Play Top 5", style = MaterialTheme.typography.labelLarge, color = neo.palette.accent)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Column {
-                        topSongs.forEachIndexed { idx, entry ->
-                            val first = entry.value.first()
-                            val mins = (entry.value.sumOf { it.durationListenedMs } / 60_000L).toInt()
-                            val matchingTrack = allTracks.firstOrNull { it.id == entry.key }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = matchingTrack != null) {
-                                        if (matchingTrack != null) onPlayTracks(listOf(matchingTrack), 0)
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "%02d".format(idx + 1),
-                                    style = tabularNumericStyle(12f, neo.palette.accent),
-                                    modifier = Modifier.width(30.dp)
-                                )
-                                NeoAlbumArtwork(
-                                    artworkUri = first.artworkUri,
-                                    seed = "${first.albumName}-${first.artistName}",
-                                    modifier = Modifier.size(42.dp),
-                                    cornerRadius = 9.dp
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = first.trackTitle,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = first.artistName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "${entry.value.size} plays",
-                                        style = tabularNumericStyle(12f, MaterialTheme.colorScheme.onSurface).copy(fontWeight = FontWeight.SemiBold)
-                                    )
-                                    Text(
-                                        text = "${mins}m",
-                                        style = tabularNumericStyle(11f, MaterialTheme.colorScheme.onSurfaceVariant)
-                                    )
-                                }
-                            }
-                            if (idx < topSongs.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                             }
                         }
                     }
@@ -748,9 +528,7 @@ private fun KpiSubCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .liquidGlass(RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {
         content()

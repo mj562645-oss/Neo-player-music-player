@@ -1,16 +1,16 @@
-package com.neoplayer.app.ui.wrapped
+package com.neoplayer.app.ui.stats
 
 import com.neoplayer.app.data.local.ListeningHistoryEntity
 
 /**
- * A year (or any window) of listening distilled into the handful of facts a Wrapped story needs.
+ * A year (or any window) of listening distilled into the handful of facts a listening report story needs.
  *
  * This is computed from `ListeningHistoryEntity` rather than from play counts, so a track you played
  * ten times for twenty seconds each does not beat one you listened to all the way through. Every
  * field is derived here and nowhere else, which keeps the story slides and the tests honest about
  * what the numbers mean.
  */
-data class WrappedSummary(
+data class ListeningInsights(
     val year: Int,
     val plays: Int,
     val totalMinutes: Int,
@@ -40,7 +40,7 @@ data class WrappedSummary(
     val isEmpty: Boolean
 ) {
     companion object {
-        /** Below this, the numbers are noise: a couple of preview plays is not a Wrapped. */
+        /** Below this, the numbers are noise: a couple of preview plays is not a listening report. */
         const val MIN_PLAYS_FOR_STORY = 5
 
         private const val MINUTE_MS = 60_000L
@@ -58,7 +58,7 @@ data class WrappedSummary(
             year: Int?,
             allHistory: List<ListeningHistoryEntity>? = null,
             nowMillis: Long = System.currentTimeMillis()
-        ): WrappedSummary {
+        ): ListeningInsights {
             val window = if (year == null) {
                 history
             } else {
@@ -123,7 +123,7 @@ data class WrappedSummary(
                 byArtist.size
             }
 
-            return WrappedSummary(
+            return ListeningInsights(
                 year = year ?: yearOf(nowMillis),
                 plays = plays,
                 totalMinutes = totalMinutes,
@@ -150,7 +150,7 @@ data class WrappedSummary(
             )
         }
 
-        fun empty(year: Int) = WrappedSummary(
+        fun empty(year: Int) = ListeningInsights(
             year = year,
             plays = 0,
             totalMinutes = 0,

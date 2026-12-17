@@ -96,7 +96,7 @@ fun Modifier.liquidGlass(
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
             if (wideGlass && neo.isDark) {
-                val smoke = Color(0xFF121218).copy(alpha = smokeAlpha ?: 0.58f)
+                val smoke = lerp(Color(0xFF121218), neo.chameleonSurfaceTint, 0.10f).copy(alpha = smokeAlpha ?: 0.58f)
                 Brush.linearGradient(listOf(smoke, smoke))
             } else if (neo.isDark) {
                 val topGlass = lerp(Color(0xFF282D3B), chameleonTint, if (neo.hasActiveTrackArt) 0.18f else 0.06f)
@@ -526,7 +526,9 @@ fun AmbientChromaticCanvas(
     artworkUri: String? = null,
     forceNowPlayingArtwork: Boolean = false,
     gentleArtBlur: Boolean = true,
-    baseColorOverride: Color? = null
+    baseColorOverride: Color? = null,
+    blurRadiusOverride: Float? = null,
+    artSaturation: Float? = null
 ) {
     val neo = LocalNeoTheme.current
     val wideGlass = LocalWideGlass.current
@@ -590,6 +592,7 @@ fun AmbientChromaticCanvas(
         if (shouldRenderArtBackdrop && !modelUri.isNullOrBlank()) {
             // Gentle blur on Now Playing so the album art is clearly recognizable as the background!
             val blurRadius = when {
+                blurRadiusOverride != null -> blurRadiusOverride
                 wideGlass && !forceNowPlayingArtwork -> 80f
                 forceNowPlayingArtwork && gentleArtBlur -> (neo.glassBlurPx * 0.48f).coerceIn(10f, 18f)
                 forceNowPlayingArtwork -> (neo.glassBlurPx * 1.15f).coerceIn(24f, 38f)
@@ -629,7 +632,7 @@ fun AmbientChromaticCanvas(
                 model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(modelUri).crossfade(if (neo.reducedMotion) 0 else 800).build(),
                 contentDescription = null,
-                colorFilter = if (wideGlass) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) }) else null,
+                colorFilter = if (wideGlass || artSaturation != null) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(artSaturation ?: 1.4f) }) else null,
                 contentScale = ContentScale.Crop,
                 modifier = artModifier
             )

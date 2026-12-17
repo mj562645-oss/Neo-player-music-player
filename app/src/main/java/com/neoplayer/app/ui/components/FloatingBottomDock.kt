@@ -112,8 +112,15 @@ fun UnifiedFloatingBottomDock(
     onToggleLike: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenQueue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    editorial: Boolean = false,
+    onSearch: () -> Unit = {}
 ) {
+    if (editorial) {
+        PortraitEditorialDock(playbackState, showMiniPlayer, selectedTab, onSelectTab, onOpenNowPlaying,
+            onTogglePlayPause, onNext, onSearch, modifier)
+        return
+    }
     val neo = LocalNeoTheme.current
     val metrics = LocalScreenMetrics.current
     val track = playbackState.currentTrack

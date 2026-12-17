@@ -77,7 +77,6 @@ fun NeoDrawerContent(
     onOpenQueue: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onNavigateStats: () -> Unit,
-    onNavigateWrapped: () -> Unit = {},
     onNavigateDownloads: () -> Unit = {},
     onNavigateRadar: () -> Unit,
     onOpenLyrics: () -> Unit,
@@ -188,12 +187,6 @@ fun NeoDrawerContent(
                     label = "Listening stats",
                     selected = activeRouteKey == "stats",
                     onClick = { onClose(); onNavigateStats() }
-                )
-                DrawerRowItem(
-                    icon = Icons.Filled.AutoAwesome,
-                    label = "Neo Wrapped",
-                    selected = activeRouteKey == "wrapped",
-                    onClick = { onClose(); onNavigateWrapped() }
                 )
                 DrawerRowItem(
                     icon = Icons.Filled.Radar,
