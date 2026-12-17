@@ -268,16 +268,21 @@ class PlaybackController(
             c.repeatMode != Player.REPEAT_MODE_OFF || remainingQueueIndices(c).size > 2) return
         val identity = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
         val seed = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
-        autoplayJob = scope.launch {
+        autoplayJob = scope.launch { try {
             val mix = intelligence?.generate(com.neoplayer.app.data.media.PlaylistRequest(kind = "recommendations",
                 seedIds = setOf(seed), exclude = identity.mapNotNull { it.mediaId.toLongOrNull() }.toSet(), limit = 15)) ?: return@launch
             queueMutationMutex.withLock {
-                if (!_state.value.autoplayEnabled || mediaController !== c || identity != (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }) return@withLock
                 val valid = mix.tracks.mapNotNull { localValidator.validate(it) }
+                if (!_state.value.autoplayEnabled || mediaController !== c || identity != (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }) return@withLock
                 if (valid.isEmpty()) { autoplayExhausted = true; return@withLock }
                 c.addMediaItems(valid.map { it.toMediaItem().ownedQueueItem(false, "Neo Autoplay · Local recommendations") })
                 persistTimeline(c); syncFromController(c)
             }
+        } catch (cancelled: CancellationException) { throw cancelled }
+          catch (_: Exception) {
+              autoplayExhausted = true
+              _state.update { it.copy(playbackError = "Autoplay recommendations unavailable. Your source queue is unchanged.") }
+          }
         }
     }
 
@@ -626,7 +631,7 @@ class PlaybackController(
             intelligence?.stopRadio()
             mediaController?.clearMediaItems()
             withContext(Dispatchers.IO) { queueDao.clearQueue() }
-            _state.update { it.copy(currentTrack=null,isPlaying=false,positionMs=0L,durationMs=0L) }
+            _state.update { it.copy(currentTrack=null,queuePresentation=QueuePresentation(),isPlaying=false,positionMs=0L,durationMs=0L) }
         } }
     }
 

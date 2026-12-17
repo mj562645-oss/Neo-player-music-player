@@ -161,7 +161,7 @@ internal fun WideLibraryContent(
     onFavourite: (Long, Boolean) -> Unit, onSearch: () -> Unit, onCreatePlaylist: () -> Unit,
     source: LibrarySource,
     onImportPlaylist: () -> Unit = {}, onCurate: () -> Unit = {}, onSyncArtists: () -> Unit = {},
-    libraryNotice: String? = null, isScanning: Boolean = false, onImportFolder: () -> Unit = {}
+    libraryNotice: String? = null, isScanning: Boolean = false, onImportFolder: () -> Unit = {}, onCreateSmartPlaylist: () -> Unit = onCreatePlaylist
 ) {
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val folders = remember(tracks) { libraryFolders(tracks) }
@@ -246,9 +246,12 @@ internal fun WideLibraryContent(
                 else -> emptyList()
             }
             if (section == WideLibrarySection.PLAYLISTS) item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = onCreatePlaylist, modifier = Modifier.testTag("wide_create_playlist")) { Text("Create playlist") }
-                    TextButton(onClick = onImportPlaylist) { Text("Import M3U") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Playlists & Made For You", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Made For You · By Neo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    com.neoplayer.app.ui.screens.PlaylistActionsMenu(onCreatePlaylist, onCreateSmartPlaylist, onImportPlaylist, onCurate)
                 }
             }
             if (section == WideLibrarySection.FOLDERS) item(span = { GridItemSpan(maxLineSpan) }) {

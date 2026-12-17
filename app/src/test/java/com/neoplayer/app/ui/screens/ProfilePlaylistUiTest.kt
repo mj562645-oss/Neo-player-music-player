@@ -1,6 +1,10 @@
 package com.neoplayer.app.ui.screens
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
+import com.neoplayer.app.ui.components.LocalSongActions
+import com.neoplayer.app.ui.components.SongActionHost
+import com.neoplayer.app.data.media.SongSelection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.neoplayer.app.ui.theme.NeoPlayerTheme
@@ -28,9 +32,12 @@ class ProfilePlaylistUiTest {
     }
     @Test fun `playlist plus replaces action pills and executes import`() {
         var imported = false
+        val host = SongActionHost(SongSelection(), { _, _, _, _ -> }, {}, { _, _, _, _ -> }, { _, _ -> }, {})
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
-            PlaylistsContent(emptyList(), emptyList(), emptyList(), onCreatePlaylist = {},
-                onImportM3uPlaylist = { imported = true }, onOpenPlaylist = {}, onPlaySmartTracks = {})
+            CompositionLocalProvider(LocalSongActions provides host) {
+                PlaylistsContent(emptyList(), emptyList(), emptyList(), onCreatePlaylist = {},
+                    onImportM3uPlaylist = { imported = true }, onOpenPlaylist = {}, onPlaySmartTracks = {})
+            }
         } }
         compose.onNodeWithText("Import .M3U / File").assertDoesNotExist()
         compose.onNodeWithText("Refresh Neo Vibes").assertDoesNotExist()

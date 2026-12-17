@@ -19,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,6 +63,8 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, Color(0xFF0A0A0E))))
             .testTag("neo_queue")) {
+            coil.compose.AsyncImage(track?.artworkUri, null, Modifier.fillMaxSize().blur(80.dp).graphicsLayer { alpha = 0.22f }, contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), Color(0xE80A0A0E)))))
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
             val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
             val upcoming = queue.manual + queue.context

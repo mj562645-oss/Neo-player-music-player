@@ -80,13 +80,13 @@ fun PlaylistsContent(
     favourites: List<TrackEntity>,
     madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
     onCreatePlaylist: () -> Unit,
+    onCreateSmartPlaylist: () -> Unit = onCreatePlaylist,
     onImportM3uPlaylist: () -> Unit = {},
     onCurateByNeo: () -> Unit = {},
     onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
     onOpenPlaylist: (PlaylistEntity) -> Unit,
     onPlaySmartTracks: (List<TrackEntity>) -> Unit
 ) {
-    var menu by remember { mutableStateOf(false) }
     val neo = LocalNeoTheme.current
     val heavyRotation = remember(tracks) { tracks.sortedByDescending { it.playCount }.take(25) }
     val freshAdditions = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(25) }
@@ -119,20 +119,7 @@ fun PlaylistsContent(
                         "Playlists & Made For You",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
-                    Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("playlist_add_menu")) {
-                            Icon(Icons.Filled.Add, "Playlist actions", Modifier.size(24.dp))
-                        }
-                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                            shape = RoundedCornerShape(16.dp), containerColor = Color(0xD9111117),
-                            modifier = Modifier.border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))) {
-                            listOf("New Playlist" to onCreatePlaylist, "Smart Mood/Vibe Playlist" to onCreatePlaylist,
-                                "Import .M3U / File" to onImportM3uPlaylist, "Refresh Neo Mixes" to onCurateByNeo).forEach { (label, action) ->
-                                androidx.compose.material3.DropdownMenuItem(text = { Text(label, fontSize = 14.sp) },
-                                    onClick = { menu = false; action() })
-                            }
-                        }
-                    }
+                    PlaylistActionsMenu(onCreatePlaylist, onCreateSmartPlaylist, onImportM3uPlaylist, onCurateByNeo)
                 }
                 Text("Made For You · By Neo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
@@ -255,7 +242,8 @@ fun CreatePlaylistDialog(
     history: List<com.neoplayer.app.data.local.GenerationRunEntity> = emptyList(),
     previewLoading: Boolean = false,
     previewError: String? = null,
-    onPromptChanged: () -> Unit = {}
+    onPromptChanged: () -> Unit = {},
+    smartMode: Boolean = true
 ) {
     var prompt by rememberSaveable { mutableStateOf("") }
     var previewPrompt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -268,6 +256,7 @@ fun CreatePlaylistDialog(
         title = { Text("Create Playlist") },
         text = {
             Column(modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (smartMode) {
                 Text("Smart mood & vibe playlist",style=MaterialTheme.typography.titleSmall)
                 Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
@@ -295,7 +284,8 @@ fun CreatePlaylistDialog(
                     history.take(5).forEach { run -> Text("${run.kind} · ${run.context.take(80)} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(run.createdAt))}",style=MaterialTheme.typography.bodySmall) }
                     Text("Clear listening history in Settings to reset learned behaviour and generation history.",style=MaterialTheme.typography.bodySmall)
                 }
-                Text("Or create an empty playlist",style=MaterialTheme.typography.titleSmall)
+                }
+                Text(if (smartMode) "Or create an empty playlist" else "Create an empty playlist",style=MaterialTheme.typography.titleSmall)
                 OutlinedTextField(value = name, onValueChange = { name = it.take(200) }, label = { Text("Playlist Name") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it.take(2000) }, label = { Text("Description (optional)") })
                 OutlinedTextField(value = mood, onValueChange = { mood = it.take(100) }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
@@ -355,4 +345,24 @@ fun AddToPlaylistDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+internal fun PlaylistActionsMenu(onCreatePlaylist: () -> Unit, onCreateSmartPlaylist: () -> Unit,
+    onImportM3uPlaylist: () -> Unit, onCurateByNeo: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("playlist_add_menu")) {
+                            Icon(Icons.Filled.Add, "Playlist actions", Modifier.size(24.dp))
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                            shape = RoundedCornerShape(16.dp), containerColor = Color(0xD9111117),
+                            modifier = Modifier.border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))) {
+                            listOf("New Playlist" to onCreatePlaylist, "Smart Mood/Vibe Playlist" to onCreateSmartPlaylist,
+                                "Import .M3U / File" to onImportM3uPlaylist, "Refresh Neo Mixes" to onCurateByNeo).forEach { (label, action) ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(label, fontSize = 14.sp) },
+                                    onClick = { menu = false; action() })
+                            }
+                        }
+                    }
 }

@@ -136,6 +136,7 @@ fun LibraryScreen(
     onOpenArtist: (ArtistEntity) -> Unit,
     onOpenPlaylist: (PlaylistEntity) -> Unit,
     onCreatePlaylist: () -> Unit,
+    onCreateSmartPlaylist: () -> Unit = onCreatePlaylist,
     onImportM3uPlaylist: () -> Unit = {},
     onCurateByNeo: () -> Unit = {},
     onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
@@ -361,6 +362,9 @@ fun LibraryScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp).testTag("library_summary_footer")) }
                             }
 
+                            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp)
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0E0E12)))))
+
                             if (letterAnchors.size >= 4) {
                                 AlphabetIndexRail(
                                     anchors = letterAnchors,
@@ -369,9 +373,7 @@ fun LibraryScreen(
                                         .padding(end = 2.dp),
                                     onLetterSelected = { index ->
                                         // Scroll to that letter and keep the rail usable.
-                                        // +1: the sticky letter header is item 0 of the list, so keep it
-                        // pinned while the chosen letter's rows scroll in.
-                                        val target = (index + 1).coerceAtLeast(0)
+                                        val target = index.coerceIn(0, sortedSongs.lastIndex.coerceAtLeast(0))
                                         scope.launch { songsListState.scrollToItem(target) }
                                     }
                                 )
@@ -491,6 +493,7 @@ fun LibraryScreen(
                         favourites = favourites,
                         madeForYouMixes = madeForYouMixes,
                         onCreatePlaylist = onCreatePlaylist,
+                        onCreateSmartPlaylist = onCreateSmartPlaylist,
                         onImportM3uPlaylist = onImportM3uPlaylist,
                         onCurateByNeo = onCurateByNeo,
                         onSaveNeoMix = onSaveNeoMix,

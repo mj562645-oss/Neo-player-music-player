@@ -187,6 +187,7 @@ fun MainAppShell(
     var showRadarDialog by remember { mutableStateOf(false) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var smartPlaylistMode by remember { mutableStateOf(true) }
     // Long press on Now Playing's fix button: undo and manual search.
     var showFixOptionsSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -776,6 +777,7 @@ fun MainAppShell(
 
                 Scaffold(
                     containerColor = Color.Transparent,
+                    contentWindowInsets = if (currentRouteName.contains("DetailRoute")) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
@@ -854,7 +856,8 @@ fun MainAppShell(
                                 wideOpenCollection, ::openWideCollection, { wideOpenCollection = null }, libraryViewModel::toggleSidebarPin,
                                 playerViewModel::playTracks, libraryViewModel::toggleFavourite,
                                 { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
-                                { showCreatePlaylistDialog = true }, wideSource,
+                                { smartPlaylistMode = false; showCreatePlaylistDialog = true }, wideSource,
+                                onCreateSmartPlaylist = { smartPlaylistMode = true; showCreatePlaylistDialog = true },
                                 onImportFolder = { safImportLauncher.launch(arrayOf("audio/*")) },
                                 onImportPlaylist = { m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
                                 onCurate = libraryViewModel::curateMadeForYouByNeo,
@@ -910,7 +913,8 @@ fun MainAppShell(
                                     onOpenAlbum = { navController.navigate(NeoRoute.AlbumDetailRoute(it.title, it.artist)) },
                                     onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) },
                                     onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
-                                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                    onCreatePlaylist = { smartPlaylistMode = false; showCreatePlaylistDialog = true },
+                                    onCreateSmartPlaylist = { smartPlaylistMode = true; showCreatePlaylistDialog = true },
                                     onImportM3uPlaylist = {
                                         m3uImportLauncher.launch(
                                             arrayOf(
@@ -1902,6 +1906,7 @@ fun MainAppShell(
                     val neoPreview by libraryViewModel.playlistPreviewState.collectAsStateWithLifecycle()
                     val neoHistory by libraryViewModel.generationHistory.collectAsStateWithLifecycle()
                     CreatePlaylistDialog(
+                        smartMode = smartPlaylistMode,
                         onDismiss = { showCreatePlaylistDialog = false; libraryViewModel.clearPlaylistPreview() },
                         preview = neoPreview.mix,
                         previewLoading = neoPreview.loading,
