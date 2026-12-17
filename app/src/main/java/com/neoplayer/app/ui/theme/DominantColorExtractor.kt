@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import androidx.core.graphics.drawable.toBitmap
-import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 
 data class ChameleonSwatches(
@@ -145,7 +145,7 @@ object DominantColorExtractor {
         val extracted = withContext(Dispatchers.IO) {
             if (!artworkUri.isNullOrBlank()) {
                 runCatching {
-                    val image = ImageLoader(context).execute(ImageRequest.Builder(context).data(artworkUri)
+                    val image = context.imageLoader.execute(ImageRequest.Builder(context).data(artworkUri)
                         .size(144).allowHardware(false).build()).drawable?.toBitmap()
                     image?.let { bitmap -> extractChameleonSync(bitmap) }
 

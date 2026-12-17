@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 class AdaptivePaletteUiTest {
@@ -27,7 +28,7 @@ class AdaptivePaletteUiTest {
     private fun render(content: @Composable () -> Unit) {
         var compositions = 0
         try { compose.setContent { SideEffect { compositions++ }; content() } }
-        catch (error: Exception) {
+        catch (error: Throwable) {
             throw AssertionError("Composition failed after $compositions compositions; pending=${Recomposer.runningRecomposers.value.map { it.hasPendingWork }}; ${error.message}", error)
         }
     }
@@ -53,6 +54,10 @@ class AdaptivePaletteUiTest {
     @Test fun `artwork palette changes polarity on track change without changing browse theme`() {
         val bright = cover("pastel", 0xFFFFF5DA.toInt())
         val rich = cover("rich", 0xFF6E1438.toInt())
+        val decoded = kotlinx.coroutines.runBlocking {
+            DominantColorExtractor.extractChameleonFromUri(ApplicationProvider.getApplicationContext<Application>(), bright, bright)
+        }
+        assertTrue("Decoded pastel cover must be bright: $decoded", decoded.brightArtwork)
         var uri by mutableStateOf(bright)
         var artwork: ArtworkColors? = null
         var ink = Color.Unspecified
@@ -68,10 +73,10 @@ class AdaptivePaletteUiTest {
             }
         } }
         try { compose.waitUntil(15_000) { artwork?.bright == true } }
-        catch (error: Exception) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
+        catch (error: Throwable) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color.White, browse); uri = rich }
         try { compose.waitUntil(15_000) { artwork?.bright == false && ink == Color.White } }
-        catch (error: Exception) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
+        catch (error: Throwable) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(Color.White, browse) }
     }
     @Test fun `palette changes do not reset composition owned playback interaction state`() {
