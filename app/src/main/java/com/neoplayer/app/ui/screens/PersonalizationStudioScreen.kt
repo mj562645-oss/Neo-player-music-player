@@ -180,7 +180,7 @@ fun PersonalizationStudioScreen(
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                Icon(Icons.Filled.Palette, null, tint = neo.palette.accent, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Palette, null, tint = neo.activeAccent, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(
@@ -234,7 +234,7 @@ fun PersonalizationStudioScreen(
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
-                                            neo.palette.accent.copy(alpha = 0.22f),
+                                            neo.activeAccent.copy(alpha = 0.22f),
                                             neo.palette.secondary.copy(alpha = 0.24f),
                                             Color(0xFF131520)
                                         )
@@ -256,7 +256,7 @@ fun PersonalizationStudioScreen(
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(neo.palette.accent),
+                                        .background(neo.activeAccent),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Canvas(modifier = Modifier.size(22.dp)) {
@@ -364,7 +364,7 @@ fun PersonalizationStudioScreen(
                                                     }
                                                     Spacer(Modifier.width(10.dp))
                                                     Text(
-                                                        text = pal.name,
+                                                        text = pal.name + if (selected) " · Active" else "",
                                                         fontSize = 12.5.sp,
                                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                                         maxLines = 1,
@@ -597,7 +597,7 @@ fun PersonalizationStudioScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             "T",
-                                            color = neo.palette.accent,
+                                            color = neo.activeAccent,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp
                                         )
@@ -636,12 +636,12 @@ fun PersonalizationStudioScreen(
                                                         .weight(1f)
                                                         .clip(RoundedCornerShape(14.dp))
                                                         .background(
-                                                            if (selected) neo.palette.accent.copy(alpha = 0.10f)
+                                                            if (selected) neo.activeAccent.copy(alpha = 0.10f)
                                                             else Color.White.copy(alpha = 0.03f)
                                                         )
                                                         .border(
                                                             width = if (selected) 1.5.dp else 1.dp,
-                                                            color = if (selected) neo.palette.accent else MaterialTheme.colorScheme.outline,
+                                                            color = if (selected) neo.activeAccent else MaterialTheme.colorScheme.outline,
                                                             shape = RoundedCornerShape(14.dp)
                                                         )
                                                         .clickable { onSetFontPreset(preset) }
@@ -669,7 +669,7 @@ fun PersonalizationStudioScreen(
                                                             modifier = Modifier
                                                                 .size(20.dp)
                                                                 .clip(CircleShape)
-                                                                .background(neo.palette.accent),
+                                                                .background(neo.activeAccent),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
@@ -745,10 +745,10 @@ private fun StudioSelectPill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(11.dp))
-            .background(if (selected) neo.palette.accent else Color.White.copy(alpha = 0.04f))
+            .background(if (selected) neo.activeAccent else Color.White.copy(alpha = 0.04f))
             .border(
                 1.dp,
-                if (selected) neo.palette.accent else MaterialTheme.colorScheme.outline,
+                if (selected) neo.activeAccent else MaterialTheme.colorScheme.outline,
                 RoundedCornerShape(11.dp)
             )
             .clickable(onClick = onClick)

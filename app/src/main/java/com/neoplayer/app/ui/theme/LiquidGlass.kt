@@ -453,7 +453,7 @@ fun LiquidGlassChip(
         selected -> {
             modifier.liquidGlassLensBubble(
                 shape = shape,
-                tint = neo.palette.accent
+                tint = neo.activeAccent
             )
         }
         insideCapsuleTrack -> {
@@ -524,7 +524,7 @@ fun AmbientChromaticCanvas(
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
                 neo.palette.secondary.copy(alpha = 0.34f)
             else ->
-                neo.palette.accent.copy(alpha = 0.32f)
+                neo.activeAccent.copy(alpha = 0.32f)
         },
         animationSpec = tween(duration),
         label = "ambientPrimaryGlow"
@@ -537,7 +537,7 @@ fun AmbientChromaticCanvas(
             useArtColors && neo.hasActiveTrackArt ->
                 neo.ambientSecondary.copy(alpha = 0.38f)
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
-                neo.palette.accent.copy(alpha = 0.28f)
+                neo.activeAccent.copy(alpha = 0.28f)
             else ->
                 neo.palette.secondary.copy(alpha = 0.28f)
         },

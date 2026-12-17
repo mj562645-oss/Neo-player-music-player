@@ -292,7 +292,7 @@ fun UnifiedFloatingBottomDock(
                                 Icon(
                                     imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                     contentDescription = "Toggle Like",
-                                    tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (track.isFavourite) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

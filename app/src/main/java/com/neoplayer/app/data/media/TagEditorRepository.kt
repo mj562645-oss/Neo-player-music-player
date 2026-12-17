@@ -153,7 +153,7 @@ class TagEditorRepository(
             }.getOrDefault(false)
         }
 
-    suspend fun applyTagEdit(request: TagEditRequest, writeToAudioFile: Boolean = true): TagWriteResult =
+    suspend fun applyTagEdit(request: TagEditRequest, writeToAudioFile: Boolean = true, rebuildCollections: Boolean = true): TagWriteResult =
         withContext(Dispatchers.IO) {
             val current = trackDao.getTrackById(request.trackId)
                 ?: return@withContext TagWriteResult.Error("Track not found in library")
@@ -304,7 +304,7 @@ class TagEditorRepository(
                     }
                 } catch (secEx: SecurityException) {
                     trackDao.updateTrack(updatedTrack)
-                    scanner.rebuildAlbumsAndArtists()
+                    if (rebuildCollections) scanner.rebuildAlbumsAndArtists()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val pendingIntent = MediaStore.createWriteRequest(context.contentResolver, listOf(uri))
                         return@withContext TagWriteResult.PermissionRequired(pendingIntent.intentSender)
@@ -317,7 +317,7 @@ class TagEditorRepository(
             }
 
             trackDao.updateTrack(updatedTrack)
-            scanner.rebuildAlbumsAndArtists()
+            if (rebuildCollections) scanner.rebuildAlbumsAndArtists()
             TagWriteResult.Success(
                 updatedTrack = updatedTrack,
                 embeddedInFile = embeddedOk,

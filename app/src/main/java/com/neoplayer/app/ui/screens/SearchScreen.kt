@@ -207,7 +207,7 @@ fun SearchScreen(
                     Text(
                         playbackError,
                         style = MaterialTheme.typography.labelMedium,
-                        color = neo.palette.accent,
+                        color = neo.activeAccent,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = onRetryPlayback) {
@@ -283,7 +283,7 @@ fun SearchScreen(
                         textStyle = readableType(15.5f, FontWeight.Medium).copy(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
-                        cursorBrush = SolidColor(neo.palette.accent),
+                        cursorBrush = SolidColor(neo.activeAccent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {

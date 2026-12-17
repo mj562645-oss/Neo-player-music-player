@@ -437,7 +437,7 @@ fun TrackMetadataSheet(
                                 Text(
                                     text = "Quick Suggested Fix (${enrichmentDiff.sourceLabel})",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = neo.palette.accent
+                                    color = neo.activeAccent
                                 )
                                 // Be honest about how sure the match is. An unverified hit keeps
                                 // this file's title and only offers artwork/lyrics.
@@ -452,7 +452,7 @@ fun TrackMetadataSheet(
                                     color = if (enrichmentDiff.titleVerified) {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     } else {
-                                        neo.palette.accent
+                                        neo.activeAccent
                                     }
                                 )
                                 DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)

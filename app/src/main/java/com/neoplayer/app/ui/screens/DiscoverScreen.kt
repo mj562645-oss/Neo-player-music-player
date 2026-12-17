@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -105,169 +106,96 @@ fun DiscoverScreen(
 ) {
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
-
     val metrics = LocalScreenMetrics.current
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 920.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = metrics.gutter,
-                end = metrics.gutter,
-                bottom = if (metrics.compactHeight) 172.dp else 186.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+    val featured = remember(radarItems) { radarItems.filterNot { it.isTrending }.take(12) }
+    fun tune(item: ArtistRadarEntity) {
+        onMarkRadarRead(item.id)
+        val matching = tracks.filter { it.artist.equals(item.artistName, true) || it.title.equals(item.title, true) }
+        if (matching.isNotEmpty()) onPlaySmartMix(matching)
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
+            bottom = metrics.bottomContentPadding() + 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Discover & Radar", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
-                        Text(
-                            text = "Followed artist drops & regional charts",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Discover & Radar", fontSize = 33.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp)
+                        Text("Followed artist drops & regional charts", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    LiquidGlassButton(isPrimary = true, onClick = onSyncRadar) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
-                        } else {
-                            Icon(Icons.Filled.Refresh, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(5.dp))
-                        Text("Sync Radar", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
+                    TextButton(onClick = onSyncRadar, enabled = !isSyncing, contentPadding = PaddingValues(start = 8.dp)) {
+                        if (isSyncing) CircularProgressIndicator(Modifier.size(14.dp), color = neo.activeAccent, strokeWidth = 1.5.dp)
+                        Text(if (isSyncing) "Syncing…" else "Sync Radar", color = neo.activeAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, softWrap = false)
                     }
                 }
             }
-
             item {
-                LiquidGlassCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Trending Chart Region", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Choose which country's charts to track", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Trending Chart Region", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Box {
-                            val regionLabel = RadarRegions.firstOrNull { it.first == selectedRegion }?.second ?: selectedRegion
-                            LiquidGlassButton(onClick = { showRegionMenu = true }) {
-                                Text(regionLabel, fontSize = 12.sp)
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(15.dp))
+                            TextButton(onClick = { showRegionMenu = true }, contentPadding = PaddingValues(start = 6.dp)) {
+                                Text(RadarRegions.firstOrNull { it.first == selectedRegion }?.second ?: selectedRegion,
+                                    color = neo.activeAccent, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp), tint = neo.activeAccent)
                             }
-                            DropdownMenu(expanded = showRegionMenu, onDismissRequest = { showRegionMenu = false }) {
-                                RadarRegions.forEach { (code, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            onSelectRegion(code)
-                                            showRegionMenu = false
-                                        }
-                                    )
-                                }
+                            DropdownMenu(showRegionMenu, { showRegionMenu = false }) {
+                                RadarRegions.forEach { (code, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { onSelectRegion(code); showRegionMenu = false }) }
+                            }
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.outline)
+                }
+            }
+            if (artists.isNotEmpty()) item {
+                Text("Your Artists", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(artists.take(15), key = { it.name }) { artist ->
+                        Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            NeoAlbumArtwork(artist.artworkUri, artist.name, Modifier.size(112.dp).clickable { onOpenArtist(artist) }, isCircular = true)
+                            Text(artist.name, Modifier.padding(top = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = { onToggleFollowArtist(artist.name, artist.isFollowed) }, contentPadding = PaddingValues(0.dp)) {
+                                Text(if (artist.isFollowed) "Following" else "Follow", color = neo.activeAccent, fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }
                 }
             }
-
-            if (artists.isNotEmpty()) {
-                item {
-                    Text("Your Artists", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(artists.take(15), key = { it.name }) { artist ->
-                            LiquidGlassCard(
-                                onClick = { onOpenArtist(artist) },
-                                contentPadding = PaddingValues(12.dp)
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(108.dp)) {
-                                    NeoAlbumArtwork(
-                                        artworkUri = artist.artworkUri,
-                                        seed = artist.name,
-                                        modifier = Modifier.size(66.dp),
-                                        isCircular = true
-                                    )
-                                    Spacer(Modifier.height(7.dp))
-                                    Text(artist.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(6.dp))
-                                    LiquidGlassChip(
-                                        selected = artist.isFollowed,
-                                        onClick = { onToggleFollowArtist(artist.name, artist.isFollowed) }
-                                    ) {
-                                        Text(
-                                            text = if (artist.isFollowed) "Following" else "Follow",
-                                            fontSize = 11.sp,
-                                            color = if (artist.isFollowed) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
+            if (tracks.isNotEmpty()) item {
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onPlaySmartMix(tracks.shuffled().take(25)) }, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(neo.activeAccent.copy(alpha = 0.12f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Radar, null, tint = neo.activeAccent)
                         }
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text("Generate Smart Discovery Mix", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Shuffled deep cuts from your local artists", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.PlayArrow, "Play discovery mix", tint = neo.activeAccent)
                     }
+                    androidx.compose.material3.HorizontalDivider(thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.outline)
                 }
             }
-
-            if (tracks.isNotEmpty()) {
-                item {
-                    LiquidGlassCard(onClick = { onPlaySmartMix(tracks.shuffled().take(25)) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Radar, null, tint = neo.palette.accent, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Generate Smart Discovery Mix", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                Text("Shuffled deep cuts from your local artists", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Filled.PlayArrow, null, tint = neo.palette.accent)
-                        }
-                    }
+            if (featured.isNotEmpty()) item {
+                Text("Featured Releases", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(featured, key = { it.id }) { release -> Column(Modifier.width(144.dp).clickable { tune(release) }) {
+                        NeoAlbumArtwork(release.artworkUri, release.title, Modifier.size(144.dp), cornerRadius = 10.dp)
+                        Text(release.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${release.artistName} · ${release.releaseDate}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } }
                 }
             }
-
-            item {
-                Text("Radar Feed & Regional Charts", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            item { Text("Radar Feed & Regional Charts", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            if (radarItems.isEmpty()) item {
+                Text("No radar alerts cached yet. Sync Radar to fetch regional charts and updates for your followed artists.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
             }
-
-            if (radarItems.isEmpty()) {
-                item {
-                    LiquidGlassCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("No radar alerts cached yet", style = MaterialTheme.typography.titleSmall)
-                            Text("Tap Sync Radar to fetch regional charts and updates for your followed artists.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            } else {
-                items(radarItems, key = { it.id }) { item ->
-                    RadarRowCard(
-                        item = item,
-                        onTuneIn = {
-                            onMarkRadarRead(item.id)
-                            val matching = tracks.filter {
-                                it.artist.contains(item.artistName, true) || it.title.contains(item.title, true)
-                            }
-                            if (matching.isNotEmpty()) onPlaySmartMix(matching)
-                        }
-                    )
-                }
-            }
+            items(radarItems, key = { it.id }) { item -> RadarRowCard(item) { tune(item) } }
         }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
     }
 }
 
@@ -531,7 +459,7 @@ private fun LiveMusicNotificationItem(
                     Icon(
                         imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = "Like",
-                        tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.autoInk,
+                        tint = if (track.isFavourite) neo.activeAccent else MaterialTheme.colorScheme.autoInk,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -579,94 +507,23 @@ private fun LiveMusicNotificationItem(
 }
 
 @Composable
-private fun RadarRowCard(
-    item: ArtistRadarEntity,
-    onTuneIn: () -> Unit
-) {
-    val neo = LocalNeoTheme.current
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .border(
-                width = 1.dp,
-                color = if (!item.isRead) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
-                shape = shape
-            )
-    ) {
-        if (!item.artworkUri.isNullOrBlank()) {
-            AsyncImage(
-                model = item.artworkUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xDE0C0F17),
-                            Color(0xB80C0F17),
-                            Color(0x880C0F17)
-                        )
-                    )
-                )
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NeoAlbumArtwork(
-                artworkUri = item.artworkUri,
-                seed = "${item.artistName}-${item.title}",
-                modifier = Modifier.size(42.dp),
-                cornerRadius = 9.dp
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                val headline = if (item.isTrending && item.chartRank > 0) {
-                    "#${item.chartRank} Trending: ${item.title}"
-                } else {
-                    "${item.artistName}: ${item.title}"
-                }
-                Text(
-                    headline,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.autoInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val regionName = RadarRegions.firstOrNull { it.first == item.region }?.second
-                    ?.substringBefore(" (") ?: item.region
-                val sub = if (item.isTrending) {
-                    "${item.artistName} is charting in $regionName Top Songs"
-                } else {
-                    "Latest release (${item.releaseDate}) ready to tune in"
-                }
-                Text(
-                    sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+private fun RadarRowCard(item: ArtistRadarEntity, onTuneIn: () -> Unit) {
+    var options by remember { mutableStateOf(false) }
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onTuneIn), verticalAlignment = Alignment.CenterVertically) {
+            if (item.chartRank > 0) Text("${item.chartRank}", Modifier.width(28.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NeoAlbumArtwork(item.artworkUri, item.title, Modifier.size(44.dp), cornerRadius = 8.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.artistName, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(10.dp))
-            LiquidGlassButton(
-                isPrimary = true,
-                onClick = onTuneIn,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Tune In", color = MaterialTheme.colorScheme.autoInk, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            Box {
+                IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreHoriz, "Release options") }
+                DropdownMenu(options, { options = false }) {
+                    DropdownMenuItem(text = { Text("Play matching library songs") }, onClick = { options = false; onTuneIn() })
+                }
             }
         }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 56.dp), thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.outline)
     }
 }

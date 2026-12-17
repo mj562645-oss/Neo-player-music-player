@@ -945,13 +945,65 @@ class LibraryViewModel(
     }
 
     fun autoEnrichMissing() {
-        if (_isEnriching.value) return
+        if (_isEnriching.value || scopedRepairMutex.isLocked) return
         viewModelScope.launch {
             _isEnriching.value = true
             val count = enrichment.autoEnrichMissingTracks()
             _isEnriching.value = false
             _events.emit(LibraryUiEvent.Message("Fixed & embedded tags, lyrics & artwork on $count track(s)"))
         }
+    }
+
+    private val scopedRepairMutex = kotlinx.coroutines.sync.Mutex()
+    private var scopedConsent: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
+
+    /** Screen snapshots only; this path never calls autoFixAllSongs or global post-pass jobs. */
+    suspend fun repairCollection(ids: List<Long>, artist: String?, progress: (Int, Int) -> Unit): String {
+        if (!scopedRepairMutex.tryLock()) return "A collection repair is already running"
+        try {
+            if (_autoFixBatchState.value.isRunning) return "Wait for the current library repair to finish"
+            val targets = ids.filter { it > 0 }.distinct().chunked(400).flatMap { trackDao.getTrackByIds(it) }
+            if (targets.isEmpty()) return "No accessible local tracks to fix"
+            val sender = withContext(Dispatchers.IO) { tagEditor.createBatchWriteConsentIfNeeded(targets) }
+            if (sender != null) {
+                val granted = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { continuation ->
+                    scopedConsent = continuation
+                    continuation.invokeOnCancellation { scopedConsent = null }
+                    viewModelScope.launch { _events.emit(LibraryUiEvent.BatchWritePermissionNeeded(sender)) }
+                }
+                if (!granted) return "File write permission cancelled — no tracks changed"
+            }
+            val result = com.neoplayer.app.data.media.runScopedTrackRepair(targets.map { it.id },
+                load = { trackDao.getTrackById(it) }, repair = { original ->
+                    val local = withContext(Dispatchers.IO) {
+                        try { enrichment.rereadScopedTags(original) }
+                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) { original }
+                    }
+                    val candidate = withTimeoutOrNull(SEARCH_TIMEOUT_MS) { enrichment.searchTrackCandidatesReport(local) }
+                        ?.candidates?.firstOrNull()?.takeIf { EnrichmentRepository.isTrustedMatch(it) }
+                    if (candidate == null) local != original
+                    else {
+                        val write = withTimeoutOrNull(WRITE_TIMEOUT_MS) { enrichment.applyCandidateFixToTrack(local, candidate, scoped = true) }
+                        (write is TagWriteResult.Success && write.embeddedInFile) || local != original
+                    }
+                }, progress = progress)
+            val after = targets.mapNotNull { trackDao.getTrackById(it.id) }
+            scanner.refreshScopedCollections(targets, after)
+            if (artist != null) withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                try { enrichment.refreshScopedArtistPortrait(artist) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Tags are saved; an unavailable portrait must not undo success. */ }
+            }
+            _tracksRewritten.value += 1
+            return result.message
+        } finally { scopedConsent = null; scopedRepairMutex.unlock() }
+    }
+
+    fun declinePendingRepairConsent() {
+        scopedConsent?.let { if (it.isActive) it.resumeWith(Result.success(false)) }
+        scopedConsent = null
+        pendingBatchTracks = emptyList()
     }
 
     fun enrichSelectedTracks(tracks: List<TrackEntity>) {
@@ -964,14 +1016,14 @@ class LibraryViewModel(
      * 600x600 cover art, embedded LRCLIB lyrics, mood/situation tags, and filenames across all tracks!
      */
     fun autoFixAllSongs(tracksOverride: List<TrackEntity>? = null) {
-        if (_autoFixBatchState.value.isRunning) {
+        if (_autoFixBatchState.value.isRunning || scopedRepairMutex.isLocked) {
             viewModelScope.launch {
                 _events.emit(LibraryUiEvent.Message("Auto-Fix is already running (${_autoFixBatchState.value.completed}/${_autoFixBatchState.value.total})"))
             }
             return
         }
         viewModelScope.launch {
-            val targets = tracksOverride?.takeIf { it.isNotEmpty() }
+            val targets = tracksOverride
                 ?: allTracks.value.takeIf { it.isNotEmpty() }
                 ?: withContext(Dispatchers.IO) { trackDao.getAllTracksOnce() }
 
@@ -993,6 +1045,7 @@ class LibraryViewModel(
     }
 
     fun resumePendingBatchAutoFix() {
+        scopedConsent?.let { scopedConsent = null; if (it.isActive) it.resumeWith(Result.success(true)); return }
         val pending = pendingBatchTracks
         pendingBatchTracks = emptyList()
         if (pending.isNotEmpty()) {

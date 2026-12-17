@@ -103,6 +103,7 @@ fun TopSearchHeader(
                 Spacer(Modifier.width(9.dp))
                 Text(
                     text = "Search your music",
+                    maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -154,7 +155,7 @@ fun TopSearchHeader(
                             .align(Alignment.TopEnd)
                             .offset(x = (-1).dp, y = 1.dp)
                             .clip(CircleShape)
-                            .background(androidx.compose.ui.graphics.Color(0xFFE11D48))
+                            .background(com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(

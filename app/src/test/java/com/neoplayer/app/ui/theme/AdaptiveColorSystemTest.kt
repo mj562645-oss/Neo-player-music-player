@@ -72,10 +72,10 @@ class AdaptiveColorSystemTest {
         }
         assertEquals(Color.Black.copy(alpha = 0.08f), colors.glass)
     }
-    @Test fun `browse coral does not drift to the cover accent in light mode`() {
+    @Test fun `explicit selected palette does not drift to cover accent in light mode`() {
         val config = NeoThemeConfig(darkTheme = false, palette = NeoPalettes.CobaltStudio,
             hasActiveTrackArt = true, chameleonAccent = Color.Green)
-        assertEquals(NeoLightTokens.coral, config.activeAccent)
+        assertEquals(NeoPalettes.CobaltStudio.accent, config.activeAccent)
         assertFalse(config.isDark)
     }
     @Test fun `nested surface dismissal restores underlying contrast not browse contrast`() {
@@ -92,6 +92,15 @@ class AdaptiveColorSystemTest {
         assertEquals(false, bars.lightIconsBackground)
         bars.remove(player)
         assertNull(bars.lightIconsBackground)
+    }
+
+    @Test fun `chameleon follows active cover only when explicitly selected in either appearance`() {
+        for (dark in listOf(true, false)) {
+            val auto = NeoThemeConfig(darkTheme = dark, palette = NeoPalettes.Chameleon, hasActiveTrackArt = true, chameleonAccent = Color.Green)
+            assertEquals(Color.Green, auto.activeAccent)
+            assertEquals(NeoPalettes.Chameleon.accent, auto.copy(hasActiveTrackArt = false).activeAccent)
+            assertEquals(NeoPalettes.CobaltStudio.accent, auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
+        }
     }
 
 }

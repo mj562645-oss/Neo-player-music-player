@@ -321,7 +321,7 @@ fun TrackOptionsModal(
                                 Icon(
                                     Icons.Filled.Speed,
                                     null,
-                                    tint = neo.palette.accent,
+                                    tint = neo.activeAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -346,10 +346,10 @@ fun TrackOptionsModal(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f))
+                                        .background(if (selected) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f))
                                         .border(
                                             1.dp,
-                                            if (selected) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.10f),
+                                            if (selected) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.10f),
                                             RoundedCornerShape(10.dp)
                                         )
                                         .clickable { onSelectSpeed(spd) }
@@ -383,7 +383,7 @@ fun TrackOptionsModal(
                                 Icon(
                                     NeoStudioIcons.Waveform,
                                     null,
-                                    tint = neo.palette.accent,
+                                    tint = neo.activeAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -397,7 +397,7 @@ fun TrackOptionsModal(
                                 text = if (crossfadeSeconds <= 0) "Off" else "${crossfadeSeconds}s",
                                 style = tabularNumericStyle(
                                     11.5f,
-                                    if (crossfadeSeconds > 0) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (crossfadeSeconds > 0) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -440,7 +440,7 @@ fun TrackOptionsModal(
                                 Icon(
                                     Icons.Filled.Bedtime,
                                     null,
-                                    tint = neo.palette.accent,
+                                    tint = neo.activeAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -456,7 +456,7 @@ fun TrackOptionsModal(
                                         playbackState.sleepRemainingSeconds / 60,
                                         playbackState.sleepRemainingSeconds % 60
                                     ),
-                                    style = tabularNumericStyle(11.5f, neo.palette.accent)
+                                    style = tabularNumericStyle(11.5f, neo.activeAccent)
                                 )
                             }
                         }
@@ -470,7 +470,7 @@ fun TrackOptionsModal(
                                     val selected = playbackState.sleepTimerOption == opt
                                     val bg = when {
                                         selected && opt == SleepTimerOption.OFF -> MaterialTheme.colorScheme.autoInk
-                                        selected -> neo.palette.accent
+                                        selected -> neo.activeAccent
                                         else -> MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f)
                                     }
                                     val fg = when {
@@ -543,13 +543,13 @@ fun TrackOptionsModal(
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                color = if (isCreate) neo.palette.accent else MaterialTheme.colorScheme.onSurface,
+                                                color = if (isCreate) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Icon(
                                                 imageVector = if (isCreate) Icons.Filled.Add else Icons.AutoMirrored.Filled.PlaylistAdd,
                                                 contentDescription = null,
-                                                tint = if (isCreate) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                tint = if (isCreate) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -573,7 +573,7 @@ fun TrackOptionsModal(
                         Icon(
                             imageVector = Icons.Filled.Image,
                             contentDescription = null,
-                            tint = neo.palette.accent,
+                            tint = neo.activeAccent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(10.dp))
@@ -653,12 +653,12 @@ private fun OptionActionTile(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (highlighted) neo.palette.accent.copy(alpha = 0.14f)
+                if (highlighted) neo.activeAccent.copy(alpha = 0.14f)
                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.05f)
             )
             .border(
                 1.dp,
-                if (highlighted) neo.palette.accent.copy(alpha = 0.36f)
+                if (highlighted) neo.activeAccent.copy(alpha = 0.36f)
                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.10f),
                 RoundedCornerShape(12.dp)
             )
@@ -669,7 +669,7 @@ private fun OptionActionTile(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (highlighted) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (highlighted) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(8.dp))
@@ -677,7 +677,7 @@ private fun OptionActionTile(
             text = label,
             fontSize = 12.sp,
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (highlighted) neo.palette.accent else MaterialTheme.colorScheme.onSurface,
+            color = if (highlighted) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start

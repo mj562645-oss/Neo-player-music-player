@@ -92,9 +92,9 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 "library" -> librarySelected && !radioSelected && !statsSelected
                                 else -> !radioSelected && !librarySelected && !statsSelected && selected == DockTab.HOME
                             }
-                            val ink = if (active) Color(0xFFFA2D48) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                            val ink = if (active) com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp))
-                                .background(if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.14f else 0.06f) else Color.Transparent)
+                                .background(if (active) neo.activeAccent.copy(alpha = 0.17f) else Color.Transparent)
                                 .clickable { when (key) {
                                     "home" -> onTab(DockTab.HOME); "library" -> onLibrary()
                                     "radar" -> onRadio(); else -> onStats()

@@ -1,5 +1,10 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.components.EditorialArtistPortrait
+import com.neoplayer.app.ui.components.FeaturedAlbumsShelf
+import com.neoplayer.app.ui.components.WideLibraryCollection
+import androidx.compose.material3.TextButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -141,6 +146,7 @@ fun LibraryScreen(
     onCurateByNeo: () -> Unit = {},
     onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
     onSyncArtistPortraits: () -> Unit = {},
+    isFetchingPhotos: Boolean = false,
     libraryNotice: String? = null,
     optionsState: BrowseOptionsState? = null
 ) {
@@ -196,7 +202,7 @@ fun LibraryScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val mediaColumns = if (maxWidth < 340.dp || density.fontScale > 1.5f) 1 else 2
+        val mediaColumns = when { density.fontScale > 1.5f -> 1; maxWidth >= 1100.dp -> 6; maxWidth >= 840.dp -> 5; maxWidth >= 600.dp -> 4; maxWidth < 340.dp -> 2; else -> 2 }
         val dockClearance = with(density) { com.neoplayer.app.ui.theme.LocalBottomBarHeight.current.toDp() } + 24.dp
         Column(
             modifier = Modifier
@@ -383,105 +389,49 @@ fun LibraryScreen(
                 }
 
                 LibraryTab.ALBUMS -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(mediaColumns),
+                    val collections = remember(albums, tracks) {
+                        val grouped = tracks.groupBy { it.album to it.artist }
+                        albums.map { album -> WideLibraryCollection("album:${album.title}\u0000${album.artist}", album.title, album.artist, grouped[album.title to album.artist].orEmpty(), album.artworkUri) }
+                    }
+                    var newest by remember { mutableStateOf(true) }
+                    val ordered = remember(collections, newest) { if (newest) collections.sortedByDescending { it.tracks.maxOfOrNull { t -> t.dateAdded } ?: 0 } else collections.sortedBy { it.title.lowercase() } }
+                    val open: (WideLibraryCollection) -> Unit = { selected -> albums.firstOrNull { it.title == selected.title && it.artist == selected.subtitle }?.let(onOpenAlbum) }
+                    LazyVerticalGrid(columns = GridCells.Fixed(mediaColumns),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(albums, key = { "${it.title}-${it.artist}" }) { album ->
-                            LiquidGlassCard(
-                                shape = RoundedCornerShape(20.dp),
-                                onClick = { onOpenAlbum(album) },
-                                contentPadding = PaddingValues(11.dp)
-                            ) {
-                                Column {
-                                    NeoAlbumArtwork(
-                                        artworkUri = album.artworkUri,
-                                        seed = "${album.title}-${album.artist}",
-                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 14.dp
-                                    )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        album.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val countText = if (album.trackCount == 1) "1 track" else "${album.trackCount} tracks"
-                                    Text(
-                                        "${album.artist} · $countText",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                        verticalArrangement = Arrangement.spacedBy(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) { FeaturedAlbumsShelf(collections, open) }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("All Albums", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { newest = !newest }) { Text(if (newest) "Date Added ⌄" else "Title ⌄", color = neo.activeAccent, maxLines = 1) }
+                            }
+                        }
+                        items(ordered, key = { it.key }) { album ->
+                            Column(Modifier.fillMaxWidth().clickable { open(album) }) {
+                                NeoAlbumArtwork(album.artwork, album.title, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
+                                Text(album.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(album.subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
 
                 LibraryTab.ARTISTS -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(mediaColumns),
+                    LazyVerticalGrid(columns = GridCells.Fixed(mediaColumns),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                        verticalArrangement = Arrangement.spacedBy(24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Artists & Discographies",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                )
-                                LiquidGlassButton(onClick = onSyncArtistPortraits) {
-                                    Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Download Artist Photos", fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Artists & Discographies", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = onSyncArtistPortraits, enabled = !isFetchingPhotos, contentPadding = PaddingValues(start = 8.dp)) {
+                                    if (isFetchingPhotos) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.dp)
+                                    Text(if (isFetchingPhotos) "Fetching…" else "Fetch Photos", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = neo.activeAccent, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
-
                         items(artists, key = { it.name }) { artist ->
-                            LiquidGlassCard(
-                                shape = RoundedCornerShape(20.dp),
-                                onClick = { onOpenArtist(artist) },
-                                contentPadding = PaddingValues(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    NeoAlbumArtwork(
-                                        artworkUri = artist.artworkUri,
-                                        seed = artist.name,
-                                        modifier = Modifier.size(94.dp),
-                                        isCircular = true
-                                    )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        artist.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = artist.bio.ifBlank { "${artist.trackCount} songs · ${artist.albumCount} albums" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                            EditorialArtistPortrait(artist.name, artist.artworkUri,
+                                artist.bio.ifBlank { "${artist.trackCount} songs · ${artist.albumCount} albums" }) { onOpenArtist(artist) }
                         }
                     }
                 }

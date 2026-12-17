@@ -4,6 +4,7 @@ import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 
+import kotlinx.coroutines.launch
 import android.content.Intent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -44,10 +45,15 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     onPlay: () -> Unit, onShuffle: () -> Unit, onFollow: (() -> Unit)?, onRefresh: (() -> Unit)?,
     onAdd: (List<Long>) -> Unit, onRelease: (ArtistDiscographyRelease) -> Unit,
     onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onCover: (() -> Unit)?,
-    onSearch: (() -> Unit)?, extra: @Composable () -> Unit = {}, row: @Composable (Int, TrackEntity) -> Unit) {
+    onSearch: (() -> Unit)?, onFix: (suspend (List<Long>, (Int, Int) -> Unit) -> String)? = null, extra: @Composable () -> Unit = {}, row: @Composable (Int, TrackEntity) -> Unit) {
     AdaptiveArtworkTheme(artwork, title) {
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var fixing by remember(title) { mutableStateOf(false) }
+    var fixMessage by remember(title) { mutableStateOf<String?>(null) }
+    var fixProgress by remember(title) { mutableFloatStateOf(0f) }
+    LaunchedEffect(fixMessage, fixing) { if (!fixing && fixMessage != null) { kotlinx.coroutines.delay(6500); fixMessage = null } }
     var bio by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var allSongs by remember(title) { mutableStateOf(false) }
@@ -147,6 +153,21 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n$subtitle")
                 context.startActivity(Intent.createChooser(intent, "Share collection"))
             })
+            if (onFix != null) Box(contentAlignment = Alignment.Center) {
+                DetailCircle(Icons.Filled.AutoFixHigh, "Fix this collection", 36.dp, navigation = true, onClick = {
+                    if (!fixing) {
+                        val targetIds = tracks.filter { it.id > 0 }.map { it.id }.distinct().toList()
+                        scope.launch {
+                            fixing = true; fixMessage = "Fixing ${targetIds.size} tracks in $title…"; fixProgress = 0f
+                            try { fixMessage = onFix(targetIds) { done, total -> fixProgress = if (total > 0) done.toFloat() / total else 0f } }
+                            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { fixMessage = "Repair could not finish. Please retry." }
+                            finally { fixing = false }
+                        }
+                    }
+                })
+                if (fixing) CircularProgressIndicator(progress = { fixProgress }, modifier = Modifier.size(38.dp), color = LocalNeoTheme.current.activeAccent, strokeWidth = 2.dp)
+            }
             if (artist && onRefresh != null) DetailCircle(Icons.Filled.Refresh, "Refresh artist", 36.dp, navigation = true, onClick = onRefresh)
             Box {
                 DetailCircle(Icons.Filled.MoreHoriz, "Collection options", 36.dp, navigation = true, onClick = { more = true })
@@ -159,6 +180,11 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                     if (onSearch != null) DropdownMenuItem(text = { Text("Search streaming catalog") }, onClick = { more = false; onSearch() })
                 }
             }
+        }
+        fixMessage?.let { message ->
+            Text(message, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 62.dp, start = 24.dp, end = 24.dp)
+                .liquidGlass(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 10.dp).testTag("collection_fix_status"),
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         }
     }
     if (bio) AlertDialog(onDismissRequest = { bio = false }, title = { Text(title) }, text = { Text(profile?.bioSummary?.takeIf { it.isNotBlank() } ?: "No biography is cached for this artist. Refresh to check available metadata.") },

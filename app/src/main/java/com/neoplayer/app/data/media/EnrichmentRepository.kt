@@ -675,7 +675,8 @@ class EnrichmentRepository(
      */
     suspend fun applyCandidateFixToTrack(
         track: TrackEntity,
-        candidate: SongMatchCandidate
+        candidate: SongMatchCandidate,
+        scoped: Boolean = false
     ): TagWriteResult = withContext(Dispatchers.IO) {
         val freshTrack = trackDao.getTrackById(track.id) ?: track
 
@@ -735,15 +736,37 @@ class EnrichmentRepository(
             plainLyrics = lrcEntity?.plainLyrics,
             syncedLrc = lrcEntity?.syncedLrc,
             lyricsSource = lrcEntity?.source ?: "LRCLIB",
-            renameFile = true
+            renameFile = !scoped
         )
 
-        val writeRes = tagEditor.applyTagEdit(req, writeToAudioFile = true)
+        val writeRes = tagEditor.applyTagEdit(req, writeToAudioFile = true, rebuildCollections = !scoped)
         if (writeRes is TagWriteResult.Success) {
             runCatching { ensureSingleArtistPortrait(writeRes.updatedTrack.artist) }
         }
         writeRes
     }
+
+    /** Re-read only this file; never invokes MediaStore enumeration or a library rescan. */
+    internal suspend fun rereadScopedTags(track: TrackEntity): TrackEntity = withContext(Dispatchers.IO) {
+        val reader = android.media.MediaMetadataRetriever()
+        try {
+            reader.setDataSource(context, Uri.parse(track.contentUri))
+            fun tag(key: Int, current: String): String = reader.extractMetadata(key)?.trim()?.takeIf { it.isNotBlank() } ?: current.trim()
+            val title = tag(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE, track.title).replace(Regex("[_\\s]+"), " ").trim()
+            val artist = tag(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST, track.artist).replace(Regex("[_\\s]+"), " ").trim()
+            val embedded = if (track.artworkUri.isNullOrBlank()) reader.embeddedPicture?.let { bytes ->
+                File(enrichedCoverDir, "embedded_${track.id}.jpg").apply { writeBytes(bytes) }.toURI().toString()
+            } else track.artworkUri
+            track.copy(title = title, artist = artist,
+                album = tag(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM, track.album),
+                albumArtist = tag(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST, track.albumArtist),
+                genre = tag(android.media.MediaMetadataRetriever.METADATA_KEY_GENRE, track.genre),
+                year = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_YEAR)?.take(4)?.toIntOrNull() ?: track.year,
+                artworkUri = embedded).also { if (it != track) trackDao.updateTrack(it) }
+        } finally { reader.release() }
+    }
+
+    internal suspend fun refreshScopedArtistPortrait(name: String) = withContext(Dispatchers.IO) { ensureSingleArtistPortrait(name) }
 
     suspend fun fetchLyricsFromLrcLib(track: TrackEntity): LyricsEntity? = withContext(Dispatchers.IO) {
         val entity = fetchLyricsByMetadata(

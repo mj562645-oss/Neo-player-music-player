@@ -130,7 +130,7 @@ fun SettingsScreen(
     val compactWidth = metrics.compactWidth
 
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxSize().background(if (neo.isDark) Color(0xFF0E0E12) else Color(0xFFF2F2F7)),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -139,32 +139,18 @@ fun SettingsScreen(
                 .fillMaxSize(),
             // Small phones get tighter gutters so cards are not squeezed into ~300dp columns.
             contentPadding = PaddingValues(
-                start = metrics.gutter,
-                end = metrics.gutter,
-                top = 4.dp,
+                start = 0.dp,
+                end = 0.dp,
+                top = 0.dp,
                 bottom = metrics.bottomContentPadding()
             ),
             verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Appearance, Bluetooth audio, library tools, and preferences",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            item { SettingsProfileHeader(libraryCount, playlistCount) }
+            item { SettingsProfileHeader(libraryCount, playlistCount, onBack) }
 
             // 1. Appearance & Personalization Studio Card
             item {
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier
@@ -179,13 +165,13 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(if (compactWidth) 34.dp else 40.dp)
                                     .clip(CircleShape)
-                                    .background(neo.palette.accent.copy(alpha = 0.16f)),
+                                    .background(neo.activeAccent.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Filled.Palette,
                                     contentDescription = null,
-                                    tint = neo.palette.accent,
+                                    tint = neo.activeAccent,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -206,7 +192,7 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Box(Modifier.size(9.dp).clip(CircleShape).background(neo.palette.accent))
+                                    Box(Modifier.size(9.dp).clip(CircleShape).background(neo.activeAccent))
                                     Box(Modifier.size(9.dp).clip(CircleShape).background(neo.palette.secondary))
                                     Text(
                                         "  ${neo.palette.name} · ${preferences.fontPreset.label}",
@@ -218,7 +204,7 @@ fun SettingsScreen(
                             if (!compactWidth) {
                                 Text(
                                     "Customize Theme, Colors & Fonts",
-                                    color = neo.palette.accent,
+                                    color = neo.activeAccent,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1
                                 )
@@ -226,7 +212,7 @@ fun SettingsScreen(
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = neo.palette.accent,
+                                tint = neo.activeAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -330,7 +316,7 @@ fun SettingsScreen(
 
             // 2. Playback, Bluetooth & Audio Card (with nested sub-cards matching Screenshot 7)
             item {
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -346,7 +332,7 @@ fun SettingsScreen(
                                 Icon(
                                     NeoStudioIcons.SlidersHorizontal,
                                     contentDescription = null,
-                                    tint = neo.palette.accent,
+                                    tint = neo.activeAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -378,7 +364,7 @@ fun SettingsScreen(
                         // Nested Sub-Card: Bluetooth & Output Device
                         NestedSettingsSubCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Bluetooth, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Bluetooth, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "Bluetooth & Output Device",
@@ -427,7 +413,7 @@ fun SettingsScreen(
                         // Nested Sub-Card: Notification Center, Lockscreen & 4x1 Widget
                         NestedSettingsSubCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.AutoFixHigh, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "Phone Notification Center, Lockscreen & 4x1 Widget",
@@ -477,7 +463,7 @@ fun SettingsScreen(
 
             // 3. Library Tools & Online Enrichment Card (matching Screenshot 6)
             item {
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (removedCount > 0) LiquidGlassButton(onClick = onRestoreRemoved) {
                             Text("Restore removed songs ($removedCount)")
@@ -526,16 +512,16 @@ fun SettingsScreen(
                                 onClick = onClearLibrary,
                                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
                             ) {
-                                Icon(Icons.Filled.DeleteOutline, null, tint = neo.palette.accent, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Filled.DeleteOutline, null, tint = neo.activeAccent, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Clear All Library Data", fontSize = 12.sp, color = neo.palette.accent)
+                                Text("Clear All Library Data", fontSize = 12.sp, color = neo.activeAccent)
                             }
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.AutoFixHigh, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(7.dp))
                             Text(
                                 "Online Tags, Album Covers & Lyrics",
@@ -586,7 +572,7 @@ fun SettingsScreen(
 
             // 4. Music Radar & Notifications Card (matching Screenshot 6)
             item {
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -594,7 +580,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Notifications, null, tint = neo.palette.accent, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Filled.Notifications, null, tint = neo.activeAccent, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "Music Radar & Notifications",
@@ -680,6 +666,7 @@ fun SettingsScreen(
             // Licensed catalogue sources — stated plainly, in the app, where users can read it.
             item {
                 LiquidGlassCard(
+                    modifier = Modifier.padding(horizontal = metrics.gutter),
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.45f)
                 ) {
@@ -725,7 +712,7 @@ fun SettingsScreen(
 
             // 5. App Preferences Card (matching Screenshot 6)
             item {
-                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -343,7 +343,7 @@ fun NowPlayingScreen(
                             val textMorph = morph * (1f - 0.45f * wideMorph)
                             Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
                                 playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
-                                    color = neo.palette.accent, modifier = Modifier.padding(bottom = 6.dp)) }
+                                    color = neo.activeAccent, modifier = Modifier.padding(bottom = 6.dp)) }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(track?.title ?: "No Track Selected",
@@ -360,7 +360,7 @@ fun NowPlayingScreen(
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                         "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
-                                        tint = if (track?.isFavourite == true) neo.palette.accent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                        tint = if (track?.isFavourite == true) neo.activeAccent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Box(Modifier.testTag("now_playing_more_button")) {
                                         AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
@@ -458,7 +458,7 @@ internal fun NowPlayingControlStack(
                 onSeekTo((scrubFraction * duration).toLong())
                 isScrubbing = false
             },
-            activeTrackColor = ink,
+            activeTrackColor = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent,
             inactiveTrackColor = ink.copy(alpha = 0.20f),
             thumbColor = ink,
             trackHeight = 4.dp,
@@ -505,7 +505,7 @@ internal fun NowPlayingControlStack(
                     // a flat accent fill.
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                     .background(
-                        if (playbackState.shuffleEnabled) neo.palette.accent.copy(alpha = 0.22f)
+                        if (playbackState.shuffleEnabled) neo.activeAccent.copy(alpha = 0.22f)
                         else Color.Transparent
                     )
                     .clickable(onClick = onToggleShuffle),
@@ -514,7 +514,7 @@ internal fun NowPlayingControlStack(
                 Icon(
                     imageVector = Icons.Filled.Shuffle,
                     contentDescription = "Toggle Shuffle",
-                    tint = if (playbackState.shuffleEnabled) neo.palette.accent
+                    tint = if (playbackState.shuffleEnabled) neo.activeAccent
                     else ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -601,7 +601,7 @@ internal fun NowPlayingControlStack(
                     .size(40.dp)
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
                     .background(
-                        if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                        if (playbackState.repeatMode > 0) neo.activeAccent.copy(alpha = 0.24f)
                         else Color.Transparent
                     )
                     .clickable(onClick = onCycleRepeat),
@@ -610,7 +610,7 @@ internal fun NowPlayingControlStack(
                 Icon(
                     imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     contentDescription = "Cycle Repeat",
-                    tint = if (playbackState.repeatMode > 0) neo.palette.accent
+                    tint = if (playbackState.repeatMode > 0) neo.activeAccent
                     else ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -638,7 +638,7 @@ internal fun NowPlayingControlStack(
                 FluidTrackSlider(
                     value = playbackState.mediaVolumeRatio,
                     onValueChange = onVolumeChange,
-                    activeTrackColor = ink.copy(alpha = 0.96f),
+                    activeTrackColor = LocalNeoTheme.current.activeAccent,
                     inactiveTrackColor = ink.copy(alpha = 0.20f),
                     thumbColor = ink,
                     trackHeight = 4.dp,

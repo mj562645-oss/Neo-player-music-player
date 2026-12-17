@@ -318,7 +318,7 @@ private fun DrawerRowItem(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (badgeHighlighted) Color(0xFFE11D48) else Color.Transparent)
+                    .background(if (badgeHighlighted) com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent else Color.Transparent)
                     .padding(horizontal = if (badgeHighlighted) 7.dp else 4.dp, vertical = 2.dp)
             ) {
                 Text(

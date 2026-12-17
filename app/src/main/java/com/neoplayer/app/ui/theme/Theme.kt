@@ -70,7 +70,7 @@ fun NeoPlayerTheme(
     )
 
     val animatedConfig = config.copy(
-        palette = config.palette.copy(accent = if (config.isDark) smoothPaletteAccent else NeoLightTokens.coral),
+        palette = config.palette.copy(accent = smoothPaletteAccent),
         ambientPrimary = smoothPrimary,
         ambientSecondary = smoothSecondary,
         ambientBackdrop = smoothBackdrop,
@@ -86,7 +86,7 @@ fun NeoPlayerTheme(
         lerp(DarkSurfaceVariant, smoothSecondary, 0.20f)
     } else DarkSurfaceVariant
 
-    val colorScheme = if (!animatedConfig.isDark) neoLightColorScheme() else darkColorScheme(
+    val colorScheme = if (!animatedConfig.isDark) neoLightColorScheme(animatedConfig.activeAccent) else darkColorScheme(
             primary = animatedConfig.activeAccent,
             onPrimary = Color.White,
             secondary = animatedConfig.palette.secondary,

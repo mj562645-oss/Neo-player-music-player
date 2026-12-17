@@ -317,7 +317,7 @@ fun LyricsSheet(
                         GlassCircleIconButton(
                             icon = if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = "Like Song",
-                            tint = if (track?.isFavourite == true) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+                            tint = if (track?.isFavourite == true) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
                             size = 34.dp,
                             iconSize = 16.dp,
                             onClick = onToggleLike
@@ -448,7 +448,7 @@ fun LyricsSheet(
                             Spacer(Modifier.height(10.dp))
                             if (isFetching) {
                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = neo.palette.accent)
+                                    CircularProgressIndicator(color = neo.activeAccent)
                                 }
                             } else {
                                 LazyColumn(
@@ -472,7 +472,7 @@ fun LyricsSheet(
                                                         else append(" · Plain Lyrics")
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = neo.palette.accent
+                                                    color = neo.activeAccent
                                                 )
                                             }
                                         }
@@ -560,7 +560,7 @@ fun LyricsSheet(
                                     Icon(
                                         imageVector = NeoStudioIcons.LyricsQuote,
                                         contentDescription = null,
-                                        tint = neo.palette.accent,
+                                        tint = neo.activeAccent,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Spacer(Modifier.height(12.dp))
@@ -614,7 +614,7 @@ fun LyricsSheet(
                             lyricSeekVersion++
                             isScrubbing = false
                         },
-                        activeTrackColor = MaterialTheme.colorScheme.autoInk,
+                        activeTrackColor = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent,
                         inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.20f),
                         thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
@@ -660,7 +660,7 @@ fun LyricsSheet(
                             Icon(
                                 Icons.Filled.Shuffle,
                                 contentDescription = "Shuffle",
-                                tint = if (playbackState.shuffleEnabled) neo.palette.accent
+                                tint = if (playbackState.shuffleEnabled) neo.activeAccent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -696,7 +696,7 @@ fun LyricsSheet(
                                 .size(transportButton)
                                 .clip(CircleShape)
                                 .background(
-                                    if (playbackState.repeatMode > 0) neo.palette.accent.copy(alpha = 0.24f)
+                                    if (playbackState.repeatMode > 0) neo.activeAccent.copy(alpha = 0.24f)
                                     else Color.Transparent
                                 )
                                 .clickable(onClick = onCycleRepeat),
@@ -705,7 +705,7 @@ fun LyricsSheet(
                             Icon(
                                 imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = "Repeat",
-                                tint = if (playbackState.repeatMode > 0) neo.palette.accent
+                                tint = if (playbackState.repeatMode > 0) neo.activeAccent
                                 else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -738,10 +738,10 @@ private fun LyricsToolbarPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else (LocalArtworkColors.current?.glass ?: MaterialTheme.colorScheme.surfaceVariant))
+            .background(if (active) neo.activeAccent.copy(alpha = 0.24f) else (LocalArtworkColors.current?.glass ?: MaterialTheme.colorScheme.surfaceVariant))
             .border(
                 1.dp,
-                if (active) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
+                if (active) neo.activeAccent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
@@ -754,7 +754,7 @@ private fun LyricsToolbarPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
+            tint = if (active) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.85f),
             modifier = Modifier.size(if (compact) 15.dp else 13.dp)
         )
         // Icon-only on a narrow phone: five labelled pills simply do not fit beside a status line.
@@ -764,7 +764,7 @@ private fun LyricsToolbarPill(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (active) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
+                color = if (active) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f)
             )
         }
     }

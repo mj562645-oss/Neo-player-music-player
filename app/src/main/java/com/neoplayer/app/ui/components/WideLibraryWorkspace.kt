@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.NeoGeneratedMix
 import com.neoplayer.app.ui.theme.*
@@ -68,7 +69,7 @@ internal fun WideLibraryWorkspace(
                 item { Text("YOUR LIBRARY", style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.5f), modifier = Modifier.padding(8.dp)) }
                 items(WideLibrarySection.entries, key = { it.name }) { item ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
-                        .background(if (item == section) ink.copy(alpha = 0.12f) else Color.Transparent)
+                        .background(if (item == section) LocalNeoTheme.current.activeAccent.copy(alpha = 0.17f) else Color.Transparent)
                         .semantics { selected = item == section }.clickable(role = Role.Tab) { onSection(item) }
                         .padding(12.dp).testTag("wide_library_nav_${item.name}"), verticalAlignment = Alignment.CenterVertically) {
                         Icon(when(item) {
@@ -161,8 +162,9 @@ internal fun WideLibraryContent(
     onFavourite: (Long, Boolean) -> Unit, onSearch: () -> Unit, onCreatePlaylist: () -> Unit,
     source: LibrarySource,
     onImportPlaylist: () -> Unit = {}, onCurate: () -> Unit = {}, onSyncArtists: () -> Unit = {},
-    libraryNotice: String? = null, isScanning: Boolean = false, onImportFolder: () -> Unit = {}, onCreateSmartPlaylist: () -> Unit = onCreatePlaylist
+    artistProfiles: List<com.neoplayer.app.data.local.ArtistEntity> = emptyList(), isFetchingPhotos: Boolean = false, libraryNotice: String? = null, isScanning: Boolean = false, onImportFolder: () -> Unit = {}, onCreateSmartPlaylist: () -> Unit = onCreatePlaylist
 ) {
+    var newestAlbums by remember { mutableStateOf(true) }
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val folders = remember(tracks) { libraryFolders(tracks) }
     val quick = remember(tracks, mixes) {
@@ -179,7 +181,9 @@ internal fun WideLibraryContent(
     val albums = remember(tracks) { tracks.groupBy { it.album to it.artist }.map { (id, songs) ->
         WideLibraryCollection("album:${id.first}\u0000${id.second}", id.first.ifBlank { "Unknown album" }, id.second, songs)
     } }
-    val artists = remember(tracks) { tracks.groupBy { it.artist }.map { (name, songs) -> WideLibraryCollection("artist:$name", name, "${songs.size} tracks", songs) } }
+    val artists = remember(tracks, artistProfiles) { tracks.groupBy { it.artist }.map { (name, songs) ->
+        val profile = artistProfiles.firstOrNull { it.name == name }
+        WideLibraryCollection("artist:$name", name, profile?.bio?.takeIf { it.isNotBlank() } ?: "${songs.size} songs · ${songs.map { it.album }.distinct().size} albums", songs, profile?.artworkUri ?: songs.firstOrNull()?.artworkUri) } }
     val recent = remember(tracks) { tracks.filter { it.lastPlayedAt > 0 }.sortedByDescending { it.lastPlayedAt }.take(20) }
     val collection = (folders + quick).firstOrNull { it.key == openCollection }
     val rowTracks = when {
@@ -239,7 +243,8 @@ internal fun WideLibraryContent(
                 heading("Albums")
             }
             val cards = when(section) {
-                WideLibrarySection.HOME, WideLibrarySection.ALBUMS -> albums
+                WideLibrarySection.HOME -> albums
+                WideLibrarySection.ALBUMS -> if (newestAlbums) albums.sortedByDescending { it.tracks.maxOfOrNull { t -> t.dateAdded } ?: 0 } else albums.sortedBy { it.title.lowercase() }
                 WideLibrarySection.ARTISTS -> artists
                 WideLibrarySection.PLAYLISTS -> playlists
                 WideLibrarySection.FOLDERS -> folders
@@ -258,10 +263,23 @@ internal fun WideLibraryContent(
                 TextButton(onClick = onImportFolder, modifier = Modifier.testTag("wide_import_folder")) { Text("Import audio files") }
             }
             if (section == WideLibrarySection.ARTISTS) item(span = { GridItemSpan(maxLineSpan) }) {
-                TextButton(onClick = onSyncArtists) { Text("Sync artist portraits") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Artists & Discographies", Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = onSyncArtists, enabled = !isFetchingPhotos) {
+                        if (isFetchingPhotos) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.dp)
+                        Text(if (isFetchingPhotos) "Fetching…" else "Fetch Photos", fontSize = 14.sp, color = LocalNeoTheme.current.activeAccent, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+            if (section == WideLibrarySection.ALBUMS) item(span = { GridItemSpan(maxLineSpan) }) { FeaturedAlbumsShelf(albums, onOpen) }
+            if (section == WideLibrarySection.ALBUMS) item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("All Albums", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { newestAlbums = !newestAlbums }) { Text(if (newestAlbums) "Date Added ⌄" else "Title ⌄", color = LocalNeoTheme.current.activeAccent) }
+                }
             }
             if (cards.isEmpty() && section != WideLibrarySection.HOME) item(span = { GridItemSpan(maxLineSpan) }) { EmptySource(onSearch, source) }
-            items(cards, key = { it.key }) { item -> LibraryCollectionCard(item, onOpen, pinned = item.key in pins,
+            items(cards, key = { it.key }) { item -> if (section == WideLibrarySection.ARTISTS) EditorialArtistPortrait(item.title, item.artwork, item.subtitle) { onOpen(item) } else LibraryCollectionCard(item, onOpen, pinned = item.key in pins,
                 onPin = if (item.key.startsWith("playlist:") || item.key.startsWith("folder:")) ({ onPin(item.key) }) else null) }
             if (section == WideLibrarySection.HOME && playlists.isNotEmpty()) {
                 heading("Playlists")

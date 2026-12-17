@@ -347,14 +347,14 @@ private fun DownloadRow(
                 Icon(
                     Icons.Filled.ErrorOutline,
                     contentDescription = null,
-                    tint = neo.palette.accent,
+                    tint = neo.activeAccent,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     entry.errorMessage,
                     style = MaterialTheme.typography.labelSmall,
-                    color = neo.palette.accent
+                    color = neo.activeAccent
                 )
             }
         }

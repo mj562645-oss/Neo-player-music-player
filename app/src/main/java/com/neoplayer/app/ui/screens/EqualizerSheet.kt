@@ -212,7 +212,7 @@ fun EqualizerSheet(
                         }
                         EqResponseCurve(
                             levelsMb = if (preferences.equalizerEnabled) liveBands else EqBands.flat(),
-                            accent = neo.palette.accent,
+                            accent = neo.activeAccent,
                             secondary = neo.palette.secondary,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -270,7 +270,7 @@ fun EqualizerSheet(
                                         index = index,
                                         label = EqBands.LABELS[index],
                                         valueMb = liveBands.getOrElse(index) { 0 },
-                                        accent = neo.palette.accent,
+                                        accent = neo.activeAccent,
                                         secondary = neo.palette.secondary,
                                         slotWidth = slot,
                                         onChange = { newValue ->
@@ -367,14 +367,14 @@ fun EqualizerSheet(
                             )
                             Text(
                                 text = "${preferences.bassBoostLevel / 10}%",
-                                style = tabularNumericStyle(11.5f, neo.palette.accent)
+                                style = tabularNumericStyle(11.5f, neo.activeAccent)
                             )
                         }
                         FluidTrackSlider(
                             value = preferences.bassBoostLevel.toFloat(),
                             onValueChange = { onSetBassBoost(it.roundToInt()) },
                             valueRange = 0f..1000f,
-                            activeTrackColor = neo.palette.accent,
+                            activeTrackColor = neo.activeAccent,
                             inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
                             thumbColor = MaterialTheme.colorScheme.onSurface
                         )
@@ -476,7 +476,7 @@ fun EqualizerSheet(
                             if (sleepRemainingSeconds > 0) {
                                 Text(
                                     text = "${sleepRemainingSeconds / 60}m ${sleepRemainingSeconds % 60}s left",
-                                    style = tabularNumericStyle(11.5f, neo.palette.accent)
+                                    style = tabularNumericStyle(11.5f, neo.activeAccent)
                                 )
                             }
                         }

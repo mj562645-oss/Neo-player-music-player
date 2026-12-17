@@ -546,6 +546,29 @@ class MediaStoreScanner(
         }
     }
 
+    suspend fun refreshScopedCollections(before: List<TrackEntity>, after: List<TrackEntity>) = withContext(Dispatchers.IO) {
+        val all = trackDao.getAllTracksOnce()
+        val albumKeys = (before + after).map { it.album to it.artist }.toSet()
+        val artistKeys = (before + after).map { it.artist }.toSet()
+        val previousAlbums = albumDao.getAllAlbumsOnce().associateBy { it.title to it.artist }
+        val previousArtists = artistDao.getAllArtistsOnce().associateBy { it.name }
+        albumKeys.forEach { key ->
+            val songs = all.filter { it.album == key.first && it.artist == key.second }
+            val previous = previousAlbums[key]
+            if (songs.isNotEmpty() || previous != null) albumDao.insertAlbums(listOf(AlbumEntity(
+                id = previous?.id ?: 0L, title = key.first, artist = key.second, year = songs.maxOfOrNull { it.year } ?: 0,
+                trackCount = songs.size, artworkUri = songs.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
+                dominantColorArgb = songs.firstOrNull()?.dominantColorArgb ?: 0xFF2B1B24.toInt())))
+        }
+        artistKeys.forEach { name ->
+            val songs = all.filter { it.artist == name }
+            val previous = previousArtists[name]
+            if (songs.isNotEmpty() || previous != null) artistDao.insertArtists(listOf((previous ?: ArtistEntity(name = name)).copy(
+                trackCount = songs.size, albumCount = songs.map { it.album }.distinct().size,
+                artworkUri = previous?.artworkUri ?: songs.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri)))
+        }
+    }
+
     suspend fun rebuildAlbumsAndArtists() = withContext(Dispatchers.IO) {
         val tracks = trackDao.getAllTracksOnce()
         val previousAlbums = albumDao.getAllAlbumsOnce().associateBy { it.title to it.artist }

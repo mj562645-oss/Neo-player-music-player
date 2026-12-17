@@ -97,7 +97,7 @@ internal fun ProfileWelcome() {
                 0.75f to Color(0xE00A0A0E), 1f to Color(0xFF0A0A0E))))
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().safeDrawingPadding().padding(24.dp)) {
                 Text("Feel the Music", color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
-                Text("Live the Moment", color = Color(0xFFFA2D48), fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
+                Text("Live the Moment", color = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.height(10.dp))
                 Text("Enjoy effortless music, perfectly tuned for every moment.", Modifier.widthIn(max = 290.dp), fontSize = 14.sp, color = Color(0xFFA0A0AB))
                 Spacer(Modifier.height(28.dp))
@@ -117,7 +117,7 @@ private fun SwipeWelcome(onContinue: () -> Unit) {
         Text("Swipe to start exploring", Modifier.align(Alignment.Center).padding(start = 40.dp)
             .graphicsLayer { alpha = 1f - drag / range }, fontSize = 14.sp, color = Color.White.copy(alpha = 0.8f))
         Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).graphicsLayer { translationX = drag }
-            .size(48.dp).clip(CircleShape).background(Color(0xFFFA2D48)).pointerInput(range) {
+            .size(48.dp).clip(CircleShape).background(com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent).pointerInput(range) {
                 detectHorizontalDragGestures(onDragEnd = {
                     if (drag > range * 0.7f) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onContinue() }
                     drag = 0f
@@ -149,7 +149,7 @@ internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finish
         Box(Modifier.clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.testTag("profile_pick_photo")) {
             ProfileAvatar(LocalProfile(name, handle, avatar), 104.dp)
             Icon(Icons.Filled.AddAPhoto, "Choose and crop photo", Modifier.align(Alignment.BottomEnd).size(30.dp)
-                .clip(CircleShape).background(Color(0xFFFA2D48)).padding(6.dp), tint = Color.White)
+                .clip(CircleShape).background(com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent).padding(6.dp), tint = Color.White)
         }
         Spacer(Modifier.height(28.dp))
         OutlinedTextField(name, { name = it.take(80); if (!handleEdited) handle = LocalProfileRepository.suggestedHandle(it) },
@@ -166,7 +166,7 @@ internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finish
                 catch (_: Exception) { error = "Could not save your profile. Please try again." }
                 finally { saving = false }
             }
-        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFA2D48)),
+        }, colors = ButtonDefaults.buttonColors(containerColor = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent),
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("profile_save")) { Text(if (saving) "Saving…" else finishLabel, fontWeight = FontWeight.Bold) }
     }
     crop?.let { uri -> AvatarCropDialog(uri, { crop = null }) { path -> avatar = path; crop = null } }
@@ -218,22 +218,85 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int) {
-    val profile = LocalListenerProfile.current ?: return
+internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack: () -> Unit = {}) {
+    val profile = LocalListenerProfile.current ?: LocalProfile("Neo Listener", "neo.listener")
+    val neo = LocalNeoTheme.current
+    val context = LocalContext.current
+    val store = LocalProfileStore.current
+    val scope = rememberCoroutineScope()
     var edit by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp).testTag("settings_profile"), horizontalAlignment = Alignment.CenterHorizontally) {
-        ProfileAvatar(profile, 88.dp)
-        Text(profile.name, Modifier.padding(top = 10.dp), fontSize = 24.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
-        Text("@${profile.handle}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        Text("$libraryCount in library · $playlistCount playlists", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        TextButton(onClick = { edit = true }, colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFA2D48), contentColor = Color.White),
-            contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(top = 12.dp).height(28.dp).testTag("profile_edit")) {
-            Text("EDIT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+    var crop by remember { mutableStateOf<String?>(null) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { crop = it?.toString() }
+    val fallback = if (neo.isDark) Color(0xFF2A0D14) else Color(0xFFE9DFE2)
+    val swatches by produceState<ChameleonSwatches?>(null, profile.avatarUri) {
+        value = profile.avatarUri?.let { DominantColorExtractor.extractChameleonFromUri(context, it, profile.handle) }
+    }
+    val bright = swatches?.brightArtwork ?: !neo.isDark
+    val ink = if (bright) Color(0xFF1C1C1E) else Color.White
+    val tone = swatches?.let { if (bright) ArtworkColors.from(it).canvas else Color(it.deepBackdropArgb) } ?: fallback
+    val canvas = if (neo.isDark) Color(0xFF0E0E12) else Color(0xFFF2F2F7)
+    val share = {
+        context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,
+                "${profile.name} · @${profile.handle}\n$libraryCount in library · $playlistCount playlists\nShared from Neo Player"), "Share profile"))
+    }
+    val photoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.38f).dp.coerceIn(240.dp, 460.dp)
+    Column(Modifier.fillMaxWidth().background(canvas).testTag("settings_profile")) {
+        Box(Modifier.fillMaxWidth().height(photoHeight + 172.dp)) {
+            Box(Modifier.fillMaxWidth().height(photoHeight).background(tone)) {
+                if (profile.avatarUri != null) AsyncImage(profile.avatarUri, "Profile banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent,
+                    0.55f to Color.Transparent, 0.72f to tone.copy(alpha = 0.28f), 0.86f to tone.copy(alpha = 0.82f), 1f to tone)))
+            }
+            Box(Modifier.fillMaxWidth().height(200.dp).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(0f to tone, 0.60f to tone, 1f to canvas)))
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(profile.name, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.5).sp, color = ink, textAlign = TextAlign.Center, maxLines = 2)
+                Text("@${profile.handle}", fontSize = 15.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
+                Text("$libraryCount in library · $playlistCount playlists", Modifier.padding(top = 4.dp),
+                    fontSize = 12.sp, color = ink.copy(alpha = 0.70f), maxLines = 1)
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ProfileHeroButton(Icons.Filled.Share, "Share profile", 44, ink, share)
+                    Button(onClick = { edit = true }, shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = if (bright) Color.White else Color(0xFF0E0E12)),
+                        contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.widthIn(min = 144.dp).height(44.dp).testTag("profile_edit")) {
+                        Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Edit Profile", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    ProfileHeroButton(Icons.Filled.AddAPhoto, "Quick photo swap", 44, ink) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                }
+                photoError?.let { Text(it, color = ink, fontSize = 12.sp) }
+            }
+            // Top controls always sit over a protective dark scrim, independently of the lower fade.
+            Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.38f), Color.Transparent))))
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileHeroButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", 36, Color.White, onBack)
+                Spacer(Modifier.weight(1f))
+                ProfileHeroButton(Icons.Filled.Share, "Share profile", 36, Color.White, share)
+                ProfileHeroButton(Icons.Filled.Edit, "Edit profile", 36, Color.White) { edit = true }
+            }
         }
     }
+    crop?.let { uri -> AvatarCropDialog(uri, { crop = null }) { saved ->
+        scope.launch {
+            try { store?.save(profile.name, profile.handle, saved); photoError = null; crop = null }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { photoError = "Could not save your photo. Please try again." }
+        }
+    } }
     if (edit) ModalBottomSheet(onDismissRequest = { edit = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
+        containerColor = canvas, modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
         ProfileSetupForm({ edit = false }, { edit = false })
+    }
+}
+
+@Composable
+private fun ProfileHeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Int,
+    ink: Color, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(size.dp).liquidGlass(CircleShape, borderWidth = androidx.compose.ui.unit.Dp.Hairline,
+        backdropBlur = 28f, backdropSaturation = 1.8f).background(ink.copy(alpha = 0.12f), CircleShape)) {
+        Icon(icon, label, Modifier.size(19.dp), tint = ink)
     }
 }

@@ -325,6 +325,7 @@ fun MainAppShell(
             libraryViewModel.resumePendingBatchAutoFix()
         } else {
             scope.launch {
+                libraryViewModel.declinePendingRepairConsent()
                 snackbarHostState.showSnackbar("File write permission cancelled — Auto-Fix skipped")
             }
         }
@@ -605,7 +606,7 @@ fun MainAppShell(
         (browseOptions.values + homeOptions).forEach { it.expanded = false }
     }
     @Composable fun BrowseTitle() {
-        BrowseEditorialHeader(wideSection.title, "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists",
+        BrowseEditorialHeader(wideSection.title, when (wideSection) { WideLibrarySection.ALBUMS -> "${albums.size} albums"; WideLibrarySection.ARTISTS -> "${artists.size} artists"; else -> "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists" },
             browseScroll > 24f, playbackState.isPlaying, unreadRadarCount,
             { currentBrowseOptions.expanded = true }, { showRadarDialog = true }, { showNowPlaying = true },
             options = { BrowseOptionsMenu(currentBrowseOptions, { triggerAudioScanWithPermission() },
@@ -778,12 +779,12 @@ fun MainAppShell(
 
                 Scaffold(
                     containerColor = Color.Transparent,
-                    contentWindowInsets = if (currentRouteName.contains("DetailRoute")) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+                    contentWindowInsets = if (currentRouteName.contains("DetailRoute") || currentRouteName.contains("SettingsRoute")) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") &&
+                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") && !currentRouteName.contains("SettingsRoute") &&
                             !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
@@ -827,7 +828,7 @@ fun MainAppShell(
                         onMore = { scope.launch { drawerState.open() } },
                         modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
                         sidebar = { UnifiedDrawer(permanent = true) },
-                        utilityHeader = if (currentRouteName.contains("StatsRoute") || currentRouteName.contains("LibraryOverviewRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
+                        utilityHeader = if (currentRouteName.contains("SettingsRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("LibraryOverviewRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
                             { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                             { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
                             { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false) } },
@@ -863,6 +864,7 @@ fun MainAppShell(
                                 onImportPlaylist = { m3uImportLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
                                 onCurate = libraryViewModel::curateMadeForYouByNeo,
                                 onSyncArtists = libraryViewModel::syncArtistPortraitsNow,
+                                artistProfiles = artists, isFetchingPhotos = isRadarSyncing,
                                 libraryNotice = librarySyncSummary?.notice, isScanning = isScanning)
                         }
 
@@ -930,7 +932,8 @@ fun MainAppShell(
                                     },
                                     onCurateByNeo = libraryViewModel::curateMadeForYouByNeo,
                                     onSaveNeoMix = libraryViewModel::saveNeoMixAsPlaylist,
-                                    onSyncArtistPortraits = libraryViewModel::syncArtistPortraitsNow
+                                    onSyncArtistPortraits = libraryViewModel::syncArtistPortraitsNow,
+                                    isFetchingPhotos = isRadarSyncing
                                 )
                             }
                         }
@@ -1087,6 +1090,7 @@ fun MainAppShell(
                                         else albumTracks
                                     },
                                     currentTrackId = currentTrack?.id,
+                                    onFixCollection = { ids, progress -> libraryViewModel.repairCollection(ids, null, progress) },
                                     onBack = { navController.popBackStack() },
                                     onPlayAll = { list, idx -> playerViewModel.playSource(list, idx, "Album · ${route.albumTitle}") },
                                     onShuffleAll = { list -> playerViewModel.playSource(list, 0, "Album · ${route.albumTitle}") },
@@ -1125,6 +1129,7 @@ fun MainAppShell(
                                         else artistTracks
                                     },
                                     currentTrackId = currentTrack?.id,
+                                    onFixCollection = { ids, progress -> libraryViewModel.repairCollection(ids, route.artistName, progress) },
                                     isArtistFollowed = artistEntity?.isFollowed ?: false,
                                     artistProfileDetails = artistProfileDetails?.takeIf { (!wideLibraryShell || wideSource != LibrarySource.LOCAL) &&
                                         it.artistName.equals(route.artistName, ignoreCase = true)

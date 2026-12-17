@@ -130,6 +130,7 @@ fun CollectionDetailScreen(
     onShuffleAll: (List<TrackEntity>) -> Unit,
     onToggleFollowArtist: (() -> Unit)? = null,
     onRefreshArtistProfile: (() -> Unit)? = null,
+    onFixCollection: (suspend (List<Long>, (Int, Int) -> Unit) -> String)? = null,
     onOpenAlbumFromDiscography: ((String, String) -> Unit)? = null,
     onOpenDiscographyRelease: ((ArtistDiscographyRelease) -> Unit)? = null,
     onCloseDiscographyRelease: () -> Unit = {},
@@ -225,6 +226,7 @@ fun CollectionDetailScreen(
         onDelete = onDeletePlaylist,
         onCover = if (playlist != null) ({ coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) else null,
         onSearch = if (isCircularArtwork && allowRemoteArtistContent) ({ onSearchArtistOnline(title) }) else null,
+        onFix = onFixCollection,
         extra = {
             if (playbackError != null) {
                 Text(playbackError, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -374,7 +376,7 @@ fun CollectionDetailScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = when {
                                             isSavedLocally -> Color(0xFF30D158)
-                                            dlState?.status == DownloadStatus.FAILED -> neo.palette.accent
+                                            dlState?.status == DownloadStatus.FAILED -> neo.activeAccent
                                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                         maxLines = 1,
@@ -528,9 +530,9 @@ fun OnlineTrackActionRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = when {
                     isResolvingStream -> neo.activeAccent
-                    streamError != null && !isDone -> neo.palette.accent
+                    streamError != null && !isDone -> neo.activeAccent
                     isDone -> Color(0xFF30D158)
-                    downloadFailed -> neo.palette.accent
+                    downloadFailed -> neo.activeAccent
                     !playable -> MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },

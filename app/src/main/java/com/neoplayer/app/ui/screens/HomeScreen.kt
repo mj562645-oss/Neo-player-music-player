@@ -311,7 +311,7 @@ fun HomeScreen(
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .background(
                                                     Brush.linearGradient(
-                                                        listOf(neo.palette.accent, neo.palette.secondary)
+                                                        listOf(neo.activeAccent, neo.palette.secondary)
                                                     )
                                                 ),
                                             contentAlignment = Alignment.Center
@@ -425,7 +425,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.LibraryMusic,
                                 contentDescription = null,
-                                tint = neo.palette.accent,
+                                tint = neo.activeAccent,
                                 modifier = Modifier.size(48.dp)
                             )
                             Text(
@@ -775,11 +775,11 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(neo.palette.accent.copy(alpha = 0.20f))
-                                    .border(1.dp, neo.palette.accent.copy(alpha = 0.45f), CircleShape),
+                                    .background(neo.activeAccent.copy(alpha = 0.20f))
+                                    .border(1.dp, neo.activeAccent.copy(alpha = 0.45f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.BarChart, null, tint = neo.palette.accent)
+                                Icon(Icons.Filled.BarChart, null, tint = neo.activeAccent)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {

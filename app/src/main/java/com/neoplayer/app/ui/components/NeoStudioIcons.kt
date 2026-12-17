@@ -342,7 +342,7 @@ fun FluidTrackSlider(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     onValueChangeFinished: (() -> Unit)? = null,
-    activeTrackColor: Color = MaterialTheme.colorScheme.onSurface,
+    activeTrackColor: Color = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent,
     inactiveTrackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
     thumbColor: Color = MaterialTheme.colorScheme.onSurface,
     trackHeight: Dp = 4.5.dp,

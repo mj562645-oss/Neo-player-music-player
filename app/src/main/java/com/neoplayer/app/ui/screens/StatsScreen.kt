@@ -168,7 +168,7 @@ fun StatsScreen(
 
     val ringColors = remember(neo.palette) {
         listOf(
-            neo.palette.accent,
+            neo.activeAccent,
             Color(0xFF5E5CE6),
             Color(0xFF32ADE6),
             Color(0xFF30D158),
@@ -304,7 +304,7 @@ fun StatsScreen(
                                             .height((72f * frac).coerceAtLeast(5f).dp)
                                             .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                                             .background(
-                                                if (isPeak) neo.palette.accent
+                                                if (isPeak) neo.activeAccent
                                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (count > 0) 0.42f else 0.16f)
                                             )
                                     )
@@ -313,7 +313,7 @@ fun StatsScreen(
                                         text = bucketLabels[idx],
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (isPeak) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isPeak) neo.palette.accent else MaterialTheme.colorScheme.onSurface
+                                        color = if (isPeak) neo.activeAccent else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = bucketRanges[idx],
@@ -330,7 +330,7 @@ fun StatsScreen(
             if (topAlbums.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Album, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Album, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Top Albums", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     }
@@ -362,7 +362,7 @@ fun StatsScreen(
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = "${events.size} plays · ${mins}m",
-                                    style = tabularNumericStyle(11f, neo.palette.accent)
+                                    style = tabularNumericStyle(11f, neo.activeAccent)
                                 )
                             }
                         }
@@ -374,7 +374,7 @@ fun StatsScreen(
             if (topGenres.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.AutoFixHigh, null, tint = neo.palette.accent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Top Genres", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     }
@@ -473,12 +473,12 @@ fun StatsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (isPlayingTrack) neo.palette.accent.copy(alpha = 0.16f)
+                                if (isPlayingTrack) neo.activeAccent.copy(alpha = 0.16f)
                                 else Color.Transparent
                             )
                             .border(
                                 width = if (isPlayingTrack) 1.dp else 0.dp,
-                                color = if (isPlayingTrack) neo.palette.accent.copy(alpha = 0.30f) else Color.Transparent,
+                                color = if (isPlayingTrack) neo.activeAccent.copy(alpha = 0.30f) else Color.Transparent,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -510,7 +510,7 @@ fun StatsScreen(
                             text = fmt.format(Date(ev.playedAt)),
                             style = tabularNumericStyle(
                                 11.5f,
-                                if (isPlayingTrack) neo.palette.accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                if (isPlayingTrack) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             textAlign = TextAlign.End
                         )

@@ -26,9 +26,9 @@ object NeoLightTokens {
     val divider = Color(0xFF3C3C43).copy(alpha = 0.12f)
 }
 
-internal fun neoLightColorScheme() = lightColorScheme(
-    primary = NeoLightTokens.coral, onPrimary = Color.White,
-    secondary = NeoLightTokens.coral, onSecondary = Color.White,
+internal fun neoLightColorScheme(accent: Color = NeoLightTokens.coral) = lightColorScheme(
+    primary = accent, onPrimary = Color.White,
+    secondary = accent, onSecondary = Color.White,
     background = NeoLightTokens.canvas, onBackground = Color.Black,
     surface = NeoLightTokens.grouped, onSurface = NeoLightTokens.ink,
     surfaceVariant = NeoLightTokens.grouped, onSurfaceVariant = NeoLightTokens.metadata,
@@ -36,7 +36,7 @@ internal fun neoLightColorScheme() = lightColorScheme(
     surfaceContainerHighest = NeoLightTokens.grouped, surfaceContainerLow = NeoLightTokens.grouped,
     surfaceContainerLowest = NeoLightTokens.canvas, surfaceBright = NeoLightTokens.canvas,
     surfaceTint = Color.Transparent, outline = NeoLightTokens.divider, outlineVariant = NeoLightTokens.divider,
-    primaryContainer = NeoLightTokens.coral.copy(alpha = 0.10f), onPrimaryContainer = NeoLightTokens.coral,
+    primaryContainer = accent.copy(alpha = 0.10f), onPrimaryContainer = accent,
     inverseSurface = NeoLightTokens.ink, inverseOnSurface = Color.White
 )
 
@@ -64,7 +64,7 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
 
 /** A local surface palette: independent of the browse theme. No nested window/system-bar side effects. */
 @Composable
-fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null,
+fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true,
     content: @Composable () -> Unit) {
     val context = LocalContext.current
     val parent = LocalNeoTheme.current
@@ -72,10 +72,10 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
     val colors = ArtworkColors.from(swatches)
-    SurfaceSystemBars(colors.bright)
+    if (systemBars) SurfaceSystemBars(colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
-        primary = colors.ink, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
+        primary = parent.activeAccent, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
         surfaceTint = Color.Transparent, outline = colors.ink.copy(alpha = 0.12f))
     val config = parent.copy(darkTheme = !colors.bright, artworkSurface = true, ambientPrimary = colors.primary,
         ambientSecondary = colors.secondary, ambientBackdrop = colors.canvas)

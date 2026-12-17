@@ -78,14 +78,17 @@ data class NeoPalette(
 )
 
 object NeoPalettes {
-    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFE11D48), Color(0xFF5E5CE6))
+    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFFA2D48), Color(0xFF5E5CE6))
     val CobaltStudio = NeoPalette("cobalt", "Cobalt Studio", Color(0xFF0A84FF), Color(0xFF30D158))
     val EmeraldHiFi = NeoPalette("emerald", "Emerald Hi-Fi", Color(0xFF30D158), Color(0xFF64D2FF))
     val AmberVinyl = NeoPalette("amber", "Amber Vinyl", Color(0xFFFF9F0A), Color(0xFFFF375F))
     val VioletMidnight = NeoPalette("violet", "Violet Midnight", Color(0xFFBF5AF2), Color(0xFF5E5CE6))
     val TitaniumMono = NeoPalette("titanium", "Titanium Mono", Color(0xFFA2A8B4), Color(0xFF646B78))
 
+    val Chameleon = NeoPalette("chameleon", "Chameleon (Follow Album Art)", Color(0xFFFA2D48), Color(0xFF5E5CE6))
+
     val presets = listOf(
+        Chameleon,
         CrimsonGlass,
         CobaltStudio,
         EmeraldHiFi,
@@ -136,11 +139,7 @@ data class NeoThemeConfig(
      * to the music while keeping crisp visual contrast.
      */
     val activeAccent: Color
-        get() = if (!isDark && !artworkSurface) Color(0xFFFA2D48) else if (hasActiveTrackArt && (backgroundStyle == BackgroundStyle.NOW_PLAYING_ART || nowPlayingArtBackground)) {
-            lerp(palette.accent, chameleonAccent, 0.34f)
-        } else {
-            palette.accent
-        }
+        get() = if (palette.id == "chameleon" && hasActiveTrackArt) chameleonAccent else palette.accent
 
     /**
      * Soft atmospheric surface tint derived from the active song's cover art.

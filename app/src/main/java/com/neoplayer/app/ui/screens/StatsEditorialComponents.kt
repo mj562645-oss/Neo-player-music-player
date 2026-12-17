@@ -26,10 +26,11 @@ internal fun statsEditorialHeadline(minutes: Int, period: String): String =
 
 @Composable internal fun StatsTopAura(artwork: String?, artist: String?) {
     val neo = LocalNeoTheme.current
+    val accent = neo.activeAccent
     if (!neo.isDark) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(340.dp)) {
             drawRect(Color.White)
-            drawRect(Brush.radialGradient(listOf(Color(0xFFFA2D48).copy(alpha = 0.24f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.15f, 0f), size.width * 0.90f))
+            drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.15f, 0f), size.width * 0.90f))
             drawRect(Brush.radialGradient(listOf(Color(0xFF9B68E8).copy(alpha = 0.22f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.6f, 10f), size.width * 0.75f))
             drawRect(Brush.radialGradient(listOf(Color(0xFF50D7ED).copy(alpha = 0.20f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height * 0.2f), size.width * 0.70f))
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White)))

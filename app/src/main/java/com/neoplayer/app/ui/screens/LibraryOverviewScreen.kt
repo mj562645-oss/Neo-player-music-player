@@ -98,7 +98,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
                         WideLibrarySection.FOLDERS to Icons.Filled.Folder).forEach { (section, icon) ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { onSection(section) }
                             .testTag("library_category_${section.name}"), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, Modifier.size(22.dp), tint = androidx.compose.ui.graphics.Color(0xFFFA2D48))
+                            Icon(icon, null, Modifier.size(22.dp), tint = com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent)
                             Spacer(Modifier.width(14.dp)); Text(if (section == WideLibrarySection.TRACKS) "Songs" else section.title,
                                 fontSize = 18.sp, modifier = Modifier.weight(1f))
                             Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
