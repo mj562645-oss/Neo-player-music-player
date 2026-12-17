@@ -98,7 +98,7 @@ internal fun statsGenreSummaries(history: List<ListeningHistoryEntity>): List<St
                     NeoAlbumArtwork(album.events.firstOrNull()?.artworkUri, "${album.title}-${album.artist}",
                         Modifier.size(144.dp).testTag("stats_album_cover_${album.events.first().id}"), cornerRadius = 10.dp)
                     Spacer(Modifier.height(6.dp))
-                    Text(album.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(album.title, color = statsInkColor(LocalNeoTheme.current.isDark), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${album.artist} · ${album.minutes}m", fontSize = 13.sp, color = StatsMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -115,10 +115,10 @@ internal fun statsGenreSummaries(history: List<ListeningHistoryEntity>): List<St
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val summary = "${genre.plays} ${if (genre.plays == 1) "play" else "plays"} · ${genre.minutes}m"
                     if (maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f) Column {
-                        Text(genre.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(genre.name, color = statsInkColor(neo.isDark), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(summary, fontSize = 13.sp, color = StatsMuted)
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(genre.name, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(genre.name, Modifier.weight(1f), color = statsInkColor(neo.isDark), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(12.dp)); Text(summary, fontSize = 13.sp, color = StatsMuted)
                     }
                 }

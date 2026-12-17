@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w1000dp-h1000dp-mdpi")
@@ -72,6 +73,7 @@ class StatsLowerSectionsTest {
         assertEquals(0.8f, progress.current, 0f)
         compose.onNodeWithTag("stats_genre_Rock").assertHeightIsEqualTo(6.dp)
     }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `history rows share exact geometry and only current title has accent ink`() {
         var dark by mutableStateOf(true)
         compose.setContent { theme(dark) { Column(Modifier.width(400.dp)) {
