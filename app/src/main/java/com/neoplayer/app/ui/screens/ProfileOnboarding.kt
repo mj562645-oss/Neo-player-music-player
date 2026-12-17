@@ -174,15 +174,15 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
     var zoom by remember { mutableFloatStateOf(1f) }
     var x by remember { mutableFloatStateOf(0f) }
     var y by remember { mutableFloatStateOf(0f) }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val pixels = with(LocalDensity.current) { 260.dp.toPx() }
     LaunchedEffect(uri) {
-        try { bitmap = withContext(Dispatchers.IO) { ImageLoader(context).execute(ImageRequest.Builder(context).data(uri).size(1024).allowHardware(false).build()).drawable?.toBitmap() }; error = bitmap == null }
-        catch (_: Exception) { error = true }
+        try { bitmap = withContext(Dispatchers.IO) { ImageLoader(context).execute(ImageRequest.Builder(context).data(uri).size(1024).allowHardware(false).build()).drawable?.toBitmap() }; if (bitmap == null) error = "Could not open this photo. Choose another image." }
+        catch (_: Exception) { error = "Could not open this photo. Choose another image." }
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Crop your photo") }, text = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (error) Text("Could not open this photo. Choose another image.")
+            if (error != null) Text(error!!)
             Box(Modifier.size(260.dp).clip(CircleShape).background(Color.Black).pointerInput(Unit) {
                 detectTransformGestures { _, pan, scale, _ ->
                     zoom = (zoom * scale).coerceIn(1f, 4f)
@@ -194,7 +194,7 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
         }
     }, confirmButton = { TextButton(enabled = bitmap != null, onClick = { scope.launch {
         val source = bitmap ?: return@launch
-        val path = withContext(Dispatchers.IO) {
+        val path = try { withContext(Dispatchers.IO) {
             val result = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
             val scale = maxOf(512f / source.width, 512f / source.height) * zoom
             val matrix = android.graphics.Matrix().apply { postScale(scale, scale); postTranslate((512 - source.width * scale) / 2f + x / pixels * 512, (512 - source.height * scale) / 2f + y / pixels * 512) }
@@ -204,10 +204,13 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
             result.recycle()
             file.toURI().toString()
         }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+          catch (_: Exception) { error = "Could not save your photo. Check free storage and try again."; return@launch }
         onSaved(path)
     } }) { Text("Use photo") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int) {
     val profile = LocalListenerProfile.current ?: return
@@ -222,7 +225,9 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int) {
             Text("EDIT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         }
     }
-    if (edit) androidx.compose.ui.window.Dialog(onDismissRequest = { edit = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    if (edit) ModalBottomSheet(onDismissRequest = { edit = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF0E0E12), modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
         ProfileSetupForm({ edit = false }, { edit = false })
     }
 }
