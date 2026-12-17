@@ -17,7 +17,8 @@ The Folders destination reuses the existing folder browser; Back returns to the 
 Portrait starts with a snapping real-curator feature carousel: ~62% viewport width, 3:4 cards, 24dp
 corners, category eyebrow, NEO MIX tag, display title and description. When no curated mixes exist,
 a plainly described local-library collection is used, never fictional cloud recommendations. Existing
-shortcuts, BY NEO collage carousels, media/artist sections and real weekly-stat banner remain. Regular
+shortcuts, BY NEO collage carousels, media/artist sections and real weekly-stat banner remain. The banner now explicitly filters the last seven days, rather
+than calling all-history totals a weekly report. Regular
 portrait shelf outer width is 152dp (136dp artwork after glass insets); source micro-badges are retained
 where track metadata is available. Wide Home keeps its responsive hero/shortcut arrangement.
 
@@ -64,12 +65,12 @@ activity-chart header requirement, so no missing follow-on interaction is assume
 
 ## Verification
 
-Eight new Compose regressions cover the removed clutter and real scroll collapse, featured geometry,
+Nine new Compose regressions cover the removed clutter and real scroll collapse, featured geometry,
 wide LIVE action, portrait dock geometry/play/next/tab/search ownership, empty Stats and reset consent,
 measured period totals/ranks, large-font chart header separation, and retained utility/destination
-actions without duplicate Menu/bell controls. The dock test also disposes/recreates it across the
+actions without duplicate Menu/bell controls. A regression excludes old events from the Home weekly banner. The dock test also disposes/recreates it across the
 Search handoff to verify it returns to its collapsed state. Existing relevant tests are
-updated for superseding contracts, not deleted to hide regressions. Manifest: **494 tests / 48 suites**.
+updated for superseding contracts, not deleted to hide regressions. Manifest: **495 tests / 48 suites**.
 CI-only Android compilation/Robolectric/lint/schema/permissions/APK/R8 must verify the exact final
 pushed SHA. Physical-device contrast, snapping/animation, system bars/IME and GPU frame pacing remain
 acceptance work; no physical-device or pixel-perfect CSS equivalence claim is made.

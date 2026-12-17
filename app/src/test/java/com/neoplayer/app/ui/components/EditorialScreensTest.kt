@@ -33,9 +33,9 @@ class EditorialScreensTest {
     @Composable private fun theme(content: @Composable () -> Unit) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { CompositionLocalProvider(LocalSongActions provides host) { content() } }
     }
-    @Composable private fun home() {
+    @Composable private fun home(history: List<ListeningHistoryEntity> = emptyList()) {
         val tracks = (1..14).map { track.copy(id = it.toLong(), title = "Song $it") }
-        HomeScreen(tracks, emptyList(), emptyList(), emptyList(), tracks.take(1), tracks, tracks, emptyList(),
+        HomeScreen(tracks, emptyList(), emptyList(), emptyList(), tracks.take(1), tracks, tracks, history,
             listOf(NeoGeneratedMix("mix", "True Local Mix", "LOCAL", "Real local songs", "Local Files", tracks.take(4))), false,
             onScanDevice = {}, onPickSafFiles = {}, onPlayTracks = { _, _ -> }, onOpenAlbum = {}, onOpenArtist = {}, onOpenPlaylist = {},
             onNavigateSongs = {}, onNavigateAlbums = {}, onNavigateArtists = {}, onNavigatePlaylists = {}, onNavigateFavourites = {}, onOpenStats = {})
@@ -130,6 +130,12 @@ class EditorialScreensTest {
         compose.onNodeWithText("Measured Artist").assertExists()
         compose.onNodeWithTag("stats_feed").performScrollToNode(hasText("Your Top Songs ›"))
         compose.onNodeWithText("Measured Song").assertExists()
+    }
+    @Test fun `home weekly banner excludes older listening history`() {
+        val old = event.copy(id = 2, durationListenedMs = 120_000, playedAt = System.currentTimeMillis() - 12L * 86_400_000L)
+        compose.setContent { theme { Box(Modifier.size(400.dp, 950.dp)) { home(listOf(event, old)) } } }
+        compose.onNodeWithTag("home_feed").performScrollToNode(hasTestTag("home_insights_card"))
+        compose.onNodeWithText("1 play this week · 0h 4m", substring = true).assertExists()
     }
     @Test fun `large font activity chart keeps heading and peak metadata on separate lines`() {
         compose.setContent { theme { CompositionLocalProvider(LocalDensity provides Density(1f, 1.8f)) { Box(Modifier.size(400.dp, 950.dp)) {

@@ -72,8 +72,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                     .padding(horizontal = 16.dp).testTag("dock_expanded_search"), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).height(maxOf(54.dp, (34f + 12f * fontScale).dp)).liquidGlass(RoundedCornerShape(27.dp)).padding(4.dp)
-                        .testTag("bottom_navigation_pill"), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.weight(1f).height(maxOf(54.dp, (34f + 12f * fontScale).dp)).liquidGlass(RoundedCornerShape(27.dp)).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf(DockTab.HOME, DockTab.SONGS, DockTab.ALBUMS, DockTab.PLAYLISTS).forEach { tab ->
                             val active = selected == tab
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(23.dp))

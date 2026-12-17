@@ -904,14 +904,18 @@ fun HomeScreen(
 
                 // 10. Listening Insights Card
                 item {
-                    val totalMin = remember(history) {
-                        (history.sumOf { it.durationListenedMs } / 60_000L).toInt()
+                    val weeklyHistory = remember(history) {
+                        val cutoff = System.currentTimeMillis() - 7L * 86_400_000L
+                        history.filter { it.playedAt >= cutoff }
                     }
-                    val topArtistName = remember(history) {
-                        history.groupingBy { it.artistName }.eachCount().maxByOrNull { it.value }?.key ?: "—"
+                    val totalMin = remember(weeklyHistory) {
+                        (weeklyHistory.sumOf { it.durationListenedMs } / 60_000L).toInt()
                     }
-                    val topGenreName = remember(history) {
-                        history.groupingBy { it.genre }.eachCount().maxByOrNull { it.value }?.key ?: "—"
+                    val topArtistName = remember(weeklyHistory) {
+                        weeklyHistory.groupingBy { it.artistName }.eachCount().maxByOrNull { it.value }?.key ?: "—"
+                    }
+                    val topGenreName = remember(weeklyHistory) {
+                        weeklyHistory.groupingBy { it.genre }.eachCount().maxByOrNull { it.value }?.key ?: "—"
                     }
 
                     LiquidGlassCard(
@@ -944,7 +948,7 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "${history.size} plays · ${totalMin / 60}h ${totalMin % 60}m · Top: $topArtistName ($topGenreName)",
+                                    text = "${weeklyHistory.size} ${if (weeklyHistory.size == 1) "play" else "plays"} this week · ${totalMin / 60}h ${totalMin % 60}m · Top: $topArtistName ($topGenreName)",
                                     style = tabularNumericStyle(11.5f, MaterialTheme.colorScheme.onSurfaceVariant),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
