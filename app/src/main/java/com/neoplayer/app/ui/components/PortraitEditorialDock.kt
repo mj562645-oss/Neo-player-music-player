@@ -35,7 +35,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, selected: DockTab, onTab: (DockTab) -> Unit,
     onExpand: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier,
-    onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false) {
+    onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false,
+    onStats: () -> Unit = {}, statsSelected: Boolean = false) {
     val neo = LocalNeoTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     var searchOpen by remember { mutableStateOf(false) }
@@ -77,19 +78,19 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).height(maxOf(58.dp, (34f + 14f * fontScale).dp)).liquidGlass(RoundedCornerShape(29.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        listOf("home" to "Home", "songs" to "New", "radio" to "Radio", "library" to "Library").forEach { (key, label) ->
+                        listOf("home" to "Home", "library" to "Library", "radar" to "Radar", "stats" to "Stats").forEach { (key, label) ->
                             val active = when (key) {
-                                "radio" -> radioSelected
-                                "library" -> librarySelected
-                                "home" -> !radioSelected && !librarySelected && selected == DockTab.HOME
-                                else -> !radioSelected && !librarySelected && selected == DockTab.SONGS
+                                "radar" -> radioSelected
+                                "stats" -> statsSelected
+                                "library" -> librarySelected && !radioSelected && !statsSelected
+                                else -> !radioSelected && !librarySelected && !statsSelected && selected == DockTab.HOME
                             }
-                            val ink = if (active) neo.activeAccent else if (neo.isDark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            val ink = if (active) Color(0xFFFA2D48) else Color.White.copy(alpha = 0.65f)
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(25.dp))
-                                .background(if (active) Color.White.copy(alpha = if (neo.isDark) 0.14f else 0.65f) else Color.Transparent)
+                                .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
                                 .clickable { when (key) {
-                                    "home" -> onTab(DockTab.HOME); "songs" -> onTab(DockTab.SONGS)
-                                    "radio" -> onRadio(); else -> onLibrary()
+                                    "home" -> onTab(DockTab.HOME); "library" -> onLibrary()
+                                    "radar" -> onRadio(); else -> onStats()
                                 } }.semantics { this.selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 OpticalDockIcon(key, ink, Modifier.size(22.dp))
@@ -99,7 +100,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                         }
                     }
                     IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(58.dp).liquidGlass(CircleShape, rimTopAlpha = 0.25f, elevated = true).testTag("dock_search_button").semantics { contentDescription = "Search" }) {
-                        OpticalDockIcon("search", MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
+                        OpticalDockIcon("search", Color.White.copy(alpha = 0.65f), Modifier.size(24.dp))
                     }
                 }
             }

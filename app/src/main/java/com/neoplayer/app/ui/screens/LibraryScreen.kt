@@ -53,6 +53,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.neoplayer.app.ui.components.BrowseOptionsState
+import com.neoplayer.app.ui.components.BrowseOptionsMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,29 +140,27 @@ fun LibraryScreen(
     onCurateByNeo: () -> Unit = {},
     onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
     onSyncArtistPortraits: () -> Unit = {},
-    libraryNotice: String? = null
+    libraryNotice: String? = null,
+    optionsState: BrowseOptionsState? = null
 ) {
     val neo = LocalNeoTheme.current
     val activeTab = initialTab
     // Deleting a track is irreversible when the device file goes with it, so it is always confirmed.
     var pendingDeleteIds by remember { mutableStateOf<List<Long>?>(null) }
     val scope = rememberCoroutineScope()
-    var sortField by remember { mutableStateOf(SortField.DATE_ADDED) }
-    var sortDescending by remember { mutableStateOf(true) }
-    var isGridView by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val options = optionsState ?: remember { BrowseOptionsState() }
     val songHost = LocalSongActions.current
     val isSelectionMode = songHost.selection.active
     val selectedIds = songHost.selection.selectedIds
-    var showSortMenu by remember { mutableStateOf(false) }
 
     // The header filter container is gone, so this only orders the list now.
-    val sortedSongs = remember(tracks, favourites, activeTab, sortField, sortDescending) {
+    val sortedSongs = remember(tracks, favourites, activeTab, options.sortField, options.sortDescending) {
         val base = when (activeTab) {
             LibraryTab.FAVOURITES -> favourites
             LibraryTab.RECENT -> tracks.sortedByDescending { it.dateAdded }
             else -> tracks
         }
-        val comparator: Comparator<TrackEntity> = when (sortField) {
+        val comparator: Comparator<TrackEntity> = when (options.sortField) {
             SortField.DATE_ADDED -> compareBy { it.dateAdded }
             SortField.TITLE -> compareBy { it.title.lowercase() }
             SortField.ARTIST -> compareBy { it.artist.lowercase() }
@@ -168,10 +168,24 @@ fun LibraryScreen(
             SortField.DURATION -> compareBy { it.durationMs }
             SortField.PLAY_COUNT -> compareBy { it.playCount }
         }
-        if (sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
+        if (options.sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
     }
     androidx.compose.runtime.LaunchedEffect(sortedSongs, activeTab) {
         songHost.refreshSource("library:$activeTab", sortedSongs.map { it.id })
+    }
+
+    androidx.compose.runtime.SideEffect {
+        options.libraryActive = true
+        options.selectionActive = isSelectionMode
+        options.fixSongs = {
+            if (isSelectionMode && selectedIds.isNotEmpty()) {
+                onEnrichBatch(sortedSongs.filter { it.id in selectedIds }); songHost.cancelSelection()
+            } else onAutoFixAllSongs()
+        }
+        options.selectSongs = {
+            if (isSelectionMode) songHost.cancelSelection()
+            else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab")
+        }
     }
 
     val metrics = LocalScreenMetrics.current
@@ -195,36 +209,8 @@ fun LibraryScreen(
                     .padding(horizontal = metrics.gutter),
                 verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 9.dp else 12.dp)
             ) {
-                if (libraryNotice != null) {
-                    LiquidGlassCard(modifier = Modifier.fillMaxWidth().testTag("library_sync_notice"),
-                        contentPadding = PaddingValues(12.dp)) {
-                        Text(libraryNotice, color = MaterialTheme.colorScheme.autoInk,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.testTag("library_more_button")) {
-                        Icon(Icons.Filled.MoreHoriz, "Library options")
-                    }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                        DropdownMenuItem(text = { Text("Rescan Music Library") }, modifier = Modifier.testTag("library_scan_button"),
-                            onClick = { showSortMenu = false; onScanDevice() })
-                        DropdownMenuItem(text = { Text("Fix All Songs") }, modifier = Modifier.testTag("library_autofix_all_button"),
-                            onClick = { showSortMenu = false; if (isSelectionMode && selectedIds.isNotEmpty()) {
-                                onEnrichBatch(sortedSongs.filter { it.id in selectedIds }); songHost.cancelSelection()
-                            } else onAutoFixAllSongs() })
-                        DropdownMenuItem(text = { Text("Import Music") }, modifier = Modifier.testTag("library_pick_saf_button"),
-                            onClick = { showSortMenu = false; onPickSafFiles() })
-                        DropdownMenuItem(text = { Text(if (isSelectionMode) "Cancel selection" else "Select songs") },
-                            onClick = { showSortMenu = false; if (isSelectionMode) songHost.cancelSelection()
-                                else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab") })
-                        SortField.entries.forEach { field -> DropdownMenuItem(text = { Text("Sort: ${field.label}") },
-                            onClick = { sortField = field; showSortMenu = false }) }
-                        DropdownMenuItem(text = { Text(if (sortDescending) "Oldest first" else "Newest first") },
-                            onClick = { sortDescending = !sortDescending; showSortMenu = false })
-                        DropdownMenuItem(text = { Text(if (isGridView) "List View" else "Grid View") },
-                            onClick = { isGridView = !isGridView; showSortMenu = false })
-                    }
+                if (optionsState == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    BrowseOptionsMenu(options, onScanDevice, onPickSafFiles, onAutoFixAllSongs)
                 }
 
                 // Live Auto-Fix All Songs Progress Banner
@@ -298,7 +284,7 @@ fun LibraryScreen(
 
             when (activeTab) {
                 LibraryTab.SONGS, LibraryTab.FAVOURITES, LibraryTab.RECENT -> {
-                    if (isGridView) {
+                    if (options.grid) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(mediaColumns),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),

@@ -1,5 +1,8 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +45,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.neoplayer.app.ui.components.NeoMixMediaCard
+import com.neoplayer.app.ui.components.MediaCardCaption
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +137,8 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     wideLayout: Boolean = false,
     onOpenDrawer: () -> Unit = {}, onNotifications: () -> Unit = {}, unreadNotifications: Int = 0,
-    showEditorialHeader: Boolean = true
+    showEditorialHeader: Boolean = true,
+    onSaveNeoMix: ((NeoGeneratedMix) -> Unit)? = null
 ) {
     val neo = LocalNeoTheme.current
     val newlyAdded = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(12) }
@@ -289,68 +295,20 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     pair.forEach { item ->
-                        val tileShape = RoundedCornerShape(20.dp)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f).testTag("home_shortcut_${item.title}")
-                                .liquidGlass(
-                                    shape = tileShape,
-                                    highlightBorder = item.isLivePlaying
-                                )
-                                .glassmorphicPhaser(
-                                    enabled = item.isLivePlaying,
-                                    intensity = 0.9f
-                                )
-                                .clickable(onClick = item.onClick)
-                        ) {
-                            // Subtle live artwork color wash inside each tile so it feels colorful & alive!
-                            if (!item.artworkUri.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = item.artworkUri,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .graphicsLayer { alpha = if (neo.isDark) 0.22f else 0.12f }
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    Color(0xAD0D1018),
-                                                    Color(0x660D1018)
-                                                )
-                                            )
-                                        )
-                                )
-                            }
-
+                        Box(modifier = Modifier.weight(1f).testTag("home_shortcut_${item.title}")
+                            .clickable(onClick = item.onClick)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val ringColor = if (item.isLivePlaying) {
-                                    neo.activeAccent
-                                } else {
-                                    MaterialTheme.colorScheme.autoInk.copy(alpha = 0.28f)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(CircleShape)
-                                        .border(if (item.isLivePlaying) 1.8.dp else 1.dp, ringColor, CircleShape)
-                                        .padding(2.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                                     if (item.isHeartTile) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .clip(CircleShape)
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(neo.palette.accent, neo.palette.secondary)
@@ -370,7 +328,7 @@ fun HomeScreen(
                                             artworkUri = item.artworkUri,
                                             seed = item.title,
                                             modifier = Modifier.fillMaxSize(),
-                                            isCircular = true
+                                            cornerRadius = 12.dp
                                         )
                                     }
                                 }
@@ -510,7 +468,7 @@ fun HomeScreen(
                     }
                 }
             } else {
-                if (!wideLayout) item { FeaturedNeoCarousel(madeForYouMixes, tracks, onPlayTracks) }
+                if (!wideLayout) item { FeaturedNeoCarousel(madeForYouMixes, tracks, onPlayTracks, onSaveNeoMix) }
                 item {
                     if (wideLayout && maxWidth >= 900.dp && LocalDensity.current.fontScale <= 1.3f && heroTrack != null) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home_wide_hero_split"),
@@ -538,55 +496,9 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(madeForYouMixes, key = { it.id }) { mix ->
-                                LiquidGlassCard(
-                                    shape = RoundedCornerShape(22.dp),
-
-                                    contentPadding = PaddingValues(11.dp),
-                                    modifier = Modifier
-                                        .width(mixCardWidth).testTag("home_neo_mix_${mix.id}")
-                                        .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0) }
-                                        .glassmorphicPhaser(enabled = true, intensity = 0.6f)
-                                ) {
-                                    Column {
-                                        Box {
-                                            MixCollageArtwork(
-                                                artworkUris = mix.tracks.take(4).map { it.artworkUri },
-                                                seed = mix.title,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(1f),
-                                                cornerRadius = 15.dp
-                                            )
-                                            Text(
-                                                text = "BY NEO",
-                                                fontSize = readableSp(9f),
-                                                fontWeight = FontWeight.ExtraBold,
-                                                letterSpacing = 0.7.sp,
-                                                color = MaterialTheme.colorScheme.autoInk,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopStart)
-                                                    .padding(7.dp)
-                                                    .clip(RoundedCornerShape(50))
-                                                    .background(neo.activeAccent.copy(alpha = 0.90f))
-                                                    .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
-                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Spacer(Modifier.height(9.dp))
-                                        Text(
-                                            text = mix.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = mix.description,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                NeoMixMediaCard(mix, Modifier.width(mixCardWidth).testTag("home_neo_mix_${mix.id}"),
+                                    onSave = onSaveNeoMix?.let { save -> { save(mix) } }) {
+                                    if (mix.tracks.isNotEmpty()) onPlayTracks(mix.tracks, 0)
                                 }
                             }
                         }
@@ -604,7 +516,7 @@ fun HomeScreen(
                                 val isCurrent = activeTrack?.id == track.id
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .homeSongActions(track.id, { jumpList.map { it.id } }, sourceKey = "home:jump") { onPlayTracks(jumpList, jumpList.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     Box {
@@ -614,7 +526,7 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f),
-                                            cornerRadius = 18.dp
+                                            cornerRadius = 12.dp
                                         )
                                         if (isCurrent && playbackState.isPlaying) {
                                             Box(
@@ -636,21 +548,7 @@ fun HomeScreen(
                                             }
                                         }
                                     }
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        text = track.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isCurrent) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = track.artist,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    MediaCardCaption(track.title, track.artist)
                                 }
                             }
                         }
@@ -670,7 +568,7 @@ fun HomeScreen(
                             items(albums.take(14), key = { "${it.title}-${it.artist}" }) { album ->
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .clickable { onOpenAlbum(album) }
                                 ) {
                                     NeoAlbumArtwork(
@@ -679,22 +577,9 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f),
-                                        cornerRadius = 18.dp
+                                        cornerRadius = 12.dp
                                     )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        text = album.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = album.artist,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    MediaCardCaption(album.title, album.artist)
                                 }
                             }
                         }
@@ -723,7 +608,7 @@ fun HomeScreen(
                             items(mixes, key = { it.first }) { (mixName, collageTracks, playList) ->
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .collectionActions(mixName, playList.map { it.id }) { onPlayTracks(playList, 0) }
                                 ) {
                                     MixCollageArtwork(
@@ -732,23 +617,10 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f),
-                                        cornerRadius = 18.dp
-                                    )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        text = mixName,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        cornerRadius = 12.dp
                                     )
                                     val artistsLine = collageTracks.map { it.artist }.distinct().take(2).joinToString(", ")
-                                    Text(
-                                        text = if (artistsLine.isNotBlank()) "$artistsLine and more" else "Curated Studio Mix",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    MediaCardCaption(mixName, if (artistsLine.isNotBlank()) "$artistsLine and more" else "Curated Studio Mix")
                                 }
                             }
                         }
@@ -777,19 +649,7 @@ fun HomeScreen(
                                         modifier = if (wideLayout) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.size(106.dp),
                                         isCircular = true
                                     )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = artist.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = "Artist",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    MediaCardCaption(artist.name, "Artist")
                                 }
                             }
                         }
@@ -811,64 +671,46 @@ fun HomeScreen(
                             item(key = "rediscover_mix") {
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .collectionActions("Rediscover Mix", deepCuts.map { it.id }) { onPlayTracks(deepCuts, 0) }
                                 ) {
                                     MixCollageArtwork(
                                         artworkUris = deepCuts.take(4).map { it.artworkUri },
                                         seed = "Rediscover Mix",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 18.dp
+                                        cornerRadius = 12.dp
                                     )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text("Rediscover Mix", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                                    Text(
-                                        text = deepCuts.map { it.artist }.distinct().take(2).joinToString(", ") + " and more",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    MediaCardCaption("Rediscover Mix", subtitle = deepCuts.map { it.artist }.distinct().take(2).joinToString(", ") + " and more")
                                 }
                             }
                             item(key = "time_capsule") {
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .collectionActions("Your Time Capsule", olderGems.map { it.id }) { onPlayTracks(olderGems, 0) }
                                 ) {
                                     MixCollageArtwork(
                                         artworkUris = olderGems.take(4).map { it.artworkUri },
                                         seed = "Your Time Capsule",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 18.dp
+                                        cornerRadius = 12.dp
                                     )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text("Your Time Capsule", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                                    Text(
-                                        text = olderGems.map { it.artist }.distinct().take(2).joinToString(", ") + " and more",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    MediaCardCaption("Your Time Capsule", subtitle = olderGems.map { it.artist }.distinct().take(2).joinToString(", ") + " and more")
                                 }
                             }
                             items(deepCuts.take(6), key = { "rediscover_${it.id}" }) { gem ->
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth)
                                         .homeSongActions(gem.id, { deepCuts.map { it.id } }, sourceKey = "home:rediscover") { onPlayTracks(deepCuts, deepCuts.indexOf(gem).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = gem.artworkUri,
                                         seed = "${gem.album}-${gem.artist}",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 18.dp
+                                        cornerRadius = 12.dp
                                     )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(gem.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("Rediscover · ${gem.artist}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    MediaCardCaption(gem.title, "Rediscover · ${gem.artist}")
                                 }
                             }
                         }
@@ -884,19 +726,16 @@ fun HomeScreen(
                             items(newlyAdded, key = { "recent_${it.id}" }) { track ->
                                 Column(
                                     modifier = Modifier
-                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).testTag("home_recent_${track.id}").liquidGlass(RoundedCornerShape(20.dp)).padding(8.dp)
+                                        .width(LocalEditorialCardWidth.current ?: trackCardWidth).testTag("home_recent_${track.id}")
                                         .homeSongActions(track.id, { newlyAdded.map { it.id } }, sourceKey = "home:recent") { onPlayTracks(newlyAdded, newlyAdded.indexOf(track).coerceAtLeast(0)) }
                                 ) {
                                     NeoAlbumArtwork(
                                         artworkUri = track.artworkUri,
                                         seed = "${track.album}-${track.artist}",
                                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                        cornerRadius = 18.dp
+                                        cornerRadius = 12.dp
                                     )
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(com.neoplayer.app.ui.components.trackSourceBadge(track), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    MediaCardCaption(track.title, "${track.artist} · ${com.neoplayer.app.ui.components.trackSourceBadge(track)}")
                                 }
                             }
                         }
@@ -974,6 +813,7 @@ fun HomeScreen(
  * layered with sweeping Glassmorphic Phasers, orbiting GlassmorphicPhaserHalo, live equalizer bars,
  * and instant playback controls so Home feels genuinely alive.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HomeLiveHeroStageCard(
     track: TrackEntity,
@@ -987,212 +827,25 @@ private fun HomeLiveHeroStageCard(
     onToggleLike: () -> Unit,
     compactWide: Boolean = false
 ) {
-    val neo = LocalNeoTheme.current
-    val shape = RoundedCornerShape(24.dp)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = if (compactWide) 0.dp else 16.dp)
-            .liquidGlass(shape).testTag("home_live_hero")
-            .clip(shape)
-            .border(
-                width = 1.1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.autoInk.copy(alpha = 0.42f),
-                        neo.activeAccent.copy(alpha = 0.55f),
-                        neo.palette.secondary.copy(alpha = 0.38f)
-                    )
-                ),
-                shape = shape
-            )
-            .glassmorphicPhaser(enabled = true, intensity = 1.15f)
-            .homeSongActions(track.id, listOf(track.id), sourceKey = "home:hero", onClick = onCardClick)
-    ) {
-        // Vivid full-bleed Album Art background (lightly toned for text clarity, NOT heavily blurred!)
-        NeoAlbumArtwork(
-            artworkUri = track.artworkUri,
-            seed = "${track.album}-${track.artist}",
-            modifier = Modifier.matchParentSize(),
-            cornerRadius = 0.dp
-        )
-        if (!track.artworkUri.isNullOrBlank()) {
-            AsyncImage(
-                model = track.artworkUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        scaleX = 1.03f
-                        scaleY = 1.03f
-                    }
-            )
-        }
-
-        // Cinema legibility scrim letting the right/center cover art shine vibrantly
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to Color(0xDA080A11),
-                        0.55f to Color(0x9E080A11),
-                        1.0f to Color(0x54080A11)
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Album Cover surrounded by orbiting Glassmorphic Phaser Halo
-                Box(
-                    modifier = Modifier.size(84.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlassmorphicPhaserHalo(
-                        isPlaying = isPlaying,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.26f
-                                scaleY = 1.26f
-                            }
-                    )
-                    NeoAlbumArtwork(
-                        artworkUri = track.artworkUri,
-                        seed = "${track.album}-${track.artist}",
-                        modifier = Modifier
-                            .size(72.dp)
-                            .border(1.2.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-                        isCircular = true
-                    )
-                }
-
-                Spacer(Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LiveEqualizerBars(
-                            isPlaying = isPlaying,
-                            color = if (isPlaying) neo.activeAccent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.8f),
-                            barCount = 4,
-                            barWidth = 2.2.dp,
-                            modifier = Modifier.height(10.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = when {
-                                isCurrentTrack && isPlaying -> "LIVE NOW PLAYING"
-                                isCurrentTrack -> "READY TO RESUME"
-                                else -> "SPOTLIGHT · ${timeMixTitle.uppercase()}"
-                            },
-                            fontSize = readableSp(9.5f),
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.autoInk
-                        )
-                    }
-
-                    Spacer(Modifier.height(7.dp))
-
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.autoInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        text = "${track.artist} · ${track.album}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.82f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.autoInk)
-                            .clickable(onClick = onTogglePlayPause),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color(0xFF0A0C12),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isCurrentTrack) {
-                            IconButton(onClick = onToggleLike, modifier = Modifier.size(28.dp)) {
-                                Icon(
-                                    imageVector = if (track.isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = "Like",
-                                    tint = if (track.isFavourite) neo.palette.accent else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.88f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        IconButton(onClick = onNext, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = "Next",
-                                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (isCurrentTrack) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(neo.activeAccent)
-                    )
-                }
+    var actionsOpen by remember { mutableStateOf(false) }
+    val songActions = com.neoplayer.app.ui.components.LocalSongActions.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (compactWide) 0.dp else 16.dp)
+        .combinedClickable(onClick = onCardClick, onLongClick = { actionsOpen = true }, onLongClickLabel = "Playback actions")
+        .testTag("home_live_hero")) {
+        Box {
+            NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
+                Modifier.fillMaxWidth().aspectRatio(0.75f).testTag("home_live_artwork"), cornerRadius = 12.dp)
+            DropdownMenu(actionsOpen, { actionsOpen = false }) {
+                DropdownMenuItem(text = { Text(if (isPlaying) "Pause" else "Play") },
+                    onClick = { actionsOpen = false; onTogglePlayPause() })
+                DropdownMenuItem(text = { Text("Like") }, onClick = { actionsOpen = false; onToggleLike() })
+                DropdownMenuItem(text = { Text("Next") }, onClick = { actionsOpen = false; onNext() })
+                DropdownMenuItem(text = { Text("Song actions") }, onClick = {
+                    actionsOpen = false; songActions.browse(track.title, listOf(track.id))
+                })
             }
         }
+        MediaCardCaption(track.title, track.artist)
     }
 }
 

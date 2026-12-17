@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.NeoGeneratedMix
+import com.neoplayer.app.ui.components.NeoMixMediaCard
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.theme.*
 
@@ -71,7 +72,8 @@ internal fun EditorialHomeHeader(collapsed: Boolean, wide: Boolean, playing: Boo
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun FeaturedNeoCarousel(mixes: List<NeoGeneratedMix>, tracks: List<TrackEntity>, onPlay: (List<TrackEntity>, Int) -> Unit) {
+internal fun FeaturedNeoCarousel(mixes: List<NeoGeneratedMix>, tracks: List<TrackEntity>, onPlay: (List<TrackEntity>, Int) -> Unit,
+    onSave: ((NeoGeneratedMix) -> Unit)? = null) {
     // Real curator output only. If no generated mixes exist, expose an honest local collection.
     val features = remember(mixes, tracks) { mixes.ifEmpty { listOf(NeoGeneratedMix("local", "Your music, rediscovered", "LOCAL",
         "A fresh moment with the songs in your library.", "Local Files", tracks.take(25))) } }
@@ -83,21 +85,9 @@ internal fun FeaturedNeoCarousel(mixes: List<NeoGeneratedMix>, tracks: List<Trac
             LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state), contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.testTag("home_featured_carousel")) {
                 items(features, key = { it.id }) { mix ->
-                    Column(Modifier.width(width)) {
-                        Text(mix.moodCategory.ifBlank { "Your library" }.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp), maxLines = 1)
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.75f).liquidGlass(RoundedCornerShape(24.dp))
-                            .clickable(enabled = mix.tracks.isNotEmpty()) { onPlay(mix.tracks, 0) }.testTag("home_feature_${mix.id}")) {
-                            NeoAlbumArtwork(mix.tracks.firstOrNull()?.artworkUri, mix.title, Modifier.matchParentSize(), cornerRadius = 24.dp)
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f)))))
-                            Text("NEO MIX", Modifier.padding(14.dp).liquidGlass(RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
-                                color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().liquidGlass(RoundedCornerShape(0.dp)).padding(16.dp)) {
-                                Text(mix.title, fontSize = 25.sp, lineHeight = 28.sp, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(8.dp))
-                                Text(mix.description, fontSize = 13.sp, color = Color(0xFF9898A2), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+                    NeoMixMediaCard(mix, Modifier.width(width).testTag("home_feature_${mix.id}"), featured = true,
+                        onSave = onSave?.let { save -> { save(mix) } }) {
+                        if (mix.tracks.isNotEmpty()) onPlay(mix.tracks, 0)
                     }
                 }
             }

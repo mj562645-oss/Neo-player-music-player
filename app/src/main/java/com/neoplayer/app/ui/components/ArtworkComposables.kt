@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,7 +80,7 @@ fun NeoAlbumArtwork(
         modifier = modifier
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(c1), Color(c2))))
-            .border(0.75.dp, Color.White.copy(alpha = 0.12f), shape),
+            .artworkHairline(cornerRadius, isCircular),
         contentAlignment = Alignment.Center
     ) {
         // Concentric studio disc line-art emblem matching Neo Player screenshots
@@ -140,14 +141,14 @@ fun MixCollageArtwork(
     artworkUris: List<String?>,
     seed: String,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 16.dp
+    cornerRadius: Dp = 12.dp
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val padded = (0 until 4).map { idx -> artworkUris.getOrNull(idx) }
     Column(
         modifier = modifier
             .clip(shape)
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+            .artworkHairline(cornerRadius)
     ) {
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             NeoAlbumArtwork(padded[0], "$seed-0", modifier = Modifier.weight(1f).fillMaxSize(), cornerRadius = 0.dp)
@@ -251,4 +252,15 @@ fun TrackListRow(
     HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
         thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.06f else 0.08f))
     }
+}
+
+/** One physical pixel inset avoids seams and remains subtle on high-density displays. */
+private fun Modifier.artworkHairline(radius: Dp,
+    circular: Boolean = false): Modifier = drawWithContent {
+    drawContent()
+    val ink = Color.White.copy(alpha = 0.10f)
+    if (circular) drawCircle(ink, (size.minDimension / 2f - 0.5f).coerceAtLeast(0f), style = Stroke(1f))
+    else if (radius.value > 0f) drawRoundRect(ink, Offset(0.5f, 0.5f),
+        Size((size.width - 1f).coerceAtLeast(0f), (size.height - 1f).coerceAtLeast(0f)),
+        androidx.compose.ui.geometry.CornerRadius((radius.toPx() - 0.5f).coerceAtLeast(0f)), style = Stroke(1f))
 }

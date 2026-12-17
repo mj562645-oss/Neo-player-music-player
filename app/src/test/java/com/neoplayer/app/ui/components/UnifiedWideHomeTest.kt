@@ -105,9 +105,12 @@ class UnifiedWideHomeTest {
         assertTrue(hero.right < quick.left)
         assertEquals(0.45f, hero.width / (hero.width + quick.width), 0.02f)
         compose.onNodeWithTag("home_shortcut_Liked Songs").performClick()
-        compose.onNodeWithContentDescription("Pause", useUnmergedTree = true).performClick()
-        compose.onNodeWithContentDescription("Like", useUnmergedTree = true).performClick()
-        compose.onNodeWithContentDescription("Next", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("home_live_hero").performTouchInput { longClick() }
+        compose.onNodeWithText("Pause").performClick()
+        compose.onNodeWithTag("home_live_hero").performTouchInput { longClick() }
+        compose.onNodeWithText("Like").performClick()
+        compose.onNodeWithTag("home_live_hero").performTouchInput { longClick() }
+        compose.onNodeWithText("Next").performClick()
         compose.runOnIdle { assertEquals(listOf("play:1", "pause", "like", "next"), calls) }
     }
     @Test fun `existing home sections keep real mixes artist cards and insights actions`() {

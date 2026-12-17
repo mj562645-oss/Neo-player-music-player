@@ -55,10 +55,10 @@ class EditorialScreensTest {
     }
     @Test fun `featured real mix card is sixty two percent wide and three by four tall`() {
         compose.setContent { theme { Box(Modifier.size(400.dp, 900.dp)) { home() } } }
-        val card = compose.onNodeWithTag("home_feature_mix").fetchSemanticsNode().boundsInRoot
+        val card = compose.onNodeWithTag("featured_artwork_mix", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals(248f, card.width, 1f)
         assertEquals(0.75f, card.width / card.height, 0.01f)
-        compose.onNodeWithText("NEO MIX").assertIsDisplayed()
+        compose.onNodeWithText("BY NEO").assertIsDisplayed()
     }
     @Test fun `wide editorial header retains live and no portrait action clutter`() {
         var live = 0
@@ -73,7 +73,7 @@ class EditorialScreensTest {
         var showDock by mutableStateOf(true)
         compose.setContent { theme { Box(Modifier.size(400.dp, 850.dp)) {
             if (showDock) PortraitEditorialDock(PlaybackUiState(currentTrack = track), true, DockTab.HOME, { calls += it.name }, {},
-                { calls += "play" }, { calls += "next" }, { calls += "search" })
+                { calls += "play" }, { calls += "next" }, { calls += "search" }, onLibrary = { calls += "library" })
         } } }
         val mini = compose.onNodeWithTag("mini_player_bar").fetchSemanticsNode().boundsInRoot
         val nav = compose.onNodeWithTag("bottom_navigation_pill").fetchSemanticsNode().boundsInRoot
@@ -82,10 +82,10 @@ class EditorialScreensTest {
         assertEquals(8f, nav.top - mini.bottom, 1f); assertEquals(10f, search.left - nav.right, 1f)
         compose.onNodeWithTag("mini_play_pause_button").performClick()
         compose.onNodeWithTag("mini_next_button").performClick()
-        compose.onNodeWithTag("nav_tab_songs").performClick()
+        compose.onNodeWithTag("nav_tab_library").performClick()
         compose.onNodeWithTag("dock_search_button").performClick()
         compose.onNodeWithTag("dock_expanded_search").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(listOf("play", "next", "SONGS", "search"), calls); showDock = false }
+        compose.runOnIdle { assertEquals(listOf("play", "next", "library", "search"), calls); showDock = false }
         compose.onNodeWithTag("dock_expanded_search").assertDoesNotExist()
         compose.runOnIdle { showDock = true }
         compose.onNodeWithTag("dock_search_button").assertIsDisplayed()

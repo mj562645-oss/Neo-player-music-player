@@ -24,9 +24,10 @@ internal fun OpticalDockIcon(kind: String, tint: Color, modifier: Modifier = Mod
                     lineTo(10f, 15f); lineTo(10f, 22f); lineTo(6f, 22f); quadraticTo(4f, 22f, 4f, 20f)
                     lineTo(4f, 13f); quadraticTo(1f, 13f, 2f, 11f); close()
                 }, tint)
-                "songs" -> for (x in listOf(3f, 13f)) for (y in listOf(3f, 13f))
-                    drawRoundRect(tint, Offset(x, y), Size(8f, 8f), CornerRadius(2.2f))
-                "radio" -> {
+                "stats" -> listOf(10f, 15f, 20f).forEachIndexed { index, height ->
+                    drawRoundRect(tint, Offset(3f + index * 7f, 22f - height), Size(5f, height), CornerRadius(2f))
+                }
+                "radar", "radio" -> {
                     drawCircle(tint, 2.4f, Offset(12f, 12f))
                     for (r in listOf(6f, 10f)) for (angle in listOf(-55f, 125f))
                         drawArc(tint, angle, 110f, false, Offset(12f - r, 12f - r), Size(r * 2, r * 2), style = stroke)

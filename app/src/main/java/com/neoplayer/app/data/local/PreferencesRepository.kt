@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.neoDataStore: DataStore<Preferences> by preferencesDataStore(name = "neo_player_prefs")
+internal val Context.neoDataStore: DataStore<Preferences> by preferencesDataStore(name = "neo_player_prefs")
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -203,10 +203,6 @@ class PreferencesRepository(private val context: Context) {
     }
     suspend fun setGlassStyle(style: GlassStyle) = update {
         it[Keys.GLASS_STYLE] = style.name
-        if (style == GlassStyle.OS_26) {
-            it[Keys.GLASS_BLUR] = 32f
-            it[Keys.CORNER_STYLE] = CornerStyle.PILLOWY.name
-        }
     }
     suspend fun setGlassPhaserMode(mode: GlassPhaserMode) = update { it[Keys.GLASS_PHASER] = mode.name }
     suspend fun setGlassBlur(blur: Float) = update { it[Keys.GLASS_BLUR] = blur.coerceIn(0f, 48f) }

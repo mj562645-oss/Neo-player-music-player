@@ -32,7 +32,7 @@ class OpticalBrowseTest {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { CompositionLocalProvider(LocalSongActions provides host) { content() } }
     }
     @Composable private fun title() { BrowseEditorialHeader("Home", "1 song · 1 album · 1 artist", false, false, 12, {}, {}, {}) }
-    @Composable private fun utility() { TopSearchHeader(12, false, {}, {}, {}, {}, showMenu = false, showNotifications = false, includeStatusBarInsets = false) }
+    @Composable private fun utility() { TopSearchHeader(12, false, {}, {}, {}, {}, showMenu = true, showNotifications = false, includeStatusBarInsets = false) }
     private fun rect(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
     @Test fun `portrait header order is utility title navigation divider content without duplicate buttons`() {
         compose.setContent { theme { Column(Modifier.size(400.dp, 900.dp)) {
@@ -46,6 +46,9 @@ class OpticalBrowseTest {
         compose.onAllNodesWithTag("browse_alerts_button").assertCountEquals(1)
         compose.onNodeWithTag("open_drawer_button").assertIsDisplayed()
         compose.onNodeWithTag("radar_bell_button").assertIsDisplayed()
+        assertTrue(rect("open_drawer_button").right < rect("top_search_bar").left)
+        assertTrue(rect("library_more_button").top >= rect("browse_editorial_header").top)
+        assertTrue(rect("library_more_button").right <= rect("radar_bell_button").left)
     }
     @Test fun `wide shell places display title above destinations with same source of header ownership`() {
         var selectedSource: LibrarySource? = null
@@ -102,13 +105,67 @@ class OpticalBrowseTest {
         val calls = mutableListOf<String>()
         compose.setContent { theme { Box(Modifier.size(400.dp, 850.dp)) {
             PortraitEditorialDock(PlaybackUiState(currentTrack = track), true, DockTab.HOME, { calls += it.name }, {}, {}, {}, {},
-                onRadio = { calls += "radio" }, onLibrary = { calls += "library" }, librarySelected = true)
+                onRadio = { calls += "radio" }, onLibrary = { calls += "library" }, librarySelected = true, onStats = { calls += "stats" })
         } } }
         compose.onNodeWithTag("nav_tab_library").assertIsSelected().performClick()
-        compose.onNodeWithTag("nav_tab_radio").assertIsNotSelected().performClick()
-        compose.runOnIdle { assertEquals(listOf("library", "radio"), calls) }
+        compose.onNodeWithTag("nav_tab_radar").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("nav_tab_stats").assertIsNotSelected().performClick()
+        compose.runOnIdle { assertEquals(listOf("library", "radio", "stats"), calls) }
         assertEquals(54f, rect("mini_player_bar").height, 1f)
         assertEquals(58f, rect("bottom_navigation_pill").height, 1f)
         assertEquals(58f, rect("dock_search_button").width, 1f)
     }
+    @Test fun `title options own scan import sorting and grid with no extra content menu or missing file notice`() {
+        var scans = 0
+        var imports = 0
+        var fixes = 0
+        val options = BrowseOptionsState()
+        compose.setContent { theme { Column(Modifier.size(400.dp, 900.dp)) {
+            TopSearchHeader(0, false, {}, {}, {}, {}, showNotifications = false)
+            BrowseEditorialHeader("Tracks", "1 song", false, false, 0, {}, {}, {}, options = {
+                BrowseOptionsMenu(options, { scans++ }, { imports++ }, { fixes++ })
+            })
+            Box(Modifier.weight(1f)) {
+                LibraryScreen(LibraryTab.SONGS, listOf(track), emptyList(), emptyList(), emptyList(), emptyList(), currentTrackId = null,
+                    isScanning = false, onSelectTab = {}, onScanDevice = { scans++ }, onPickSafFiles = { imports++ }, onPlayTracks = { _, _ -> },
+                    onToggleFavourite = { _, _ -> }, onPlayNext = {}, onAddToPlaylist = {}, onEditMetadata = {}, onEnrichTrack = {},
+                    onEnrichBatch = {}, onAutoFixAllSongs = { fixes++ }, onOpenAlbum = {}, onOpenArtist = {}, onOpenPlaylist = {},
+                    onCreatePlaylist = {}, libraryNotice = "1 unavailable file(s) hidden", optionsState = options)
+            }
+        } } }
+        compose.onAllNodesWithTag("library_more_button").assertCountEquals(1)
+        compose.onNodeWithTag("library_sync_notice").assertDoesNotExist()
+        compose.onNodeWithText("1 unavailable file(s) hidden").assertDoesNotExist()
+        compose.onNodeWithTag("library_more_button").performClick()
+        compose.onNodeWithTag("library_scan_button").performClick()
+        compose.onNodeWithTag("library_more_button").performClick()
+        compose.onNodeWithTag("library_pick_saf_button").performClick()
+        compose.onNodeWithTag("library_more_button").performClick()
+        compose.onNodeWithTag("library_autofix_all_button").performClick()
+        compose.onNodeWithTag("library_more_button").performClick()
+        compose.onNodeWithText("Sort: Title").performClick()
+        compose.runOnIdle {
+            assertEquals(1, scans); assertEquals(1, imports); assertEquals(1, fixes)
+            assertEquals(com.neoplayer.app.ui.viewmodel.SortField.TITLE, options.sortField)
+        }
+    }
+
+    @Test fun `borderless generated card keeps save and explanation behind long press`() {
+        var plays = 0
+        var saves = 0
+        val mix = com.neoplayer.app.data.media.NeoGeneratedMix("fixture", "Real Mix", "BY NEO", "Real library description",
+            "Local", listOf(track), mapOf(track.id to listOf("A real listening reason")))
+        compose.setContent { theme { NeoMixMediaCard(mix, Modifier.width(196.dp).testTag("mix_card"),
+            onSave = { saves++ }, onPlay = { plays++ }) } }
+        compose.onNodeWithText("BY NEO").assertIsDisplayed()
+        compose.onNodeWithText("Save Mix to Playlists").assertDoesNotExist()
+        compose.onNodeWithTag("mix_card").performClick()
+        compose.onNodeWithTag("mix_card").performTouchInput { longClick() }
+        compose.onNodeWithText("Save Mix to Playlists").performClick()
+        compose.runOnIdle { assertEquals(1, plays); assertEquals(1, saves) }
+        compose.onNodeWithTag("mix_card").performTouchInput { longClick() }
+        compose.onNodeWithText("About this mix").performClick()
+        compose.onNodeWithText("A real listening reason", substring = true).assertIsDisplayed()
+    }
+
 }

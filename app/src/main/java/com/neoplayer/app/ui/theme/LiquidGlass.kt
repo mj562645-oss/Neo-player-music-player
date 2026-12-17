@@ -10,13 +10,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -102,24 +95,7 @@ fun Modifier.liquidGlass(
     val secondary = neo.palette.secondary
     val chameleonTint = neo.chameleonSurfaceTint
 
-    val optical = resolvedStyle == GlassStyle.OS_26
-    var touchDown by remember { mutableStateOf(false) }
-    val lensScale by animateFloatAsState(if (optical && touchDown && !neo.reducedMotion) 1.02f else 1f,
-        tween(if (neo.reducedMotion) 0 else 140), label = "glassTouchLens")
-    val touchLens = if (!optical) Modifier else Modifier.graphicsLayer { scaleX = lensScale; scaleY = lensScale }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                try {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touchDown = true
-                    do { val event = awaitPointerEvent(PointerEventPass.Initial) } while (event.changes.any { it.pressed })
-                } finally { touchDown = false }
-            }
-        }
     val surfaceBrush = when (resolvedStyle) {
-        GlassStyle.OS_26 -> Brush.linearGradient(listOf(
-            (if (neo.isDark) Color(0xFF1C1C24) else Color.White).copy(alpha = if (neo.isDark) 0.38f else 0.14f),
-            neo.chameleonSurfaceTint.copy(alpha = if (neo.isDark) 0.16f else 0.08f)))
         GlassStyle.FROSTED -> {
             if (wideGlass && neo.isDark) {
                 val smoke = lerp(Color(0xFF121218), neo.chameleonSurfaceTint, 0.10f).copy(alpha = smokeAlpha ?: 0.58f)
@@ -177,9 +153,7 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (optical) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.15f)))
-    } else if (wideGlass) Brush.linearGradient(listOf(
+    val rimBrush = if (wideGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = rimTopAlpha), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
         Brush.linearGradient(
             colors = listOf(
@@ -209,7 +183,7 @@ fun Modifier.liquidGlass(
     val phaserState = LocalGlassPhaserState.current
     val phaserMode = neo.glassPhaserMode
 
-    val shadowMod = if (elevated || optical) {
+    val shadowMod = if (elevated) {
         Modifier.shadow(
             elevation = 16.dp,
             shape = resolvedShape,
@@ -219,21 +193,19 @@ fun Modifier.liquidGlass(
     } else Modifier
 
     this
-        .then(touchLens)
         .then(shadowMod)
         .clip(resolvedShape)
-        .then(if (wideGlass || optical) Modifier.sampleWideGlassBackdrop(
-            if (optical) neo.glassBlurPx else backdropBlur, if (optical) 1.85f else backdropSaturation,
-            if (optical) 1.08f else 1f) else Modifier)
+        .then(if (wideGlass) Modifier.sampleWideGlassBackdrop(
+            backdropBlur, backdropSaturation, 1f) else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
-        .border(BorderStroke(if (optical) 1.5.dp else if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
+        .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
             if (resolvedStyle != GlassStyle.SOLID && neo.isDark) {
                 val cushionH = (size.height * 0.30f).coerceIn(6f, 24f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (optical) 0.45f else 0.09f),
+                            Color.White.copy(alpha = 0.09f),
                             Color.Transparent
                         ),
                         startY = 0f,

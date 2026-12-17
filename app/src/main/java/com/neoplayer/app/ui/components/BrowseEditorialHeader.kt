@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +22,8 @@ import com.neoplayer.app.ui.theme.*
 /** Single shell-owned title: utility search -> title/count -> destinations -> hairline -> content. */
 @Composable
 internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boolean, playing: Boolean,
-    unread: Int, onMenu: () -> Unit, onAlerts: () -> Unit, onLive: () -> Unit) {
+    unread: Int, onMenu: () -> Unit, onAlerts: () -> Unit, onLive: () -> Unit,
+    options: (@Composable () -> Unit)? = null) {
     val neo = LocalNeoTheme.current
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "browseTitleCollapse")
     Row(Modifier.fillMaxWidth().then(if (collapsed) Modifier.liquidGlass(RoundedCornerShape(0.dp)) else Modifier).padding(horizontal = 16.dp, vertical = (12f - 5f * p).dp)
@@ -40,8 +41,9 @@ internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boo
         }
         Spacer(Modifier.width(6.dp))
         Box(Modifier.testTag("browse_menu_button")) {
-            IconButton(onClick = onMenu, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("open_drawer_button")) {
-                Icon(Icons.Filled.Menu, "Open Menu", Modifier.size(18.dp))
+            if (options != null) options() else IconButton(onClick = onMenu,
+                modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("library_more_button")) {
+                Icon(Icons.Filled.MoreHoriz, "Library options", Modifier.size(18.dp))
             }
         }
         Spacer(Modifier.width(6.dp))

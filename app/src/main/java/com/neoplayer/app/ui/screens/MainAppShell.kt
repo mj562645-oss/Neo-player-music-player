@@ -594,10 +594,21 @@ fun MainAppShell(
             }
         }
     }
+    val browseOptions = remember { LibraryTab.entries.associateWith { BrowseOptionsState() } }
+    val homeOptions = remember { BrowseOptionsState() }
+    val currentBrowseOptions = when (wideSection) {
+        WideLibrarySection.TRACKS -> browseOptions.getValue(LibraryTab.SONGS)
+        WideLibrarySection.ALBUMS -> browseOptions.getValue(LibraryTab.ALBUMS)
+        WideLibrarySection.ARTISTS -> browseOptions.getValue(LibraryTab.ARTISTS)
+        WideLibrarySection.PLAYLISTS -> browseOptions.getValue(LibraryTab.PLAYLISTS)
+        else -> homeOptions
+    }
     @Composable fun BrowseTitle() {
         BrowseEditorialHeader(wideSection.title, "${tracks.size} songs · ${albums.size} albums · ${artists.size} artists",
             browseScroll > 24f, playbackState.isPlaying, unreadRadarCount,
-            { scope.launch { drawerState.open() } }, { showRadarDialog = true }, { showNowPlaying = true })
+            { currentBrowseOptions.expanded = true }, { showRadarDialog = true }, { showNowPlaying = true },
+            options = { BrowseOptionsMenu(currentBrowseOptions, { triggerAudioScanWithPermission() },
+                { safImportLauncher.launch(arrayOf("audio/*")) }, { libraryViewModel.autoFixAllSongs() }) })
     }
 
     /**
@@ -782,7 +793,7 @@ fun MainAppShell(
                                     showAudioOutputDialog = true
                                 },
                                 onOpenRadarAlerts = { showRadarDialog = true },
-                                showMenu = !browseRoute,
+                                showMenu = true,
                                 showNotifications = !browseRoute,
                                 includeStatusBarInsets = !currentRouteName.contains("HomeRoute")
                             )
@@ -873,6 +884,7 @@ fun MainAppShell(
                                     currentTrackId = currentTrack?.id,
                                     isScanning = isScanning,
                                     libraryNotice = librarySyncSummary?.notice,
+                                    optionsState = browseOptions.getValue(tab),
                                     onSelectTab = onLibraryTabSelect,
                                     onScanDevice = { triggerAudioScanWithPermission() },
                                     onPickSafFiles = { safImportLauncher.launch(arrayOf("audio/*")) },
@@ -950,6 +962,7 @@ fun MainAppShell(
                                 onNavigateRecent = { navController.navigate(NeoRoute.RecentRoute) { launchSingleTop = true } },
                                 onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
                                 wideLayout = wideDevice, showEditorialHeader = false,
+                                onSaveNeoMix = libraryViewModel::saveNeoMixAsPlaylist,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onNotifications = { showRadarDialog = true }, unreadNotifications = unreadRadarCount
                             )
@@ -1412,9 +1425,12 @@ fun MainAppShell(
                         onRadio = { navController.navigate(NeoRoute.DiscoverRoute) { launchSingleTop = true } },
                         onLibrary = { navController.navigate(NeoRoute.LibraryOverviewRoute) { launchSingleTop = true } },
                         radioSelected = currentRouteName.contains("DiscoverRoute"),
-                        librarySelected = currentRouteName.contains("LibraryOverviewRoute") || wideFolderMode ||
-                            currentRouteName.contains("SongCollectionRoute") || currentRouteName.contains("FavouritesRoute") || currentRouteName.contains("RecentRoute") ||
-                            (!currentRouteName.contains("DiscoverRoute") && selectedDockTab !in listOf(DockTab.HOME, DockTab.SONGS)),
+                        onStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                        statsSelected = currentRouteName.contains("StatsRoute"),
+                        librarySelected = !currentRouteName.contains("DiscoverRoute") && !currentRouteName.contains("StatsRoute") &&
+                            (currentRouteName.contains("LibraryOverviewRoute") || wideFolderMode ||
+                            currentRouteName.contains("SongCollectionRoute") || currentRouteName.contains("FavouritesRoute") ||
+                            currentRouteName.contains("RecentRoute") || selectedDockTab != DockTab.HOME),
                         onSearch = { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                         playbackState = playbackState,
                         showMiniPlayer = prefs.bottomMediaPill,

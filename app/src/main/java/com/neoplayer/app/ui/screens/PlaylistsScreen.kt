@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.CircularProgressIndicator
+import com.neoplayer.app.ui.components.NeoMixMediaCard
+import com.neoplayer.app.ui.components.MediaCardCaption
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,95 +169,8 @@ fun PlaylistsContent(
                         contentPadding = PaddingValues(vertical = 2.dp)
                     ) {
                         items(madeForYouMixes, key = { it.id }) { mix ->
-                            LiquidGlassCard(
-                                shape = RoundedCornerShape(22.dp),
-
-                                contentPadding = PaddingValues(12.dp),
-                                modifier = Modifier
-                                    .width(196.dp)
-                                    .collectionActions(mix.title, mix.tracks.map { it.id }) { if (mix.tracks.isNotEmpty()) onPlaySmartTracks(mix.tracks) }
-                                    .glassmorphicPhaser(enabled = true, intensity = 0.65f)
-                            ) {
-                                Column {
-                                    Box {
-                                        MixCollageArtwork(
-                                            artworkUris = mix.tracks.take(4).map { it.artworkUri },
-                                            seed = mix.title,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(1f),
-                                            cornerRadius = 15.dp
-                                        )
-                                        Text(
-                                            text = "BY NEO",
-                                            fontSize = readableSp(9f),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.7.sp,
-                                            color = MaterialTheme.colorScheme.autoInk,
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(7.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(neo.activeAccent.copy(alpha = 0.90f))
-                                                .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
-                                                .padding(horizontal = 8.dp, vertical = 2.5.dp)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(7.dp)
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(neo.activeAccent),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.PlayArrow,
-                                                contentDescription = "Play ${mix.title}",
-                                                tint = MaterialTheme.colorScheme.autoInk,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(9.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = mix.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = { onSaveNeoMix(mix) },
-                                            modifier = Modifier.size(26.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                                contentDescription = "Save Mix to Playlists",
-                                                tint = neo.activeAccent,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = mix.tracks.firstOrNull()?.let { "Why ${it.title}: " + mix.explanations[it.id].orEmpty().joinToString(" · ") }.orEmpty().ifBlank { mix.description },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = "${mix.tracks.size} songs · ${mix.moodCategory}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = neo.activeAccent
-                                    )
-                                }
+                            NeoMixMediaCard(mix, Modifier.width(196.dp), onSave = { onSaveNeoMix(mix) }) {
+                                if (mix.tracks.isNotEmpty()) onPlaySmartTracks(mix.tracks)
                             }
                         }
                     }
@@ -272,10 +187,8 @@ fun PlaylistsContent(
         }
 
         items(smartPlaylists, key = { "smart_${it.first}" }) { (title, sub, list) ->
-            LiquidGlassCard(
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.collectionActions(title, list.map { it.id }) { if (list.isNotEmpty()) onPlaySmartTracks(list) },
-                contentPadding = PaddingValues(11.dp)
+            Column(
+                modifier = Modifier.collectionActions(title, list.map { it.id }) { if (list.isNotEmpty()) onPlaySmartTracks(list) }
             ) {
                 Column {
                     MixCollageArtwork(
@@ -284,20 +197,16 @@ fun PlaylistsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f),
-                        cornerRadius = 14.dp
+                        cornerRadius = 12.dp
                     )
-                    Spacer(Modifier.height(9.dp))
-                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MediaCardCaption(title, sub)
                 }
             }
         }
 
         items(playlists, key = { it.id }) { pl ->
-            LiquidGlassCard(
-                shape = RoundedCornerShape(20.dp),
-                onClick = { onOpenPlaylist(pl) },
-                contentPadding = PaddingValues(11.dp)
+            Column(
+                modifier = Modifier.clickable { onOpenPlaylist(pl) }
             ) {
                 Column {
                     NeoAlbumArtwork(
@@ -306,30 +215,20 @@ fun PlaylistsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f),
-                        cornerRadius = 14.dp
+                        cornerRadius = 12.dp
                     )
-                    Spacer(Modifier.height(9.dp))
-                    Text(pl.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val sub = listOfNotNull(
                         pl.moodCategory.takeIf { it.isNotBlank() },
                         pl.description.takeIf { it.isNotBlank() }
                     ).joinToString(" · ").ifBlank { "Custom Playlist" }
-                    Text(
-                        text = sub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    MediaCardCaption(pl.name, sub)
                 }
             }
         }
 
         items(moodGroups, key = { "mood_${it.key}" }) { (mood, list) ->
-            LiquidGlassCard(
-                shape = RoundedCornerShape(20.dp),
-                onClick = { onPlaySmartTracks(list) },
-                contentPadding = PaddingValues(11.dp)
+            Column(
+                modifier = Modifier.collectionActions(mood, list.map { it.id }) { onPlaySmartTracks(list) }
             ) {
                 Column {
                     MixCollageArtwork(
@@ -338,11 +237,9 @@ fun PlaylistsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f),
-                        cornerRadius = 14.dp
+                        cornerRadius = 12.dp
                     )
-                    Spacer(Modifier.height(9.dp))
-                    Text(mood, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${list.size} vibe-matched songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    MediaCardCaption(mood, "${list.size} vibe-matched songs")
                 }
             }
         }

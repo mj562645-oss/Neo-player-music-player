@@ -17,8 +17,7 @@ enum class GlassStyle(val label: String) {
     FROSTED("Frosted"),
     CLEAR("Clear"),
     TINTED("Tinted"),
-    SOLID("Solid"),
-    OS_26("OS 26 Glass")
+    SOLID("Solid")
 }
 
 enum class GlassPhaserMode(val label: String) {

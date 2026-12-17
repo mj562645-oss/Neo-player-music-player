@@ -1,5 +1,7 @@
 package com.neoplayer.app.data.local
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -29,21 +31,21 @@ class SidebarPinsTest {
         assertEquals(setOf("folder:ABCD:Music/Live"), repository.getSnapshot().sidebarPins)
         assertEquals(ThemeMode.LIGHT, repository.getSnapshot().themeMode)
     }
-    @Test fun `OS 26 material persists atomic defaults and permits manual blur geometry overrides`() = runBlocking {
-        val repository = PreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
-        repository.setGlassStyle(GlassStyle.OS_26)
-        val selected = repository.getSnapshot()
-        assertEquals(GlassStyle.OS_26, selected.glassStyle)
-        assertEquals(32f, selected.glassBlurPx)
-        assertEquals(CornerStyle.PILLOWY, selected.cornerStyle)
+    @Test fun `removed and unknown saved materials safely restore frosted without changing user geometry`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = PreferencesRepository(context)
         repository.setGlassBlur(21f)
         repository.setCornerStyle(CornerStyle.BALANCED)
-        val restored = PreferencesRepository(ApplicationProvider.getApplicationContext<Context>()).getSnapshot()
-        assertEquals(GlassStyle.OS_26, restored.glassStyle)
-        assertEquals(21f, restored.glassBlurPx)
-        assertEquals(CornerStyle.BALANCED, restored.cornerStyle)
-        repository.setGlassStyle(GlassStyle.FROSTED)
+        for (legacy in listOf("OS_26", "IOS_GLASS", "future_unknown_material")) {
+            context.neoDataStore.edit { it[stringPreferencesKey("glass_style")] = legacy }
+            val restored = PreferencesRepository(context).getSnapshot()
+            assertEquals(GlassStyle.FROSTED, restored.glassStyle)
+            assertEquals(21f, restored.glassBlurPx)
+            assertEquals(CornerStyle.BALANCED, restored.cornerStyle)
+        }
+        assertFalse(GlassStyle.entries.any { it.name == "OS_26" })
+        repository.setGlassStyle(GlassStyle.CLEAR)
+        assertEquals(GlassStyle.CLEAR, repository.getSnapshot().glassStyle)
         assertEquals(21f, repository.getSnapshot().glassBlurPx)
     }
-
 }

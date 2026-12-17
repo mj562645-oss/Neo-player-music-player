@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.components
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -195,7 +196,7 @@ internal fun WideLibraryContent(
         val featuredColumns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale), true)
         if (rowTracks != null) LazyColumn(Modifier.fillMaxSize().testTag("wide_library_tracks"),
             contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (isScanning || libraryNotice != null) item { Text(libraryNotice ?: "Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
+            if (isScanning) item { Text("Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
             if (openCollection != null) item { Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to library") }
                 Text(collection?.title ?: "Collection unavailable", style = MaterialTheme.typography.titleLarge)
@@ -212,7 +213,7 @@ internal fun WideLibraryContent(
             }
         } else LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().testTag("wide_library_grid"),
             contentPadding = PaddingValues(bottom = bottom), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (isScanning || libraryNotice != null) item(span = { GridItemSpan(maxLineSpan) }) { Text(libraryNotice ?: "Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
+            if (isScanning) item(span = { GridItemSpan(maxLineSpan) }) { Text("Updating your library…", modifier = Modifier.padding(vertical = 8.dp)) }
             fun heading(label: String) { item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)) } }
             if (section == WideLibrarySection.HOME) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -273,32 +274,25 @@ internal fun WideLibraryContent(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LibraryCollectionCard(item: WideLibraryCollection, onOpen: (WideLibraryCollection) -> Unit,
     pinned: Boolean = false, onPin: (() -> Unit)? = null, tall: Boolean = false) {
-    val ink = MaterialTheme.colorScheme.autoInk
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ink.copy(alpha = 0.05f))
-        .border(1.dp, ink.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).testTag("wide_library_card_${item.key}")) {
-        Box(Modifier.fillMaxWidth().then(if (tall) Modifier.height(220.dp) else Modifier.aspectRatio(1f))
-            .clickable(role = Role.Button) { onOpen(item) }) {
-            NeoAlbumArtwork(item.artwork, item.title, Modifier.fillMaxSize(), cornerRadius = 16.dp)
-            if (tall) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,
-                Color(item.tracks.firstOrNull()?.dominantColorArgb ?: 0xFF1C1C22.toInt()).copy(alpha = 0.5f), Color.Black.copy(alpha = 0.85f)))))
-            if (tall) Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-                Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(item) },
+        onLongClick = { menu = true }, onLongClickLabel = "Collection actions")
+        .testTag("wide_library_card_${item.key}")) {
+        if (tall) NeoAttribution()
+        Box {
+            NeoAlbumArtwork(item.artwork, item.title, Modifier.fillMaxWidth().aspectRatio(if (tall) 0.75f else 1f), cornerRadius = 12.dp)
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text("Open collection") }, onClick = { menu = false; onOpen(item) })
+                if (onPin != null) DropdownMenuItem(text = { Text(if (pinned) "Unpin ${item.title}" else "Pin ${item.title}") },
+                    modifier = Modifier.testTag("wide_library_pin_${item.key}"), onClick = { menu = false; onPin() })
             }
         }
-        if (!tall) Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable { onOpen(item) }) {
-                Text(item.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}", style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.5f))
-            }
-            if (onPin != null) IconButton(onClick = onPin, modifier = Modifier.size(40.dp).testTag("wide_library_pin_${item.key}")) {
-                Icon(if (pinned) Icons.Filled.PushPin else Icons.Filled.Add, if (pinned) "Unpin ${item.title}" else "Pin ${item.title}", Modifier.size(18.dp))
-            }
-        }
+        MediaCardCaption(item.title, listOf(item.subtitle, "${item.tracks.size} tracks · ${collectionSourceBadge(item.tracks)}")
+            .filter { it.isNotBlank() }.joinToString(" · "))
     }
 }
 

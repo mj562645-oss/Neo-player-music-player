@@ -60,7 +60,7 @@ class WideGlassBackdropTest {
         assertTrue(supportsWideGlassSampling(31))
         checkSurfaces(forceFallback = true)
     }
-    @Test fun `optical glass renders nested live surfaces without stealing child taps`() = checkSurfaces(style = GlassStyle.OS_26)
-    @Test fun `optical glass retains crisp functional children without native backdrop effects`() = checkSurfaces(forceFallback = true, style = GlassStyle.OS_26)
+    @Test fun `frosted glass renders nested live surfaces without stealing child taps`() = checkSurfaces(style = GlassStyle.FROSTED)
+    @Test fun `clear glass retains crisp functional children without native backdrop effects`() = checkSurfaces(forceFallback = true, style = GlassStyle.CLEAR)
 
 }
