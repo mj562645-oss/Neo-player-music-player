@@ -122,11 +122,14 @@ class NowPlayingPanelTest {
         compose.onNodeWithTag("lyrics_control_scrim").assertExists()
         // A reading-surface tap restores the same controls and shadow without changing anchors.
         compose.onNodeWithTag("now_playing_surface").performTouchInput { click(center) }
-        compose.mainClock.advanceTimeBy(100)
+        // Drain Android's post-touch measure/placement frame, as for pause below. A manually
+        // advanced animation clock alone does not guarantee that platform traversal has run.
+        compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
         assertEquals(shadow, bounds("lyrics_control_scrim"))
         assertEquals(viewport, bounds("now_playing_lyrics_viewport"))
+        compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(3_500)
         compose.waitForIdle()
         compose.onNodeWithTag("now_playing_pills").assertDoesNotExist()
