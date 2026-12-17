@@ -106,6 +106,8 @@ fun SettingsScreen(
     onSelectRadarRegion: (String) -> Unit = {},
     onSetHaptics: (Boolean) -> Unit,
     onSetKeepAwake: (Boolean) -> Unit,
+    libraryCount: Int = 0,
+    playlistCount: Int = 0,
     removedCount: Int = 0,
     onRestoreRemoved: () -> Unit = {},
     pendingFileCount: Int = 0,
@@ -150,6 +152,8 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            item { SettingsProfileHeader(libraryCount, playlistCount) }
 
             // 1. Appearance & Personalization Studio Card
             item {
@@ -594,7 +598,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.Radar, null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Sync Radar", fontSize = 12.sp)
+                                Text("Sync Radar", fontSize = 12.sp, maxLines = 1)
                             }
                         }
 

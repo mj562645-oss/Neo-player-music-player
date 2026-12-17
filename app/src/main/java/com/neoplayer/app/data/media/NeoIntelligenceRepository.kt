@@ -74,7 +74,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
         if(changes.isNotEmpty()) dao.saveFeatures(changes)
         val merged=cached.toMutableMap()
         changes.forEach { merged[it.trackId]=it }
-        return IntelligenceInput(tracks,dao.stats(),merged.values.toList(),now)
+        return IntelligenceInput(tracks,dao.stats(),merged.values.toList(),now,db.lyricsDao().getAllLyricsOnce())
     }
 
     suspend fun generate(request: PlaylistRequest, cacheWeekly: Boolean = false, now: Long = System.currentTimeMillis()): NeoGeneratedMix =
@@ -93,9 +93,10 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                 ids.mapNotNull { id -> byId[id]?.let { t -> ExplainedTrack(t,0.0,
                     reasons.optJSONArray(id.toString())?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()) } }
             } else withContext(Dispatchers.Default) { OfflineNeoIntelligence.generate(request,input) }
-            val title = when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
+            val situation = SituationPlaylist.intents.firstOrNull { it.id == request.situation }
+            val title = situation?.title ?: when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
             val description = if(request.issues.isNotEmpty()) request.issues.joinToString(". ") else
-                "Offline rules using favourites, measured listening and local metadata. ${if(cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud model or invented tracks."}"
+                "${situation?.description.orEmpty()}\nOffline rules using favourites, measured listening, cached lyrics and local metadata. Themes inferred, not verified song meanings. Live streaming suggestions unavailable. ${if(cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud model or invented tracks."}"
             val explanations = ranked.associate { it.track.id to it.reasons }
             if(previous == null && request.issues.isEmpty() && epoch() == startEpoch && (!cacheWeekly || input.tracks.isNotEmpty())) {
                 val reasons = JSONObject(); explanations.forEach { (id,why) -> reasons.put(id.toString(),JSONArray(why)) }

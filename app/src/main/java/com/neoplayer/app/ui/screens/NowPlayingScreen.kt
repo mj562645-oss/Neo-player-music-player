@@ -413,7 +413,7 @@ fun NowPlayingScreen(
 }
 
 @Composable
-private fun NowPlayingControlStack(
+internal fun NowPlayingControlStack(
     playbackState: PlaybackUiState, showRemainingTime: Boolean,
     compactHeight: Boolean, veryCompactHeight: Boolean, lyricsMode: Boolean,
     onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,

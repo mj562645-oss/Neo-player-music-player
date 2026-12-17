@@ -176,6 +176,10 @@ fun TopSearchHeader(
                 }
             }
             }
+            if (com.neoplayer.app.ui.screens.LocalListenerProfile.current != null) {
+                com.neoplayer.app.ui.screens.ProfileAvatar(com.neoplayer.app.ui.screens.LocalListenerProfile.current, 36.dp,
+                    Modifier.clickable(onClick = onOpenDrawer).testTag("header_profile_avatar"))
+            }
         }
     }
 }

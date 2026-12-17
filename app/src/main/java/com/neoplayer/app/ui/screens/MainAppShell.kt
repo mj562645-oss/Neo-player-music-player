@@ -780,7 +780,7 @@ fun MainAppShell(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") &&
+                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") &&
                             !wideDevice) {
                             TopSearchHeader(
                                 unreadRadarCount = unreadRadarCount,
@@ -1083,8 +1083,8 @@ fun MainAppShell(
                                     },
                                     currentTrackId = currentTrack?.id,
                                     onBack = { navController.popBackStack() },
-                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onPlayAll = { list, idx -> playerViewModel.playSource(list, idx, "Album · ${route.albumTitle}") },
+                                    onShuffleAll = { list -> playerViewModel.playSource(list, 0, "Album · ${route.albumTitle}") },
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
@@ -1141,8 +1141,8 @@ fun MainAppShell(
                                     onDismissPlaybackError = playerViewModel::clearPlaybackError,
                                     onRetryPlayback = playerViewModel::retryCurrentPlayback,
                                     onBack = { navController.popBackStack() },
-                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onPlayAll = { list, idx -> playerViewModel.playSource(list, idx, "Artist · ${route.artistName}") },
+                                    onShuffleAll = { list -> playerViewModel.playSource(list, 0, "Artist · ${route.artistName}") },
                                     onToggleFollowArtist = {
                                         libraryViewModel.toggleArtistFollow(route.artistName, artistEntity?.isFollowed ?: false)
                                     },
@@ -1156,7 +1156,7 @@ fun MainAppShell(
                                     onCloseDiscographyRelease = libraryViewModel::closeDiscographyRelease,
                                     onPlayDiscographyTrack = { remoteTrack ->
                                         libraryViewModel.playDiscographyRemoteTrack(remoteTrack) { list, idx ->
-                                            playerViewModel.playTracks(list, idx)
+                                            playerViewModel.playSource(list, idx, "Artist · ${route.artistName}")
                                         }
                                     },
                                     onPlayEntireDiscographyRelease = { releaseTracks ->
@@ -1207,8 +1207,8 @@ fun MainAppShell(
                                     currentTrackId = currentTrack?.id,
                                     playlist = pl,
                                     onBack = { navController.popBackStack() },
-                                    onPlayAll = { list, idx -> playerViewModel.playTracks(list, idx) },
-                                    onShuffleAll = { list -> playerViewModel.playTracks(list, 0) },
+                                    onPlayAll = { list, idx -> playerViewModel.playSource(list, idx, "Playlist · ${pl?.name ?: "Playlist"}") },
+                                    onShuffleAll = { list -> playerViewModel.playSource(list, 0, "Playlist · ${pl?.name ?: "Playlist"}") },
                                     onRenamePlaylist = { name, art ->
                                         pl?.let { libraryViewModel.renamePlaylist(it, name, art) }
                                     },
@@ -1351,6 +1351,7 @@ fun MainAppShell(
 
                             composable<NeoRoute.SettingsRoute> {
                                 SettingsScreen(
+                                    libraryCount = tracks.size, playlistCount = playlists.size,
                                     preferences = prefs,
                                     activeAudioOutput = playbackState.activeAudioOutput,
                                     isEnriching = isEnriching,
@@ -1770,14 +1771,20 @@ fun MainAppShell(
 
                 if (showQueueSheet) {
                     QueueSheet(
-                        queue = queue,
-                        currentTrackId = currentTrack?.id,
+                        playbackState = playbackState, crossfade = prefs.crossfadeSeconds,
                         onDismiss = { showQueueSheet = false },
-                        onPlayIndex = playerViewModel::playQueueIndex,
-                        onMoveItem = playerViewModel::moveQueueItem,
-                        onRemoveIndex = playerViewModel::removeFromQueue,
-                        onShuffleUpcoming = playerViewModel::shuffleUpcomingQueue,
-                        onClearQueue = playerViewModel::clearQueue
+                        onPlay = playerViewModel::playOccurrence, onMove = playerViewModel::moveOccurrence,
+                        onRemove = playerViewModel::removeOccurrence, onClearManual = playerViewModel::clearManualUpcoming,
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious, onNext = playerViewModel::skipNext,
+                        onSeek = playerViewModel::seekTo, onShuffle = playerViewModel::toggleShuffle,
+                        onRepeat = playerViewModel::cycleRepeat, onVolume = playerViewModel::setMediaVolumeRatio,
+                        onLike = playerViewModel::toggleCurrentFavourite,
+                        onWand = { showFixOptionsSheet = true },
+                        onCrossfade = { playerViewModel.setCrossfadeSeconds(if (prefs.crossfadeSeconds > 0) 0 else 5) },
+                        onAutoplay = { showTrackOptionsModal = true },
+                        onLyrics = { showQueueSheet = false; showNowPlaying = true; lyricsViewMode = true },
+                        onEqualizer = { showEqualizerSheet = true }, onMore = { showTrackOptionsModal = true }
                     )
                 }
 

@@ -86,6 +86,7 @@ fun PlaylistsContent(
     onOpenPlaylist: (PlaylistEntity) -> Unit,
     onPlaySmartTracks: (List<TrackEntity>) -> Unit
 ) {
+    var menu by remember { mutableStateOf(false) }
     val neo = LocalNeoTheme.current
     val heavyRotation = remember(tracks) { tracks.sortedByDescending { it.playCount }.take(25) }
     val freshAdditions = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(25) }
@@ -118,25 +119,22 @@ fun PlaylistsContent(
                         "Playlists & Made For You",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
-                    LiquidGlassButton(isPrimary = true, onClick = onCreatePlaylist) {
-                        Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New Playlist", color = MaterialTheme.colorScheme.autoInk, fontSize = 12.sp)
+                    Box {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("playlist_add_menu")) {
+                            Icon(Icons.Filled.Add, "Playlist actions", Modifier.size(24.dp))
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                            shape = RoundedCornerShape(16.dp), containerColor = Color(0xD9111117),
+                            modifier = Modifier.border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))) {
+                            listOf("New Playlist" to onCreatePlaylist, "Smart Mood/Vibe Playlist" to onCreatePlaylist,
+                                "Import .M3U / File" to onImportM3uPlaylist, "Refresh Neo Mixes" to onCurateByNeo).forEach { (label, action) ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(label, fontSize = 14.sp) },
+                                    onClick = { menu = false; action() })
+                            }
+                        }
                     }
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidGlassButton(onClick = onImportM3uPlaylist) {
-                        Icon(Icons.Filled.FolderOpen, null, tint = neo.activeAccent, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Import .M3U", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    LiquidGlassButton(onClick = onCurateByNeo) {
-                        Icon(Icons.Filled.AutoAwesome, null, tint = neo.palette.secondary, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Refresh Neo Vibes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                Text("Made For You · By Neo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -270,10 +268,10 @@ fun CreatePlaylistDialog(
         title = { Text("Create Playlist") },
         text = {
             Column(modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Neo offline playlist builder",style=MaterialTheme.typography.titleSmall)
+                Text("Smart mood & vibe playlist",style=MaterialTheme.typography.titleSmall)
                 Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
-                    label={ Text("Describe songs or use explicit filters") },modifier=Modifier.testTag("neo_playlist_prompt"))
+                    label={ Text("Heartbreak, rainy drive, Sunday morning…") },modifier=Modifier.testTag("neo_playlist_prompt"))
                 TextButton(enabled=!previewLoading,onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
                 if(previewLoading) Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.testTag("neo_preview_loading")) {
                     CircularProgressIndicator(modifier=Modifier.size(20.dp),strokeWidth=2.dp)

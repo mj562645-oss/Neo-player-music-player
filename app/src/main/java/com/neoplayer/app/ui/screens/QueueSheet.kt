@@ -1,213 +1,175 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ClearAll
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.neoplayer.app.data.local.QueueTrackRow
-import com.neoplayer.app.data.media.LrcParser
+import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.playback.UpcomingQueueEntry
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
-import com.neoplayer.app.ui.theme.LiquidGlassButton
-import com.neoplayer.app.ui.theme.LocalScreenMetrics
+import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.LocalNeoTheme
-import com.neoplayer.app.ui.theme.autoInk
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(
-    queue: List<QueueTrackRow>,
-    currentTrackId: Long?,
-    onDismiss: () -> Unit,
-    onPlayIndex: (Int) -> Unit,
-    onMoveItem: (Int, Int) -> Unit,
-    onRemoveIndex: (Int) -> Unit,
-    onShuffleUpcoming: () -> Unit,
-    onClearQueue: () -> Unit
-) {
-    val neo = LocalNeoTheme.current
-    val songHost = com.neoplayer.app.ui.components.LocalSongActions.current
-    androidx.compose.runtime.LaunchedEffect(queue) { songHost.refreshSource("queue", queue.map { it.trackId }.distinct()) }
-    // Full height, not half: a form you cannot reach the bottom of is the same as a form
-    // with missing fields.
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.94f).dp
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxSheetHeight),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.78f)
-                    .padding(
-                        horizontal = LocalScreenMetrics.current.gutter,
-                        vertical = 8.dp
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            text = "Playing Queue",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "${queue.size} track(s)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LiquidGlassButton(onClick = onShuffleUpcoming) {
-                            Icon(Icons.Filled.Shuffle, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Shuffle", fontSize = 12.sp)
-                        }
-                        LiquidGlassButton(onClick = onClearQueue) {
-                            Icon(Icons.Filled.ClearAll, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Clear", fontSize = 12.sp)
-                        }
+fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> Unit,
+    onPlay: (String) -> Unit, onMove: (String, String) -> Unit, onRemove: (String) -> Unit, onClearManual: () -> Unit,
+    onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit,
+    onShuffle: () -> Unit, onRepeat: () -> Unit, onVolume: (Float) -> Unit, onLike: () -> Unit,
+    onWand: () -> Unit, onCrossfade: () -> Unit, onAutoplay: () -> Unit,
+    onLyrics: () -> Unit, onEqualizer: () -> Unit, onMore: () -> Unit) {
+    val queue = playbackState.queuePresentation
+    val track = playbackState.currentTrack
+    val first = Color(track?.dominantColorArgb ?: 0xFF153038.toInt())
+    val second = Color(track?.secondaryColorArgb ?: 0xFF1A182A.toInt())
+    val list = rememberLazyListState()
+    var visible by remember { mutableStateOf(true) }
+    var interaction by remember { mutableIntStateOf(0) }
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) visible = false }
+    LaunchedEffect(visible, interaction, playbackState.isPlaying) { if (visible && playbackState.isPlaying) { delay(5000); visible = false } }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null, containerColor = Color.Transparent, contentColor = Color.White,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, Color(0xFF0A0A0E))))
+            .testTag("neo_queue")) {
+            val wide = maxWidth >= 700.dp && maxWidth > maxHeight
+            val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
+            val upcoming = queue.manual + queue.context
+            @Composable fun modes() {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Triple("Shuffle", playbackState.shuffleEnabled, onShuffle), Triple("Repeat", playbackState.repeatMode > 0, onRepeat),
+                        Triple("Autoplay", false, onAutoplay), Triple("Crossfade", crossfade > 0, onCrossfade)).forEach { (label, selected, click) ->
+                        Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable(onClick = click), contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, maxLines = 1) }
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                if (queue.isEmpty()) {
-                    Text(
-                        text = "Your playing queue is empty. Tap any song or album to start playback.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        itemsIndexed(queue, key = { _, item -> item.queueId }) { index, row ->
-                            val isActive = row.trackId == currentTrackId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isActive) neo.palette.accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.03f)
-                                    )
-                                    .combinedClickable(
-                                        onClick = { if (songHost.selection.active) songHost.toggle(row.trackId) else onPlayIndex(index) },
-                                        onLongClickLabel = "Song actions",
-                                        onLongClick = { onDismiss(); songHost.open(row.trackId, queue.map { it.trackId }.distinct(), null, "queue") }
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (songHost.selection.active && songHost.selection.contains(row.trackId)) {
-                                    androidx.compose.material3.Checkbox(checked = row.trackId in songHost.selection.selectedIds,
-                                        onCheckedChange = { songHost.toggle(row.trackId) })
-                                }
-                                NeoAlbumArtwork(
-                                    artworkUri = row.artworkUri,
-                                    seed = "${row.album}-${row.artist}",
-                                    modifier = Modifier.size(44.dp),
-                                    cornerRadius = 10.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = row.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isActive) neo.palette.accent else MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${row.artist} · ${LrcParser.formatTimestamp(row.durationMs)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { if (index > 0) onMoveItem(index, index - 1) },
-                                    enabled = index > 0,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.ArrowUpward, "Move Up", modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    onClick = { if (index < queue.lastIndex) onMoveItem(index, index + 1) },
-                                    enabled = index < queue.lastIndex,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.ArrowDownward, "Move Down", modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    onClick = { onRemoveIndex(index) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.Close, "Remove", modifier = Modifier.size(16.dp))
-                                }
+            }
+            @Composable fun controls() {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).clickable { visible = true; interaction++ }) {
+                    NowPlayingControlStack(playbackState, true, true, false, false,
+                        onTogglePlayPause, onPrevious, onNext, onSeek, onShuffle, onRepeat, onVolume, dense = true, forceWhite = true)
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Lyrics" to onLyrics, "EQ" to onEqualizer, "Queue" to { visible = !visible; interaction++ }, "More" to onMore).forEach { (label, click) ->
+                            Box(Modifier.weight(1f).height(38.dp).liquidGlass(RoundedCornerShape(19.dp)).clickable(onClick = click), contentAlignment = Alignment.Center) {
+                                Text(label, color = if (label == "Queue") LocalNeoTheme.current.activeAccent else Color.White, fontSize = 12.sp)
                             }
                         }
                     }
                 }
             }
+            @Composable fun header() {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.size(48.dp), cornerRadius = 8.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(track?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track?.artist.orEmpty(), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = Color.White.copy(alpha = 0.6f))
+                    }
+                    IconButton(onClick = onLike, Modifier.size(36.dp)) { Icon(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Like current track", Modifier.size(20.dp)) }
+                    IconButton(onClick = onWand, Modifier.size(36.dp)) { Icon(Icons.Filled.AutoFixHigh, "Fix current track", Modifier.size(20.dp)) }
+                }
+            }
+            @Composable fun feed(modifier: Modifier) {
+                Box(modifier) {
+                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("upcoming_queue"), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 64.dp)) {
+                        item { modes() }
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Up Next", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = onClearManual, enabled = queue.manual.isNotEmpty(), modifier = Modifier.testTag("clear_manual_queue")) { Text("Clear") }
+                            }
+                            if (queue.manual.isEmpty()) Text("Add songs with Play Next or Add to queue", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+                        }
+                        items(queue.manual, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
+                        item {
+                            Column(Modifier.padding(top = 22.dp, bottom = 12.dp)) {
+                                Text("Continue Playing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(queue.source, fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                            }
+                        }
+                        items(queue.context, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
+                        if (queue.context.isEmpty()) item { Text("End of this source", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)) }
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0A0A0E)))))
+                }
+            }
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 6.dp).size(36.dp, 4.dp).background(Color.White.copy(alpha = 0.3f), CircleShape))
+                if (wide) Row(Modifier.fillMaxWidth().weight(1f)) {
+                    Column(Modifier.weight(0.42f).fillMaxHeight()) {
+                        NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.align(Alignment.CenterHorizontally).weight(1f).aspectRatio(1f), cornerRadius = 16.dp)
+                        header(); controls()
+                    }
+                    feed(Modifier.weight(0.58f).fillMaxHeight())
+                } else {
+                    header()
+                    feed(Modifier.weight(1f).fillMaxWidth())
+                    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) { controls() }
+                    if (!visible) TextButton(onClick = { visible = true; interaction++ }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp)) { Text("Show player controls", color = Color.White) }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueEntry>, rowPx: Float,
+    onPlay: (String) -> Unit, onMove: (String, String) -> Unit, onRemove: (String) -> Unit) {
+    var swipe by remember(entry.token) { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var accumulated by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 80.dp.toPx() }
+    Row(Modifier.fillMaxWidth().height(58.dp).graphicsLayer { translationX = swipe }
+        .background(if (dragging) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(12.dp))
+        .semantics { customActions = listOf(CustomAccessibilityAction("Remove from queue") { onRemove(entry.token); true },
+            CustomAccessibilityAction("Move up") { val i = all.indexOf(entry); if (i > 0) onMove(entry.token, all[i - 1].token); true },
+            CustomAccessibilityAction("Move down") { val i = all.indexOf(entry); if (i < all.lastIndex) onMove(entry.token, all[i + 1].token); true }) }
+        .pointerInput(entry.token) { detectHorizontalDragGestures(onDragEnd = { if (swipe < -threshold) onRemove(entry.token); swipe = 0f }, onDragCancel = { swipe = 0f }) { change, amount -> change.consume(); swipe = (swipe + amount).coerceIn(-threshold * 1.5f, 0f) } }
+        .clickable { onPlay(entry.token) }.testTag("queue_occurrence_${entry.token}"), verticalAlignment = Alignment.CenterVertically) {
+        NeoAlbumArtwork(entry.track.artworkUri, entry.track.title, Modifier.size(44.dp), cornerRadius = 8.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(entry.track.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.track.artist, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Filled.DragHandle, "Long press to reorder", Modifier.size(36.dp).padding(7.dp).pointerInput(entry.token, all) {
+            detectDragGesturesAfterLongPress(onDragStart = { dragging = true }, onDragCancel = { dragging = false; accumulated = 0f },
+                onDragEnd = { dragging = false; accumulated = 0f }) { change, amount ->
+                change.consume(); accumulated += amount.y
+                if (kotlin.math.abs(accumulated) >= rowPx) {
+                    val target = (all.indexOf(entry) + if (accumulated > 0) 1 else -1).coerceIn(0, all.lastIndex)
+                    if (all[target].token != entry.token) onMove(entry.token, all[target].token)
+                    accumulated = 0f
+                }
+            }
+        }, tint = Color.White.copy(alpha = 0.45f))
     }
 }

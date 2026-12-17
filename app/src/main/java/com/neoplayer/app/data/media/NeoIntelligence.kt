@@ -18,14 +18,15 @@ data class PlaylistRequest(
     val mood: String? = null, val minTempo: Double? = null, val maxTempo: Double? = null,
     val minEnergy: Double? = null, val maxEnergy: Double? = null,
     val limit: Int = 30, val exclude: Set<Long> = emptySet(), val favouritesOnly: Boolean = false,
-    val issues: List<String> = emptyList(), val candidateIds: Set<Long>? = null
+    val issues: List<String> = emptyList(), val candidateIds: Set<Long>? = null, val situation: String? = null
 )
 data class IntelligenceInput(val tracks: List<TrackEntity>, val stats: List<ListeningStatsEntity>,
-    val features: List<TrackFeatureEntity>, val now: Long = System.currentTimeMillis())
+    val features: List<TrackFeatureEntity>, val now: Long = System.currentTimeMillis(),
+    val lyrics: List<com.neoplayer.app.data.local.LyricsEntity> = emptyList())
 data class ExplainedTrack(val track: TrackEntity, val score: Double, val reasons: List<String>)
 
 object LocalPlaylistParser {
-    const val HELP = "Offline filters: artist:Name; album:Title; genre:Jazz; mood:calm; bpm:90-120; energy:0.2-0.6; limit:20. Also favourites, forgotten, discovery, workout, focus, sad, happy, romantic, party. Missing audio features never guessed. No cloud model is connected."
+    const val HELP = "Offline filters: artist:Name; album:Title; genre:Jazz; mood:calm; bpm:90-120; energy:0.2-0.6; limit:20. Try heartbreak and moving on, rainy late-night drive, confident workout or Sunday morning. Also favourites, forgotten, discovery, focus, sad, happy, romantic, party. Situation matches use cached lyrics and title/tags; themes are inferred, not verified meanings. Live Apple/Last.fm/MusicBrainz and streaming candidates are not connected to this builder. Missing audio features never guessed. No cloud model is connected."
     fun parse(raw: String): PlaylistRequest {
         val text = raw.trim().take(500)
         var rest = text
@@ -47,16 +48,17 @@ object LocalPlaylistParser {
         val known = mapOf("workout" to "energetic", "hype" to "energetic", "focus" to "focus", "chill" to "calm",
             "calm" to "calm", "sad" to "sad", "happy" to "happy", "romantic" to "romantic", "party" to "party", "sleep" to "calm")
         val lower = rest.lowercase(Locale.ROOT)
+        val situation = SituationPlaylist.intent(lower)
         val mood = fields["mood"]?.lowercase(Locale.ROOT) ?: known.entries.firstOrNull { Regex("\\b${it.key}\\b").containsMatchIn(lower) }?.value
         val kind = when { Regex("\\bforgotten\\b").containsMatchIn(lower) -> "forgotten"; Regex("\\bdiscovery\\b").containsMatchIn(lower) -> "discovery"; else -> "prompt" }
         val leftovers = lower.replace(Regex("\\b(workout|hype|focus|chill|calm|sad|happy|romantic|party|sleep|forgotten|discovery|favourites|favorites|songs|tracks|playlist|make|me|a|for|please|and|some|music)\\b")," ").trim()
-        if (leftovers.isNotBlank()) issues += "Not understood: $leftovers. Use explicit artist:, album: or genre: filters."
+        if (leftovers.isNotBlank() && situation == null) issues += "Not understood: $leftovers. Use explicit artist:, album: or genre: filters."
         val limit = fields["limit"]?.toIntOrNull()
         if (fields.containsKey("limit") && (limit == null || limit !in 1..100)) issues += "Limit must be 1–100"
         if (text.isBlank()) issues += "Describe a playlist first"
-        return PlaylistRequest(text,kind,artist=fields["artist"],album=fields["album"],genre=fields["genre"],mood=mood,
+        return PlaylistRequest(text,kind,artist=fields["artist"],album=fields["album"],genre=fields["genre"],mood=if (situation == null || fields.containsKey("mood")) mood else null,
             minTempo=bpm.first,maxTempo=bpm.second,minEnergy=energy.first,maxEnergy=energy.second,
-            limit=(limit ?: 30).coerceIn(1,100),favouritesOnly=lower.contains("favourites") || lower.contains("favorites"),issues=issues)
+            limit=(limit ?: 30).coerceIn(1,100),favouritesOnly=lower.contains("favourites") || lower.contains("favorites"),issues=issues,situation=situation?.id)
     }
 }
 
@@ -81,6 +83,9 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
         if (request.issues.isNotEmpty()) return emptyList()
         val stats = input.stats.associateBy { it.trackId }; val features = input.features.associateBy { it.trackId }
         val accessible = input.tracks.filter { it.id > 0 && it.contentUri.isNotBlank() && it.availability == "AVAILABLE" && !it.isExcluded }.distinctBy { it.id }
+        val situation = SituationPlaylist.intents.firstOrNull { it.id == request.situation }
+        val lyrics = input.lyrics.associateBy { it.trackId }
+        val situationEvidence = if (situation == null) emptyMap() else accessible.associate { it.id to SituationPlaylist.evidence(situation, it, lyrics[it.id]) }
         val seeds = accessible.filter { it.id in request.seedIds }
         val artists = mutableMapOf<String,Double>(); val genres = mutableMapOf<String,Double>()
         accessible.forEach { t ->
@@ -90,7 +95,7 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
         }
         val ranked = accessible.asSequence().filter { t ->
             val f = features[t.id]; val s = stats[t.id]
-            t.id !in request.exclude && (request.candidateIds == null || t.id in request.candidateIds) && (!request.favouritesOnly || t.isFavourite) &&
+            (situation == null || (situationEvidence[t.id]?.score ?: 0.0) > 0.0) && t.id !in request.exclude && (request.candidateIds == null || t.id in request.candidateIds) && (!request.favouritesOnly || t.isFavourite) &&
                 (request.artist == null || t.artist.contains(request.artist,true)) &&
                 (request.album == null || t.album.contains(request.album,true)) &&
                 (request.genre == null || t.genre.contains(request.genre,true)) &&
@@ -103,6 +108,7 @@ object OfflineNeoIntelligence : PlaylistIntelligenceProvider {
                     maxOf(t.lastPlayedAt,s?.lastPlayedAt ?: 0) < input.now - 30L*86_400_000))
         }.map { t ->
             val s = stats[t.id]; val f = features[t.id]; val why = mutableListOf<String>(); var score = 0.0
+            situationEvidence[t.id]?.let { score += it.score; why += it.reasons }
             if(t.isFavourite) { score += 5; why += "You marked this favourite" }
             if(s != null) {
                 score += ln(1.0+s.completions)*4 + ln(1.0+s.replays)*3

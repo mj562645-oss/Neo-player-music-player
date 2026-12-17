@@ -45,6 +45,7 @@ enum class SleepTimerOption(val label: String, val minutes: Int) {
 
 data class PlaybackUiState(
     val currentTrack: TrackEntity? = null,
+    val queuePresentation: QueuePresentation = QueuePresentation(),
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -120,6 +121,10 @@ class PlaybackController(
     }
 
     private val controllerListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            mediaController?.let { syncFromController(it) }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
             refreshAudioOutputName()
@@ -143,6 +148,7 @@ class PlaybackController(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
+            mediaController?.let { syncFromController(it) }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -172,7 +178,19 @@ class PlaybackController(
         val requestVersion=++metadataRequestVersion
         val activeItem = controller.currentMediaItem
         val trackId = activeItem?.mediaId?.toLongOrNull()
+        val timeline = (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it) }
+        val currentIndex = controller.currentMediaItemIndex
+        val remaining = remainingQueueIndices(controller)
         scope.launch {
+            val local = withContext(Dispatchers.IO) { trackDao.getAllTracksOnce().associateBy { it.id } }
+            val entries = timeline.mapIndexedNotNull { index, item ->
+                val id = item.mediaId.toLongOrNull() ?: return@mapIndexedNotNull null
+                val t = local[id] ?: transientTracks[id] ?: item.toTransientTrackEntity(id)
+                UpcomingQueueEntry(item.mediaMetadata.extras?.getString(QUEUE_TOKEN) ?: "restored:$index:${item.mediaId}", index, t,
+                    item.mediaMetadata.extras?.getBoolean(QUEUE_MANUAL) == true)
+            }
+            val source = activeItem?.mediaMetadata?.extras?.getString(QUEUE_SOURCE) ?: "Restored queue"
+            val presentation = presentQueue(entries, currentIndex, remaining, source)
             val track = if (trackId != null) {
                 if (trackId > 0L) {
                     withContext(Dispatchers.IO) { trackDao.getTrackById(trackId) } ?: transientTracks[trackId]
@@ -185,6 +203,7 @@ class PlaybackController(
             _state.update {
                 it.copy(
                     currentTrack = track,
+                    queuePresentation = presentation,
                     isPlaying = controller.isPlaying,
                     positionMs = controller.currentPosition.coerceAtLeast(0L),
                     durationMs = controller.duration.takeIf { d -> d > 0 } ?: (track?.durationMs ?: 0L),
@@ -232,11 +251,11 @@ class PlaybackController(
         return mediaController?.takeIf { it.isConnected }
     }
 
-    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) = replacePlayback(tracks,startIndex)
+    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0, source: String = "Selected tracks") = replacePlayback(tracks,startIndex,sourceLabel = source)
 
     fun startRadio(kind: String, seed: String) = replacePlayback(emptyList(),0,kind,seed)
 
-    private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "") {
+    private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "", sourceLabel: String = "Neo Radio") {
         scope.launch { try { queueMutationMutex.withLock {
         // Empty play requests are no-ops, including radio ownership.
         if(radioKind == null && initialTracks.isEmpty()) return@launch
@@ -290,7 +309,7 @@ class PlaybackController(
                 intelligence?.stopRadio()
                 return@launch
             }
-            val items = playable.map { it.toMediaItem(radioMix?.radioSessionId) }
+            val items = playable.map { it.toMediaItem(radioMix?.radioSessionId).ownedQueueItem(false, sourceLabel) }
             if (items.none { it.localConfiguration != null }) {
                 _state.update {
                     it.copy(
@@ -450,7 +469,7 @@ class PlaybackController(
             val count = controller?.mediaItemCount ?: withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce().size }
             val insertAt = com.neoplayer.app.data.media.queueBatchInsertionIndex(controller?.currentMediaItemIndex ?: -1, count, next)
             if (controller != null) {
-                controller.addMediaItems(insertAt, available.map { it.toMediaItem() })
+                controller.addMediaItems(insertAt, available.map { it.toMediaItem().ownedQueueItem(true, _state.value.queuePresentation.source) })
                 // Persist the actual timeline so streams/duplicate occurrences are not displaced.
                 val ids = (0 until controller.mediaItemCount).mapNotNull { index ->
                     controller.getMediaItemAt(index).mediaId.toLongOrNull()?.takeIf { it > 0 }
@@ -480,6 +499,46 @@ class PlaybackController(
             _state.update { it.copy(playbackError="The queue changed. Please try that action again.") }
         }
         return projection
+    }
+
+    private fun occurrenceIndex(controller: MediaController, token: String): Int? =
+        (0 until controller.mediaItemCount).firstOrNull { index ->
+            val item = controller.getMediaItemAt(index)
+            (item.mediaMetadata.extras?.getString(QUEUE_TOKEN) ?: "restored:$index:${item.mediaId}") == token
+        }
+
+    fun playOccurrence(token: String) {
+        val c = mediaController ?: return
+        val index = occurrenceIndex(c, token) ?: return
+        c.seekToDefaultPosition(index); c.play()
+    }
+
+    fun removeOccurrence(token: String) {
+        scope.launch { queueMutationMutex.withLock {
+            val c = mediaController ?: return@withLock
+            val index = occurrenceIndex(c, token) ?: return@withLock
+            if (index == c.currentMediaItemIndex) return@withLock
+            c.removeMediaItem(index); persistTimeline(c); syncFromController(c)
+        } }
+    }
+
+    fun moveOccurrence(from: String, to: String) {
+        scope.launch { queueMutationMutex.withLock {
+            val c = mediaController ?: return@withLock
+            val a = occurrenceIndex(c, from) ?: return@withLock
+            val b = occurrenceIndex(c, to) ?: return@withLock
+            if (a == c.currentMediaItemIndex || b == c.currentMediaItemIndex) return@withLock
+            c.moveMediaItem(a, b); persistTimeline(c); syncFromController(c)
+        } }
+    }
+
+    fun clearManualUpcoming() {
+        scope.launch { queueMutationMutex.withLock {
+            val c = mediaController ?: return@withLock
+            remainingQueueIndices(c).filter { c.getMediaItemAt(it).mediaMetadata.extras?.getBoolean(QUEUE_MANUAL) == true }
+                .sortedDescending().forEach { c.removeMediaItem(it) }
+            persistTimeline(c); syncFromController(c)
+        } }
     }
 
     fun removeFromQueue(index: Int) {

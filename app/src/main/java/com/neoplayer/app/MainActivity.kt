@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
 import com.neoplayer.app.ui.screens.IntroHost
+import com.neoplayer.app.ui.screens.ProfileGate
 import com.neoplayer.app.ui.screens.MainAppShell
 import com.neoplayer.app.ui.viewmodel.LibraryViewModel
 import com.neoplayer.app.ui.viewmodel.PlayerViewModel
@@ -45,7 +46,7 @@ class MainActivity : ComponentActivity() {
             val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
             // The intro draws over the shell rather than before it, so the library is already
             // reading its first frame while the mark plays and the first screen is never a spinner.
-            IntroHost {
+            ProfileGate { IntroHost {
                 MainAppShell(
                     playerViewModel = playerViewModel,
                     libraryViewModel = libraryViewModel,
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity() {
                     initialOpenNowPlaying = openNowPlayingOnLaunch,
                     launchSignal = widgetLaunchNonce
                 )
-            }
+            } }
         }
     }
 

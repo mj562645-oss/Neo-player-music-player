@@ -134,6 +134,9 @@ class PlayerViewModel(
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) =
         playbackController.playTracks(tracks, startIndex)
 
+    fun playSource(tracks: List<TrackEntity>, startIndex: Int, source: String) =
+        playbackController.playTracks(tracks, startIndex, source)
+
     fun playSingleTrack(track: TrackEntity, contextTracks: List<TrackEntity>) =
         playbackController.playSingleTrack(track, contextTracks)
 
@@ -154,6 +157,10 @@ class PlayerViewModel(
     fun setCrossfadeSeconds(sec: Int) {
         viewModelScope.launch { prefsRepo.setCrossfadeSeconds(sec) }
     }
+    fun playOccurrence(token: String) = playbackController.playOccurrence(token)
+    fun removeOccurrence(token: String) = playbackController.removeOccurrence(token)
+    fun moveOccurrence(from: String, to: String) = playbackController.moveOccurrence(from, to)
+    fun clearManualUpcoming() = playbackController.clearManualUpcoming()
     fun removeFromQueue(index: Int) = playbackController.removeFromQueue(index)
     fun moveQueueItem(from: Int, to: Int) = playbackController.moveQueueItem(from, to)
     fun shuffleUpcomingQueue() = playbackController.shuffleUpcomingQueue()
