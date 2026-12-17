@@ -37,7 +37,7 @@ internal fun statsEditorialHeadline(minutes: Int, period: String): String =
             AmbientChromaticCanvas(Modifier.matchParentSize(), artworkUri = artwork, forceNowPlayingArtwork = true,
                 gentleArtBlur = false, blurRadiusOverride = 80f, artSaturation = 1.5f)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,
-                if (neo.isDark) Color(0xFF0E0E12) else MaterialTheme.colorScheme.background))))
+                Color(0xFF0E0E12)))))
         }
     }
 }

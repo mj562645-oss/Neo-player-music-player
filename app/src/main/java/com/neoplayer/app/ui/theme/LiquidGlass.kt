@@ -97,10 +97,10 @@ fun Modifier.liquidGlass(
 
     val surfaceBrush = when (resolvedStyle) {
         GlassStyle.FROSTED -> {
-            if (wideGlass && neo.isDark) {
+            if (wideGlass) {
                 val smoke = lerp(Color(0xFF121218), neo.chameleonSurfaceTint, 0.10f).copy(alpha = smokeAlpha ?: 0.58f)
                 Brush.linearGradient(listOf(smoke, smoke))
-            } else if (neo.isDark) {
+            } else {
                 val topGlass = lerp(Color(0xFF282D3B), chameleonTint, if (neo.hasActiveTrackArt) 0.18f else 0.06f)
                 val midGlass = lerp(Color(0xFF171A24), neo.ambientBackdrop, if (neo.hasActiveTrackArt) 0.24f else 0.08f)
                 val botGlass = lerp(Color(0xFF1E2230), chameleonTint, if (neo.hasActiveTrackArt) 0.16f else 0.06f)
@@ -109,18 +109,10 @@ fun Modifier.liquidGlass(
                     0.50f to midGlass.copy(alpha = 0.58f),
                     1.0f to botGlass.copy(alpha = 0.68f)
                 )
-            } else {
-                val topLight = lerp(Color.White, chameleonTint, 0.06f)
-                Brush.verticalGradient(
-                    colors = listOf(
-                        topLight.copy(alpha = 0.84f),
-                        Color(0xFFEDF0F7).copy(alpha = 0.88f)
-                    )
-                )
             }
         }
         GlassStyle.CLEAR -> {
-            if (neo.isDark) {
+            run {
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.12f),
@@ -128,27 +120,20 @@ fun Modifier.liquidGlass(
                         Color.White.copy(alpha = 0.07f)
                     )
                 )
-            } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.60f),
-                        Color.White.copy(alpha = 0.34f)
-                    )
-                )
             }
         }
         GlassStyle.TINTED -> {
             Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (neo.isDark) 0.26f else 0.16f),
-                    (if (neo.isDark) Color(0xFF161922) else Color.White).copy(alpha = 0.68f)
+                    accent.copy(alpha = 0.26f),
+                    (Color(0xFF161922)).copy(alpha = 0.68f)
                 )
             )
         }
         GlassStyle.SOLID -> {
-            val solidColor = if (neo.isDark) {
+            val solidColor = run {
                 lerp(Color(0xFF181B24), chameleonTint, if (neo.hasActiveTrackArt) 0.12f else 0f)
-            } else Color(0xFFFFFFFF)
+            }
             Brush.linearGradient(listOf(solidColor, solidColor))
         }
     }
@@ -162,21 +147,13 @@ fun Modifier.liquidGlass(
                 secondary.copy(alpha = 0.55f)
             )
         )
-    } else if (neo.isDark) {
+    } else {
         Brush.linearGradient(
             0.0f to Color.White.copy(alpha = 0.32f),
             0.30f to accent.copy(alpha = 0.16f),
             0.55f to Color.White.copy(alpha = 0.07f),
             0.80f to secondary.copy(alpha = 0.14f),
             1.0f to Color.White.copy(alpha = 0.24f)
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color.Black.copy(alpha = 0.09f),
-                Color.White.copy(alpha = 0.72f)
-            )
         )
     }
 
@@ -200,7 +177,7 @@ fun Modifier.liquidGlass(
         .background(brush = surfaceBrush, shape = resolvedShape)
         .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
-            if (resolvedStyle != GlassStyle.SOLID && neo.isDark) {
+            if (resolvedStyle != GlassStyle.SOLID) {
                 val cushionH = (size.height * 0.30f).coerceIn(6f, 24f)
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -230,9 +207,9 @@ fun Modifier.liquidGlass(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                accent.copy(alpha = (if (neo.isDark) 0.075f else 0.06f) * intensity),
-                                Color.White.copy(alpha = (if (neo.isDark) 0.085f else 0.14f) * intensity),
-                                secondary.copy(alpha = (if (neo.isDark) 0.065f else 0.05f) * intensity),
+                                accent.copy(alpha = (0.075f) * intensity),
+                                Color.White.copy(alpha = (0.085f) * intensity),
+                                secondary.copy(alpha = (0.065f) * intensity),
                                 Color.Transparent
                             ),
                             start = Offset(beamCenterX - beamSpan, 0f),
@@ -250,7 +227,7 @@ fun Modifier.liquidGlass(
                             alpha = if (phaserActive) 0.34f else 0.10f
                         ),
                         glintCenter to Color.White.copy(
-                            alpha = if (neo.isDark) (if (phaserActive) 0.46f else 0.26f) else 0.78f
+                            alpha = (if (phaserActive) 0.46f else 0.26f)
                         ),
                         (glintCenter + 0.18f).coerceIn(0.05f, 0.98f) to secondary.copy(
                             alpha = if (phaserActive) 0.28f else 0.08f
@@ -329,7 +306,7 @@ fun Modifier.liquidGlassLensBubble(
     tint: Color? = null
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
-    val baseLight = if (neo.isDark) Color.White else Color.Black
+    val baseLight = Color.White
     val fillBrush = if (tint != null) {
         Brush.verticalGradient(
             listOf(
@@ -337,19 +314,12 @@ fun Modifier.liquidGlassLensBubble(
                 tint.copy(alpha = 0.88f)
             )
         )
-    } else if (neo.isDark) {
+    } else {
         Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.22f),
                 Color.White.copy(alpha = 0.10f),
                 Color.White.copy(alpha = 0.15f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.95f),
-                Color(0xFFE6E9F2).copy(alpha = 0.88f)
             )
         )
     }
@@ -544,13 +514,13 @@ fun AmbientChromaticCanvas(
     val primaryGlow by animateColorAsState(
         targetValue = when {
             forceNowPlayingArtwork ->
-                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.52f else 0.28f)
+                neo.ambientPrimary.copy(alpha = 0.52f)
             useArtColors && neo.hasActiveTrackArt ->
-                neo.ambientPrimary.copy(alpha = if (neo.isDark) 0.44f else 0.20f)
+                neo.ambientPrimary.copy(alpha = 0.44f)
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
-                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.34f else 0.18f)
+                neo.palette.secondary.copy(alpha = 0.34f)
             else ->
-                neo.palette.accent.copy(alpha = if (neo.isDark) 0.32f else 0.18f)
+                neo.palette.accent.copy(alpha = 0.32f)
         },
         animationSpec = tween(duration),
         label = "ambientPrimaryGlow"
@@ -559,20 +529,20 @@ fun AmbientChromaticCanvas(
     val secondaryGlow by animateColorAsState(
         targetValue = when {
             forceNowPlayingArtwork ->
-                neo.ambientSecondary.copy(alpha = if (neo.isDark) 0.48f else 0.24f)
+                neo.ambientSecondary.copy(alpha = 0.48f)
             useArtColors && neo.hasActiveTrackArt ->
-                neo.ambientSecondary.copy(alpha = if (neo.isDark) 0.38f else 0.18f)
+                neo.ambientSecondary.copy(alpha = 0.38f)
             neo.backgroundStyle == BackgroundStyle.STUDIO_GRADIENT ->
-                neo.palette.accent.copy(alpha = if (neo.isDark) 0.28f else 0.14f)
+                neo.palette.accent.copy(alpha = 0.28f)
             else ->
-                neo.palette.secondary.copy(alpha = if (neo.isDark) 0.28f else 0.14f)
+                neo.palette.secondary.copy(alpha = 0.28f)
         },
         animationSpec = tween(duration),
         label = "ambientSecondaryGlow"
     )
 
     val baseBg by animateColorAsState(
-        targetValue = if (baseColorOverride != null) baseColorOverride else if (forceNowPlayingArtwork && neo.isDark) {
+        targetValue = if (baseColorOverride != null) baseColorOverride else if (forceNowPlayingArtwork) {
             lerp(Color(0xFF07090F), neo.ambientBackdrop, 0.80f)
         } else {
             MaterialTheme.colorScheme.background
@@ -602,10 +572,9 @@ fun AmbientChromaticCanvas(
                 else -> (neo.glassBlurPx * 1.55f).coerceIn(28f, 48f)
             }
             val artAlpha = when {
-                forceNowPlayingArtwork && gentleArtBlur -> if (neo.isDark) 0.88f else 0.72f
-                forceNowPlayingArtwork -> if (neo.isDark) 0.64f else 0.45f
-                neo.isDark -> 0.28f
-                else -> 0.18f
+                forceNowPlayingArtwork && gentleArtBlur -> 0.88f
+                forceNowPlayingArtwork -> 0.64f
+                else -> 0.28f
             }
             val artScale = if (forceNowPlayingArtwork && gentleArtBlur) 1.04f else 1.10f
 
@@ -682,8 +651,8 @@ fun AmbientChromaticCanvas(
                     // Full Glassmorphic Phasers across both Home/Browse and Now Playing
                     if (phaserActive) {
                         val phaserMul = if (forceNowPlayingArtwork) 0.85f else 1.15f
-                        val accentAlpha = (if (neo.isDark) 0.14f else 0.09f) * phaserMul
-                        val secondaryAlpha = (if (neo.isDark) 0.12f else 0.08f) * phaserMul
+                        val accentAlpha = (0.14f) * phaserMul
+                        val secondaryAlpha = (0.12f) * phaserMul
 
                         when (neo.glassPhaserMode) {
                             GlassPhaserMode.PRISM -> {
@@ -694,7 +663,7 @@ fun AmbientChromaticCanvas(
                                         colors = listOf(
                                             Color.Transparent,
                                             neo.activeAccent.copy(alpha = accentAlpha),
-                                            Color.White.copy(alpha = if (neo.isDark) 0.07f else 0.12f),
+                                            Color.White.copy(alpha = 0.07f),
                                             neo.palette.secondary.copy(alpha = secondaryAlpha),
                                             Color.Transparent
                                         ),
@@ -777,7 +746,7 @@ fun AmbientChromaticCanvas(
                                 for (ring in 0 until 3) {
                                     val progress = (baseNorm + ring / 3f) % 1f
                                     val radius = (0.14f + progress * 0.86f) * maxR
-                                    val fade = (1f - progress) * (if (neo.isDark) 0.24f else 0.16f) * phaserMul
+                                    val fade = (1f - progress) * (0.24f) * phaserMul
                                     drawCircle(
                                         brush = Brush.sweepGradient(
                                             listOf(

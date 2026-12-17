@@ -1,11 +1,8 @@
 package com.neoplayer.app.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,12 +46,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -64,10 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +73,6 @@ import com.neoplayer.app.ui.theme.LocalScreenMetrics
 import com.neoplayer.app.ui.theme.glassmorphicPhaser
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.liquidGlassLensBubble
-import kotlin.math.abs
 import com.neoplayer.app.ui.theme.autoInk
 
 enum class DockTab(
@@ -120,7 +111,7 @@ fun UnifiedFloatingBottomDock(
 ) {
     if (editorial) {
         PortraitEditorialDock(playbackState, showMiniPlayer, selectedTab, onSelectTab, onOpenNowPlaying,
-            onTogglePlayPause, onNext, onSearch, modifier, onRadio, onLibrary, radioSelected, librarySelected, onStats, statsSelected)
+            onTogglePlayPause, onNext, onSearch, modifier, onRadio, onLibrary, radioSelected, librarySelected, onStats, statsSelected, onPrevious)
         return
     }
     val neo = LocalNeoTheme.current
@@ -140,7 +131,7 @@ fun UnifiedFloatingBottomDock(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
                         0.38f to bgScrimColor.copy(alpha = 0.55f),
-                        1.0f to (if (neo.isDark) Color(0xFF0E0E12) else bgScrimColor).copy(alpha = 0.88f)
+                        1.0f to (Color(0xFF0E0E12)).copy(alpha = 0.88f)
                     )
                 )
             }
@@ -157,23 +148,13 @@ fun UnifiedFloatingBottomDock(
         ) {
             // 1. Live Album-Art & Glassmorphic Phaser Mini-Player Pill
             if (showMiniPlayer && track != null) {
-                val haptics = LocalHapticFeedback.current
-                var pillDragX by remember(track.id) { mutableFloatStateOf(0f) }
-                val animatedPillX by animateFloatAsState(
-                    targetValue = pillDragX,
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f),
-                    label = "pillDragOffset"
-                )
+                val swipe = rememberMiniPlayerSwipe(track.id, neo.reducedMotion, onNext, onPrevious)
 
                 val pillShape = RoundedCornerShape(50)
 
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            translationX = animatedPillX
-                            alpha = (1f - abs(animatedPillX) / 300f).coerceIn(0.70f, 1f)
-                        }
                         .liquidGlass(
                             shape = pillShape,
                             highlightBorder = playbackState.isPlaying,
@@ -183,26 +164,9 @@ fun UnifiedFloatingBottomDock(
                             enabled = playbackState.isPlaying,
                             intensity = 0.95f
                         )
-                        .pointerInput(track.id) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (pillDragX < -58f) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onNext()
-                                    } else if (pillDragX > 58f) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onPrevious()
-                                    }
-                                    pillDragX = 0f
-                                },
-                                onDragCancel = { pillDragX = 0f },
-                                onHorizontalDrag = { _, dragAmount ->
-                                    pillDragX = (pillDragX + dragAmount * 0.65f).coerceIn(-160f, 160f)
-                                }
-                            )
-                        }
+                        .then(swipe.gestures)
                         .clickable(onClick = onOpenNowPlaying)
-                        .background(if (neo.isDark) Color(0xFF18181E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.78f), pillShape)
+                        .background(Color(0xFF18181E).copy(alpha = 0.78f), pillShape)
                         .testTag("mini_player_bar")
                 ) {
                     // On a narrow phone the pill keeps art + title + play; every extra icon is a
@@ -217,7 +181,7 @@ fun UnifiedFloatingBottomDock(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .matchParentSize()
-                                .graphicsLayer { alpha = if (neo.isDark) 0.24f else 0.14f }
+                                .graphicsLayer { alpha = 0.24f }
                         )
                     }
 
@@ -228,8 +192,8 @@ fun UnifiedFloatingBottomDock(
                                 drawRect(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            neo.chameleonSurfaceTint.copy(alpha = if (neo.isDark) 0.36f else 0.16f),
-                                            neo.activeAccent.copy(alpha = if (neo.isDark) 0.14f else 0.06f),
+                                            neo.chameleonSurfaceTint.copy(alpha = 0.36f),
+                                            neo.activeAccent.copy(alpha = 0.14f),
                                             Color.Transparent
                                         ),
                                         center = Offset(size.width * 0.78f, size.height * 0.5f),
@@ -250,31 +214,34 @@ fun UnifiedFloatingBottomDock(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val artSize = if (metrics.veryCompactWidth) 40.dp else 48.dp
-                        Box(
-                            modifier = Modifier.size(artSize),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            NeoAlbumArtwork(
-                                artworkUri = track.artworkUri,
-                                seed = "${track.album}-${track.artist}",
-                                modifier = Modifier.size(artSize - 4.dp),
-                                isCircular = true
-                            )
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawCircle(
-                                    color = Color.White.copy(alpha = 0.18f),
-                                    style = Stroke(width = 1.6.dp.toPx())
-                                )
-                                if (progress > 0.005f) {
-                                    drawArc(
-                                        color = neo.activeAccent,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f * progress,
-                                        useCenter = false,
-                                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        Box(Modifier.weight(1f).clipToBounds()) {
+                            Row(Modifier.fillMaxWidth().then(swipe.contentMotion).testTag("mini_track_content"),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                val artSize = if (metrics.veryCompactWidth) 40.dp else 48.dp
+                                Box(
+                                    modifier = Modifier.size(artSize),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    NeoAlbumArtwork(
+                                        artworkUri = track.artworkUri,
+                                        seed = "${track.album}-${track.artist}",
+                                        modifier = Modifier.size(artSize - 4.dp),
+                                        isCircular = true
                                     )
-                                }
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.18f),
+                                            style = Stroke(width = 1.6.dp.toPx())
+                                        )
+                                        if (progress > 0.005f) {
+                                            drawArc(
+                                                color = neo.activeAccent,
+                                                startAngle = -90f,
+                                                sweepAngle = 360f * progress,
+                                                useCenter = false,
+                                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+                                        }
                             }
                         }
 
@@ -307,6 +274,9 @@ fun UnifiedFloatingBottomDock(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                            }
                         }
 
                         if (showExtendedControls) {

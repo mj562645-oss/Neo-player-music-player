@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -229,9 +228,7 @@ fun NeoDrawerContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 listOf(
-                    Triple(ThemeMode.LIGHT, "Light", Icons.Filled.LightMode),
-                    Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode),
-                    Triple(ThemeMode.SYSTEM, "System", Icons.Filled.Smartphone)
+                    Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode)
                 ).forEach { (mode, label, icon) ->
                     val selected = themeMode == mode
                     Row(

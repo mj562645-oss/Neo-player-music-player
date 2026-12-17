@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,27 +37,33 @@ import kotlinx.coroutines.delay
 internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, selected: DockTab, onTab: (DockTab) -> Unit,
     onExpand: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier,
     onRadio: () -> Unit = {}, onLibrary: () -> Unit = {}, radioSelected: Boolean = false, librarySelected: Boolean = false,
-    onStats: () -> Unit = {}, statsSelected: Boolean = false) {
+    onStats: () -> Unit = {}, statsSelected: Boolean = false, onPrevious: () -> Unit = {}) {
     val neo = LocalNeoTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     var searchOpen by remember { mutableStateOf(false) }
     // Animate the detached capsule into a search bar, then hand input/results to existing Search.
     LaunchedEffect(searchOpen) { if (searchOpen) { delay(if (neo.reducedMotion) 0 else 240); onSearch() } }
     Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,
-        (if (neo.isDark) Color(0xFF0E0E12) else MaterialTheme.colorScheme.background).copy(alpha = 0.90f))))
+        (Color(0xFF0E0E12)).copy(alpha = 0.90f))))
         .navigationBarsPadding().displayCutoutPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showMini && state.currentTrack != null) {
                 val track = state.currentTrack
+                val swipe = rememberMiniPlayerSwipe(track.id, neo.reducedMotion, onNext, onPrevious)
                 Box(Modifier.fillMaxWidth().height(maxOf(54.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(27.dp), rimTopAlpha = 0.25f, elevated = true)
-                    .clickable(onClick = onExpand).testTag("mini_player_bar")) {
+                    .then(swipe.gestures).clickable(onClick = onExpand).testTag("mini_player_bar")) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(38.dp), cornerRadius = 10.dp)
-                        Spacer(Modifier.width(8.dp))
-                        LiveEqualizerBars(state.isPlaying, Modifier.height(12.dp), barWidth = 2.dp, barCount = 3)
-                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text(track.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.weight(1f).clipToBounds()) {
+                            Row(Modifier.fillMaxWidth().then(swipe.contentMotion).testTag("mini_track_content"),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(38.dp), cornerRadius = 10.dp)
+                                Spacer(Modifier.width(8.dp))
+                                LiveEqualizerBars(state.isPlaying, Modifier.height(12.dp), barWidth = 2.dp, barCount = 3)
+                                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                    Text(track.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                         Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White).clickable(onClick = onPlay)
                             .testTag("mini_play_pause_button"), contentAlignment = Alignment.Center) {

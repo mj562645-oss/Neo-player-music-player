@@ -457,7 +457,7 @@ fun NeoFluidSwitch(
             checkedTrackColor = neo.activeAccent,
             checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-            uncheckedTrackColor = if (neo.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+            uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
             uncheckedBorderColor = Color.Transparent
         )
     )

@@ -2,15 +2,12 @@ package com.neoplayer.app.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode(val label: String) {
-    LIGHT("Light"),
-    DARK("Dark"),
-    SYSTEM("System")
+    DARK("Dark")
 }
 
 enum class GlassStyle(val label: String) {
@@ -52,18 +49,9 @@ enum class ArtworkMode(val label: String) {
     SPINNING_VINYL("Spinning Vinyl")
 }
 
-/**
- * Inverts text that sits directly on the app canvas. Light themes need dark ink, dark themes need
- * light ink, so instead of hard-coding `Color.White` in ~200 places we resolve it here and let the
- * theme flip it automatically whenever the user changes the appearance.
- *
- * Now Playing and Lyrics draw on album art rather than on this colour, so when the photo runs dark
- * under light ink they are the two screens where this can read low-contrast. Controls on those
- * screens pair a fill with a glyph derived from that fill (see NowPlayingScreen) rather than
- * assuming an ink colour.
- */
+/** Consistent foreground ink for the dark-only obsidian canvas. */
 val ColorScheme.autoInk: Color
-    get() = if (this.background.luminance() < 0.4f) Color.White else Color(0xFF101218)
+    get() = Color.White
 
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
@@ -114,7 +102,6 @@ object NeoPalettes {
 }
 
 data class NeoThemeConfig(
-    val isDark: Boolean = true,
     val palette: NeoPalette = NeoPalettes.CrimsonGlass,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
     val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
@@ -133,6 +120,9 @@ data class NeoThemeConfig(
     val chameleonAccent: Color = Color(0xFFFF2D55),
     val hasActiveTrackArt: Boolean = false
 ) {
+    /** Dark-only, independent of device appearance and old saved preferences. */
+    val isDark: Boolean get() = true
+
     /**
      * Harmonizes the user's chosen Neo Player palette accent with the playing song's
      * extracted Chameleon color so buttons, active pills, and sliders subtly adapt

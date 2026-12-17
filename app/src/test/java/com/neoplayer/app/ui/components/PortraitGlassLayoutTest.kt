@@ -71,7 +71,8 @@ class PortraitGlassLayoutTest {
         } }
         compose.onNodeWithTag("portrait_glass_drawer").assertIsDisplayed()
         compose.onNodeWithTag("drawer_theme_DARK").assertIsSelected()
-        compose.onNodeWithTag("drawer_theme_LIGHT").assertIsNotSelected()
+        compose.onNodeWithTag("drawer_theme_LIGHT").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_theme_SYSTEM").assertDoesNotExist()
         compose.onNodeWithTag("drawer_item_Library").assertExists()
         compose.onNodeWithText("23", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("9+", useUnmergedTree = true).assertExists()

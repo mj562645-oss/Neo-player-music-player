@@ -583,7 +583,7 @@ fun TrackOptionsModal(
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                             )
                             Text(
-                                text = "Harmonized to ${if (neo.isDark) "Dark" else "Light"} mode & Neo Player palette",
+                                text = "Harmonized to Dark mode & Neo Player palette",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -65,6 +65,7 @@ class PlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
+    private lateinit var callAudioFocus: CallAwareAudioFocus
     private val audioEffectsManager = AudioEffectsManager()
     private val primaryNormalization = NormalizationAudioProcessor()
     private var incomingNormalization: NormalizationAudioProcessor? = null
@@ -123,8 +124,8 @@ class PlaybackService : MediaSessionService() {
 
         player = ExoPlayer.Builder(this, NormalizingRenderersFactory(this, primaryNormalization))
             .setMediaSourceFactory(mediaSourceFactory)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(audioAttributes, false)
+            .setHandleAudioBecomingNoisy(false)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
@@ -138,6 +139,7 @@ class PlaybackService : MediaSessionService() {
         })
 
         crossfade = CrossfadeEngine(Media3CrossfadeDeck(player), ::prepareCrossfadeIncoming)
+        callAudioFocus = CallAwareAudioFocus(this, player, serviceScope, onCallPause = { crossfade.cancel() })
         player.addListener(playerListener)
         observeLibraryAvailability()
         serviceScope.launch {
@@ -171,7 +173,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, callAudioFocus.sessionPlayer)
             .setSessionActivity(sessionActivityPending)
             .setCallback(sessionCallback)
             .setBitmapLoader(sessionBitmapLoader)
@@ -450,7 +452,7 @@ class PlaybackService : MediaSessionService() {
             }
             ACTION_WIDGET_PLAY_PAUSE -> {
                 if (player.isPlaying) {
-                    player.pause()
+                    callAudioFocus.pause()
                 } else {
                     if (player.mediaItemCount == 0) {
                         serviceScope.launch {
@@ -459,14 +461,14 @@ class PlaybackService : MediaSessionService() {
                                 withContext(Dispatchers.IO) { app.database.queueDao().replaceQueue(tracks.map { it.id }) }
                                 player.setMediaItems(tracks.map { it.toMediaItem() })
                                 player.prepare()
-                                player.play()
+                                callAudioFocus.play()
                             } else {
                                 stopTemporaryForegroundIfIdle()
                             }
                         }
                     } else {
                         if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                        player.play()
+                        callAudioFocus.play()
                     }
                 }
             }
@@ -1039,6 +1041,7 @@ class PlaybackService : MediaSessionService() {
         sampleListening()
         finishListening("SERVICE_STOP")
         measuredWrites.close()
+        callAudioFocus.close()
         crossfade.cancel()
         persistCheckpointNow()
         cancelLiveAlbumArtNotification()

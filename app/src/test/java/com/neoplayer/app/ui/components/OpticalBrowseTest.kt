@@ -202,4 +202,22 @@ class OpticalBrowseTest {
         compose.runOnIdle { assertEquals(24, options); assertEquals(24, alerts) }
     }
 
+    @Config(qualifiers = "w400dp-h800dp-notnight-mdpi")
+    @Test fun `device light appearance still renders the obsidian dark color scheme`() {
+        var background = androidx.compose.ui.graphics.Color.Unspecified
+        var ink = androidx.compose.ui.graphics.Color.Unspecified
+        var dark = false
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            val scheme = MaterialTheme.colorScheme
+            val config = LocalNeoTheme.current
+            SideEffect { background = scheme.background; ink = scheme.onBackground; dark = config.isDark }
+            Text("Dark only")
+        } }
+        compose.runOnIdle {
+            assertTrue(dark)
+            assertEquals(androidx.compose.ui.graphics.Color(0xFF0E0E12), background)
+            assertEquals(androidx.compose.ui.graphics.Color.White, ink)
+        }
+    }
+
 }

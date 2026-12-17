@@ -29,7 +29,7 @@ This supersedes the media-card, browse-header, dock and material portions of the
 
 ## Checks
 
-The test manifest now requires 508 tests across the existing 49 suites. Coverage includes header positioning,
+The test manifest now requires 527 tests across 52 suites. Coverage includes header positioning,
 shared title options and callback wiring, missing-file notice suppression, generated mix long-press save and
 explanation, artwork ratio, dock routing/geometry, legacy preference fallback and remaining material rendering.
 Android tests, lint, schema checks, debug APK validation and R8 run through the pinned-revision Android workflow.

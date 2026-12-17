@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import com.neoplayer.app.ui.components.BrowseEditorialHeader
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -480,15 +479,8 @@ fun MainAppShell(
         }
     }
 
-    val isSystemDark = isSystemInDarkTheme()
-    val resolvedDark = when (prefs.themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemDark
-    }
     val resolvedPalette = NeoPalettes.resolve(prefs.paletteId, prefs.customAccentHex, prefs.customSecondaryHex)
     val themeConfig = NeoThemeConfig(
-        isDark = resolvedDark,
         palette = resolvedPalette,
         glassStyle = prefs.glassStyle,
         glassPhaserMode = prefs.glassPhaserMode,
@@ -779,7 +771,7 @@ fun MainAppShell(
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop),
                     artworkUri = visualSeedTrack?.artworkUri,
-                    baseColorOverride = if (themeConfig.isDark) Color(0xFF0E0E12) else null
+                    baseColorOverride = Color(0xFF0E0E12)
                 )
 
                 Scaffold(

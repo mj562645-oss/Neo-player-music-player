@@ -13,7 +13,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -35,10 +34,6 @@ val LocalGlassPhaserState = staticCompositionLocalOf<State<Float>> { mutableFloa
 private val DarkBg = Color(0xFF0E0E12)
 private val DarkSurface = Color(0xFF171A23)
 private val DarkSurfaceVariant = Color(0xFF222734)
-
-private val LightBg = Color(0xFFF2F4F9)
-private val LightSurface = Color(0xFFFFFFFF)
-private val LightSurfaceVariant = Color(0xFFE5E9F2)
 
 @Composable
 fun NeoPlayerTheme(
@@ -81,11 +76,7 @@ fun NeoPlayerTheme(
         chameleonAccent = smoothChameleonAccent
     )
 
-    // Infuse rich Chameleon musical atmosphere into the studio canvas when a track is loaded
-    val darkTintedBg = if (animatedConfig.hasActiveTrackArt) {
-        lerp(DarkBg, smoothBackdrop, 0.48f)
-    } else DarkBg
-
+    // Obsidian stays constant; Chameleon colors tint the glass and ambient artwork, not a light canvas.
     val darkTintedSurface = if (animatedConfig.hasActiveTrackArt) {
         lerp(DarkSurface, smoothPrimary, 0.16f)
     } else DarkSurface
@@ -94,13 +85,12 @@ fun NeoPlayerTheme(
         lerp(DarkSurfaceVariant, smoothSecondary, 0.20f)
     } else DarkSurfaceVariant
 
-    val colorScheme = if (animatedConfig.isDark) {
-        darkColorScheme(
+    val colorScheme = darkColorScheme(
             primary = animatedConfig.activeAccent,
             onPrimary = Color.White,
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
-            background = darkTintedBg,
+            background = DarkBg,
             onBackground = Color.White,
             surface = darkTintedSurface,
             onSurface = Color.White,
@@ -108,21 +98,6 @@ fun NeoPlayerTheme(
             onSurfaceVariant = Color(0xFFA0A0AB),
             outline = Color.White.copy(alpha = 0.14f)
         )
-    } else {
-        lightColorScheme(
-            primary = animatedConfig.activeAccent,
-            onPrimary = Color.White,
-            secondary = animatedConfig.palette.secondary,
-            onSecondary = Color.White,
-            background = LightBg,
-            onBackground = Color(0xFF101218),
-            surface = LightSurface,
-            onSurface = Color(0xFF101218),
-            surfaceVariant = LightSurfaceVariant,
-            onSurfaceVariant = Color(0xFF565C6B),
-            outline = Color.Black.copy(alpha = 0.10f)
-        )
-    }
 
     val shapes = Shapes(
         small = RoundedCornerShape(animatedConfig.cornerStyle.pillRadius),
@@ -135,8 +110,8 @@ fun NeoPlayerTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !animatedConfig.isDark
-            controller.isAppearanceLightNavigationBars = !animatedConfig.isDark
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
         }
     }
 

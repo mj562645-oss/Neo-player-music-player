@@ -194,7 +194,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun getSnapshot(): UserPreferences = preferencesFlow.first()
 
-    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = ThemeMode.DARK.name }
     suspend fun setPalette(id: String) = update { it[Keys.PALETTE_ID] = id }
     suspend fun setCustomPalette(accent: Long, secondary: Long) = update {
         it[Keys.PALETTE_ID] = "custom"

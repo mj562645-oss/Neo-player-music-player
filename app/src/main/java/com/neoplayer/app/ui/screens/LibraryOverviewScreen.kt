@@ -31,7 +31,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
     onPin: (String) -> Unit, onOpen: (WideLibraryCollection) -> Unit, onSection: (WideLibrarySection) -> Unit,
     onSettings: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
     val neo = LocalNeoTheme.current
-    val canvas = if (neo.isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+    val canvas = androidx.compose.ui.graphics.Color(0xFF0E0E12)
     val state = rememberLazyGridState()
     val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 24 } }
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "libraryCollapse")
@@ -103,7 +103,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
                                 fontSize = 18.sp, modifier = Modifier.weight(1f))
                             Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        HorizontalDivider(Modifier.padding(start = 36.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.10f else 0.08f))
+                        HorizontalDivider(Modifier.padding(start = 36.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
                     }
                 }
             }

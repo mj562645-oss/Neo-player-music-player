@@ -238,7 +238,7 @@ fun TrackListRow(
                 color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${track.artist} · ${track.album}", fontSize = 13.sp, lineHeight = 17.sp,
-                color = if (neo.isDark) Color(0xFF9898A2) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(0xFF9898A2),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (trackOrigin(track) == TrackOrigin.STREAMING) "Online" else codec, fontSize = 9.sp, maxLines = 1,
@@ -250,7 +250,7 @@ fun TrackListRow(
         }
     }
     HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
-        thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.06f else 0.08f))
+        thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
     }
 }
 

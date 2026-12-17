@@ -1,5 +1,11 @@
 package com.neoplayer.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +37,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Radar
@@ -226,15 +231,13 @@ fun SettingsScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color.Black.copy(alpha = if (neo.isDark) 0.25f else 0.05f))
+                                        .background(Color.Black.copy(alpha = 0.25f))
                                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     listOf(
-                                        Triple(ThemeMode.LIGHT, "Light", Icons.Filled.LightMode),
-                                        Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode),
-                                        Triple(ThemeMode.SYSTEM, "System", Icons.Filled.Smartphone)
+                                        Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode)
                                     ).forEach { (mode, lbl, icon) ->
                                         val selected = preferences.themeMode == mode
                                         Row(
@@ -278,7 +281,7 @@ fun SettingsScreen(
                                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                         Text("Color Mode", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                                         Text(
-                                            "Choose Light, Dark, or follow your device setting",
+                                            "Always dark · Obsidian Chameleon Glass",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -290,7 +293,7 @@ fun SettingsScreen(
                                     Column {
                                         Text("Color Mode", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                                         Text(
-                                            "Choose Light, Dark, or follow your device setting",
+                                            "Always dark · Obsidian Chameleon Glass",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -433,6 +436,8 @@ fun SettingsScreen(
                             )
                         }
 
+                        CallDetectionPermission()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         ToggleRow(
                             title = "Resume Playback on Launch",
                             subtitle = "Restore your last track, queue, and timestamp automatically",
@@ -795,5 +800,22 @@ private fun ToggleRow(
             )
         }
         NeoFluidSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** Deliberately optional and requested only by an explicit user action. */
+@Composable
+private fun CallDetectionPermission() {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,
+        Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Pause for calls", style = MaterialTheme.typography.titleSmall)
+        Text(if (granted) "Phone-state detection enabled. Call and communication audio modes are also monitored."
+            else "Call audio modes are monitored. Allow Phone permission for earlier incoming-call detection. No phone numbers or call history are read.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!granted) LiquidGlassButton(onClick = { launcher.launch(Manifest.permission.READ_PHONE_STATE) },
+            modifier = Modifier.testTag("enable_call_detection")) { Text("Enable incoming-call detection") }
     }
 }

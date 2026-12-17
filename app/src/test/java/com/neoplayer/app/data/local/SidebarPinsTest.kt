@@ -21,15 +21,15 @@ class SidebarPinsTest {
     @Test fun `pin changes persist through repository recreation without changing unrelated preferences`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = PreferencesRepository(context)
-        repository.setThemeMode(ThemeMode.LIGHT)
+        repository.setThemeMode(ThemeMode.DARK)
         repository.toggleSidebarPin("playlist:42")
         repository.toggleSidebarPin("folder:ABCD:Music/Live")
         val restored = PreferencesRepository(context).getSnapshot()
         assertEquals(setOf("playlist:42", "folder:ABCD:Music/Live"), restored.sidebarPins)
-        assertEquals(ThemeMode.LIGHT, restored.themeMode)
+        assertEquals(ThemeMode.DARK, restored.themeMode)
         repository.toggleSidebarPin("playlist:42")
         assertEquals(setOf("folder:ABCD:Music/Live"), repository.getSnapshot().sidebarPins)
-        assertEquals(ThemeMode.LIGHT, repository.getSnapshot().themeMode)
+        assertEquals(ThemeMode.DARK, repository.getSnapshot().themeMode)
     }
     @Test fun `removed and unknown saved materials safely restore frosted without changing user geometry`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -48,4 +48,13 @@ class SidebarPinsTest {
         assertEquals(GlassStyle.CLEAR, repository.getSnapshot().glassStyle)
         assertEquals(21f, repository.getSnapshot().glassBlurPx)
     }
+    @Test fun `legacy light and system appearance always restore dark`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (legacy in listOf("LIGHT", "SYSTEM", "unknown")) {
+            context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = legacy }
+            assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
+        }
+        assertEquals(listOf(ThemeMode.DARK), ThemeMode.entries.toList())
+    }
+
 }
