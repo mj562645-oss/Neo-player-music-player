@@ -160,6 +160,18 @@ fun HomeScreen(
 
     val metrics = LocalScreenMetrics.current
 
+    if (tracks.isEmpty()) {
+        Column(Modifier.fillMaxSize().testTag("home_empty_view")) {
+            if (showEditorialHeader) EditorialHomeHeader(collapsed = false, wide = wideLayout,
+                playing = playbackState.isPlaying, onLive = onOpenNowPlaying, onMenu = onOpenDrawer,
+                onNotifications = onNotifications, unread = unreadNotifications)
+            val dock = with(LocalDensity.current) { LocalBottomBarHeight.current.coerceAtLeast(0).toDp() }
+            com.neoplayer.app.ui.components.EmptyMusicLibrary(isScanning, onScanDevice, onPickSafFiles,
+                Modifier.weight(1f).padding(bottom = dock))
+        }
+        return
+    }
+
     @Composable fun liveHero() {
         val hero = heroTrack ?: return
         HomeLiveHeroStageCard(
@@ -405,69 +417,7 @@ fun HomeScreen(
                     onMenu = onOpenDrawer, onNotifications = onNotifications, unread = unreadNotifications)
             }
 
-            if (tracks.isEmpty()) {
-                item {
-                    LiquidGlassCard(
-                        shape = RoundedCornerShape(28.dp),
-                        highlightBorder = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .glassmorphicPhaser(enabled = true, intensity = 1.0f)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LibraryMusic,
-                                contentDescription = null,
-                                tint = neo.activeAccent,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "No songs here yet",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                // Say what will happen, not what the button is called. The old copy
-                                // asked people to "scan", which sounds like work; nothing here is.
-                                text = "Allow access to your files and your music appears here automatically — " +
-                                    "and stays up to date as you add more. MP3, FLAC, M4A, WAV, OGG.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                LiquidGlassButton(
-                                    isPrimary = true,
-                                    onClick = onScanDevice,
-                                    modifier = Modifier.testTag("empty_scan_button")
-                                ) {
-                                    Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.autoInk, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        if (isScanning) "Adding your songs..." else "Allow Access",
-                                        color = MaterialTheme.colorScheme.autoInk
-                                    )
-                                }
-                                LiquidGlassButton(
-                                    onClick = onPickSafFiles,
-                                    modifier = Modifier.testTag("empty_import_button")
-                                ) {
-                                    Icon(Icons.Filled.FolderOpen, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Pick Audio")
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
+
                 if (!wideLayout) item { FeaturedNeoCarousel(madeForYouMixes, tracks, onPlayTracks, onSaveNeoMix) }
                 item {
                     if (wideLayout && maxWidth >= 900.dp && LocalDensity.current.fontScale <= 1.3f && heroTrack != null) {
@@ -802,7 +752,7 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
+
         }
     }
 }
