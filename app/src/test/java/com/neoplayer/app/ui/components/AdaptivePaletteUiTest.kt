@@ -1,4 +1,6 @@
-package com.neoplayer.app.ui.theme
+package com.neoplayer.app.ui.components
+
+import com.neoplayer.app.ui.theme.*
 
 import android.app.Application
 import android.content.Context
@@ -22,6 +24,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 class AdaptivePaletteUiTest {
     @get:Rule val compose = createComposeRule()
+    private fun render(content: @Composable () -> Unit) {
+        var compositions = 0
+        try { compose.setContent { SideEffect { compositions++ }; content() } }
+        catch (error: Exception) {
+            throw AssertionError("Composition failed after $compositions compositions; pending=${Recomposer.runningRecomposers.value.map { it.hasPendingWork }}; ${error.message}", error)
+        }
+    }
     private fun cover(name: String, color: Int): String {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File(context.cacheDir, "$name.png")
@@ -33,7 +42,7 @@ class AdaptivePaletteUiTest {
     @Test fun `explicit light renders white browse with charcoal ink`() {
         var background = Color.Unspecified
         var ink = Color.Unspecified
-        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
+        render { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
             val scheme = MaterialTheme.colorScheme
             SideEffect { background = scheme.background; ink = scheme.autoInk }
             Text("Light library")
@@ -48,7 +57,7 @@ class AdaptivePaletteUiTest {
         var artwork: ArtworkColors? = null
         var ink = Color.Unspecified
         var browse = Color.Unspecified
-        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
+        render { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
             val browseColor = MaterialTheme.colorScheme.background
             SideEffect { browse = browseColor }
             AdaptiveArtworkTheme(uri, uri) {
@@ -59,16 +68,16 @@ class AdaptivePaletteUiTest {
             }
         } }
         try { compose.waitUntil(15_000) { artwork?.bright == true } }
-        catch (error: AssertionError) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
+        catch (error: Exception) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color.White, browse); uri = rich }
         try { compose.waitUntil(15_000) { artwork?.bright == false && ink == Color.White } }
-        catch (error: AssertionError) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
+        catch (error: Exception) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(Color.White, browse) }
     }
     @Test fun `palette changes do not reset composition owned playback interaction state`() {
         var light by mutableStateOf(false)
         var count = -1
-        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = !light, reducedMotion = true)) {
+        render { NeoPlayerTheme(NeoThemeConfig(darkTheme = !light, reducedMotion = true)) {
             var saved by remember { mutableIntStateOf(4) }
             val currentSaved = saved
             SideEffect { count = currentSaved }

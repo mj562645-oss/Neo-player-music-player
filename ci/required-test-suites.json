@@ -56,5 +56,5 @@
   "com.neoplayer.app.playback.QueuePresentationTest": 10,
   "com.neoplayer.app.ui.screens.ProfilePlaylistUiTest": 2,
   "com.neoplayer.app.ui.theme.AdaptiveColorSystemTest": 9,
-  "com.neoplayer.app.ui.theme.AdaptivePaletteUiTest": 3
+  "com.neoplayer.app.ui.components.AdaptivePaletteUiTest": 3
 }
