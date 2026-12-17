@@ -58,9 +58,11 @@ class AdaptivePaletteUiTest {
                 Text("Adaptive player")
             }
         } }
-        compose.waitUntil(15_000) { artwork?.bright == true }
+        try { compose.waitUntil(15_000) { artwork?.bright == true } }
+        catch (error: AssertionError) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color.White, browse); uri = rich }
-        compose.waitUntil(15_000) { artwork?.bright == false && ink == Color.White }
+        try { compose.waitUntil(15_000) { artwork?.bright == false && ink == Color.White } }
+        catch (error: AssertionError) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
         compose.runOnIdle { assertEquals(Color.White, browse) }
     }
     @Test fun `palette changes do not reset composition owned playback interaction state`() {
@@ -68,7 +70,8 @@ class AdaptivePaletteUiTest {
         var count = -1
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = !light, reducedMotion = true)) {
             var saved by remember { mutableIntStateOf(4) }
-            SideEffect { count = saved }
+            val currentSaved = saved
+            SideEffect { count = currentSaved }
             androidx.compose.material3.TextButton(onClick = { saved++ }) { Text("Advance") }
         } }
         compose.onNodeWithText("Advance").performClick()

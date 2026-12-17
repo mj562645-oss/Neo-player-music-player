@@ -254,7 +254,7 @@ fun TrackListRow(
         }
     }
     HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
-        thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.outline)
     }
 }
 

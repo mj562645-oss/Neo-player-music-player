@@ -16,7 +16,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -110,11 +110,14 @@ fun NeoPlayerTheme(
     val brightBars = barPolarity.lightIconsBackground ?: !animatedConfig.isDark
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = brightBars
-            controller.isAppearanceLightNavigationBars = brightBars
+        val window = (view.context as? Activity)?.window
+        DisposableEffect(window, view, brightBars) {
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = brightBars
+                controller.isAppearanceLightNavigationBars = brightBars
+            }
+            onDispose { }
         }
     }
 
