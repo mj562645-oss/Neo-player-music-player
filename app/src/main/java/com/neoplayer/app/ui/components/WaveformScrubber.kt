@@ -64,7 +64,7 @@ internal fun Modifier.waveformWidthExpansion(eachSide: Dp): Modifier = layout { 
 @Composable
 internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Long, isPlaying: Boolean,
     onSeek: (Long) -> Unit, modifier: Modifier = Modifier, showRemaining: Boolean = true,
-    tag: String = "now_playing_seek_slider", style: ScrubberStyle = ScrubberStyle.WAVEFORM) {
+    tag: String = "now_playing_seek_slider", style: ScrubberStyle = ScrubberStyle.WAVEFORM, compact: Boolean = false) {
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.onSurface
     val foreground = LocalPlaybackForeground.current
@@ -88,7 +88,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val pulse = remember(trackKey) { Animatable(0f) }
     LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
     Column(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(64.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
+        Canvas(Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
             contentDescription = if (style == ScrubberStyle.WAVEFORM) "Song position waveform" else "Song position"
             stateDescription = "${LrcParser.formatTimestamp(shownPosition)} of ${LrcParser.formatTimestamp(durationMs.coerceAtLeast(0))}"
             progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, 0)
@@ -143,7 +143,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                 val proximity = (1f - abs(index - playhead) / 5f).coerceIn(0f, 1f)
                 val motion = 1f + sin(phase.value + index * 0.71f) * 0.08f * proximity * pulse.value
                 val touched = preview != null && index == playhead.roundToInt()
-                val height = (10.dp.toPx() + 34.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
+                val height = (if (compact) 8.dp.toPx() + 26.dp.toPx() * peak else 10.dp.toPx() + 34.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
                 val color = if (index.toFloat() < fraction * bars.size) played else unplayed
                 drawRoundRect(color.copy(alpha = color.alpha * blend),
                     Offset(waveStart + index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))
@@ -161,7 +161,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
 @Composable
 internal fun PlaybackScrubber(trackKey: String, positionMs: Long, durationMs: Long, isPlaying: Boolean,
     onSeek: (Long) -> Unit, modifier: Modifier = Modifier, showRemaining: Boolean = true,
-    tag: String = "now_playing_seek_slider") {
+    tag: String = "now_playing_seek_slider", compact: Boolean = false) {
     WaveformScrubber(trackKey, positionMs, durationMs, isPlaying, onSeek, modifier, showRemaining, tag,
-        style = LocalNeoTheme.current.scrubberStyle)
+        style = LocalNeoTheme.current.scrubberStyle, compact = compact)
 }

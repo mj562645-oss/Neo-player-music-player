@@ -428,7 +428,7 @@ internal fun NowPlayingControlStack(
         PlaybackScrubber(
             trackKey = playbackState.currentTrack?.let { "${it.id}:${it.contentUri}" } ?: "empty",
             positionMs = playbackState.positionMs, durationMs = playbackState.durationMs,
-            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = true,
+            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = true, compact = dense,
             modifier = if (neo.scrubberStyle == ScrubberStyle.WAVEFORM) Modifier.waveformWidthExpansion(12.dp) else Modifier)
 
         Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
