@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -306,17 +309,19 @@ fun SearchBrowseSection(
     onOpenImport: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onPlayTracks: (List<TrackEntity>, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tiles = remember(tracks, artists, playlists) {
         // An empty library would otherwise produce an "Other" genre tile built from the empty list.
         if (tracks.isEmpty()) emptyList() else buildBrowseTiles(tracks, artists, playlists)
     }
-    val recentlyAdded = remember(tracks) {
-        tracks.sortedByDescending { it.dateAdded }.take(12)
+    val playableTracks = remember(tracks) { tracks.filter { it.availability == "AVAILABLE" && !it.isExcluded } }
+    val recentlyAdded = remember(playableTracks) {
+        playableTracks.sortedByDescending { it.dateAdded }.take(12)
     }
-    val mostPlayed = remember(tracks) {
-        tracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(12)
+    val mostPlayed = remember(playableTracks) {
+        playableTracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(12)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -374,14 +379,16 @@ fun SearchBrowseSection(
         if (recentlyAdded.isNotEmpty()) {
             SectionLabel("Added recently")
             Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(recentlyAdded, key = { "recent-${it.id}" }) { track ->
+            LazyRow(Modifier.testTag("search_recent_shelf"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(recentlyAdded, key = { _, track -> "recent-${track.id}" }) { index, track ->
                     ShelfCard(
                         title = track.title,
                         subtitle = track.artist,
                         artworkUri = track.artworkUri,
                         seed = track.title,
-                        badge = Icons.Filled.PlayArrow
+                        badge = Icons.Filled.PlayArrow,
+                        tag = "search_recent_card_${track.id}",
+                        onClick = { onPlayTracks(recentlyAdded, index) }
                     )
                 }
             }
@@ -391,14 +398,16 @@ fun SearchBrowseSection(
         if (mostPlayed.isNotEmpty()) {
             SectionLabel("On repeat")
             Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(mostPlayed, key = { "top-${it.id}" }) { track ->
+            LazyRow(Modifier.testTag("search_repeat_shelf"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(mostPlayed, key = { _, track -> "top-${track.id}" }) { index, track ->
                     ShelfCard(
                         title = track.title,
                         subtitle = track.artist,
                         artworkUri = track.artworkUri,
                         seed = track.artist,
-                        circular = true
+                        circular = true,
+                        tag = "search_repeat_card_${track.id}",
+                        onClick = { onPlayTracks(mostPlayed, index) }
                     )
                 }
             }
@@ -452,10 +461,14 @@ private fun ShelfCard(
     artworkUri: String?,
     seed: String,
     badge: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    circular: Boolean = false
+    circular: Boolean = false,
+    tag: String,
+    onClick: () -> Unit
 ) {
-    Column(modifier = Modifier.width(118.dp)) {
-        Box(modifier = Modifier.size(118.dp)) {
+    // One click owner for artwork, play badge and captions; keyboard/TalkBack can play it too.
+    Column(modifier = Modifier.width(118.dp).testTag(tag)
+        .clickable(role = Role.Button, onClickLabel = "Play $title", onClick = onClick)) {
+        Box(modifier = Modifier.size(118.dp).testTag("${tag}_artwork")) {
             NeoAlbumArtwork(
                 artworkUri = artworkUri,
                 seed = seed,

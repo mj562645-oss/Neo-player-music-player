@@ -378,7 +378,8 @@ fun SearchScreen(
                             onOpenLibrary = onBack,
                             onOpenImport = onImportFiles,
                             onOpenPlayer = onOpenPlayer,
-                            onOpenDownloads = onOpenDownloads
+                            onOpenDownloads = onOpenDownloads,
+                            onPlayTracks = onPlayTracks
                         )
                     }
 
