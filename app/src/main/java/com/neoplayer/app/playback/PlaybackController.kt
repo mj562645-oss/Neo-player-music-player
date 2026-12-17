@@ -406,6 +406,8 @@ class PlaybackController(
 
     fun skipNext() {
         val controller = mediaController ?: return
+        // The service's session boundary advances and starts the selected song, even if paused.
+        // Keep one Next command owner; it also handles focus/call gating and an idle decoder.
         if (controller.hasNextMediaItem()) controller.seekToNextMediaItem()
     }
 

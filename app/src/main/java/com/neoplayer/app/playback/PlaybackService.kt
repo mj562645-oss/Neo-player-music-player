@@ -477,7 +477,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             ACTION_WIDGET_NEXT -> {
-                if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                callAudioFocus.sessionPlayer.seekToNextMediaItem()
             }
         }
         val result = super.onStartCommand(intent, flags, startId)

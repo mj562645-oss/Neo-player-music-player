@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.telephony.TelephonyManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.PlaybackException
@@ -26,7 +27,8 @@ import kotlinx.coroutines.launch
 /**
  * The only focus owner, including during crossfade. Media3's automatic focus/ducking is disabled.
  * Android does NOT expose the gaining app's AudioAttributes to an ordinary focus listener. Use
- * actual telephony/audio-mode signals, not a guess that every transient focus loss is a call.
+ * actual telephony/audio-mode signals for calls, plus audio focus for other apps. Both must clear
+ * before automatically resuming; an explicit pause/stop always cancels resume intent.
  * System-enforced fading/muting (Android 12+) cannot be overridden by this listener.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -41,12 +43,13 @@ internal class CallAwareAudioFocus(
     private val audio = context.getSystemService(AudioManager::class.java)
     private val policy = CallPlaybackPolicy()
     private var focusHeld = false
+    private var focusBlocked = false
     private var closed = false
     private val listener = AudioManager.OnAudioFocusChangeListener(::onFocusChanged)
     internal val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        // Opt out of framework automatic ducking: receive MAY_DUCK and deliberately ignore it.
+        // Receive MAY_DUCK explicitly: pause rather than mixing/ducking under another app.
         .setWillPauseWhenDucked(true)
         .setAcceptsDelayedFocusGain(false)
         .setOnAudioFocusChangeListener(listener, Handler(Looper.getMainLooper()))
@@ -74,6 +77,8 @@ internal class CallAwareAudioFocus(
     val sessionPlayer: Player = object : ForwardingPlayer(player) {
         override fun play() = this@CallAwareAudioFocus.play()
         override fun pause() = this@CallAwareAudioFocus.pause()
+        override fun seekToNextMediaItem() = nextAndPlay()
+        override fun seekToNext() = nextAndPlay()
         override fun setPlayWhenReady(playWhenReady: Boolean) {
             if (playWhenReady) play() else pause()
         }
@@ -108,8 +113,8 @@ internal class CallAwareAudioFocus(
 
     internal fun readCallSignal(): Boolean {
         callSignal?.let { return it() }
-        val callMode = audio.mode in setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
-            AudioManager.MODE_IN_COMMUNICATION)
+        val callMode = runCatching { audio.mode in setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION) }.getOrDefault(false)
         val cellular = if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED) runCatching {
             @Suppress("DEPRECATION")
@@ -121,51 +126,98 @@ internal class CallAwareAudioFocus(
 
     internal fun onFocusChanged(change: Int) {
         if (closed) return
-        focusHeld = change == AudioManager.AUDIOFOCUS_GAIN
-        // LOSS, TRANSIENT and MAY_DUCK alone do not pause, duck, or schedule a later autoplay.
-        refreshCallState()
+        guarded {
+            when (change) {
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    focusHeld = true
+                    focusBlocked = false
+                    refreshCallState()
+                    resumeIfWanted()
+                }
+                AudioManager.AUDIOFOCUS_LOSS,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    focusHeld = false
+                    focusBlocked = true
+                    refreshCallState()
+                    pauseForInterruption()
+                }
+            }
+        }
     }
 
     internal fun refreshCallState() {
         if (closed) return
-        when (policy.callChanged(readCallSignal())) {
-            CallPlaybackPolicy.Transition.PAUSE -> {
-                focusHeld = false
-                onCallPause()
-                player.pause()
-            }
-            CallPlaybackPolicy.Transition.RESUME -> if (player.mediaItemCount > 0 && player.playerError == null) {
-                if (requestFocus()) player.play() else policy.pauseRequested()
-            }
-            CallPlaybackPolicy.Transition.NONE -> Unit
+        guarded {
+            val transition = policy.callChanged(readCallSignal())
+            if (transition == CallPlaybackPolicy.Transition.PAUSE) focusHeld = false
+            if (policy.callActive || focusBlocked) pauseForInterruption()
+            else if (transition == CallPlaybackPolicy.Transition.RESUME) resumeIfWanted()
         }
-        // Defend against a controller trying to start during an ongoing call.
-        if (policy.callActive && player.playWhenReady) { onCallPause(); player.pause() }
+    }
+
+    private fun pauseForInterruption() {
+        // Do not use sessionPlayer.pause(): automatic interruption must preserve user intent.
+        if (player.playWhenReady) {
+            guarded { onCallPause() }
+            guarded { player.pause() }
+        }
+    }
+
+    private fun resumeIfWanted() {
+        if (!policy.wantsPlayback || policy.callActive || focusBlocked || player.playWhenReady) return
+        if (player.mediaItemCount > 0 && player.playerError == null) {
+            if (requestFocus()) guarded { player.play() } else policy.pauseRequested()
+        }
+    }
+
+    /** Used by app, notification and headset Next commands through the same session boundary. */
+    private fun nextAndPlay() {
+        if (closed || !player.hasNextMediaItem()) return
+        if (guarded {
+            player.seekToNextMediaItem()
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        }) play()
     }
 
     fun play() {
         if (closed) return
         refreshCallState()
+        if (player.mediaItemCount == 0) { policy.pauseRequested(); return }
         if (policy.playRequested()) {
-            if (requestFocus()) player.play() else policy.pauseRequested()
+            if (requestFocus()) guarded { player.play() } else policy.pauseRequested()
         }
     }
 
     fun pause() {
         if (closed) return
         cancelResume()
-        player.pause()
+        guarded { player.pause() }
     }
 
     private fun requestFocus(): Boolean {
-        if (!focusHeld) focusHeld = audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!focusHeld) {
+            focusHeld = try { audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED }
+            catch (error: RuntimeException) { Log.w("NeoAudioFocus", "Audio focus request failed", error); false }
+        }
+        if (focusHeld) focusBlocked = false
         return focusHeld
+    }
+
+    private inline fun guarded(action: () -> Unit): Boolean = try {
+        action(); true
+    } catch (error: RuntimeException) {
+        policy.pauseRequested()
+        Log.w("NeoAudioFocus", "Playback interruption command failed safely", error)
+        false
     }
 
     private fun cancelResume() {
         policy.pauseRequested()
         focusHeld = false
-        audio.abandonAudioFocusRequest(focusRequest)
+        focusBlocked = false
+        try { audio.abandonAudioFocusRequest(focusRequest) }
+        catch (error: RuntimeException) { Log.w("NeoAudioFocus", "Audio focus release failed", error) }
     }
 
     override fun close() {
