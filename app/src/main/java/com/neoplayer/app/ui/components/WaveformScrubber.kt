@@ -62,7 +62,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val pulse = remember(trackKey) { Animatable(0f) }
     LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
     Column(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(44.dp).testTag(tag).semantics {
+        Canvas(Modifier.fillMaxWidth().height(44.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
             contentDescription = "Song position waveform"
             stateDescription = "${LrcParser.formatTimestamp(shownPosition)} of ${LrcParser.formatTimestamp(durationMs.coerceAtLeast(0))}"
             progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, bars.size - 1)

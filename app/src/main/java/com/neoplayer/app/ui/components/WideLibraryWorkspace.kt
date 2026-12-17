@@ -195,7 +195,7 @@ internal fun WideLibraryContent(
     val sourceKey = "wide:${section.name}:${openCollection.orEmpty()}:${source.name}"
     val songHost = LocalSongActions.current
     LaunchedEffect(sourceKey, rowTracks) { songHost.refreshSource(sourceKey, rowTracks.orEmpty().filter { it.id > 0 }.map { it.id }) }
-    val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }) + 24.dp
+    val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() })
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         val columns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale))
         val featuredColumns = wideLibraryColumns(maxWidth.value / maxOf(1f, LocalDensity.current.fontScale), true)

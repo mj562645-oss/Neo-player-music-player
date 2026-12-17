@@ -40,7 +40,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
     val pinned = remember(collections, pins) { collections.filter { it.key in pins }.take(6) }
     val recent = remember(collections) { collections.filterNot { it.key.startsWith("artist:") || it.key.startsWith("folder:") }
         .sortedByDescending { it.tracks.maxOfOrNull { row -> row.dateAdded } ?: 0L }.take(30) }
-    val clearance = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() } + 28.dp)
+    val clearance = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }, 28.dp)
     if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("Pinned collections") },
         text = { LazyColumn(Modifier.heightIn(max = 420.dp)) {
             if (collections.isEmpty()) item { Text("Your albums, artists and playlists appear here after import.") }
