@@ -114,7 +114,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 }
 
 @Composable
-fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
+fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readingSurface: Boolean = false) {
     val colors = LocalArtworkColors.current ?: return
     val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
     val context = LocalContext.current
@@ -129,7 +129,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
     val imageFilter = remember(colors.bright, colors.playbackSurface) {
         if (colors.playbackSurface) null else ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright))
     }
-    ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors) {
+    ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
         if (!artworkUri.isNullOrBlank()) {
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
@@ -147,7 +147,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
 
 /** Shared layer compositor: known artwork in tests passes through the same shade as Coil art. */
 @Composable
-internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, artwork: @Composable () -> Unit) {
+internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, readingSurface: Boolean = false, artwork: @Composable () -> Unit) {
     Box(modifier.background(colors.canvas)) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
@@ -157,7 +157,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, ar
         if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.
             // It is continuous: no rectangular opaque plate underneath the bottom controls.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*PlaybackReferenceStyle.shadeStops()))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*PlaybackReferenceStyle.shadeStops(readingSurface)))
                 .testTag("now_playing_artwork_shade"))
         }
     }

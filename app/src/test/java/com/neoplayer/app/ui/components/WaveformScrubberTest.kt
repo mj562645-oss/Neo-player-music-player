@@ -197,4 +197,19 @@ class WaveformScrubberTest {
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { DockBottomFade() } }
         compose.onNodeWithTag("dock_bottom_fade").assertHeightIsEqualTo(155.dp).assertHasNoClickAction()
     }
+    @Test fun `enlarged waveform spans the timestamp edges and endpoints still seek exactly`() {
+        val seeks = mutableListOf<Long>()
+        compose.setContent { wave(seek = { seeks += it }) }
+        compose.onNodeWithTag("now_playing_seek_slider").assertHeightIsEqualTo(52.dp)
+        val wave = compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot
+        val elapsed = compose.onNodeWithTag("now_playing_seek_slider_elapsed").fetchSemanticsNode().boundsInRoot
+        val remaining = compose.onNodeWithTag("now_playing_seek_slider_remaining").fetchSemanticsNode().boundsInRoot
+        val (start, span) = scrubberSpan(wave.width, 1f, ScrubberStyle.WAVEFORM)
+        assertEquals(elapsed.left, wave.left + start, 1f)
+        assertEquals(remaining.right, wave.left + start + span, 1f)
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start, center.y)) }
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start + span, center.y)) }
+        compose.runOnIdle { assertEquals(listOf(0L, 100_000L), seeks) }
+    }
+
 }

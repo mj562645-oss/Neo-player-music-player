@@ -40,11 +40,11 @@ internal fun proceduralWaveform(seed: String, count: Int = 52): List<Float> {
 internal fun waveformTarget(fraction: Float, durationMs: Long): Long =
     if (durationMs <= 0 || !fraction.isFinite()) 0L else (fraction.coerceIn(0f, 1f).toDouble() * durationMs).toLong().coerceIn(0L, durationMs)
 
-/** Center fixed-width bars; compress only when even their minimum footprint cannot fit. */
+/** Waveform edges align with the timestamp row, rather than a short fixed-width island. */
 internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, count: Int = 52): Pair<Float, Float> {
     val available = width.coerceAtLeast(1f)
     val span = if (style == ScrubberStyle.CLASSIC) (available - 13f * density).coerceAtLeast(1f)
-        else minOf(available, (count * 2.5f + (count - 1) * 2f) * density)
+        else (available - 4f * density).coerceAtLeast(1f)
     return (available - span) / 2f to span
 }
 
@@ -76,7 +76,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val pulse = remember(trackKey) { Animatable(0f) }
     LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
     Column(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(44.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
+        Canvas(Modifier.fillMaxWidth().height(52.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
             contentDescription = if (style == ScrubberStyle.WAVEFORM) "Song position waveform" else "Song position"
             stateDescription = "${LrcParser.formatTimestamp(shownPosition)} of ${LrcParser.formatTimestamp(durationMs.coerceAtLeast(0))}"
             progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, 0)
@@ -131,7 +131,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                 val proximity = (1f - abs(index - playhead) / 5f).coerceIn(0f, 1f)
                 val motion = 1f + sin(phase.value + index * 0.71f) * 0.08f * proximity * pulse.value
                 val touched = preview != null && index == playhead.roundToInt()
-                val height = (6.dp.toPx() + 20.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
+                val height = (8.dp.toPx() + 26.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
                 val color = if (index.toFloat() < fraction * bars.size) played else unplayed
                 drawRoundRect(color.copy(alpha = color.alpha * blend),
                     Offset(waveStart + index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))
