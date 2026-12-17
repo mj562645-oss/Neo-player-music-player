@@ -116,6 +116,8 @@ import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
 import com.neoplayer.app.ui.components.playbackTransportClick
 import com.neoplayer.app.ui.components.PlaybackScrubber
+import com.neoplayer.app.ui.components.waveformWidthExpansion
+import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -426,7 +428,8 @@ internal fun NowPlayingControlStack(
         PlaybackScrubber(
             trackKey = playbackState.currentTrack?.let { "${it.id}:${it.contentUri}" } ?: "empty",
             positionMs = playbackState.positionMs, durationMs = playbackState.durationMs,
-            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = true)
+            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = true,
+            modifier = if (neo.scrubberStyle == ScrubberStyle.WAVEFORM) Modifier.waveformWidthExpansion(12.dp) else Modifier)
 
         Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
 

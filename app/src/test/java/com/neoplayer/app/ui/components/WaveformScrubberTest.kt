@@ -201,13 +201,36 @@ class WaveformScrubberTest {
     @Test fun `enlarged waveform spans the timestamp edges and endpoints still seek exactly`() {
         val seeks = mutableListOf<Long>()
         compose.setContent { wave(seek = { seeks += it }) }
-        compose.onNodeWithTag("now_playing_seek_slider").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("now_playing_seek_slider").assertHeightIsEqualTo(64.dp)
         val wave = compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot
         val elapsed = compose.onNodeWithTag("now_playing_seek_slider_elapsed").fetchSemanticsNode().boundsInRoot
         val remaining = compose.onNodeWithTag("now_playing_seek_slider_remaining").fetchSemanticsNode().boundsInRoot
         val (start, span) = scrubberSpan(wave.width, 1f, ScrubberStyle.WAVEFORM)
         assertEquals(elapsed.left, wave.left + start, 1f)
         assertEquals(remaining.right, wave.left + start + span, 1f)
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start, center.y)) }
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start + span, center.y)) }
+        compose.runOnIdle { assertEquals(listOf(0L, 100_000L), seeks) }
+    }
+
+    @Test fun `waveform extends twelve dp at each end without widening other controls`() {
+        val seeks = mutableListOf<Long>()
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            Box(Modifier.width(400.dp).padding(horizontal = 40.dp)) {
+                Column(Modifier.fillMaxWidth().testTag("control_column")) {
+                    WaveformScrubber("expanded", 10_000, 100_000, false, { seeks += it }, Modifier.waveformWidthExpansion(12.dp))
+                    Box(Modifier.fillMaxWidth().height(10.dp).testTag("unchanged_control"))
+                }
+            }
+        } }
+        val column = compose.onNodeWithTag("control_column").fetchSemanticsNode().boundsInRoot
+        val wave = compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot
+        val other = compose.onNodeWithTag("unchanged_control").fetchSemanticsNode().boundsInRoot
+        assertEquals(column.left - 12f, wave.left, 1f)
+        assertEquals(column.right + 12f, wave.right, 1f)
+        assertEquals(column.width + 24f, wave.width, 1f)
+        assertEquals(column.left, other.left, 1f); assertEquals(column.right, other.right, 1f)
+        val (start, span) = scrubberSpan(wave.width, 1f, ScrubberStyle.WAVEFORM)
         compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start, center.y)) }
         compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { click(androidx.compose.ui.geometry.Offset(start + span, center.y)) }
         compose.runOnIdle { assertEquals(listOf(0L, 100_000L), seeks) }

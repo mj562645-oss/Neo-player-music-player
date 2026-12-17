@@ -59,7 +59,7 @@
   "com.neoplayer.app.ui.components.AdaptivePaletteUiTest": 3,
   "com.neoplayer.app.ui.components.EditorialRefreshTest": 6,
   "com.neoplayer.app.data.media.ScopedTrackRepairTest": 6,
-  "com.neoplayer.app.ui.components.WaveformScrubberTest": 16,
+  "com.neoplayer.app.ui.components.WaveformScrubberTest": 17,
   "com.neoplayer.app.ui.components.WaveformPolicyTest": 7,
   "com.neoplayer.app.ui.components.EmptyMusicLibraryTest": 5,
   "com.neoplayer.app.playback.PlaybackRetryTest": 4,
