@@ -75,7 +75,7 @@ fun NeoAlbumArtwork(
     cornerRadius: Dp = 10.dp,
     isCircular: Boolean = false
 ) {
-    val coverRadius = if (cornerRadius > 0.dp) 10.dp else 0.dp
+    val coverRadius = cornerRadius.coerceAtLeast(0.dp)
     val shape = if (isCircular) CircleShape else RoundedCornerShape(coverRadius)
     val (c1, c2) = remember(seed) { DominantColorExtractor.fallbackColors(seed) }
 

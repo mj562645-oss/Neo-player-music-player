@@ -71,14 +71,14 @@ class WideLibraryUiTest {
                 content(WideLibrarySection.ALBUMS, source)
             }
         } } }
-        compose.onNodeWithText("Local album").assertIsDisplayed()
-        compose.onNodeWithText("Stream album").assertIsDisplayed()
+        compose.onAllNodesWithText("Local album")[0].assertIsDisplayed()
+        compose.onAllNodesWithText("Stream album")[0].assertIsDisplayed()
         compose.onNodeWithTag("wide_library_source_STREAMING").performClick()
         compose.onNodeWithText("Local album").assertDoesNotExist()
-        compose.onNodeWithText("Stream album").assertIsDisplayed()
+        compose.onAllNodesWithText("Stream album")[0].assertIsDisplayed()
         compose.onNodeWithTag("wide_library_source_LOCAL").performClick()
         compose.onNodeWithText("Stream album").assertDoesNotExist()
-        compose.onNodeWithText("Local album").assertIsDisplayed()
+        compose.onAllNodesWithText("Local album")[0].assertIsDisplayed()
     }
     @Test fun `playlist pin actions identify the actual collection and can unpin`() {
         var pins by mutableStateOf(emptySet<String>())

@@ -134,9 +134,8 @@ data class NeoThemeConfig(
     val isDark: Boolean get() = darkTheme
 
     /**
-     * Harmonizes the user's chosen Neo Player palette accent with the playing song's
-     * extracted Chameleon color so buttons, active pills, and sliders subtly adapt
-     * to the music while keeping crisp visual contrast.
+     * Single reactive interaction token. Explicit palettes stay exact in both appearances;
+     * only the opted-in Chameleon palette follows the animated active-cover accent.
      */
     val activeAccent: Color
         get() = if (palette.id == "chameleon" && hasActiveTrackArt) chameleonAccent else palette.accent

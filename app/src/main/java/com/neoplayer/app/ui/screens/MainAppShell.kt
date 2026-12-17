@@ -723,6 +723,7 @@ fun MainAppShell(
             onOpenNowPlaying = { if (currentTrack != null) showNowPlaying = true },
             currentTrack = currentTrack,
             libraryCount = tracks.size,
+                                    topArtist = remember(tracks) { tracks.filter { it.playCount > 0 }.groupBy { it.artist }.maxByOrNull { (_, songs) -> songs.sumOf { it.playCount.toLong() } }?.key },
             queueCount = queue.size,
             unreadRadarCount = unreadRadarCount,
             themeMode = prefs.themeMode,
@@ -1361,7 +1362,8 @@ fun MainAppShell(
 
                             composable<NeoRoute.SettingsRoute> {
                                 SettingsScreen(
-                                    libraryCount = tracks.size, playlistCount = playlists.size,
+                                    libraryCount = tracks.size,
+                                    topArtist = remember(tracks) { tracks.filter { it.playCount > 0 }.groupBy { it.artist }.maxByOrNull { (_, songs) -> songs.sumOf { it.playCount.toLong() } }?.key }, playlistCount = playlists.size,
                                     preferences = prefs,
                                     activeAudioOutput = playbackState.activeAudioOutput,
                                     isEnriching = isEnriching,

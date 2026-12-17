@@ -118,11 +118,11 @@ class PortraitGlassLayoutTest {
                 onEnrichTrack = {}, onEnrichBatch = {}, onOpenAlbum = { opened = it.title }, onOpenArtist = {},
                 onOpenPlaylist = {}, onCreatePlaylist = {})
         } } }
-        val first = compose.onNodeWithText("Album 1").fetchSemanticsNode().boundsInRoot
-        val second = compose.onNodeWithText("Album 2").fetchSemanticsNode().boundsInRoot
+        val first = compose.onNodeWithTag("album_grid_Album 1-Artist 1").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithTag("album_grid_Album 2-Artist 2").fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, 1f)
         assertTrue(second.left > first.right)
-        compose.onNodeWithText("Album 2").performClick()
+        compose.onNodeWithTag("album_grid_Album 2-Artist 2").performClick()
         compose.runOnIdle { assertEquals("Album 2", opened) }
     }
 

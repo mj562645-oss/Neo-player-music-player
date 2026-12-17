@@ -4,6 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
@@ -11,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,7 +30,9 @@ internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boo
     options: (@Composable () -> Unit)? = null) {
     val neo = LocalNeoTheme.current
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "browseTitleCollapse")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = (12f - 5f * p).dp)
+    val divider = MaterialTheme.colorScheme.outline
+    Row(Modifier.fillMaxWidth().then(if (collapsed) Modifier.liquidGlass(RoundedCornerShape(0.dp))
+        .drawWithContent { drawContent(); drawLine(divider, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f) } else Modifier).padding(horizontal = 16.dp, vertical = (12f - 5f * p).dp)
         .testTag("browse_editorial_header"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = (34f - 12f * p).sp, lineHeight = (40f - 12f * p).sp,
@@ -47,7 +53,7 @@ internal fun BrowseEditorialHeader(title: String, counts: String, collapsed: Boo
             }
         }
         Spacer(Modifier.width(6.dp))
-        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
+        BadgedBox(badge = { if (unread > 0) Badge(containerColor = neo.activeAccent, contentColor = Color.White) { Text(if (unread > 9) "9+" else "$unread") } }) {
             Box(Modifier.testTag("browse_alerts_button")) {
                 IconButton(onClick = onAlerts, modifier = Modifier.size(38.dp).liquidGlass(CircleShape).testTag("radar_bell_button")) {
                     Icon(Icons.Filled.Notifications, "Radar Notifications", Modifier.size(18.dp))

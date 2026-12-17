@@ -63,4 +63,25 @@ class EditorialRefreshTest {
         compose.onNodeWithTag("artist_portrait_Artist").performClick()
         compose.runOnIdle { assertTrue(opened) }
     }
+    @Test fun `detail wand snapshots only displayed local track IDs and reports result`() {
+        var target = emptyList<Long>()
+        val song = TrackEntity(id = 7, title = "Song", artist = "Artist", album = "Album", contentUri = "content://media/7")
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            AdaptiveCollectionContent("Album", "Artist", null, false, null, listOf(song, song.copy(id = -1)), null,
+                {}, {}, {}, null, null, {}, {}, null, null, null, null,
+                onFix = { ids, progress -> target = ids; progress(ids.size, ids.size); "Fixed 1 of 1 tracks" }, row = { _, track -> Text(track.title) })
+        } }
+        compose.onNodeWithContentDescription("Fix this collection").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(listOf(7L), target) }
+        compose.onNodeWithTag("collection_fix_status").assertTextContains("Fixed 1 of 1 tracks")
+    }
+    @Test fun `featured album opens the same album collection`() {
+        var selected = ""
+        val album = WideLibraryCollection("album:one", "Album One", "Artist One", emptyList())
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { FeaturedAlbumsShelf(listOf(album)) { selected = it.key } } }
+        compose.onNodeWithText("Album One").performClick()
+        compose.runOnIdle { assertEquals(album.key, selected) }
+    }
+
 }

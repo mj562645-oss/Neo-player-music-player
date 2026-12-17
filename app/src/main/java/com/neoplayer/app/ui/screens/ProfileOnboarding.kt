@@ -128,6 +128,7 @@ private fun SwipeWelcome(onContinue: () -> Unit) {
 
 @Composable
 internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finishLabel: String = "Save profile") {
+    SurfaceSystemBars(!LocalNeoTheme.current.isDark)
     val initial = LocalListenerProfile.current
     val store = LocalProfileStore.current
     val scope = rememberCoroutineScope()
@@ -218,7 +219,8 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack: () -> Unit = {}) {
+internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack: () -> Unit = {}, topArtist: String? = null) {
+    SurfaceSystemBars(false)
     val profile = LocalListenerProfile.current ?: LocalProfile("Neo Listener", "neo.listener")
     val neo = LocalNeoTheme.current
     val context = LocalContext.current
@@ -255,8 +257,8 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
                 Text(profile.name, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black,
                     letterSpacing = (-0.5).sp, color = ink, textAlign = TextAlign.Center, maxLines = 2)
                 Text("@${profile.handle}", fontSize = 15.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
-                Text("$libraryCount in library · $playlistCount playlists", Modifier.padding(top = 4.dp),
-                    fontSize = 12.sp, color = ink.copy(alpha = 0.70f), maxLines = 1)
+                Text("$libraryCount in library · $playlistCount playlists" + (topArtist?.let { " · Top: $it" } ?: ""), Modifier.padding(top = 4.dp),
+                    fontSize = 12.sp, color = ink.copy(alpha = 0.70f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ProfileHeroButton(Icons.Filled.Share, "Share profile", 44, ink, share)
                     Button(onClick = { edit = true }, shape = RoundedCornerShape(22.dp),

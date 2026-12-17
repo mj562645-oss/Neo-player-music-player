@@ -76,16 +76,16 @@ class NeoPlayerUnitTest {
 
         val chameleonAccent = Color(0xFF32ADE6)
         val configWithArt = NeoThemeConfig(
-            palette = NeoPalettes.CrimsonGlass,
+            palette = NeoPalettes.Chameleon,
             backgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
             nowPlayingArtBackground = true,
             chameleonAccent = chameleonAccent,
             hasActiveTrackArt = true
         )
-        assertNotEquals(NeoPalettes.CrimsonGlass.accent, configWithArt.activeAccent)
+        assertNotEquals(NeoPalettes.Chameleon.accent, configWithArt.activeAccent)
 
         val configWithoutArt = configWithArt.copy(hasActiveTrackArt = false)
-        assertEquals(NeoPalettes.CrimsonGlass.accent, configWithoutArt.activeAccent)
+        assertEquals(NeoPalettes.Chameleon.accent, configWithoutArt.activeAccent)
 
         assertEquals("15 min", SleepTimerOption.MIN_15.label)
         assertEquals("End of Track", SleepTimerOption.END_OF_TRACK.label)

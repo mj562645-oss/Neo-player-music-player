@@ -112,6 +112,7 @@ fun SettingsScreen(
     onSetHaptics: (Boolean) -> Unit,
     onSetKeepAwake: (Boolean) -> Unit,
     libraryCount: Int = 0,
+    topArtist: String? = null,
     playlistCount: Int = 0,
     removedCount: Int = 0,
     onRestoreRemoved: () -> Unit = {},
@@ -146,7 +147,7 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(if (compactWidth) 12.dp else 16.dp)
         ) {
-            item { SettingsProfileHeader(libraryCount, playlistCount, onBack) }
+            item { SettingsProfileHeader(libraryCount, playlistCount, onBack, topArtist) }
 
             // 1. Appearance & Personalization Studio Card
             item {

@@ -407,7 +407,7 @@ fun LibraryScreen(
                             }
                         }
                         items(ordered, key = { it.key }) { album ->
-                            Column(Modifier.fillMaxWidth().clickable { open(album) }) {
+                            Column(Modifier.fillMaxWidth().clickable { open(album) }.testTag("album_grid_${album.title}-${album.subtitle}")) {
                                 NeoAlbumArtwork(album.artwork, album.title, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
                                 Text(album.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(album.subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
