@@ -26,7 +26,7 @@ internal fun lyricsControlShadeStops(visibility: Float): Array<Pair<Float, Color
 internal fun LyricsControlScrim(visibility: Float, backdrop: WideGlassBackdrop?, modifier: Modifier = Modifier) {
     val strength = visibility.coerceIn(0f, 1f)
     Box(modifier.clipToBounds().testTag("lyrics_control_scrim")) {
-        CompositionLocalProvider(LocalWideGlassBackdrop provides backdrop) {
+        if (backdrop != null && supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) CompositionLocalProvider(LocalWideGlassBackdrop provides backdrop) {
             Box(Modifier.matchParentSize().graphicsLayer {
                 alpha = strength
                 compositingStrategy = CompositingStrategy.Offscreen

@@ -39,7 +39,8 @@ class WaveformScrubberTest {
         val seeks = mutableListOf<Long>()
         compose.setContent { wave(seek = { seeks += it }) }
         compose.onNodeWithTag("now_playing_seek_slider").performTouchInput {
-            down(center.copy(x = center.x - 58f)); moveTo(center.copy(x = center.x + 58f))
+            val (start, span) = scrubberSpan(width.toFloat(), 1f, ScrubberStyle.WAVEFORM)
+            down(center.copy(x = start + span * 0.25f)); moveTo(center.copy(x = start + span * 0.75f))
         }
         compose.runOnIdle { assertTrue(seeks.isEmpty()) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("1:15")
