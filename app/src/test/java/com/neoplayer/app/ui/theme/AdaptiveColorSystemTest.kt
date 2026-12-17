@@ -113,7 +113,7 @@ class AdaptiveColorSystemTest {
     @Test fun `light playback stays luminous even for dark saturated artwork`() {
         val light = ArtworkColors.playback(swatches(0xFF56143B.toInt()), false)
         assertEquals(NeoLightTokens.ink, light.ink); assertEquals(Color(0xFFF8F8FA), light.canvas)
-        assertEquals(Color.White.copy(alpha = 0.68f), light.glass)
+        assertEquals(Color.White.copy(alpha = 0.72f), light.glass)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.primary.toArgb()) >= 4.5)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.secondary.toArgb()) >= 4.5)
     }
