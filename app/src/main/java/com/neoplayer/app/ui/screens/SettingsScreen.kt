@@ -666,9 +666,8 @@ fun SettingsScreen(
             // Licensed catalogue sources — stated plainly, in the app, where users can read it.
             item {
                 LiquidGlassCard(
-                    modifier = Modifier.padding(horizontal = metrics.gutter),
                     shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.glassmorphicPhaser(enabled = true, intensity = 0.45f)
+                    modifier = Modifier.padding(horizontal = metrics.gutter).glassmorphicPhaser(enabled = true, intensity = 0.45f)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
