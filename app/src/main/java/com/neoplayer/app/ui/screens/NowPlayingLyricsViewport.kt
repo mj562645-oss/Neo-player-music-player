@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,26 +44,26 @@ internal fun NowPlayingLyricsViewport(
         when {
             current != null && lines.isNotEmpty() -> SyncedLyricsList(
                 trackId, lines, LrcParser.findActiveIndex(lines, positionMs), playing, reducedMotion,
-                (if (LocalScreenMetrics.current.compactWidth) 25 else 30).sp, 18.dp, Color.White,
+                (if (LocalScreenMetrics.current.compactWidth) 25 else 30).sp, 18.dp, MaterialTheme.colorScheme.onSurface,
                 onSeek, resyncRequest, Modifier.fillMaxSize(), softenInactive = true, centerActive = wide, positionMs = positionMs)
             !current?.plainLyrics.isNullOrBlank() -> LazyColumn(Modifier.fillMaxSize().testTag("now_playing_plain_lyrics")) {
-                item { Text(current?.plainLyrics.orEmpty(), color = Color.White.copy(alpha = 0.88f),
+                item { Text(current?.plainLyrics.orEmpty(), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                     fontSize = 25.sp, lineHeight = 34.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) }
-                item { TextButton(onClick = onTools) { Text("Lyrics tools", color = Color.White) } }
+                item { TextButton(onClick = onTools) { Text("Lyrics tools", color = MaterialTheme.colorScheme.onSurface) } }
             }
             else -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (fetching) {
-                    if (!reducedMotion) CircularProgressIndicator(color = Color.White)
-                    Text("Finding lyrics…", color = Color.White)
+                    if (!reducedMotion) CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
+                    Text("Finding lyrics…", color = MaterialTheme.colorScheme.onSurface)
                 } else {
-                    Text(if (trackId == null) "Play a song to view lyrics" else "No lyrics for this song yet", color = Color.White)
+                    Text(if (trackId == null) "Play a song to view lyrics" else "No lyrics for this song yet", color = MaterialTheme.colorScheme.onSurface)
                     if (trackId != null) TextButton(onClick = onFetch, modifier = Modifier.testTag("now_playing_fetch_lyrics")) {
-                        Text("Find lyrics", color = Color.White)
+                        Text("Find lyrics", color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 TextButton(onClick = onTools, modifier = Modifier.testTag("now_playing_lyrics_tools")) {
-                    Text("Search, import or edit lyrics", color = Color.White.copy(alpha = 0.72f))
+                    Text("Search, import or edit lyrics", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
                 }
             }
         }

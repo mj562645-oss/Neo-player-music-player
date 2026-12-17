@@ -131,7 +131,7 @@ internal fun SyncedLyricsList(
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
                 val active = index == activeIndex
                 val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
-                val alpha by animateFloatAsState(when { active -> 1f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
+                val alpha by animateFloatAsState(when { active -> 1f; com.neoplayer.app.ui.theme.LocalArtworkColors.current != null -> if (com.neoplayer.app.ui.theme.LocalArtworkColors.current!!.bright) 0.35f else 0.45f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
                 val scale by animateFloatAsState(if (active) 1f else 0.97f,
                     tween(if (reducedMotion) 0 else 240), label = "lyricScale")

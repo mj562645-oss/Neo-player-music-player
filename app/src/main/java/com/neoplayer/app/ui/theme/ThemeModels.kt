@@ -7,7 +7,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode(val label: String) {
-    DARK("Dark")
+    LIGHT("Light"),
+    DARK("Dark"),
+    SYSTEM("Auto")
+}
+
+fun resolveDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
+    ThemeMode.LIGHT -> false; ThemeMode.DARK -> true; ThemeMode.SYSTEM -> systemDark
 }
 
 enum class GlassStyle(val label: String) {
@@ -49,13 +55,13 @@ enum class ArtworkMode(val label: String) {
     SPINNING_VINYL("Spinning Vinyl")
 }
 
-/** Consistent foreground ink for the dark-only obsidian canvas. */
+/** Foreground follows the local surface (including artwork polarity). */
 val ColorScheme.autoInk: Color
-    get() = Color.White
+    get() = onSurface
 
 /** Softer variant of [autoInk] for secondary labels and inactive icons. */
 val ColorScheme.autoInkMuted: Color
-    get() = autoInk.copy(alpha = 0.72f)
+    get() = onSurfaceVariant
 
 enum class BackgroundStyle(val label: String) {
     PALETTE_MESH("Palette Mesh"),
@@ -102,6 +108,8 @@ object NeoPalettes {
 }
 
 data class NeoThemeConfig(
+    val darkTheme: Boolean = true,
+    val artworkSurface: Boolean = false,
     val palette: NeoPalette = NeoPalettes.CrimsonGlass,
     val glassStyle: GlassStyle = GlassStyle.FROSTED,
     val glassPhaserMode: GlassPhaserMode = GlassPhaserMode.PRISM,
@@ -120,8 +128,7 @@ data class NeoThemeConfig(
     val chameleonAccent: Color = Color(0xFFFF2D55),
     val hasActiveTrackArt: Boolean = false
 ) {
-    /** Dark-only, independent of device appearance and old saved preferences. */
-    val isDark: Boolean get() = true
+    val isDark: Boolean get() = darkTheme
 
     /**
      * Harmonizes the user's chosen Neo Player palette accent with the playing song's
@@ -129,7 +136,7 @@ data class NeoThemeConfig(
      * to the music while keeping crisp visual contrast.
      */
     val activeAccent: Color
-        get() = if (hasActiveTrackArt && (backgroundStyle == BackgroundStyle.NOW_PLAYING_ART || nowPlayingArtBackground)) {
+        get() = if (!isDark && !artworkSurface) Color(0xFFFA2D48) else if (hasActiveTrackArt && (backgroundStyle == BackgroundStyle.NOW_PLAYING_ART || nowPlayingArtBackground)) {
             lerp(palette.accent, chameleonAccent, 0.34f)
         } else {
             palette.accent

@@ -356,8 +356,8 @@ internal fun PlaylistActionsMenu(onCreatePlaylist: () -> Unit, onCreateSmartPlay
                             Icon(Icons.Filled.Add, "Playlist actions", Modifier.size(24.dp))
                         }
                         androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                            shape = RoundedCornerShape(16.dp), containerColor = Color(0xD9111117),
-                            modifier = Modifier.border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))) {
+                            shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            modifier = Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))) {
                             listOf("New Playlist" to onCreatePlaylist, "Smart Mood/Vibe Playlist" to onCreateSmartPlaylist,
                                 "Import .M3U / File" to onImportM3uPlaylist, "Refresh Neo Mixes" to onCurateByNeo).forEach { (label, action) ->
                                 androidx.compose.material3.DropdownMenuItem(text = { Text(label, fontSize = 14.sp) },

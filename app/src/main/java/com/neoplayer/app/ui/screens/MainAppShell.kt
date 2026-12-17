@@ -482,6 +482,7 @@ fun MainAppShell(
 
     val resolvedPalette = NeoPalettes.resolve(prefs.paletteId, prefs.customAccentHex, prefs.customSecondaryHex)
     val themeConfig = NeoThemeConfig(
+        darkTheme = com.neoplayer.app.ui.theme.resolveDarkTheme(prefs.themeMode, androidx.compose.foundation.isSystemInDarkTheme()),
         palette = resolvedPalette,
         glassStyle = prefs.glassStyle,
         glassPhaserMode = prefs.glassPhaserMode,
@@ -772,7 +773,7 @@ fun MainAppShell(
                 AmbientChromaticCanvas(
                     modifier = Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop),
                     artworkUri = visualSeedTrack?.artworkUri,
-                    baseColorOverride = Color(0xFF0E0E12)
+                    baseColorOverride = MaterialTheme.colorScheme.background
                 )
 
                 Scaffold(

@@ -1,5 +1,9 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalArtworkColors
+import com.neoplayer.app.ui.theme.ArtworkMesh
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -121,6 +125,8 @@ fun LyricsSheet(
     isReadingFile: Boolean = false,
     fileLyricsNotice: String? = null
 ) {
+    AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb) {
+
     BackHandler(onBack = onDismiss)
 
     val neo = LocalNeoTheme.current
@@ -609,7 +615,7 @@ fun LyricsSheet(
                             isScrubbing = false
                         },
                         activeTrackColor = MaterialTheme.colorScheme.autoInk,
-                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.32f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.20f),
                         thumbColor = MaterialTheme.colorScheme.autoInk,
                         trackHeight = 4.dp,
                         thumbRadius = 6.dp,
@@ -717,6 +723,7 @@ fun LyricsSheet(
                 }
             }
     }
+    }
 }
 
 @Composable
@@ -731,7 +738,7 @@ private fun LyricsToolbarPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.28f))
+            .background(if (active) neo.palette.accent.copy(alpha = 0.24f) else (LocalArtworkColors.current?.glass ?: MaterialTheme.colorScheme.surfaceVariant))
             .border(
                 1.dp,
                 if (active) neo.palette.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),

@@ -44,13 +44,13 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
     // Animate the detached capsule into a search bar, then hand input/results to existing Search.
     LaunchedEffect(searchOpen) { if (searchOpen) { delay(if (neo.reducedMotion) 0 else 240); onSearch() } }
     Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,
-        (Color(0xFF0E0E12)).copy(alpha = 0.90f))))
+        MaterialTheme.colorScheme.background.copy(alpha = 0.88f))))
         .navigationBarsPadding().displayCutoutPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showMini && state.currentTrack != null) {
                 val track = state.currentTrack
                 val swipe = rememberMiniPlayerSwipe(track.id, neo.reducedMotion, onNext, onPrevious)
-                Box(Modifier.fillMaxWidth().height(maxOf(54.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(27.dp), rimTopAlpha = 0.25f, elevated = true)
+                Box(Modifier.fillMaxWidth().height(maxOf(52.dp, (30f * fontScale + 16f).dp)).liquidGlass(RoundedCornerShape(26.dp), rimTopAlpha = 0.25f, elevated = true)
                     .then(swipe.gestures).clickable(onClick = onExpand).testTag("mini_player_bar")) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).clipToBounds()) {
@@ -80,11 +80,11 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                 val duration = if (neo.reducedMotion) 0 else 240
                 fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
             }, label = "dockSearchExpansion") { expanded ->
-                if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).liquidGlass(RoundedCornerShape(29.dp))
+                if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).liquidGlass(RoundedCornerShape(28.dp))
                     .padding(horizontal = 16.dp).testTag("dock_expanded_search"), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).height(maxOf(58.dp, (30f + 28f * fontScale).dp)).liquidGlass(RoundedCornerShape(29.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.weight(1f).height(maxOf(56.dp, (28f + 28f * fontScale).dp)).liquidGlass(RoundedCornerShape(28.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf("home" to "Home", "library" to "Library", "radar" to "Radar", "stats" to "Stats").forEach { (key, label) ->
                             val active = when (key) {
                                 "radar" -> radioSelected
@@ -92,22 +92,22 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 "library" -> librarySelected && !radioSelected && !statsSelected
                                 else -> !radioSelected && !librarySelected && !statsSelected && selected == DockTab.HOME
                             }
-                            val ink = if (active) Color(0xFFFA2D48) else Color.White.copy(alpha = 0.65f)
+                            val ink = if (active) Color(0xFFFA2D48) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp))
-                                .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                .background(if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = if (neo.isDark) 0.14f else 0.06f) else Color.Transparent)
                                 .clickable { when (key) {
                                     "home" -> onTab(DockTab.HOME); "library" -> onLibrary()
                                     "radar" -> onRadio(); else -> onStats()
                                 } }.semantics { this.selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 OpticalDockIcon(key, ink, Modifier.size(22.dp))
-                                Text(label, color = ink, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,
+                                Text(label, color = ink, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(58.dp).liquidGlass(CircleShape, rimTopAlpha = 0.25f, elevated = true).testTag("dock_search_button").semantics { contentDescription = "Search" }) {
-                        OpticalDockIcon("search", Color.White.copy(alpha = 0.65f), Modifier.size(24.dp))
+                    IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(56.dp).liquidGlass(CircleShape, rimTopAlpha = 0.25f, elevated = true).testTag("dock_search_button").semantics { contentDescription = "Search" }) {
+                        OpticalDockIcon("search", MaterialTheme.colorScheme.onSurface, Modifier.size(24.dp))
                     }
                 }
             }

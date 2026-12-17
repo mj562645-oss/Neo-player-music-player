@@ -48,13 +48,13 @@ class SidebarPinsTest {
         assertEquals(GlassStyle.CLEAR, repository.getSnapshot().glassStyle)
         assertEquals(21f, repository.getSnapshot().glassBlurPx)
     }
-    @Test fun `legacy light and system appearance always restore dark`() = runBlocking {
+    @Test fun `light dark and system preferences survive recreation and unknown values fall back safely`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        for (legacy in listOf("LIGHT", "SYSTEM", "unknown")) {
-            context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = legacy }
-            assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
+        for (mode in ThemeMode.entries) {
+            PreferencesRepository(context).setThemeMode(mode)
+            assertEquals(mode, PreferencesRepository(context).getSnapshot().themeMode)
         }
-        assertEquals(listOf(ThemeMode.DARK), ThemeMode.entries.toList())
+        context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = "unknown" }
+        assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
     }
-
 }

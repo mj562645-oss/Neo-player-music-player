@@ -188,7 +188,7 @@ fun StatsScreen(
         confirmButton = { TextButton(onClick = { showReset = false; onClearHistory() }, modifier = Modifier.testTag("stats_confirm_reset")) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } })
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0E0E12))) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         StatsTopAura(artistRanks.firstOrNull()?.value?.firstOrNull()?.artworkUri, artistRanks.firstOrNull()?.key)
         LazyColumn(Modifier.widthIn(max = 1000.dp).fillMaxSize().align(Alignment.TopCenter).testTag("stats_feed"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = LocalScreenMetrics.current.bottomContentPadding()),
@@ -235,7 +235,7 @@ fun StatsScreen(
                     addStyle(androidx.compose.ui.text.SpanStyle(color = headlineInk,
                         fontWeight = FontWeight.Bold), durationStart, durationStart + duration.length)
                 }, fontSize = 26.sp, lineHeight = 32.sp,
-                    color = Color(0xFFB0B0BC),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("stats_headline"))
                 Spacer(Modifier.height(8.dp))
                 Text("${filteredHistory.size} plays · $sessionCount sessions · Peak: ${if (filteredHistory.isEmpty()) "—" else bucketLabels[peakBucketIdx]}",

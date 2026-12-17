@@ -131,7 +131,7 @@ fun UnifiedFloatingBottomDock(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
                         0.38f to bgScrimColor.copy(alpha = 0.55f),
-                        1.0f to (Color(0xFF0E0E12)).copy(alpha = 0.88f)
+                        1.0f to bgScrimColor.copy(alpha = 0.88f)
                     )
                 )
             }
@@ -166,7 +166,7 @@ fun UnifiedFloatingBottomDock(
                         )
                         .then(swipe.gestures)
                         .clickable(onClick = onOpenNowPlaying)
-                        .background(Color(0xFF18181E).copy(alpha = 0.78f), pillShape)
+                        .background(if (neo.isDark) Color(0xFF18181E).copy(alpha = 0.78f) else Color.Transparent, pillShape)
                         .testTag("mini_player_bar")
                 ) {
                     // On a narrow phone the pill keeps art + title + play; every extra icon is a
@@ -181,7 +181,7 @@ fun UnifiedFloatingBottomDock(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .matchParentSize()
-                                .graphicsLayer { alpha = 0.24f }
+                                .graphicsLayer { alpha = if (neo.isDark) 0.24f else 0f }
                         )
                     }
 

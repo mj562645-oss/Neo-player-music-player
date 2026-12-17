@@ -45,6 +45,8 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.neoplayer.app.R
+import com.neoplayer.app.data.local.PreferencesRepository
+import com.neoplayer.app.data.local.UserPreferences
 import com.neoplayer.app.data.local.LocalProfile
 import com.neoplayer.app.data.local.LocalProfileRepository
 import com.neoplayer.app.ui.theme.*
@@ -61,22 +63,25 @@ private data class LoadedProfile(val profile: LocalProfile?)
 fun ProfileGate(content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { LocalProfileRepository(context) }
+    val preferences = remember(context) { PreferencesRepository(context) }
+    val prefs by preferences.preferencesFlow.collectAsState(initial = UserPreferences())
+    val dark = resolveDarkTheme(prefs.themeMode, androidx.compose.foundation.isSystemInDarkTheme())
     val loaded by produceState<LoadedProfile?>(null, store) {
         store.profile.collect { value = LoadedProfile(it) }
     }
     CompositionLocalProvider(LocalListenerProfile provides loaded?.profile, LocalProfileStore provides store) {
         if (loaded == null) Box(Modifier.fillMaxSize().background(Color(0xFF0E0E12)))
-        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig()) { ProfileWelcome() }
+        else if (loaded?.profile == null) NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = prefs.reducedMotion)) { ProfileWelcome() }
         else content()
     }
 }
 
 @Composable
 internal fun ProfileAvatar(profile: LocalProfile?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-        .border(androidx.compose.ui.unit.Dp.Hairline, Color.White.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        .border(androidx.compose.ui.unit.Dp.Hairline, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
         if (profile?.avatarUri != null) AsyncImage(profile.avatarUri, "Profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Icon(Icons.Filled.Person, "Profile", Modifier.size(size * 0.48f), tint = Color.White)
+        else Icon(Icons.Filled.Person, "Profile", Modifier.size(size * 0.48f), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -133,12 +138,12 @@ internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finish
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> crop = uri?.toString() }
-    Column(Modifier.fillMaxSize().background(Color(0xFF0E0E12)).safeDrawingPadding().imePadding()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(24.dp).testTag("profile_setup"), horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text(if (initial == null) "Welcome to Neo" else "Your profile", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
+        Text(if (initial == null) "Welcome to Neo" else "Your profile", fontSize = 30.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
         Text("Set up your profile to personalize your library and listening stats", Modifier.padding(top = 10.dp),
-            color = Color(0xFF9898A2), fontSize = 14.sp, textAlign = TextAlign.Center)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
         Box(Modifier.clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.testTag("profile_pick_photo")) {
             ProfileAvatar(LocalProfile(name, handle, avatar), 104.dp)
@@ -217,9 +222,9 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int) {
     var edit by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 18.dp).testTag("settings_profile"), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(profile, 88.dp)
-        Text(profile.name, Modifier.padding(top = 10.dp), fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
-        Text("@${profile.handle}", color = Color(0xFF9898A2), fontSize = 14.sp)
-        Text("$libraryCount in library · $playlistCount playlists", color = Color(0xFF9898A2), fontSize = 12.sp)
+        Text(profile.name, Modifier.padding(top = 10.dp), fontSize = 24.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
+        Text("@${profile.handle}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        Text("$libraryCount in library · $playlistCount playlists", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         TextButton(onClick = { edit = true }, colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFA2D48), contentColor = Color.White),
             contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(top = 12.dp).height(28.dp).testTag("profile_edit")) {
             Text("EDIT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
@@ -227,7 +232,7 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int) {
     }
     if (edit) ModalBottomSheet(onDismissRequest = { edit = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF0E0E12), modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
+        containerColor = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxHeight(0.96f), dragHandle = null) {
         ProfileSetupForm({ edit = false }, { edit = false })
     }
 }

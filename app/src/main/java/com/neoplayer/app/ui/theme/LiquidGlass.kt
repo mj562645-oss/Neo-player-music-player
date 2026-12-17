@@ -95,7 +95,10 @@ fun Modifier.liquidGlass(
     val secondary = neo.palette.secondary
     val chameleonTint = neo.chameleonSurfaceTint
 
-    val surfaceBrush = when (resolvedStyle) {
+    val artwork = LocalArtworkColors.current
+    val surfaceBrush = if (artwork != null) Brush.linearGradient(listOf(artwork.glass, artwork.glass))
+    else if (!neo.isDark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.76f)))
+    else when (resolvedStyle) {
         GlassStyle.FROSTED -> {
             if (wideGlass) {
                 val smoke = lerp(Color(0xFF121218), neo.chameleonSurfaceTint, 0.10f).copy(alpha = smokeAlpha ?: 0.58f)
@@ -138,7 +141,7 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (wideGlass) Brush.linearGradient(listOf(
+    val rimBrush = if (!neo.isDark && artwork == null) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.90f))) else if (wideGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = rimTopAlpha), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
         Brush.linearGradient(
             colors = listOf(
@@ -164,8 +167,8 @@ fun Modifier.liquidGlass(
         Modifier.shadow(
             elevation = 16.dp,
             shape = resolvedShape,
-            ambientColor = Color.Black.copy(alpha = 0.52f),
-            spotColor = Color.Black.copy(alpha = 0.58f)
+            ambientColor = Color.Black.copy(alpha = if (neo.isDark) 0.52f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (neo.isDark) 0.58f else 0.10f)
         )
     } else Modifier
 
@@ -173,7 +176,7 @@ fun Modifier.liquidGlass(
         .then(shadowMod)
         .clip(resolvedShape)
         .then(if (wideGlass) Modifier.sampleWideGlassBackdrop(
-            backdropBlur, backdropSaturation, 1f) else Modifier)
+            if (!neo.isDark) 28f else backdropBlur, if (!neo.isDark) 1.8f else backdropSaturation, 1f) else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
         .border(BorderStroke(if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
@@ -307,7 +310,7 @@ fun Modifier.liquidGlassLensBubble(
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
     val baseLight = Color.White
-    val fillBrush = if (tint != null) {
+    val fillBrush = if (!neo.isDark && tint == null) Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.06f))) else if (tint != null) {
         Brush.verticalGradient(
             listOf(
                 lerp(tint, Color.White, 0.22f).copy(alpha = 0.94f),
@@ -362,11 +365,9 @@ fun LiquidGlassCard(
 ) {
     val neo = LocalNeoTheme.current
     val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
-    val baseModifier = modifier.liquidGlass(
-        shape = resolvedShape,
-        style = style,
-        highlightBorder = highlightBorder
-    )
+    val baseModifier = if (!neo.isDark && !neo.artworkSurface) {
+        if (LocalGroupedSurface.current) modifier.background(Color.White, resolvedShape) else modifier
+    } else modifier.liquidGlass(shape = resolvedShape, style = style, highlightBorder = highlightBorder)
     val clickableModifier = if (onClick != null) {
         baseModifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -504,6 +505,9 @@ fun AmbientChromaticCanvas(
     artSaturation: Float? = null
 ) {
     val neo = LocalNeoTheme.current
+    if (LocalArtworkColors.current != null) { ArtworkMesh(modifier); return }
+    if (!neo.isDark && !forceNowPlayingArtwork) { Box(modifier.background(Color.White)); return }
+
     val wideGlass = LocalWideGlass.current
     val duration = if (neo.reducedMotion) 100 else 800
 

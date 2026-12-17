@@ -1,5 +1,9 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalArtworkColors
+import com.neoplayer.app.ui.theme.ArtworkMesh
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -162,6 +166,8 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb) {
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
         val wideLyrics = lyricsMode && widePlayer
@@ -269,7 +275,7 @@ fun NowPlayingScreen(
                                     .height(3.dp)
                                     .testTag("now_playing_drag_handle")
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.28f))
+                                    .background(MaterialTheme.colorScheme.autoInk.copy(alpha = 0.28f))
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
@@ -333,7 +339,7 @@ fun NowPlayingScreen(
                             }
                         },
                         metadata = {
-                            val ink = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.autoInk, Color.White, maxOf(morph, wideMorph))
+                            val ink = MaterialTheme.colorScheme.autoInk
                             val textMorph = morph * (1f - 0.45f * wideMorph)
                             Column(Modifier.fillMaxWidth().testTag("now_playing_track_header")) {
                                 playbackState.playbackError?.let { Text(it, style = MaterialTheme.typography.labelSmall,
@@ -410,6 +416,7 @@ fun NowPlayingScreen(
             })
         }
     }
+    }
 }
 
 @Composable
@@ -423,7 +430,7 @@ internal fun NowPlayingControlStack(
     forceWhite: Boolean = false
 ) {
     val neo = LocalNeoTheme.current
-    val ink = if (lyricsMode || forceWhite) Color.White else MaterialTheme.colorScheme.autoInk
+    val ink = MaterialTheme.colorScheme.autoInk
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
@@ -452,7 +459,7 @@ internal fun NowPlayingControlStack(
                 isScrubbing = false
             },
             activeTrackColor = ink,
-            inactiveTrackColor = ink.copy(alpha = 0.30f),
+            inactiveTrackColor = ink.copy(alpha = 0.20f),
             thumbColor = ink,
             trackHeight = 4.dp,
             thumbRadius = 6.5.dp,
@@ -632,7 +639,7 @@ internal fun NowPlayingControlStack(
                     value = playbackState.mediaVolumeRatio,
                     onValueChange = onVolumeChange,
                     activeTrackColor = ink.copy(alpha = 0.96f),
-                    inactiveTrackColor = ink.copy(alpha = 0.30f),
+                    inactiveTrackColor = ink.copy(alpha = 0.20f),
                     thumbColor = ink,
                     trackHeight = 4.dp,
                     thumbRadius = 6.dp,
@@ -742,7 +749,7 @@ private fun UtilityPill(
     Row(
         modifier = modifier
             .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true, highlightBorder = active)
-            .then(if (active) Modifier.border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50)) else Modifier)
+            .then(if (active) Modifier.border(1.dp, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
             .semantics { selected = active }
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
             .padding(horizontal = if (compact) 3.dp else 8.dp, vertical = if (compact) 8.dp else 10.dp),
@@ -752,7 +759,7 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = (if (compact) Color.White else MaterialTheme.colorScheme.autoInk).copy(alpha = 0.92f),
+            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
             modifier = Modifier.size(if (compact) 13.dp else 15.dp)
         )
         Spacer(Modifier.width(if (compact) 3.dp else 5.dp))
@@ -760,7 +767,7 @@ private fun UtilityPill(
             text = label,
             fontSize = if (compact) 11.sp else 12.sp,
             fontWeight = FontWeight.Medium,
-            color = (if (compact) Color.White else MaterialTheme.colorScheme.autoInk).copy(alpha = 0.95f),
+            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.95f),
             maxLines = 1
         )
     }

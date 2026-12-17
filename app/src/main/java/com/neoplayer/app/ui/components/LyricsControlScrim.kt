@@ -18,7 +18,7 @@ internal fun LyricsControlScrim(visible: Boolean, backdrop: WideGlassBackdrop?, 
     val neo = LocalNeoTheme.current
     val strength by animateFloatAsState(if (visible) 1f else 0f,
         tween(if (neo.reducedMotion) 0 else 220), label = "lyricsControlShadow")
-    val shadow = Color(0xFF0A0A0E)
+    val shadow = LocalArtworkColors.current?.canvas ?: androidx.compose.material3.MaterialTheme.colorScheme.background
     Box(modifier.testTag("lyrics_control_scrim")) {
         CompositionLocalProvider(LocalWideGlassBackdrop provides backdrop) {
             Box(Modifier.matchParentSize().graphicsLayer {

@@ -82,8 +82,8 @@ class UnifiedWideHomeTest {
         compose.setContent { theme { Box(Modifier.size(250.dp, 1000.dp)) { drawer(calls) } } }
         compose.onNodeWithTag("drawer_now_playing").performClick()
         labels.forEach { compose.onNodeWithTag("drawer_item_$it").performScrollTo().performClick() }
-        compose.onNodeWithTag("drawer_theme_LIGHT").assertDoesNotExist()
-        compose.onNodeWithTag("drawer_theme_SYSTEM").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_theme_LIGHT").assertExists()
+        compose.onNodeWithTag("drawer_theme_SYSTEM").assertExists()
         compose.onNodeWithTag("drawer_theme_DARK").performClick()
         compose.runOnIdle { assertEquals(listOf("player") + labels + "DARK", calls) }
         compose.onNodeWithContentDescription("Collapse now playing card").performClick()

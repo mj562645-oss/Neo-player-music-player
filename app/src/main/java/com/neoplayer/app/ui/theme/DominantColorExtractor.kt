@@ -10,12 +10,19 @@ import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import androidx.core.graphics.drawable.toBitmap
+import coil.ImageLoader
+import coil.request.ImageRequest
 
 data class ChameleonSwatches(
     val primaryArgb: Int,
     val secondaryArgb: Int,
     val deepBackdropArgb: Int,
-    val vibrantAccentArgb: Int
+    val vibrantAccentArgb: Int,
+    val artworkPrimaryArgb: Int = primaryArgb,
+    val artworkSecondaryArgb: Int = secondaryArgb,
+    val artworkBackdropArgb: Int = deepBackdropArgb,
+    val brightArtwork: Boolean = false
 )
 
 object DominantColorExtractor {
@@ -42,11 +49,26 @@ object DominantColorExtractor {
             ?: palette.mutedSwatch?.rgb
             ?: dominant
 
-        return normalizeSwatches(
-            primaryRaw = vibrant,
-            secondaryRaw = secondaryRaw,
-            backdropRaw = tertiaryRaw
-        )
+        // Palette excludes white: inspect source pixels before the dark HSL normalization.
+        val sample = Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+        var luminance = 0.0; var bright = 0; var saturation = 0f; var count = 0
+        var red = 0L; var green = 0L; var blue = 0L
+        val hsl = FloatArray(3)
+        for (y in 0 until sample.height) for (x in 0 until sample.width) {
+            val pixel = sample.getPixel(x, y)
+            if (android.graphics.Color.alpha(pixel) < 128) continue
+            val l = ColorUtils.calculateLuminance(pixel)
+            luminance += l; if (l >= 0.70) bright++
+            val channels = listOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
+            saturation += (channels.max() - channels.min()) / 255f; count++
+            red += android.graphics.Color.red(pixel); green += android.graphics.Color.green(pixel); blue += android.graphics.Color.blue(pixel)
+        }
+        if (sample !== bitmap) sample.recycle()
+        val highLuminance = count > 0 && luminance / count >= 0.72 && bright.toDouble() / count >= 0.65 && saturation / count < 0.38f
+        val average = if (count > 0) android.graphics.Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()) else dominant
+        return normalizeSwatches(vibrant, secondaryRaw, tertiaryRaw).copy(
+            artworkPrimaryArgb = if (highLuminance) average else vibrant, artworkSecondaryArgb = if (highLuminance) average else secondaryRaw,
+            artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance)
     }
 
     private fun normalizeSwatches(
@@ -123,16 +145,10 @@ object DominantColorExtractor {
         val extracted = withContext(Dispatchers.IO) {
             if (!artworkUri.isNullOrBlank()) {
                 runCatching {
-                    val uri = Uri.parse(artworkUri)
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                        val bmp = BitmapFactory.decodeStream(stream, null, opts)
-                        if (bmp != null) {
-                            val colors = extractChameleonSync(bmp)
-                            bmp.recycle()
-                            colors
-                        } else null
-                    }
+                    val image = ImageLoader(context).execute(ImageRequest.Builder(context).data(artworkUri)
+                        .size(144).allowHardware(false).build()).drawable?.toBitmap()
+                    image?.let { bitmap -> extractChameleonSync(bitmap) }
+
                 }.getOrNull()
             } else null
         } ?: run {

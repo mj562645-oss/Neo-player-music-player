@@ -66,15 +66,15 @@ internal fun WideMiniPlayer(
                         LiveEqualizerBars(isPlaying = state.isPlaying, color = neo.activeAccent, barCount = 3,
                             barWidth = 2.dp, modifier = Modifier.padding(start = 8.dp).height(14.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
-                            Text(trackSourceBadge(track), color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall,
+                            Text(trackSourceBadge(track), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.15f))) {
-                        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))) {
+                        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.onSurface))
                     }
                 }
             }
@@ -85,7 +85,7 @@ internal fun WideMiniPlayer(
                     "Favourite", onLike, active = track.isFavourite)
                 WideMiniAction(NeoStudioIcons.LyricsQuote, "Lyrics", onLyrics)
                 WideMiniAction(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onQueue)
-                if (inlineVolume) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(10.dp).size(20.dp))
+                if (inlineVolume) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), modifier = Modifier.padding(10.dp).size(20.dp))
                 else Box {
                     WideMiniAction(Icons.AutoMirrored.Filled.VolumeUp, "Volume", { volumeOpen = !volumeOpen })
                     DropdownMenu(expanded = volumeOpen && !inlineVolume, onDismissRequest = { volumeOpen = false }) {
@@ -115,6 +115,6 @@ internal fun WideMiniPlayer(
 
 @Composable private fun WideMiniAction(icon: ImageVector, label: String, action: () -> Unit, active: Boolean = false) {
     IconButton(onClick = action, modifier = Modifier.size(40.dp).testTag("wide_mini_${if (label == "Volume") "volume_toggle" else label.lowercase()}")) {
-        Icon(icon, label, tint = if (active) LocalNeoTheme.current.activeAccent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+        Icon(icon, label, tint = if (active) LocalNeoTheme.current.activeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
     }
 }

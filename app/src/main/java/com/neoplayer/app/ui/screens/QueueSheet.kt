@@ -1,5 +1,9 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalArtworkColors
+import com.neoplayer.app.ui.theme.ArtworkMesh
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,22 +53,23 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
     onShuffle: () -> Unit, onRepeat: () -> Unit, onVolume: (Float) -> Unit, onLike: () -> Unit,
     onWand: () -> Unit, onCrossfade: () -> Unit, onAutoplay: () -> Unit,
     onLyrics: () -> Unit, onEqualizer: () -> Unit, onMore: () -> Unit) {
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb) {
+
     val queue = playbackState.queuePresentation
     val track = playbackState.currentTrack
-    val first = Color(track?.dominantColorArgb ?: 0xFF153038.toInt())
-    val second = Color(track?.secondaryColorArgb ?: 0xFF1A182A.toInt())
+    val first = LocalArtworkColors.current!!.primary
+    val second = LocalArtworkColors.current!!.secondary
     val list = rememberLazyListState()
     var visible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) visible = false }
     LaunchedEffect(visible, interaction, playbackState.isPlaying) { if (visible && playbackState.isPlaying) { delay(5000); visible = false } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        dragHandle = null, containerColor = Color.Transparent, contentColor = Color.White,
+        dragHandle = null, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, Color(0xFF0A0A0E))))
+        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(first.copy(alpha = 0.98f), second, MaterialTheme.colorScheme.background)))
             .testTag("neo_queue")) {
-            coil.compose.AsyncImage(track?.artworkUri, null, Modifier.fillMaxSize().blur(80.dp).graphicsLayer { alpha = 0.22f }, contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), Color(0xE80A0A0E)))))
+            ArtworkMesh(Modifier.fillMaxSize())
             val wide = maxWidth >= 700.dp && maxWidth > maxHeight
             val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
             val upcoming = queue.manual + queue.context
@@ -72,7 +77,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(Triple("Shuffle", playbackState.shuffleEnabled, onShuffle), Triple("Repeat", playbackState.repeatMode > 0, onRepeat),
                         Triple("Autoplay", playbackState.autoplayEnabled, onAutoplay), Triple("Crossfade", crossfade > 0, onCrossfade)).forEach { (label, selected, click) ->
-                        Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                        Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent)
                             .clickable(onClick = click), contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, maxLines = 1) }
                     }
                 }
@@ -84,7 +89,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Lyrics" to onLyrics, "EQ" to onEqualizer, "Queue" to { visible = !visible; interaction++; Unit }, "More" to onMore).forEach { (label, click) ->
                             Box(Modifier.weight(1f).height(38.dp).liquidGlass(RoundedCornerShape(19.dp)).clickable(onClick = click), contentAlignment = Alignment.Center) {
-                                Text(label, color = if (label == "Queue") LocalNeoTheme.current.activeAccent else Color.White, fontSize = 12.sp)
+                                Text(label, color = if (label == "Queue") LocalNeoTheme.current.activeAccent else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                             }
                         }
                     }
@@ -95,8 +100,8 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                     NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.size(48.dp), cornerRadius = 8.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(track?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(track?.artist.orEmpty(), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = Color.White.copy(alpha = 0.6f))
+                        Text(track?.artist.orEmpty(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (track?.id?.let { it < 0 } == true) "Streaming" else "Local file", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }
                     IconButton(onClick = onLike, Modifier.size(36.dp)) { Icon(if (track?.isFavourite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Like current track", Modifier.size(20.dp)) }
                     IconButton(onClick = onWand, Modifier.size(36.dp)) { Icon(Icons.Filled.AutoFixHigh, "Fix current track", Modifier.size(20.dp)) }
@@ -111,23 +116,23 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                                 Text("Up Next", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 TextButton(onClick = onClearManual, enabled = queue.manual.isNotEmpty(), modifier = Modifier.testTag("clear_manual_queue")) { Text("Clear") }
                             }
-                            if (queue.manual.isEmpty()) Text("Add songs with Play Next or Add to queue", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+                            if (queue.manual.isEmpty()) Text("Add songs with Play Next or Add to queue", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                         }
                         items(queue.manual, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
                         item {
                             Column(Modifier.padding(top = 22.dp, bottom = 12.dp)) {
                                 Text("Continue Playing", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text(queue.source, fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                                Text(queue.source, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                             }
                         }
                         items(queue.context, key = { it.token }) { entry -> QueueUpcomingRow(entry, upcoming, rowPx, onPlay, onMove, onRemove) }
-                        if (queue.context.isEmpty()) item { Text("End of this source", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)) }
+                        if (queue.context.isEmpty()) item { Text("End of this source", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)) }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0A0A0E)))))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
                 }
             }
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 6.dp).size(36.dp, 4.dp).background(Color.White.copy(alpha = 0.3f), CircleShape))
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 6.dp).size(36.dp, 4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), CircleShape))
                 if (wide) Row(Modifier.fillMaxWidth().weight(1f)) {
                     Column(Modifier.weight(0.42f).fillMaxHeight()) {
                         NeoAlbumArtwork(track?.artworkUri, track?.title.orEmpty(), Modifier.align(Alignment.CenterHorizontally).weight(1f).aspectRatio(1f), cornerRadius = 16.dp)
@@ -138,10 +143,11 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                     header()
                     feed(Modifier.weight(1f).fillMaxWidth())
                     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) { controls() }
-                    if (!visible) TextButton(onClick = { visible = true; interaction++ }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp)) { Text("Show player controls", color = Color.White) }
+                    if (!visible) TextButton(onClick = { visible = true; interaction++ }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp)) { Text("Show player controls", color = MaterialTheme.colorScheme.onSurface) }
                 }
             }
         }
+    }
     }
 }
 
@@ -153,7 +159,7 @@ private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueE
     var accumulated by remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 80.dp.toPx() }
     Row(Modifier.fillMaxWidth().height(58.dp).graphicsLayer { translationX = swipe }
-        .background(if (dragging) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(12.dp))
+        .background(if (dragging) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(12.dp))
         .semantics { customActions = listOf(CustomAccessibilityAction("Remove from queue") { onRemove(entry.token); true },
             CustomAccessibilityAction("Move up") { val i = all.indexOf(entry); if (i > 0) onMove(entry.token, all[i - 1].token); true },
             CustomAccessibilityAction("Move down") { val i = all.indexOf(entry); if (i < all.lastIndex) onMove(entry.token, all[i + 1].token); true }) }
@@ -162,7 +168,7 @@ private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueE
         NeoAlbumArtwork(entry.track.artworkUri, entry.track.title, Modifier.size(44.dp), cornerRadius = 8.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(entry.track.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(entry.track.artist, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.track.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Filled.DragHandle, "Long press to reorder", Modifier.size(36.dp).padding(7.dp).pointerInput(entry.token, all) {
             detectDragGesturesAfterLongPress(onDragStart = { dragging = true }, onDragCancel = { dragging = false; accumulated = 0f },
@@ -175,6 +181,6 @@ private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueE
                     accumulated = 0f
                 }
             }
-        }, tint = Color.White.copy(alpha = 0.45f))
+        }, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
     }
 }

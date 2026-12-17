@@ -19,16 +19,16 @@ import com.neoplayer.app.data.media.NeoGeneratedMix
 internal fun MediaCardCaption(title: String, subtitle: String) {
     Spacer(Modifier.height(8.dp))
     Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
-        color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(3.dp))
-    Text(subtitle, fontSize = 12.sp, lineHeight = 15.6.sp, color = Color(0xFF9898A2),
+    Text(subtitle, fontSize = 12.sp, lineHeight = 15.6.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 internal fun NeoAttribution() {
     Text("BY NEO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-        color = Color(0xFF9898A2), letterSpacing = 0.5.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.5.sp,
         modifier = Modifier.padding(bottom = 5.dp))
 }
 

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
@@ -71,7 +72,7 @@ fun NeoAlbumArtwork(
     artworkUri: String?,
     seed: String,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 10.dp,
     isCircular: Boolean = false
 ) {
     val shape = if (isCircular) CircleShape else RoundedCornerShape(cornerRadius)
@@ -240,7 +241,7 @@ fun TrackListRow(
                 color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${track.artist} · ${track.album}", fontSize = 13.sp, lineHeight = 17.sp,
-                color = Color(0xFF9898A2),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (trackOrigin(track) == TrackOrigin.STREAMING) "Online" else codec, fontSize = 9.sp, maxLines = 1,
@@ -258,11 +259,14 @@ fun TrackListRow(
 
 /** One physical pixel inset avoids seams and remains subtle on high-density displays. */
 private fun Modifier.artworkHairline(radius: Dp,
-    circular: Boolean = false): Modifier = drawWithContent {
+    circular: Boolean = false): Modifier = composed {
+    val ink = if (LocalNeoTheme.current.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+    this.drawWithContent {
     drawContent()
-    val ink = Color.White.copy(alpha = 0.10f)
     if (circular) drawCircle(ink, (size.minDimension / 2f - 0.5f).coerceAtLeast(0f), style = Stroke(1f))
     else if (radius.value > 0f) drawRoundRect(ink, Offset(0.5f, 0.5f),
         Size((size.width - 1f).coerceAtLeast(0f), (size.height - 1f).coerceAtLeast(0f)),
         androidx.compose.ui.geometry.CornerRadius((radius.toPx() - 0.5f).coerceAtLeast(0f)), style = Stroke(1f))
+}
+
 }

@@ -175,8 +175,8 @@ fun TrackOptionsModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
                                 .padding(11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -406,8 +406,8 @@ fun TrackOptionsModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.04f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -483,7 +483,7 @@ fun TrackOptionsModal(
                                             .weight(1f)
                                             .clip(RoundedCornerShape(11.dp))
                                             .background(bg)
-                                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(11.dp))
                                             .clickable { onSelectSleepTimer(opt) }
                                             .padding(vertical = 9.dp),
                                         contentAlignment = Alignment.Center
@@ -530,8 +530,8 @@ fun TrackOptionsModal(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(Color.White.copy(alpha = 0.05f))
-                                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                                                 .clickable(onClick = action)
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -565,8 +565,8 @@ fun TrackOptionsModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

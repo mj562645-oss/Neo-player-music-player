@@ -1,5 +1,8 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.neoplayer.app.ui.theme.LocalGroupedSurface
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -115,6 +120,8 @@ fun SettingsScreen(
     onCancelFileOperation: () -> Unit = {},
     onOpenDownloads: () -> Unit = {}
 ) {
+    CompositionLocalProvider(LocalGroupedSurface provides true) {
+
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
     // Anything under ~360dp of usable width is a small phone: shrink type, icons and padding
@@ -123,7 +130,7 @@ fun SettingsScreen(
     val compactWidth = metrics.compactWidth
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -235,13 +242,15 @@ fun SettingsScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color.Black.copy(alpha = 0.25f))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     listOf(
-                                        Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode)
+                                        Triple(ThemeMode.LIGHT, "Light", Icons.Filled.LightMode),
+                                        Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode),
+                                        Triple(ThemeMode.SYSTEM, "Auto", Icons.Filled.SettingsBrightness)
                                     ).forEach { (mode, lbl, icon) ->
                                         val selected = preferences.themeMode == mode
                                         Row(
@@ -392,7 +401,7 @@ fun SettingsScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
@@ -756,6 +765,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -766,7 +776,7 @@ private fun NestedSettingsSubCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.03f))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f))
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

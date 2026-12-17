@@ -375,8 +375,8 @@ fun EqualizerSheet(
                             onValueChange = { onSetBassBoost(it.roundToInt()) },
                             valueRange = 0f..1000f,
                             activeTrackColor = neo.palette.accent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
-                            thumbColor = Color.White
+                            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
+                            thumbColor = MaterialTheme.colorScheme.onSurface
                         )
 
                         Row(
@@ -422,8 +422,8 @@ fun EqualizerSheet(
                                 onValueChange = { onUpdateLoudnessGain(it.toInt()) },
                                 valueRange = 0f..1200f,
                                 activeTrackColor = neo.palette.secondary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.16f),
-                                thumbColor = Color.White,
+                                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
+                                thumbColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
