@@ -1782,7 +1782,7 @@ fun MainAppShell(
                         onLike = playerViewModel::toggleCurrentFavourite,
                         onWand = { showFixOptionsSheet = true },
                         onCrossfade = { playerViewModel.setCrossfadeSeconds(if (prefs.crossfadeSeconds > 0) 0 else 5) },
-                        onAutoplay = { showTrackOptionsModal = true },
+                        onAutoplay = playerViewModel::toggleAutoplay,
                         onLyrics = { showQueueSheet = false; showNowPlaying = true; lyricsViewMode = true },
                         onEqualizer = { showEqualizerSheet = true }, onMore = { showTrackOptionsModal = true }
                     )

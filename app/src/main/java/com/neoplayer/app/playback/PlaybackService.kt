@@ -342,7 +342,8 @@ class PlaybackService : MediaSessionService() {
                         changed = true
                     } else if (item.localConfiguration?.uri?.toString() != row.contentUri) {
                         crossfade.cancel()
-                        player.replaceMediaItem(index, row.toMediaItem(item.radioSessionId))
+                        player.replaceMediaItem(index, row.toMediaItem(item.radioSessionId).buildUpon()
+                            .setMediaMetadata(row.toMediaItem(item.radioSessionId).mediaMetadata.buildUpon().setExtras(item.mediaMetadata.extras).build()).build())
                         changed = true
                     }
                 }
@@ -1005,7 +1006,7 @@ class PlaybackService : MediaSessionService() {
             if(!mayAppendRadio(expected,mix.radioSessionId,session?.id,player.currentMediaItem?.radioSessionId,
                     crossfadeQueueIdentity==identity,player.isPlaying,player.repeatMode==Player.REPEAT_MODE_ONE,endOfTrackSleep)) return@launch
             val queued=(0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem(expected) })
+            player.addMediaItems(valid.filter { it.id.toString() !in queued }.map { it.toMediaItem(expected).ownedQueueItem(false, "Neo Radio") })
             val ids=(0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id>0 } }
             withContext(Dispatchers.IO) { app.database.queueDao().replaceQueue(ids) }
         }

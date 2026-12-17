@@ -157,6 +157,7 @@ class PlayerViewModel(
     fun setCrossfadeSeconds(sec: Int) {
         viewModelScope.launch { prefsRepo.setCrossfadeSeconds(sec) }
     }
+    fun toggleAutoplay() = playbackController.toggleAutoplay()
     fun playOccurrence(token: String) = playbackController.playOccurrence(token)
     fun removeOccurrence(token: String) = playbackController.removeOccurrence(token)
     fun moveOccurrence(from: String, to: String) = playbackController.moveOccurrence(from, to)

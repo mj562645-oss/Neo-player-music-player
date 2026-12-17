@@ -107,7 +107,9 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                 item { sections() }
                 if (artist) item { TextButton(onClick = { allSongs = !allSongs }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(if (allSongs) "Top Songs ‹" else "Top Songs ›", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                } }
+                }
+                    Text("${tracks.size} tracks · ${com.neoplayer.app.ui.components.collectionSourceBadge(tracks)}", Modifier.padding(horizontal = 16.dp), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                }
                 itemsIndexed(if (artist && !allSongs) tracks.take(10) else tracks, key = { index, t -> "${t.id}:$index" }) { index, track ->
                     Box(Modifier.padding(horizontal = 6.dp)) { row(index, track) }
                 }

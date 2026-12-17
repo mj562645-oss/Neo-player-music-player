@@ -81,7 +81,7 @@ internal fun ProfileAvatar(profile: LocalProfile?, size: androidx.compose.ui.uni
 }
 
 @Composable
-private fun ProfileWelcome() {
+internal fun ProfileWelcome() {
     var setup by rememberSaveable { mutableStateOf(false) }
     Crossfade(setup, label = "welcomeProfile") { second ->
         if (second) ProfileSetupForm(onBack = { setup = false }, onFinished = {}, finishLabel = "Enter Neo")
@@ -124,7 +124,6 @@ private fun SwipeWelcome(onContinue: () -> Unit) {
 internal fun ProfileSetupForm(onBack: () -> Unit, onFinished: () -> Unit, finishLabel: String = "Save profile") {
     val initial = LocalListenerProfile.current
     val store = LocalProfileStore.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var handle by rememberSaveable { mutableStateOf(initial?.handle.orEmpty()) }

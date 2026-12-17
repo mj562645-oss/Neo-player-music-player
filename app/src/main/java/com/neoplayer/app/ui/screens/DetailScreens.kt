@@ -216,7 +216,7 @@ fun CollectionDetailScreen(
     AdaptiveCollectionContent(
         title, subtitle, resolvedHeroArtwork, isCircularArtwork, artistProfileDetails, tracks, isArtistFollowed,
         onBack, { onPlayAll(tracks, 0) }, { onShuffleAll(tracks.shuffled()) }, onToggleFollowArtist,
-        onRefreshArtistProfile, onAddToPlaylist,
+        if (allowRemoteArtistContent) onRefreshArtistProfile else null, onAddToPlaylist,
         onRelease = { release ->
             if (release.id.startsWith("local:")) onOpenAlbumFromDiscography?.invoke(release.title, release.artistName)
             else onOpenDiscographyRelease?.invoke(release)

@@ -67,7 +67,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
             @Composable fun modes() {
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(Triple("Shuffle", playbackState.shuffleEnabled, onShuffle), Triple("Repeat", playbackState.repeatMode > 0, onRepeat),
-                        Triple("Autoplay", false, onAutoplay), Triple("Crossfade", crossfade > 0, onCrossfade)).forEach { (label, selected, click) ->
+                        Triple("Autoplay", playbackState.autoplayEnabled, onAutoplay), Triple("Crossfade", crossfade > 0, onCrossfade)).forEach { (label, selected, click) ->
                         Box(Modifier.weight(1f).height(36.dp).liquidGlass(RoundedCornerShape(18.dp)).background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                             .clickable(onClick = click), contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, maxLines = 1) }
                     }
@@ -78,7 +78,7 @@ fun QueueSheet(playbackState: PlaybackUiState, crossfade: Int, onDismiss: () -> 
                     NowPlayingControlStack(playbackState, true, true, false, false,
                         onTogglePlayPause, onPrevious, onNext, onSeek, onShuffle, onRepeat, onVolume, dense = true, forceWhite = true)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Lyrics" to onLyrics, "EQ" to onEqualizer, "Queue" to { visible = !visible; interaction++ }, "More" to onMore).forEach { (label, click) ->
+                        listOf("Lyrics" to onLyrics, "EQ" to onEqualizer, "Queue" to { visible = !visible; interaction++; Unit }, "More" to onMore).forEach { (label, click) ->
                             Box(Modifier.weight(1f).height(38.dp).liquidGlass(RoundedCornerShape(19.dp)).clickable(onClick = click), contentAlignment = Alignment.Center) {
                                 Text(label, color = if (label == "Queue") LocalNeoTheme.current.activeAccent else Color.White, fontSize = 12.sp)
                             }
@@ -165,8 +165,9 @@ private fun QueueUpcomingRow(entry: UpcomingQueueEntry, all: List<UpcomingQueueE
                 onDragEnd = { dragging = false; accumulated = 0f }) { change, amount ->
                 change.consume(); accumulated += amount.y
                 if (kotlin.math.abs(accumulated) >= rowPx) {
-                    val target = (all.indexOf(entry) + if (accumulated > 0) 1 else -1).coerceIn(0, all.lastIndex)
-                    if (all[target].token != entry.token) onMove(entry.token, all[target].token)
+                    val section = all.filter { it.manual == entry.manual }
+                    val target = (section.indexOf(entry) + if (accumulated > 0) 1 else -1).coerceIn(0, section.lastIndex)
+                    if (section[target].token != entry.token) onMove(entry.token, section[target].token)
                     accumulated = 0f
                 }
             }

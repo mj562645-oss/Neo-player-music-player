@@ -47,6 +47,7 @@ data class PlaybackUiState(
     val currentTrack: TrackEntity? = null,
     val queuePresentation: QueuePresentation = QueuePresentation(),
     val isPlaying: Boolean = false,
+    val autoplayEnabled: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
@@ -75,6 +76,8 @@ class PlaybackController(
     private var mediaController: MediaController? = null
 
     private var tickerJob: Job? = null
+    private var autoplayJob: Job? = null
+    private var autoplayExhausted = false
     private var sleepTimerJob: Job? = null
     private val queueMutationMutex = Mutex()
     private val localValidator = LocalPlaybackValidator(context, trackDao)
@@ -227,6 +230,7 @@ class PlaybackController(
             while (isActive) {
                 val controller = mediaController
                 if (controller != null) {
+                    maybeExtendAutoplay()
                     _state.update {
                         it.copy(
                             positionMs = controller.currentPosition.coerceAtLeast(0L),
@@ -249,6 +253,32 @@ class PlaybackController(
             delay(100L)
         }
         return mediaController?.takeIf { it.isConnected }
+    }
+
+    fun toggleAutoplay() {
+        val enabled = !_state.value.autoplayEnabled
+        _state.update { it.copy(autoplayEnabled = enabled) }
+        autoplayExhausted = false
+        if (!enabled) autoplayJob?.cancel() else maybeExtendAutoplay()
+    }
+
+    private fun maybeExtendAutoplay() {
+        val c = mediaController ?: return
+        if (!_state.value.autoplayEnabled || autoplayExhausted || autoplayJob?.isActive == true || !c.isPlaying ||
+            c.repeatMode != Player.REPEAT_MODE_OFF || remainingQueueIndices(c).size > 2) return
+        val identity = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+        val seed = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        autoplayJob = scope.launch {
+            val mix = intelligence?.generate(com.neoplayer.app.data.media.PlaylistRequest(kind = "recommendations",
+                seedIds = setOf(seed), exclude = identity.mapNotNull { it.mediaId.toLongOrNull() }.toSet(), limit = 15)) ?: return@launch
+            queueMutationMutex.withLock {
+                if (!_state.value.autoplayEnabled || mediaController !== c || identity != (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }) return@withLock
+                val valid = mix.tracks.mapNotNull { localValidator.validate(it) }
+                if (valid.isEmpty()) { autoplayExhausted = true; return@withLock }
+                c.addMediaItems(valid.map { it.toMediaItem().ownedQueueItem(false, "Neo Autoplay · Local recommendations") })
+                persistTimeline(c); syncFromController(c)
+            }
+        }
     }
 
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0, source: String = "Selected tracks") = replacePlayback(tracks,startIndex,sourceLabel = source)
@@ -309,6 +339,7 @@ class PlaybackController(
                 intelligence?.stopRadio()
                 return@launch
             }
+            autoplayExhausted = false
             val items = playable.map { it.toMediaItem(radioMix?.radioSessionId).ownedQueueItem(false, sourceLabel) }
             if (items.none { it.localConfiguration != null }) {
                 _state.update {
@@ -467,7 +498,10 @@ class PlaybackController(
             if (available.isEmpty()) return@withLock
             val controller = awaitController()
             val count = controller?.mediaItemCount ?: withContext(Dispatchers.IO) { queueDao.getQueueTracksOnce().size }
-            val insertAt = com.neoplayer.app.data.media.queueBatchInsertionIndex(controller?.currentMediaItemIndex ?: -1, count, next)
+            val insertAt = if (controller != null && !next) {
+                val manual = remainingQueueIndices(controller).filter { controller.getMediaItemAt(it).mediaMetadata.extras?.getBoolean(QUEUE_MANUAL) == true }
+                ((manual.maxOrNull() ?: controller.currentMediaItemIndex) + 1).coerceIn(0, count)
+            } else com.neoplayer.app.data.media.queueBatchInsertionIndex(controller?.currentMediaItemIndex ?: -1, count, next)
             if (controller != null) {
                 controller.addMediaItems(insertAt, available.map { it.toMediaItem().ownedQueueItem(true, _state.value.queuePresentation.source) })
                 // Persist the actual timeline so streams/duplicate occurrences are not displaced.
@@ -638,6 +672,7 @@ class PlaybackController(
     fun release() {
         tickerJob?.cancel()
         sleepTimerJob?.cancel()
+        autoplayJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         mediaController = null
