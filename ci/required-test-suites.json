@@ -42,7 +42,7 @@
   "com.neoplayer.app.ui.components.HybridLibraryModelTest": 8,
   "com.neoplayer.app.ui.components.WideLibraryUiTest": 12,
   "com.neoplayer.app.data.local.SidebarPinsTest": 5,
-  "com.neoplayer.app.ui.components.NowPlayingPanelTest": 6,
+  "com.neoplayer.app.ui.components.NowPlayingPanelTest": 7,
   "com.neoplayer.app.ui.components.UnifiedWideHomeTest": 8,
   "com.neoplayer.app.ui.components.WideGlassBackdropTest": 4,
   "com.neoplayer.app.ui.components.PortraitGlassLayoutTest": 6,
@@ -67,5 +67,6 @@
   "com.neoplayer.app.ui.theme.PlaybackForegroundTest": 10,
   "com.neoplayer.app.ui.components.StatsLowerSectionsTest": 6,
   "com.neoplayer.app.ui.components.StatsLowerPolicyTest": 4,
-  "com.neoplayer.app.ui.components.PlaybackReferenceRenderTest": 4
+  "com.neoplayer.app.ui.components.PlaybackReferenceRenderTest": 6,
+  "com.neoplayer.app.ui.components.LyricsScrimPolicyTest": 3
 }

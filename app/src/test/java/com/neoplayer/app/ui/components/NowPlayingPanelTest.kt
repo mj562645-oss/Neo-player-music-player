@@ -112,18 +112,42 @@ class NowPlayingPanelTest {
         compose.mainClock.advanceTimeBy(100)
         compose.waitForIdle()
         val viewport = bounds("now_playing_lyrics_viewport")
+        val shadow = bounds("lyrics_control_scrim")
         compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(3_500)
         compose.waitForIdle()
         compose.onNodeWithTag("now_playing_pills").assertDoesNotExist()
         assertEquals(viewport, bounds("now_playing_lyrics_viewport"))
+        assertEquals(shadow, bounds("lyrics_control_scrim"))
         compose.onNodeWithTag("lyrics_control_scrim").assertExists()
+        // A reading-surface tap restores the same controls and shadow without changing anchors.
+        compose.onNodeWithTag("now_playing_surface").performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
+        assertEquals(shadow, bounds("lyrics_control_scrim"))
+        assertEquals(viewport, bounds("now_playing_lyrics_viewport"))
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("now_playing_pills").assertDoesNotExist()
         compose.runOnIdle { playing = false }
         // Resume normal test-clock synchronization after the explicit reading timeout. Android
         // measure/draw work can enqueue a frame after a manually advanced clock's last tick.
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("now_playing_pills").assertIsDisplayed()
+    }
+
+    @Test fun `lyric shadow covers full screen width and entire control zone through bottom inset`() {
+        compose.setContent { frame(400.dp, 850.dp) { player(true) } }
+        val panel = bounds("now_playing_panel")
+        val scrim = bounds("lyrics_control_scrim")
+        assertEquals(panel.left, scrim.left, 1f)
+        assertEquals(panel.right, scrim.right, 1f)
+        assertEquals(panel.bottom, scrim.bottom, 1f)
+        assertTrue(scrim.height >= bounds("now_playing_stage").height * 0.38f)
+        assertTrue(scrim.top < bounds("now_playing_seek_slider").top)
+        assertTrue(scrim.bottom > bounds("now_playing_pills").bottom)
     }
 
 }

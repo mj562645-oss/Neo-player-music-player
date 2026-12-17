@@ -5,10 +5,16 @@ import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.layout
+import com.neoplayer.app.ui.theme.WideGlassBackdrop
+import com.neoplayer.app.ui.theme.LocalWideGlassBackdrop
+import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
+import com.neoplayer.app.ui.theme.supportsWideGlassSampling
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.neoplayer.app.ui.components.PlayerChromeLayout
 import com.neoplayer.app.ui.components.useWidePlayerLayout
@@ -229,6 +235,16 @@ fun NowPlayingScreen(
                 }, onDragCancel = { swipeDragX = 0f },
                 onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
         }
+        val artworkBackdrop = LocalWideGlassBackdrop.current
+        val lyricLayer = rememberGraphicsLayer()
+        val lyricBackdrop = remember(lyricLayer) {
+            if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(lyricLayer) else null
+        }
+        val safeInsets = LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing
+        val direction = LocalLayoutDirection.current
+        val leftExtension = with(LocalDensity.current) { safeInsets.getLeft(this, direction).toDp() }
+        val rightExtension = with(LocalDensity.current) { safeInsets.getRight(this, direction).toDp() }
+        val bottomExtension = with(LocalDensity.current) { safeInsets.getBottom(this).toDp() } + if (widePlayer) 4.dp else 8.dp
         Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
@@ -236,7 +252,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize(),
                 artworkUri = track?.artworkUri,
                 forceNowPlayingArtwork = true,
-                gentleArtBlur = false
+                gentleArtBlur = false, readingSurface = lyricsMode
             )
 
 
@@ -313,8 +329,9 @@ fun NowPlayingScreen(
                     val floor = if (metrics.hugeFont) 120.dp else if (metrics.compactWidth) 150.dp else 180.dp
                     val heroSize = (maxHeight * fraction).coerceIn(minOf(floor, maxHeight), 380.dp).coerceAtMost(maxHeight)
                     MorphingPlayerStage(progress = morph, heroSize = heroSize, wideProgress = wideMorph,
-                        modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize()
-                            .padding(horizontal = if (metrics.compactWidth) 14.dp else 24.dp).testTag("now_playing_stage"),
+                        horizontalInset = if (metrics.compactWidth) 14.dp else 24.dp, scrimBottomInset = bottomExtension,
+                        scrimLeftInset = leftExtension, scrimRightInset = rightExtension,
+                        modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize().testTag("now_playing_stage"),
                         artwork = {
                             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).testTag("now_playing_artwork").graphicsLayer {
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
@@ -372,14 +389,19 @@ fun NowPlayingScreen(
                                     playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
                                     onSeekTo, onFetchLyrics, onManageLyrics,
                                     Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }
-                                        .testTag("now_playing_lyrics_viewport"),
+                                        .recordWideGlassBackdrop(lyricBackdrop, underlay = artworkBackdrop).testTag("now_playing_lyrics_viewport"),
                                     wide = wideLyrics)
                             }
                         },
                         controls = {
-                            androidx.compose.animation.AnimatedVisibility(visible = controlsVisible,
-                                enter = fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
-                                exit = fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
+                            // One opacity clock for controls, tabs and shadow. Keep controls measured
+                            // while hidden so neither lyric anchors nor scrim coverage can jump.
+                            Box(Modifier.graphicsLayer { alpha = pillOpacity }
+                                .layout { measurable, constraints ->
+                                    val child = measurable.measure(constraints)
+                                    layout(child.width, child.height) { if (pillOpacity > 0f) child.place(0, 0) }
+                                }
+                                .then(if (lyricsMode && !controlsVisible) Modifier.clearAndSetSemantics { } else Modifier)) {
                                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                                     .padding(top = if (lyricsMode && !wideLyrics) 16.dp else 0.dp)) {
                                     NowPlayingControlStack(playbackState, showRemainingTime || widePlayer, compactHeight,
@@ -389,7 +411,7 @@ fun NowPlayingScreen(
                                 }
                             }
                         },
-                        controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, Modifier.fillMaxSize()) },
+                        controlScrim = { if (lyricsMode) LyricsControlScrim(pillOpacity, lyricBackdrop, Modifier.fillMaxSize()) },
                         pills = {
                             // Keep the slot measured while hidden: fading must not move lyric anchors.
                             Box(Modifier.fillMaxWidth().graphicsLayer { alpha = pillOpacity }

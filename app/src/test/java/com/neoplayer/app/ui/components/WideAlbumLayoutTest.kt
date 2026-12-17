@@ -60,7 +60,9 @@ class WideAlbumLayoutTest {
 
     @Test fun `album art is large square centered in left half and controls fill equal right half`() {
         compose.setContent { player() }
-        val stage = bounds("now_playing_stage")
+        // Stage now includes the full-width scrim; content retains its original 24dp gutters.
+        val frame = bounds("now_playing_stage")
+        val stage = androidx.compose.ui.geometry.Rect(frame.left + 24f, frame.top, frame.right - 24f, frame.bottom)
         val art = bounds("now_playing_artwork")
         val header = bounds("now_playing_track_header")
         val pills = bounds("now_playing_pills")
@@ -174,7 +176,9 @@ class WideAlbumLayoutTest {
     @Config(qualifiers = "w900dp-h1200dp-port-mdpi")
     fun `portrait tablet uses equal album and control columns`() {
         compose.setContent { player(width = 900.dp, height = 1100.dp) }
-        val stage = bounds("now_playing_stage")
+        // Stage now includes the full-width scrim; content retains its original 24dp gutters.
+        val frame = bounds("now_playing_stage")
+        val stage = androidx.compose.ui.geometry.Rect(frame.left + 24f, frame.top, frame.right - 24f, frame.bottom)
         val art = bounds("now_playing_artwork")
         val pills = bounds("now_playing_pills")
         assertEquals(stage.center.y, art.center.y, 1f)
