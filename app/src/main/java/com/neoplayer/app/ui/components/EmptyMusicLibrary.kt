@@ -30,9 +30,10 @@ internal fun EmptyMusicLibrary(isScanning: Boolean, onScan: () -> Unit, onChoose
     val symbol = if (neo.isDark) Color.White.copy(alpha = 0.32f) else Color(0xFF3C3C43).copy(alpha = 0.30f)
     val accentInk = if (neo.activeAccent.luminance() > 0.179f) Color(0xFF0E0E12) else Color.White
     BoxWithConstraints(modifier.fillMaxSize().testTag("empty_music_viewport")) {
+        val viewportHeight = maxHeight
         // A short landscape viewport or large system type scrolls instead of clipping the actions.
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("empty_music_scroll")) {
-            Column(Modifier.fillMaxWidth().heightIn(min = maxHeight).padding(horizontal = 20.dp, vertical = 20.dp)
+            Column(Modifier.fillMaxWidth().heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 20.dp)
                 .testTag("empty_music_content"), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
                 Canvas(Modifier.size(54.dp).testTag("empty_music_symbol")) {
