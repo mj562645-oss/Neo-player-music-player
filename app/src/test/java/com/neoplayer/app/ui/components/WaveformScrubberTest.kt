@@ -78,7 +78,7 @@ class WaveformScrubberTest {
         compose.runOnIdle { assertEquals(0, seeks) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
     }
-    @Test fun `playback appearance follows selected mode without resetting content`() {
+    @Test fun `reference playback stays dark when browse appearance changes without resetting content`() {
         var dark by mutableStateOf(false); var ink = Color.Unspecified; var canvas = Color.Unspecified
         var foreground: PlaybackForeground? = null
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
@@ -89,8 +89,8 @@ class WaveformScrubberTest {
                 Text("Playback")
             }
         } }
-        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertTrue(foreground!!.deepInk); dark = true }
-        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); assertEquals(Color(0xFF0E0E12), canvas) }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); dark = true }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); assertEquals(PlaybackReferenceStyle.canvas, canvas) }
     }
     @Test fun `playback foreground stays local and nested collection restores parent tokens on exit`() {
         var showDetail by mutableStateOf(false)
@@ -115,7 +115,7 @@ class WaveformScrubberTest {
         compose.onNodeWithText("Player").assertIsDisplayed()
         compose.runOnIdle { assertEquals(playback!!.primary, ink) }
     }
-    @Test fun `album tint change updates text without seeking or resetting scrubber state`() {
+    @Test fun `album changes retain neutral reference ink without seeking or resetting scrubber state`() {
         var cover by mutableStateOf(0xFFCC2244.toInt()); var primary = Color.Unspecified
         var metadata = Color.Unspecified; var seeks = 0
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
@@ -130,7 +130,7 @@ class WaveformScrubberTest {
         val first = primary
         compose.runOnIdle { cover = 0xFF2266DD.toInt() }
         compose.waitForIdle()
-        compose.runOnIdle { assertNotEquals(first, primary); assertEquals(0, seeks); assertEquals(0.65f, metadata.alpha, 0.005f) }
+        compose.runOnIdle { assertEquals(first, primary); assertEquals(0, seeks); assertEquals(0.72f, metadata.alpha, 0.005f) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
     }
     @Test fun `soft transport press releases once and cancellation never triggers playback`() {

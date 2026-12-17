@@ -15,88 +15,65 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class PlaybackForegroundTest {
-    private val dominant = Color(0xFFB52F51)
-    private val vibrant = Color(0xFFB52F51)
-    @Test fun `dark foreground uses exact sRGB album tint percentages and secondary alphas`() {
-        val tokens = PlaybackForeground.resolve(dominant, vibrant, true, 0.9)
+    private fun swatches(source: Int) = ChameleonSwatches(source, source, source, source)
+    @Test fun `reference foreground is neutral bright ink with a pale primary disc and dark glyph`() {
+        val tokens = PlaybackForeground.reference()
+        assertEquals(Color(0xFFFFFAFD), tokens.primary)
+        assertEquals(Color(0xFF16131A), tokens.onPlay)
         assertFalse(tokens.deepInk)
-        assertEquals(Color(ColorUtils.blendARGB(Color.White.toArgb(), dominant.toArgb(), 0.08f)), tokens.primary)
-        assertEquals(albumMix(Color.White, dominant, 0.15f).copy(alpha = 0.65f), tokens.metadata)
-        assertEquals(albumMix(Color.White, dominant, 0.15f).copy(alpha = 0.35f), tokens.inactiveLyric)
-        assertEquals(tokens.primary, tokens.played)
-        assertEquals(0.22f, tokens.unplayed.alpha, 0.005f)
-        assertEquals(Color(0xFF0E0E12), tokens.onPlay)
-        assertEquals(BlendMode.Screen, tokens.textBlend)
+        assertTrue(ColorUtils.calculateContrast(tokens.onPlay.toArgb(), tokens.primary.toArgb()) > 15)
     }
-    @Test fun `pastel light foreground uses darkened vibrant hue and multiply`() {
-        val tokens = PlaybackForeground.resolve(dominant, vibrant, false, 0.8)
-        assertTrue(tokens.deepInk)
-        assertEquals(darkAlbumInk(vibrant), tokens.primary)
-        assertEquals(tokens.primary.copy(alpha = 0.68f), tokens.metadata)
-        assertEquals(tokens.primary.copy(alpha = 0.26f), tokens.inactiveLyric)
-        assertEquals(Color.Black.copy(alpha = 0.15f), tokens.unplayed)
-        assertEquals(Color.Black.copy(alpha = 0.18f), tokens.inactiveIcon)
-        assertEquals(tokens.primary, tokens.played)
-        assertEquals(Color.White, tokens.onPlay)
-        assertEquals(BlendMode.Multiply, tokens.textBlend)
+    @Test fun `secondary lyrics are legible instead of the rejected faint 26 percent ink`() {
+        val tokens = PlaybackForeground.reference()
+        assertEquals(Color.White.copy(alpha = 0.64f), tokens.inactiveLyric)
+        assertEquals(Color.White.copy(alpha = 0.72f), tokens.metadata)
+        assertEquals(Color.White.copy(alpha = 0.72f), tokens.inactiveIcon)
     }
-    @Test fun `luminance boundary selects ink at 055 and off white below regardless of cover brightness`() {
-        assertTrue(PlaybackForeground.resolve(dominant, vibrant, false, 0.55).deepInk)
-        assertFalse(PlaybackForeground.resolve(Color.White, vibrant, false, 0.54999).deepInk)
-        assertFalse(PlaybackForeground.resolve(Color.White, vibrant, true, 1.0).deepInk)
+    @Test fun `progress and volume use white tracks and neutral translucent remainder`() {
+        val tokens = PlaybackForeground.reference()
+        assertEquals(Color.White, tokens.played)
+        assertEquals(Color.White.copy(alpha = 0.32f), tokens.unplayed)
     }
-    @Test fun `unknown luminance never accidentally selects dark ink`() {
-        for (value in listOf(Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY)) {
-            assertFalse(PlaybackForeground.resolve(dominant, vibrant, false, value).deepInk)
+    @Test fun `text uses ordinary source over not screen or multiply layers`() {
+        assertEquals(BlendMode.SrcOver, PlaybackForeground.reference().textBlend)
+    }
+    @Test fun `browse light and dark both open the same dark artwork player`() {
+        for (source in listOf(0xFF000000, 0xFFFFFFFF, 0xFFED3355, 0xFF183ABD)) {
+            val dark = ArtworkColors.playback(swatches(source.toInt()), true)
+            val light = ArtworkColors.playback(swatches(source.toInt()), false)
+            assertEquals(dark, light)
+            assertFalse(light.bright)
+            assertEquals(PlaybackReferenceStyle.canvas, light.canvas)
+            assertEquals(PlaybackForeground.reference(), light.foreground)
         }
     }
-    @Test fun `light rendered wash is 82 percent white even for a black cover`() {
-        val colors = ArtworkColors.playback(ChameleonSwatches(0xFF000000.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt(), 0xFFFF0000.toInt()), false)
-        assertEquals(lightPlaybackWash(0xFF000000.toInt()), colors.canvas)
-        assertTrue(colors.bright)
-        for (endpoint in listOf(colors.canvas, colors.primary, colors.secondary)) {
-            assertTrue(ColorUtils.calculateLuminance(endpoint.toArgb()) >= 0.55)
-            assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), endpoint.toArgb()) >= 4.5)
+    @Test fun `white cover worst case retains normal text contrast at every shade stop`() {
+        for ((_, shade) in PlaybackReferenceStyle.shadeStops()) {
+            val rendered = ColorUtils.compositeColors(shade.toArgb(), Color.White.toArgb())
+            assertTrue(ColorUtils.calculateContrast(PlaybackForeground.reference().primary.toArgb(), rendered) >= 4.5)
         }
     }
-    @Test fun `dark mesh endpoints preserve contrast with tinted white across saturated colors`() {
-        for (argb in listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFFF00, 0xFF1F4FAA, 0xFFFF0044)) {
-            val source = argb.toInt()
-            val colors = ArtworkColors.playback(ChameleonSwatches(source, source, source, source), true)
+    @Test fun `reference keeps a recognisable middle artwork and near black lower controls`() {
+        val stops = PlaybackReferenceStyle.shadeStops()
+        assertEquals(0f, stops.first().first, 0f); assertEquals(1f, stops.last().first, 0f)
+        assertTrue(stops.toList().zipWithNext().all { (a, b) -> a.first < b.first })
+        assertEquals(0.56f, stops[2].second.alpha, 0.005f)
+        assertEquals(0.96f, stops.last().second.alpha, 0.005f)
+        assertEquals(1f, PlaybackReferenceStyle.artworkSaturation, 0f)
+        assertTrue(PlaybackReferenceStyle.artworkScale <= 1.03f)
+    }
+    @Test fun `glass fill is translucent with a warm brighter top rim not a white capsule`() {
+        assertTrue(PlaybackReferenceStyle.glassTop.alpha < 0.20f)
+        assertTrue(PlaybackReferenceStyle.glassBottom.alpha < 0.30f)
+        assertTrue(PlaybackReferenceStyle.rimTop.alpha > PlaybackReferenceStyle.rimBottom.alpha)
+        assertEquals(18f, PlaybackReferenceStyle.glassBlurPx, 0f)
+    }
+    @Test fun `artworkless fallback remains readable in either browse appearance`() {
+        for (dark in listOf(true, false)) for (source in listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFFF00, 0xFF1F4FAA, 0xFFFF0044)) {
+            val colors = ArtworkColors.playback(swatches(source.toInt()), dark)
             for (endpoint in listOf(colors.primary, colors.secondary, colors.canvas)) {
                 assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), endpoint.toArgb()) >= 4.5)
             }
-        }
-    }
-    @Test fun `vibrant album hues retain hue with 15 to 20 percent lightness and safe contrast`() {
-        for (source in listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan, Color.Magenta)) {
-            val hsl = FloatArray(3); val sourceHsl = FloatArray(3)
-            ColorUtils.colorToHSL(darkAlbumInk(source).toArgb(), hsl)
-            ColorUtils.colorToHSL(source.toArgb(), sourceHsl)
-            assertEquals(sourceHsl[0], hsl[0], 2f)
-            assertTrue(hsl[2] in 0.15f..0.20f)
-            assertTrue(ColorUtils.calculateContrast(darkAlbumInk(source).toArgb(), lightPlaybackWash(source.toArgb()).toArgb()) >= 4.5)
-        }
-    }
-    @Test fun `white and pastel covers stay in bounded cool neutral range`() {
-        for (source in listOf(0xFFFFFFFF, 0xFFFFFAF0, 0xFFF3F6FF)) {
-            val color = lightPlaybackWash(source.toInt()).toArgb()
-            assertTrue(android.graphics.Color.red(color) in 242..248)
-            assertTrue(android.graphics.Color.green(color) in 242..248)
-            assertTrue(android.graphics.Color.blue(color) in 247..250)
-        }
-        assertEquals(NeoLightTokens.ink, darkAlbumInk(Color.White))
-        assertEquals(NeoLightTokens.ink, darkAlbumInk(Color.Black))
-    }
-    @Test fun `black and saturated covers lift in light mode without switching appearance`() {
-        for (source in listOf(0xFF000000, 0xFF10000A, 0xFF0000FF, 0xFF00FF00)) {
-            val argb = source.toInt()
-            val colors = ArtworkColors.playback(ChameleonSwatches(argb, argb, argb, argb), false)
-            assertTrue(colors.bright)
-            assertTrue(colors.foreground!!.deepInk)
-            assertTrue(ColorUtils.calculateLuminance(colors.canvas.toArgb()) >= 0.55)
-            assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), colors.canvas.toArgb()) >= 4.5)
-            assertEquals(0.65f, colors.glass.alpha, 0.005f)
         }
     }
     @Test fun `darkest source extraction ignores transparent pixels and never recycles shared image`() {

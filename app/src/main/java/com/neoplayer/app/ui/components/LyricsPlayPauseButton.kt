@@ -69,7 +69,7 @@ internal fun LyricsPlayPauseButton(
             if (pulse > 0f) drawCircle(disc.copy(alpha = 0.15f * pulse), radius = this.size.minDimension * 0.56f * pulse)
         }
         .clip(CircleShape).background(disc)
-        .drawBehind { if (pressed) drawCircle(playbackPressTint(foreground?.deepInk == true)) }
+        .drawBehind { if (pressed) drawCircle(playbackPressTint(disc.luminance() > 0.5f)) }
         .clickable(enabled = enabled, role = Role.Button, interactionSource = interactions, indication = null, onClick = onClick)
         .semantics {
             contentDescription = if (isPlaying) "Pause" else "Play"

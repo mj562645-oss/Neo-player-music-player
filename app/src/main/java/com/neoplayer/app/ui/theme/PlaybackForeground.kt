@@ -2,16 +2,11 @@ package com.neoplayer.app.ui.theme
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
 
-/** Playback-only semantic tokens. Collection pages and the listener's selected accent stay intact. */
+/** Playback is a dark, artwork-backed presentation in either browse appearance. The reference
+ * uses neutral white ink, not cover-tinted black text on a pastel reconstruction of the cover. */
 data class PlaybackForeground(
     val primary: Color,
     val metadata: Color,
@@ -21,48 +16,41 @@ data class PlaybackForeground(
     val onPlay: Color,
     val deepInk: Boolean
 ) {
-    val inactiveIcon: Color get() = if (deepInk) Color.Black.copy(alpha = 0.18f) else primary.copy(alpha = 0.78f)
-    val textBlend: BlendMode get() = if (deepInk) BlendMode.Multiply else BlendMode.Screen
+    val inactiveIcon: Color get() = primary.copy(alpha = 0.72f)
+    val textBlend: BlendMode get() = BlendMode.SrcOver
     companion object {
-        /** Measure the rendered backdrop, never the unwashed source cover. Dark appearance always
-         * uses off-white; light appearance retains off-white if a rich backdrop is actually used.
-         */
-        fun resolve(dominant: Color, vibrant: Color, dark: Boolean, backdropLuminance: Double): PlaybackForeground {
-            val ink = !dark && backdropLuminance.isFinite() && backdropLuminance >= 0.55
-            val primary = if (ink) darkAlbumInk(vibrant) else albumMix(Color.White, dominant, 0.08f)
-            val secondary = if (ink) primary else albumMix(Color.White, dominant, 0.15f)
-            return PlaybackForeground(primary, secondary.copy(alpha = if (ink) 0.68f else 0.65f),
-                secondary.copy(alpha = if (ink) 0.26f else 0.35f), primary,
-                if (ink) Color.Black.copy(alpha = 0.15f) else secondary.copy(alpha = 0.22f),
-                if (ink) Color.White else Color(0xFF0E0E12), ink)
-        }
+        fun reference() = PlaybackForeground(
+            primary = Color(0xFFFFFAFD), metadata = Color.White.copy(alpha = 0.72f),
+            inactiveLyric = Color.White.copy(alpha = 0.64f), played = Color.White,
+            unplayed = Color.White.copy(alpha = 0.32f), onPlay = Color(0xFF16131A), deepInk = false
+        )
     }
 }
 
-/** Retain the vibrant source hue, not its original brightness. Neutral covers use charcoal. */
-internal fun darkAlbumInk(vibrant: Color): Color {
-    val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(vibrant.toArgb(), hsl)
-    if (hsl[1] < 0.10f) return NeoLightTokens.ink
-    hsl[1] = hsl[1].coerceAtMost(0.65f)
-    hsl[2] = 0.17f
-    return Color(ColorUtils.HSLToColor(hsl))
+/** One compositing recipe shared by the renderer and contrast tests. The unmodified cover is
+ * drawn at full opacity, then shaded ONCE. At least 56% black bounds an all-white source to
+ * #707070 (normal-size white text contrast > 4.5:1). No white wash, source-hue ink or 80px blur. */
+internal object PlaybackReferenceStyle {
+    const val artworkSaturation = 1f
+    const val artworkScale = 1.02f
+    const val glassBlurPx = 18f
+    val canvas = Color(0xFF0E0C12)
+    val glassTop = Color(0xFFB8B2C8).copy(alpha = 0.16f)
+    val glassBottom = Color(0xFF19151F).copy(alpha = 0.24f)
+    val rimTop = Color(0xFFEAD5DF).copy(alpha = 0.52f)
+    val rimBottom = Color.White.copy(alpha = 0.10f)
+    fun shadeStops(): Array<Pair<Float, Color>> = arrayOf(
+        0f to Color.Black.copy(alpha = 0.60f),
+        0.22f to Color.Black.copy(alpha = 0.56f),
+        0.50f to Color.Black.copy(alpha = 0.56f),
+        0.72f to Color.Black.copy(alpha = 0.72f),
+        1f to Color.Black.copy(alpha = 0.96f)
+    )
 }
-
-/** Explicit sRGB channel blend, matching the percentage recipes rather than Oklab interpolation. */
-internal fun albumMix(base: Color, tint: Color, amount: Float): Color =
-    Color(ColorUtils.blendARGB(base.toArgb(), tint.toArgb(), amount))
 
 val LocalPlaybackForeground = staticCompositionLocalOf<PlaybackForeground?> { null }
 
-/** Bounded text-only compositing, no bitmap readback, animated blur, or per-word render layer. */
-internal fun Modifier.playbackTextBlend(tokens: PlaybackForeground?): Modifier = if (tokens == null) this else drawWithCache {
-    val paint = Paint().apply { blendMode = tokens.textBlend }
-    onDrawWithContent {
-        drawIntoCanvas { canvas ->
-            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
-            drawContent()
-            canvas.restore()
-        }
-    }
-}
+/** Normal alpha compositing preserves the reference's neutral lyric ink and artwork detail.
+ * Kept as a no-op at existing call sites: no screen/multiply offscreen layers on text. */
+@Suppress("UNUSED_PARAMETER")
+internal fun Modifier.playbackTextBlend(tokens: PlaybackForeground?): Modifier = this

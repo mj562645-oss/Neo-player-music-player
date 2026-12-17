@@ -99,8 +99,9 @@ fun Modifier.liquidGlass(
 
     val artwork = LocalArtworkColors.current
     val surfaceBrush = if (dockGlass) Brush.linearGradient(List(2) { if (neo.isDark) Color(0xFF16161C).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.84f) })
+    else if (artwork?.playbackSurface == true) Brush.verticalGradient(listOf(PlaybackReferenceStyle.glassTop, PlaybackReferenceStyle.glassBottom))
     else if (artwork != null) {
-        val glass = if (artwork.playbackSurface) lerp(artwork.glass, artwork.primary.copy(alpha = artwork.glass.alpha), 0.05f) else artwork.glass
+        val glass = artwork.glass
         Brush.linearGradient(listOf(glass, glass))
     }
     else if (!neo.isDark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.76f)))
@@ -147,7 +148,8 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (artwork?.playbackSurface == true || dockGlass) Brush.linearGradient(listOf(
+    val rimBrush = if (artwork?.playbackSurface == true) Brush.linearGradient(listOf(PlaybackReferenceStyle.rimTop, PlaybackReferenceStyle.rimBottom))
+    else if (dockGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = if (neo.isDark) 0.22f else 0.90f), Color.White.copy(alpha = if (neo.isDark) 0.05f else 0.90f)))
     else if (!neo.isDark && artwork == null) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.90f))) else if (wideGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = rimTopAlpha), Color.White.copy(alpha = 0.05f))) else if (highlightBorder) {
@@ -173,7 +175,7 @@ fun Modifier.liquidGlass(
 
     val shadowMod = if (elevated) {
         Modifier.shadow(
-            elevation = if (artwork?.playbackSurface == true && !neo.isDark) 4.dp else 16.dp,
+            elevation = if (artwork?.playbackSurface == true) 4.dp else 16.dp,
             shape = resolvedShape,
             ambientColor = Color.Black.copy(alpha = if (neo.isDark) 0.52f else if (artwork?.playbackSurface == true) 0.06f else 0.10f),
             spotColor = Color.Black.copy(alpha = if (neo.isDark) 0.58f else if (artwork?.playbackSurface == true) 0.06f else 0.10f)
@@ -184,9 +186,9 @@ fun Modifier.liquidGlass(
         .then(shadowMod)
         .clip(resolvedShape)
         .then(if (wideGlass) Modifier.sampleWideGlassBackdrop(
-            if (dockGlass) 30f else if (artwork?.playbackSurface == true || !neo.isDark) 28f else backdropBlur, if (artwork?.playbackSurface == true) (if (neo.isDark) 1.5f else 1.4f) else if (!neo.isDark) 1.8f else backdropSaturation, 1f) else Modifier)
+            if (dockGlass) 30f else if (artwork?.playbackSurface == true) PlaybackReferenceStyle.glassBlurPx else if (!neo.isDark) 28f else backdropBlur, if (artwork?.playbackSurface == true) 1f else if (!neo.isDark) 1.8f else backdropSaturation, 1f) else Modifier)
         .background(brush = surfaceBrush, shape = resolvedShape)
-        .border(BorderStroke(if (artwork?.playbackSurface == true || dockGlass) Dp.Hairline else if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
+        .border(BorderStroke(if (artwork?.playbackSurface == true) with(androidx.compose.ui.platform.LocalDensity.current) { 1f.toDp() } else if (dockGlass) Dp.Hairline else if (wideGlass) 1.dp else borderWidth, rimBrush), shape = resolvedShape)
         .drawWithContent {
             if (resolvedStyle != GlassStyle.SOLID) {
                 val cushionH = (size.height * 0.30f).coerceIn(6f, 24f)
@@ -205,7 +207,7 @@ fun Modifier.liquidGlass(
             drawContent()
 
             if (resolvedStyle != GlassStyle.SOLID) {
-                val phaserActive = neo.isDark && phaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
+                val phaserActive = artwork?.playbackSurface != true && neo.isDark && phaserMode != GlassPhaserMode.OFF && !neo.reducedMotion
                 val phase = if (phaserActive) phaserState.value else 0f
                 val sweepFrac = if (phaserActive) (sin(phase) * 0.5f + 0.5f) else 0.38f
 
@@ -496,7 +498,7 @@ fun LiquidGlassChip(
 
 /**
  * Full-bleed ambient artwork and Chameleon color canvas. Playback-local palettes always use
- * ArtworkMesh's heavily blurred cover, independent of browse background settings; the legacy
+ * ArtworkMesh's legible shaded cover, independent of browse background settings; the legacy
  * gentleArtBlur parameter only applies outside that playback-local palette.
  * Browse retains its color clouds, subtle art wash and glass phasers.
  */

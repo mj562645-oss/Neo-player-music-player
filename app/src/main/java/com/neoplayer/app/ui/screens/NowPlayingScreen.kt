@@ -56,10 +56,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.neoplayer.app.ui.components.LocalPlayerSafeInsets
 import com.neoplayer.app.ui.components.LyricsControlScrim
-import com.neoplayer.app.ui.theme.WideGlassBackdrop
-import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
-import com.neoplayer.app.ui.theme.supportsWideGlassSampling
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -170,6 +166,7 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
+    // Playback is intentionally dark/artwork-backed even over a light library.
     AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -230,10 +227,6 @@ fun NowPlayingScreen(
                 }, onDragCancel = { swipeDragX = 0f },
                 onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
         }
-        val lyricLayer = rememberGraphicsLayer()
-        val lyricBackdrop = remember(lyricLayer) {
-            if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(lyricLayer) else null
-        }
         Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
@@ -241,7 +234,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize(),
                 artworkUri = track?.artworkUri,
                 forceNowPlayingArtwork = true,
-                gentleArtBlur = false, blurRadiusOverride = 80f
+                gentleArtBlur = false
             )
 
 
@@ -377,7 +370,7 @@ fun NowPlayingScreen(
                                     playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
                                     onSeekTo, onFetchLyrics, onManageLyrics,
                                     Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }
-                                        .recordWideGlassBackdrop(lyricBackdrop).testTag("now_playing_lyrics_viewport"),
+                                        .testTag("now_playing_lyrics_viewport"),
                                     wide = wideLyrics)
                             }
                         },
@@ -394,7 +387,7 @@ fun NowPlayingScreen(
                                 }
                             }
                         },
-                        controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, lyricBackdrop, Modifier.fillMaxSize()) },
+                        controlScrim = { if (lyricsMode) LyricsControlScrim(controlsVisible, Modifier.fillMaxSize()) },
                         pills = {
                             // Keep the slot measured while hidden: fading must not move lyric anchors.
                             Box(Modifier.fillMaxWidth().graphicsLayer { alpha = pillOpacity }
@@ -470,7 +463,7 @@ internal fun NowPlayingControlStack(
             Box(
                 modifier = Modifier.size(48.dp)
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                    .playbackTransportClick(onPrevious),
+                    .playbackTransportClick(onClick = onPrevious),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -505,7 +498,7 @@ internal fun NowPlayingControlStack(
                     // unmistakable while reading as part of the glass family.
                     .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
                     .background(playDiscColor)
-                    .playbackTransportClick(onTogglePlayPause)
+                    .playbackTransportClick(onLightSurface = playDiscColor.luminance() > 0.5f, onClick = onTogglePlayPause)
                     .testTag("now_playing_play_pause_button"),
                 contentAlignment = Alignment.Center
             ) {
@@ -532,7 +525,7 @@ internal fun NowPlayingControlStack(
             Box(
                 modifier = Modifier.size(48.dp)
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                    .playbackTransportClick(onNext),
+                    .playbackTransportClick(onClick = onNext),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

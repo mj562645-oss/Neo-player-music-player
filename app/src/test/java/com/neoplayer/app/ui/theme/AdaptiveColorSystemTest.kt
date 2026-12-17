@@ -106,16 +106,17 @@ class AdaptiveColorSystemTest {
     @Test fun `playback mode overrides bright cover polarity but not collection detail policy`() {
         val cover = swatches(0xFFFFFAFD.toInt())
         val dark = ArtworkColors.playback(cover, true)
-        assertEquals(albumMix(Color.White, Color(cover.artworkBackdropArgb), 0.08f), dark.ink); assertEquals(Color(0xFF0E0E12), dark.canvas)
-        assertEquals(Color.White.copy(alpha = 0.09f), dark.glass)
+        assertEquals(PlaybackForeground.reference().primary, dark.ink); assertEquals(PlaybackReferenceStyle.canvas, dark.canvas)
+        assertEquals(PlaybackReferenceStyle.glassTop, dark.glass)
         assertTrue(ArtworkColors.from(cover).bright)
     }
-    @Test fun `light playback stays luminous even for dark saturated artwork`() {
+    @Test fun `light browse opens reference player without a pastel wash`() {
         val source = swatches(0xFF56143B.toInt())
         val light = ArtworkColors.playback(source, false)
-        assertEquals(darkAlbumInk(Color(source.artworkPrimaryArgb)), light.ink)
-        assertEquals(lightPlaybackWash(source.artworkBackdropArgb), light.canvas)
-        assertEquals(Color.White.copy(alpha = 0.65f), light.glass)
+        assertEquals(PlaybackForeground.reference().primary, light.ink)
+        assertEquals(PlaybackReferenceStyle.canvas, light.canvas)
+        assertFalse(light.bright)
+        assertEquals(PlaybackReferenceStyle.glassTop, light.glass)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.primary.toArgb()) >= 4.5)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.secondary.toArgb()) >= 4.5)
     }
