@@ -113,9 +113,9 @@ class AdaptiveColorSystemTest {
     @Test fun `light playback stays luminous even for dark saturated artwork`() {
         val source = swatches(0xFF56143B.toInt())
         val light = ArtworkColors.playback(source, false)
-        assertEquals(albumMix(NeoLightTokens.ink, Color(source.artworkDarkestArgb), 0.18f), light.ink)
-        assertEquals(albumMix(Color.White, Color(source.artworkBackdropArgb), 0.18f), light.canvas)
-        assertEquals(Color.White.copy(alpha = 0.72f), light.glass)
+        assertEquals(darkAlbumInk(Color(source.artworkPrimaryArgb)), light.ink)
+        assertEquals(lightPlaybackWash(source.artworkBackdropArgb), light.canvas)
+        assertEquals(Color.White.copy(alpha = 0.65f), light.glass)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.primary.toArgb()) >= 4.5)
         assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.secondary.toArgb()) >= 4.5)
     }

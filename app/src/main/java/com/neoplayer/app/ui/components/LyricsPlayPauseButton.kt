@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.neoplayer.app.ui.theme.LocalPlaybackForeground
 import com.neoplayer.app.ui.theme.autoInk
 
 @Composable
@@ -59,7 +60,8 @@ internal fun LyricsPlayPauseButton(
         value
     } else 0f
     val disc = MaterialTheme.colorScheme.autoInk
-    val glyph = if (disc.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
+    val foreground = LocalPlaybackForeground.current
+    val glyph = foreground?.onPlay ?: if (disc.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
     val showBuffering = isBuffering && !isPlaying
     Box(Modifier.size(size.coerceAtLeast(48.dp))
         .graphicsLayer { scaleX = pressScale; scaleY = pressScale; alpha = if (enabled) 1f else 0.45f }
@@ -67,6 +69,7 @@ internal fun LyricsPlayPauseButton(
             if (pulse > 0f) drawCircle(disc.copy(alpha = 0.15f * pulse), radius = this.size.minDimension * 0.56f * pulse)
         }
         .clip(CircleShape).background(disc)
+        .drawBehind { if (pressed) drawCircle(playbackPressTint(foreground?.deepInk == true)) }
         .clickable(enabled = enabled, role = Role.Button, interactionSource = interactions, indication = null, onClick = onClick)
         .semantics {
             contentDescription = if (isPlaying) "Pause" else "Play"

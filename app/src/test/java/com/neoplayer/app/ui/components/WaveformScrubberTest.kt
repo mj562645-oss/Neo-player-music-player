@@ -133,6 +133,20 @@ class WaveformScrubberTest {
         compose.runOnIdle { assertNotEquals(first, primary); assertEquals(0, seeks); assertEquals(0.65f, metadata.alpha, 0.005f) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
     }
+    @Test fun `soft transport press releases once and cancellation never triggers playback`() {
+        var dark by mutableStateOf(true); var clicks = 0
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
+            AdaptiveArtworkTheme(null, "cover", followAppearance = true) {
+                Box(Modifier.size(48.dp).testTag("transport_press").playbackTransportClick { clicks++ })
+            }
+        } }
+        compose.onNodeWithTag("transport_press").performTouchInput { down(center); cancel() }
+        compose.runOnIdle { assertEquals(0, clicks) }
+        compose.onNodeWithTag("transport_press").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, clicks); dark = false }
+        compose.onNodeWithTag("transport_press").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(2, clicks) }
+    }
     @Test fun `classic is the playback default and keeps release-only seeking`() {
         val seeks = mutableListOf<Long>()
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {

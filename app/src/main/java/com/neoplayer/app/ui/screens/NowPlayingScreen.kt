@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
+import com.neoplayer.app.ui.components.playbackTransportClick
 import com.neoplayer.app.ui.components.PlaybackScrubber
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
@@ -461,16 +462,16 @@ internal fun NowPlayingControlStack(
                     imageVector = Icons.Filled.Shuffle,
                     contentDescription = "Toggle Shuffle",
                     tint = if (playbackState.shuffleEnabled) neo.activeAccent
-                    else ink.copy(alpha = 0.78f),
+                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
             }
 
-            IconButton(
-                onClick = onPrevious,
-                modifier = Modifier
-                    .size(48.dp)
+            Box(
+                modifier = Modifier.size(48.dp)
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+                    .playbackTransportClick(onPrevious),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.SkipPrevious,
@@ -504,7 +505,7 @@ internal fun NowPlayingControlStack(
                     // unmistakable while reading as part of the glass family.
                     .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
                     .background(playDiscColor)
-                    .clickable(onClick = onTogglePlayPause)
+                    .playbackTransportClick(onTogglePlayPause)
                     .testTag("now_playing_play_pause_button"),
                 contentAlignment = Alignment.Center
             ) {
@@ -528,11 +529,11 @@ internal fun NowPlayingControlStack(
 
             }
 
-            IconButton(
-                onClick = onNext,
-                modifier = Modifier
-                    .size(48.dp)
+            Box(
+                modifier = Modifier.size(48.dp)
                     .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+                    .playbackTransportClick(onNext),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.SkipNext,
@@ -557,7 +558,7 @@ internal fun NowPlayingControlStack(
                     imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     contentDescription = "Cycle Repeat",
                     tint = if (playbackState.repeatMode > 0) neo.activeAccent
-                    else ink.copy(alpha = 0.78f),
+                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -590,6 +591,7 @@ internal fun NowPlayingControlStack(
                     trackHeight = 4.dp,
                     thumbRadius = 6.dp,
                     modifier = Modifier.weight(1f).testTag("now_playing_volume_slider")
+                        .then(if (LocalPlaybackForeground.current?.deepInk == true) Modifier.playbackTextBlend(LocalPlaybackForeground.current) else Modifier)
                 )
             }
         }

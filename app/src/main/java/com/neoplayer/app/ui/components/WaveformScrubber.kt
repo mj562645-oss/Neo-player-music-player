@@ -84,7 +84,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             setProgress { value ->
                 if (!enabled || !value.isFinite()) false else { seek(waveformTarget(value, durationMs)); true }
             }
-        }.pointerInput(trackKey, durationMs, enabled, haptics, style) {
+        }.then(if (foreground?.deepInk == true) Modifier.playbackTextBlend(foreground) else Modifier).pointerInput(trackKey, durationMs, enabled, haptics, style) {
             if (!enabled) return@pointerInput
             try {
                 awaitEachGesture {

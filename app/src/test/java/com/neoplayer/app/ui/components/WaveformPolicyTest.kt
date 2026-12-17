@@ -29,6 +29,10 @@ class WaveformPolicyTest {
         assertEquals(6.5f to 307f, scrubberSpan(320f, 1f, ScrubberStyle.CLASSIC))
         assertTrue(scrubberSpan(0f, 1f, ScrubberStyle.CLASSIC).second > 0f)
     }
+    @Test fun `transport press tint is a soft eight percent fill not an outline`() {
+        assertEquals(Color.Black.copy(alpha = 0.08f), playbackPressTint(true))
+        assertEquals(Color.White.copy(alpha = 0.08f), playbackPressTint(false))
+    }
     @Test fun `scroll clearance has 160dp floor but follows taller accessibility dock`() {
         assertEquals(160.dp, dockContentClearance(0.dp)); assertEquals(160.dp, dockContentClearance(120.dp))
         assertEquals(264.dp, dockContentClearance(240.dp))

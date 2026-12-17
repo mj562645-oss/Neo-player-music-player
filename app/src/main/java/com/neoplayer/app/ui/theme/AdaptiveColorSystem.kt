@@ -57,7 +57,7 @@ val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
-    val glass: Color get() = if (playbackSurface) Color.White.copy(alpha = if (bright) 0.72f else 0.09f) else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
+    val glass: Color get() = if (playbackSurface) Color.White.copy(alpha = if (bright) 0.65f else 0.09f) else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
     companion object {
         private fun richColor(argb: Int, maxLuminance: Double = 0.16): Color {
             var adjusted = argb
@@ -68,19 +68,14 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
         /** The pastel wash is bounded before choosing ink; raw cover brightness never overrides
          * a listener's dark appearance. Foregrounds are scoped to playback, not browse/details. */
         fun playback(swatches: ChameleonSwatches, dark: Boolean): ArtworkColors {
-            fun saturated(argb: Int): Color {
-                val hsl = FloatArray(3); ColorUtils.colorToHSL(argb, hsl)
-                hsl[1] = (hsl[1] * if (dark) 1.5f else 1.4f).coerceIn(0f, 1f)
-                return Color(ColorUtils.HSLToColor(hsl))
-            }
             val dominant = Color(swatches.artworkBackdropArgb)
-            val base = if (dark) Color(0xFF0E0E12) else albumMix(Color.White, dominant, 0.18f)
-            val primary = if (dark) richColor(swatches.primaryArgb, 0.12) else albumMix(Color.White, saturated(swatches.artworkPrimaryArgb), 0.18f)
-            val secondary = if (dark) richColor(swatches.secondaryArgb, 0.12) else albumMix(Color.White, saturated(swatches.artworkSecondaryArgb), 0.18f)
+            val base = if (dark) Color(0xFF0E0E12) else lightPlaybackWash(swatches.artworkBackdropArgb)
+            val primary = if (dark) richColor(swatches.primaryArgb, 0.12) else lightPlaybackWash(swatches.artworkPrimaryArgb)
+            val secondary = if (dark) richColor(swatches.secondaryArgb, 0.12) else lightPlaybackWash(swatches.artworkSecondaryArgb)
             // All mesh endpoints are known opaque colors. Use their darkest luminance so a pale
             // corner cannot select ink while another corner still needs white text.
             val luminance = listOf(base, primary, secondary).minOf { ColorUtils.calculateLuminance(it.toArgb()) }
-            val foreground = PlaybackForeground.resolve(dominant, Color(swatches.artworkDarkestArgb), dark, luminance)
+            val foreground = PlaybackForeground.resolve(dominant, Color(swatches.artworkPrimaryArgb), dark, luminance)
             return ArtworkColors(primary, secondary, base, foreground.deepInk, true, foreground)
         }
         fun from(swatches: ChameleonSwatches): ArtworkColors = if (swatches.brightArtwork) ArtworkColors(
@@ -89,6 +84,23 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
             lerp(Color(swatches.artworkBackdropArgb), Color.White, 0.85f), true
         ) else ArtworkColors(richColor(swatches.primaryArgb), richColor(swatches.secondaryArgb), richColor(swatches.artworkBackdropArgb), false)
     }
+}
+
+/** Same bounded image transform for both the sampled mesh and blurred artwork. Lift dark
+ * covers without flipping appearance; keep white/pastel covers below the #F8F8FA white point. */
+internal fun playbackArtworkMatrix(light: Boolean): ColorMatrix = ColorMatrix().apply {
+    setToSaturation(if (light) 0.60f else 1.5f)
+    if (light) for (row in 0..2) for (column in 0..4) {
+        values[row * 5 + column] *= (if (row == 2) 250f else 248f) / 255f
+    }
+}
+
+internal fun lightPlaybackWash(argb: Int): Color {
+    val matrix = playbackArtworkMatrix(true).values
+    val source = floatArrayOf(android.graphics.Color.red(argb).toFloat(), android.graphics.Color.green(argb).toFloat(), android.graphics.Color.blue(argb).toFloat())
+    fun channel(row: Int): Int = (source.indices.sumOf { (source[it] * matrix[row * 5 + it]).toDouble() }).toInt().coerceIn(0, if (row == 2) 250 else 248)
+    val tint = Color(android.graphics.Color.rgb(channel(0), channel(1), channel(2)))
+    return albumMix(Color(0xFFF8F8FA), tint, 0.18f)
 }
 
 /** A local surface palette: independent of the browse theme. No nested window/system-bar side effects. */
@@ -128,6 +140,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
             .crossfade(if (reducedMotion) 0 else 350)
             .apply { if (!modernBlur) transformations(AmbientArtworkBlur()) }.build()
     }
+    val imageFilter = remember(colors.bright) { ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright)) }
     Box(modifier.recordWideGlassBackdrop(backdrop).background(colors.canvas)) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
@@ -136,7 +149,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
         }
         if (!artworkUri.isNullOrBlank()) {
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
-                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) }),
+                colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
                     scaleX = 1.18f; scaleY = 1.18f
                     alpha = if (colors.bright) 1f else 0.38f
@@ -144,7 +157,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
                 })
             // A final 82% white veil bounds even a black pixel in the blurred image to the
             // requested pastel family, consistent with foreground luminance selection above.
-            if (colors.bright && colors.playbackSurface) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.82f)))
+            if (colors.bright && colors.playbackSurface) Box(Modifier.fillMaxSize().background(Color(0xFFF8F8FA).copy(alpha = 0.82f)))
             // Even an all-white cover must not wash out white transport/metadata ink.
             if (!colors.bright) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
         }
