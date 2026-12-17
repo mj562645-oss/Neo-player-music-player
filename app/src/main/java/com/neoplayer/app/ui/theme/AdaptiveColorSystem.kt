@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -50,7 +56,7 @@ val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false) {
     val ink: Color get() = if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
-    val glass: Color get() = if (playbackSurface) Color.White.copy(alpha = if (bright) 0.68f else 0.09f) else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
+    val glass: Color get() = if (playbackSurface) Color.White.copy(alpha = if (bright) 0.72f else 0.09f) else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
     companion object {
         private fun richColor(argb: Int): Color {
             var adjusted = argb
@@ -106,16 +112,32 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 }
 
 @Composable
-fun ArtworkMesh(modifier: Modifier = Modifier) {
+fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
     val colors = LocalArtworkColors.current ?: return
     val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
-    Canvas(modifier.recordWideGlassBackdrop(backdrop).background(colors.canvas).then(
-        if (colors.playbackSurface && android.os.Build.VERSION.SDK_INT >= 31) Modifier.graphicsLayer {
-            renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
-        } else Modifier)) {
-        drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
-        drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
-        drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.25f, size.height), size.maxDimension * 0.70f))
+    val context = LocalContext.current
+    val modernBlur = android.os.Build.VERSION.SDK_INT >= 31
+    val reducedMotion = LocalNeoTheme.current.reducedMotion
+    val request = remember(artworkUri, modernBlur, reducedMotion, context) {
+        ImageRequest.Builder(context).data(artworkUri).allowHardware(false).size(512)
+            .crossfade(if (reducedMotion) 0 else 350)
+            .apply { if (!modernBlur) transformations(AmbientArtworkBlur()) }.build()
+    }
+    Box(modifier.recordWideGlassBackdrop(backdrop).background(colors.canvas)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
+            drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
+            drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.25f, size.height), size.maxDimension * 0.70f))
+        }
+        if (!artworkUri.isNullOrBlank()) {
+            AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
+                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) }),
+                modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
+                    scaleX = 1.18f; scaleY = 1.18f
+                    alpha = if (colors.bright) 0.24f else 0.38f
+                    if (modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
+                })
+        }
     }
 }
 

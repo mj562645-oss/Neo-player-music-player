@@ -40,3 +40,13 @@ internal class PlaybackRestoreGuard {
     fun mayRestore(expectedRevision: Long, hasItems: Boolean, playWhenReady: Boolean): Boolean =
         revision == expectedRevision && !hasItems && !playWhenReady
 }
+
+/** A retry is an idempotent resume, never a play/pause toggle. Prepare the existing timeline
+ * only when failed/idle: replacing media items here would lose queue occurrence and seek position.
+ */
+internal fun retryPlayback(player: Player): Boolean {
+    if (player.currentMediaItem == null) return false
+    if (player.playerError != null || player.playbackState == Player.STATE_IDLE) player.prepare()
+    player.play()
+    return true
+}

@@ -50,6 +50,8 @@ enum class FontPreset(val label: String, val subtitle: String) {
     JETBRAINS_MONO("JetBrains Mono", "Hi-Fi audiophile monospace")
 }
 
+enum class ScrubberStyle(val label: String) { CLASSIC("Classic Linear Bar"), WAVEFORM("Dynamic Waveform") }
+
 enum class ArtworkMode(val label: String) {
     ALBUM_COVER("Album Cover"),
     SPINNING_VINYL("Spinning Vinyl")
@@ -120,6 +122,7 @@ data class NeoThemeConfig(
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
     val fontPreset: FontPreset = FontPreset.FIGTREE,
     val artworkMode: ArtworkMode = ArtworkMode.ALBUM_COVER,
+    val scrubberStyle: ScrubberStyle = ScrubberStyle.CLASSIC,
     val backgroundStyle: BackgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
     val customBackgroundUri: String = "",
     val nowPlayingArtBackground: Boolean = true,

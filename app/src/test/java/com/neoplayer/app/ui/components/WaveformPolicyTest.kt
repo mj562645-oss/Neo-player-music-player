@@ -20,6 +20,15 @@ class WaveformPolicyTest {
         assertEquals(0L, waveformTarget(-1f, 100_000)); assertEquals(100_000L, waveformTarget(2f, 100_000))
         assertEquals(50_000L, waveformTarget(0.5f, 100_000))
     }
+    @Test fun `waveform has 52 fixed width bars with two dp gaps centered in available space`() {
+        assertEquals(44f to 232f, scrubberSpan(320f, 1f, ScrubberStyle.WAVEFORM))
+        assertEquals(88f to 464f, scrubberSpan(640f, 2f, ScrubberStyle.WAVEFORM))
+        assertEquals(0f to 100f, scrubberSpan(100f, 1f, ScrubberStyle.WAVEFORM))
+    }
+    @Test fun `classic span excludes thumb radius and stays positive in tiny viewport`() {
+        assertEquals(6.5f to 307f, scrubberSpan(320f, 1f, ScrubberStyle.CLASSIC))
+        assertTrue(scrubberSpan(0f, 1f, ScrubberStyle.CLASSIC).second > 0f)
+    }
     @Test fun `scroll clearance has 160dp floor but follows taller accessibility dock`() {
         assertEquals(160.dp, dockContentClearance(0.dp)); assertEquals(160.dp, dockContentClearance(120.dp))
         assertEquals(264.dp, dockContentClearance(240.dp))

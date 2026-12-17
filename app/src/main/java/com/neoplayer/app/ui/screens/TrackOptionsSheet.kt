@@ -99,7 +99,8 @@ fun TrackOptionsModal(
     onToggleArtworkMode: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onAutoFixTags: (TrackEntity) -> Unit,
-    onEditTrackInfo: (TrackEntity) -> Unit
+    onEditTrackInfo: (TrackEntity) -> Unit,
+    onSetScrubberStyle: (com.neoplayer.app.ui.theme.ScrubberStyle) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     val context = LocalContext.current
@@ -309,6 +310,8 @@ fun TrackOptionsModal(
                             )
                         }
                     }
+
+                    com.neoplayer.app.ui.components.ScrubberStyleSetting(neo.scrubberStyle, onSetScrubberStyle)
 
                     // Playback Speed
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.neoplayer.app.playback.EqBands
+import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.theme.ArtworkMode
 import com.neoplayer.app.ui.theme.BackgroundStyle
 import com.neoplayer.app.ui.theme.CornerStyle
@@ -36,6 +37,7 @@ data class UserPreferences(
     val cornerStyle: CornerStyle = CornerStyle.BALANCED,
     val fontPreset: FontPreset = FontPreset.FIGTREE,
     val artworkMode: ArtworkMode = ArtworkMode.ALBUM_COVER,
+    val scrubberStyle: ScrubberStyle = ScrubberStyle.CLASSIC,
     val appBackgroundStyle: BackgroundStyle = BackgroundStyle.NOW_PLAYING_ART,
     val customBackgroundUri: String = "",
     val nowPlayingArtBackground: Boolean = true,
@@ -87,6 +89,7 @@ class PreferencesRepository(private val context: Context) {
         val GLASS_BLUR = floatPreferencesKey("glass_blur_px")
         val CORNER_STYLE = stringPreferencesKey("corner_style")
         val FONT_PRESET = stringPreferencesKey("font_preset")
+        val SCRUBBER_STYLE = stringPreferencesKey("scrubber_style")
         val ARTWORK_MODE = stringPreferencesKey("artwork_mode")
         val BG_STYLE = stringPreferencesKey("app_background_style")
         val CUSTOM_BG_URI = stringPreferencesKey("custom_background_uri")
@@ -140,6 +143,7 @@ class PreferencesRepository(private val context: Context) {
             cornerStyle = runCatching { CornerStyle.valueOf(p[Keys.CORNER_STYLE] ?: "BALANCED") }.getOrDefault(CornerStyle.BALANCED),
             fontPreset = runCatching { FontPreset.valueOf(p[Keys.FONT_PRESET] ?: "FIGTREE") }
                 .getOrDefault(FontPreset.FIGTREE),
+            scrubberStyle = runCatching { ScrubberStyle.valueOf(p[Keys.SCRUBBER_STYLE] ?: "CLASSIC") }.getOrDefault(ScrubberStyle.CLASSIC),
             artworkMode = runCatching { ArtworkMode.valueOf(p[Keys.ARTWORK_MODE] ?: "ALBUM_COVER") }.getOrDefault(ArtworkMode.ALBUM_COVER),
             appBackgroundStyle = runCatching { BackgroundStyle.valueOf(p[Keys.BG_STYLE] ?: "NOW_PLAYING_ART") }.getOrDefault(BackgroundStyle.NOW_PLAYING_ART),
             customBackgroundUri = p[Keys.CUSTOM_BG_URI] ?: "",
@@ -208,6 +212,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setGlassBlur(blur: Float) = update { it[Keys.GLASS_BLUR] = blur.coerceIn(0f, 48f) }
     suspend fun setCornerStyle(corner: CornerStyle) = update { it[Keys.CORNER_STYLE] = corner.name }
     suspend fun setFontPreset(preset: FontPreset) = update { it[Keys.FONT_PRESET] = preset.name }
+    suspend fun setScrubberStyle(style: ScrubberStyle) = update { it[Keys.SCRUBBER_STYLE] = style.name }
     suspend fun setArtworkMode(mode: ArtworkMode) = update { it[Keys.ARTWORK_MODE] = mode.name }
     suspend fun setBackgroundStyle(style: BackgroundStyle) = update { it[Keys.BG_STYLE] = style.name }
     suspend fun setCustomBackgroundUri(uri: String) = update {
@@ -287,6 +292,7 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.CORNER_STYLE] = CornerStyle.BALANCED.name
         it[Keys.FONT_PRESET] = FontPreset.FIGTREE.name
         it[Keys.ARTWORK_MODE] = ArtworkMode.ALBUM_COVER.name
+        it[Keys.SCRUBBER_STYLE] = ScrubberStyle.CLASSIC.name
         it[Keys.BG_STYLE] = BackgroundStyle.NOW_PLAYING_ART.name
         it[Keys.NP_ART_BG] = true
         it[Keys.BOTTOM_PILL] = true

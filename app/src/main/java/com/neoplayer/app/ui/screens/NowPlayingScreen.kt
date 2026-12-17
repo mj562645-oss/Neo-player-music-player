@@ -118,7 +118,7 @@ import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
-import com.neoplayer.app.ui.components.WaveformScrubber
+import com.neoplayer.app.ui.components.PlaybackScrubber
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -288,11 +288,7 @@ fun NowPlayingScreen(
                                 color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.86f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                // Portrait retains its title. Both wide presentations suppress
-                                // this duplicate; reserve the space to keep the floating chrome stable.
-                                modifier = Modifier.graphicsLayer { alpha = 1f - wideMorph }
-                                    .then(if (widePlayer) Modifier.clearAndSetSemantics { } else Modifier)
+                                textAlign = TextAlign.Center
                             )
                         }
 
@@ -405,11 +401,7 @@ fun NowPlayingScreen(
                                     Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                                 UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
                                     Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
-                                UtilityPill(Icons.Filled.MoreHoriz, if (lyricsMode || widePlayer) "More" else when {
-                                    playbackState.sleepRemainingSeconds > 0 -> "${(playbackState.sleepRemainingSeconds + 59) / 60}m"
-                                    playbackState.playbackSpeed != 1f -> "${playbackState.playbackSpeed}x"
-                                    else -> "More"
-                                }, onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
+                                UtilityPill(Icons.Filled.MoreHoriz, "More", onOpenTrackOptions, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                             }
                             }
                         })
@@ -433,10 +425,10 @@ internal fun NowPlayingControlStack(
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.autoInk
     Column(Modifier.fillMaxWidth().testTag("now_playing_controls")) {
-        WaveformScrubber(
+        PlaybackScrubber(
             trackKey = playbackState.currentTrack?.let { "${it.id}:${it.contentUri}" } ?: "empty",
             positionMs = playbackState.positionMs, durationMs = playbackState.durationMs,
-            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = showRemainingTime)
+            isPlaying = playbackState.isPlaying, onSeek = onSeekTo, showRemaining = true)
 
         Spacer(Modifier.height(if (dense) 2.dp else if (compactHeight) 10.dp else 16.dp))
 

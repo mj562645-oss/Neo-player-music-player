@@ -41,7 +41,7 @@
   "com.neoplayer.app.ui.components.WideAlbumLayoutTest": 10,
   "com.neoplayer.app.ui.components.HybridLibraryModelTest": 8,
   "com.neoplayer.app.ui.components.WideLibraryUiTest": 12,
-  "com.neoplayer.app.data.local.SidebarPinsTest": 3,
+  "com.neoplayer.app.data.local.SidebarPinsTest": 5,
   "com.neoplayer.app.ui.components.NowPlayingPanelTest": 6,
   "com.neoplayer.app.ui.components.UnifiedWideHomeTest": 8,
   "com.neoplayer.app.ui.components.WideGlassBackdropTest": 4,
@@ -59,7 +59,9 @@
   "com.neoplayer.app.ui.components.AdaptivePaletteUiTest": 3,
   "com.neoplayer.app.ui.components.EditorialRefreshTest": 6,
   "com.neoplayer.app.data.media.ScopedTrackRepairTest": 6,
-  "com.neoplayer.app.ui.components.WaveformScrubberTest": 8,
-  "com.neoplayer.app.ui.components.WaveformPolicyTest": 4,
-  "com.neoplayer.app.ui.components.EmptyMusicLibraryTest": 5
+  "com.neoplayer.app.ui.components.WaveformScrubberTest": 12,
+  "com.neoplayer.app.ui.components.WaveformPolicyTest": 6,
+  "com.neoplayer.app.ui.components.EmptyMusicLibraryTest": 5,
+  "com.neoplayer.app.playback.PlaybackRetryTest": 4,
+  "com.neoplayer.app.ui.components.AmbientArtworkBlurTest": 2
 }

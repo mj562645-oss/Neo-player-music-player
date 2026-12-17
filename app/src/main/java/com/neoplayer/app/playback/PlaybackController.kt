@@ -378,6 +378,18 @@ class PlaybackController(
         }
     }
 
+    fun retryCurrentPlayback() {
+        scope.launch { queueMutationMutex.withLock {
+            val controller = awaitController()
+            if (controller == null) {
+                _state.update { it.copy(isBuffering = false, playbackError = "Playback service did not connect. Try again.") }
+                return@withLock
+            }
+            clearPlaybackError()
+            retryPlayback(controller)
+        } }
+    }
+
     fun togglePlayPause() {
         scope.launch { queueMutationMutex.withLock {
             val controller=awaitController()

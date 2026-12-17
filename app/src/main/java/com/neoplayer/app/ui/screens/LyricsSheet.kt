@@ -83,7 +83,7 @@ import com.neoplayer.app.data.media.LrcParser
 import com.neoplayer.app.playback.PlaybackUiState
 import com.neoplayer.app.ui.components.LyricsPlayPauseButton
 import com.neoplayer.app.ui.components.SyncedLyricsList
-import com.neoplayer.app.ui.components.WaveformScrubber
+import com.neoplayer.app.ui.components.PlaybackScrubber
 import com.neoplayer.app.ui.components.FluidTrackSlider
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.components.NeoStudioIcons
@@ -594,7 +594,7 @@ fun LyricsSheet(
                             vertical = if (compactHeight) 8.dp else 12.dp
                         )
                 ) {
-                    WaveformScrubber(trackKey = track?.let { "${it.id}:${it.contentUri}" } ?: "empty",
+                    PlaybackScrubber(trackKey = track?.let { "${it.id}:${it.contentUri}" } ?: "empty",
                         positionMs = positionMs, durationMs = playbackState.durationMs,
                         isPlaying = playbackState.isPlaying, showRemaining = showRemainingTime,
                         tag = "lyrics_seek_waveform", onSeek = { onSeekTo(it); lyricSeekVersion++ })

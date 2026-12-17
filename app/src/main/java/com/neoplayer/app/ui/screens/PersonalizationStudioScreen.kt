@@ -96,7 +96,8 @@ fun PersonalizationStudioScreen(
     onSetGlassBlur: (Float) -> Unit,
     onSetCornerStyle: (CornerStyle) -> Unit,
     onSetArtworkMode: (ArtworkMode) -> Unit,
-    onSetFontPreset: (FontPreset) -> Unit
+    onSetFontPreset: (FontPreset) -> Unit,
+    onSetScrubberStyle: (com.neoplayer.app.ui.theme.ScrubberStyle) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     // < 380dp usable width means a small phone: tighten gutters and drop the studio subtitle so
@@ -146,6 +147,10 @@ fun PersonalizationStudioScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            item {
+                com.neoplayer.app.ui.components.ScrubberStyleSetting(preferences.scrubberStyle, onSetScrubberStyle)
             }
 
             // Unified Personalization Studio Card (matching Screenshots 9 & 140126)

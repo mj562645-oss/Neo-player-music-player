@@ -99,7 +99,10 @@ fun Modifier.liquidGlass(
 
     val artwork = LocalArtworkColors.current
     val surfaceBrush = if (dockGlass) Brush.linearGradient(List(2) { if (neo.isDark) Color(0xFF16161C).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.84f) })
-    else if (artwork != null) Brush.linearGradient(listOf(artwork.glass, artwork.glass))
+    else if (artwork != null) {
+        val glass = if (artwork.playbackSurface) lerp(artwork.glass, artwork.primary.copy(alpha = artwork.glass.alpha), 0.05f) else artwork.glass
+        Brush.linearGradient(listOf(glass, glass))
+    }
     else if (!neo.isDark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.76f)))
     else when (resolvedStyle) {
         GlassStyle.FROSTED -> {
@@ -510,7 +513,7 @@ fun AmbientChromaticCanvas(
     artSaturation: Float? = null
 ) {
     val neo = LocalNeoTheme.current
-    if (LocalArtworkColors.current != null) { ArtworkMesh(modifier); return }
+    if (LocalArtworkColors.current != null) { ArtworkMesh(modifier, artworkUri.takeIf { forceNowPlayingArtwork }); return }
     if (!neo.isDark && !forceNowPlayingArtwork) { Box(modifier.background(Color.White)); return }
 
     val wideGlass = LocalWideGlass.current

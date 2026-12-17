@@ -175,10 +175,7 @@ class PlayerViewModel(
     fun clearPlaybackError() = playbackController.clearPlaybackError()
 
     /** Retries the current item (used by the error banner while streaming). */
-    fun retryCurrentPlayback() {
-        playbackController.clearPlaybackError()
-        playbackController.togglePlayPause()
-    }
+    fun retryCurrentPlayback() = playbackController.retryCurrentPlayback()
 
     fun fetchLyricsForCurrentTrack() {
         val track = playbackState.value.currentTrack ?: return

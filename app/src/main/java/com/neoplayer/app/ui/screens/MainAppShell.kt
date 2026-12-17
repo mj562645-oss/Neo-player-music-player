@@ -490,6 +490,7 @@ fun MainAppShell(
         glassBlurPx = prefs.glassBlurPx,
         cornerStyle = prefs.cornerStyle,
         fontPreset = prefs.fontPreset,
+        scrubberStyle = prefs.scrubberStyle,
         artworkMode = prefs.artworkMode,
         backgroundStyle = prefs.appBackgroundStyle,
         customBackgroundUri = prefs.customBackgroundUri,
@@ -1408,6 +1409,7 @@ fun MainAppShell(
                                     onSetGlassBlur = libraryViewModel::setGlassBlur,
                                     onSetCornerStyle = libraryViewModel::setCornerStyle,
                                     onSetArtworkMode = libraryViewModel::setArtworkMode,
+                                    onSetScrubberStyle = libraryViewModel::setScrubberStyle,
                                     onSetFontPreset = libraryViewModel::setFontPreset
                                 )
                             }
@@ -1505,6 +1507,13 @@ fun MainAppShell(
                         }) }
                         add(SongSheetAction("remove", "Remove from Neo…") { pendingSongFileIds = listOf(song.id) })
                         add(SongSheetAction("delete", "Delete from device…", destructive = true) { pendingSongFileIds = listOf(song.id) })
+                        if (request.sourceKey == "now_playing") {
+                            val waveform = prefs.scrubberStyle == com.neoplayer.app.ui.theme.ScrubberStyle.WAVEFORM
+                            add(SongSheetAction("scrubber_style", if (waveform) "Use Classic Linear Bar" else "Use Dynamic Waveform") {
+                                libraryViewModel.setScrubberStyle(if (waveform) com.neoplayer.app.ui.theme.ScrubberStyle.CLASSIC
+                                    else com.neoplayer.app.ui.theme.ScrubberStyle.WAVEFORM)
+                            })
+                        }
                         add(SongSheetAction("playback", "Current playback settings & sleep timer") { showTrackOptionsModal = true })
                     }
                     SongActionSheet(song, actions, onDismiss = { songContext = null })
@@ -1666,6 +1675,7 @@ fun MainAppShell(
                         crossfadeSeconds = prefs.crossfadeSeconds,
                         nowPlayingArtBackground = prefs.nowPlayingArtBackground,
                         artworkMode = prefs.artworkMode,
+                        onSetScrubberStyle = libraryViewModel::setScrubberStyle,
                         onDismiss = { showTrackOptionsModal = false },
                         onToggleShuffle = playerViewModel::toggleShuffle,
                         onCycleRepeat = playerViewModel::cycleRepeat,

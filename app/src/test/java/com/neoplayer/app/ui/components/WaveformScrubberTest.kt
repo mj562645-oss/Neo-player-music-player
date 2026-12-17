@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,7 +39,7 @@ class WaveformScrubberTest {
         val seeks = mutableListOf<Long>()
         compose.setContent { wave(seek = { seeks += it }) }
         compose.onNodeWithTag("now_playing_seek_slider").performTouchInput {
-            down(center.copy(x = width * 0.25f)); moveTo(center.copy(x = width * 0.75f))
+            down(center.copy(x = center.x - 58f)); moveTo(center.copy(x = center.x + 58f))
         }
         compose.runOnIdle { assertTrue(seeks.isEmpty()) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("1:15")
@@ -88,6 +89,52 @@ class WaveformScrubberTest {
         } }
         compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color(0xFFF8F8FA), canvas); dark = true }
         compose.runOnIdle { assertEquals(Color.White, ink); assertEquals(Color(0xFF0E0E12), canvas) }
+    }
+    @Test fun `classic is the playback default and keeps release-only seeking`() {
+        val seeks = mutableListOf<Long>()
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
+            PlaybackScrubber("song", 10_000, 100_000, false, { seeks += it }, Modifier.width(320.dp))
+        } }
+        compose.onNodeWithContentDescription("Song position").assertExists()
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { down(center); moveTo(centerRight) }
+        compose.runOnIdle { assertTrue(seeks.isEmpty()) }
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { up() }
+        compose.runOnIdle { assertEquals(listOf(100_000L), seeks) }
+    }
+    @Test fun `switching style preserves bounds timestamps and position without seeking`() {
+        var style by mutableStateOf(ScrubberStyle.CLASSIC); var seeks = 0
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true, scrubberStyle = style)) {
+            Column { PlaybackScrubber("song", 10_000, 100_000, false, { seeks++ }, Modifier.width(320.dp))
+                Text("Controls", Modifier.testTag("controls")) }
+        } }
+        val seekBounds = compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot
+        val controlBounds = compose.onNodeWithTag("controls").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { style = ScrubberStyle.WAVEFORM }
+        compose.onNodeWithContentDescription("Song position waveform").assertExists()
+        assertEquals(seekBounds, compose.onNodeWithTag("now_playing_seek_slider").fetchSemanticsNode().boundsInRoot)
+        assertEquals(controlBounds, compose.onNodeWithTag("controls").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
+        compose.onNodeWithTag("now_playing_seek_slider_remaining").assertTextEquals("-1:30")
+        compose.runOnIdle { assertEquals(0, seeks) }
+    }
+    @Test fun `switch during drag cancels preview instead of seeking new style`() {
+        var style by mutableStateOf(ScrubberStyle.CLASSIC); var seeks = 0
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true, scrubberStyle = style)) {
+            PlaybackScrubber("song", 10_000, 100_000, false, { seeks++ })
+        } }
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { down(center); moveTo(centerRight) }
+        compose.runOnIdle { style = ScrubberStyle.WAVEFORM }
+        compose.onNodeWithTag("now_playing_seek_slider").performTouchInput { up() }
+        compose.runOnIdle { assertEquals(0, seeks) }
+        compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
+    }
+    @Test fun `both preference choices send explicit style values`() {
+        var selected by mutableStateOf(ScrubberStyle.CLASSIC)
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { ScrubberStyleSetting(selected) { selected = it } } }
+        compose.onNodeWithTag("scrubber_style_classic").assertIsSelected()
+        compose.onNodeWithTag("scrubber_style_waveform").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(ScrubberStyle.WAVEFORM, selected) }
+        compose.onNodeWithTag("scrubber_style_classic").performClick().assertIsSelected()
     }
     @Test fun `fade is 155dp high and has no click action`() {
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) { DockBottomFade() } }

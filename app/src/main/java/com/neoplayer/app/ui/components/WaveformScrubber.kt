@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.neoplayer.app.data.media.LrcParser
+import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.tabularNumericStyle
 import kotlinx.coroutines.isActive
@@ -37,11 +38,19 @@ internal fun proceduralWaveform(seed: String, count: Int = 52): List<Float> {
 internal fun waveformTarget(fraction: Float, durationMs: Long): Long =
     if (durationMs <= 0 || !fraction.isFinite()) 0L else (fraction.coerceIn(0f, 1f).toDouble() * durationMs).toLong().coerceIn(0L, durationMs)
 
+/** Center fixed-width bars; compress only when even their minimum footprint cannot fit. */
+internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, count: Int = 52): Pair<Float, Float> {
+    val available = width.coerceAtLeast(1f)
+    val span = if (style == ScrubberStyle.CLASSIC) (available - 13f * density).coerceAtLeast(1f)
+        else minOf(available, (count * 2.5f + (count - 1) * 2f) * density)
+    return (available - span) / 2f to span
+}
+
 /** One seek on release (or accessibility action); ticks never send repeated player/network seeks. */
 @Composable
 internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Long, isPlaying: Boolean,
     onSeek: (Long) -> Unit, modifier: Modifier = Modifier, showRemaining: Boolean = true,
-    tag: String = "now_playing_seek_slider") {
+    tag: String = "now_playing_seek_slider", style: ScrubberStyle = ScrubberStyle.WAVEFORM) {
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.onSurface
     val played = neo.activeAccent
@@ -55,7 +64,8 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val fraction = preview ?: if (enabled) (positionMs.coerceIn(0L, durationMs).toDouble() / durationMs).toFloat() else 0f
     val shownPosition = if (preview != null) waveformTarget(fraction, durationMs) else positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
     // Only draw observes this clock: playback micro-motion does not recompose the control hierarchy.
-    val moving = isPlaying && !neo.reducedMotion
+    val blend by animateFloatAsState(if (style == ScrubberStyle.WAVEFORM) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "scrubberStyleFade")
+    val moving = isPlaying && !neo.reducedMotion && style == ScrubberStyle.WAVEFORM
     val phase: State<Float> = if (moving) rememberInfiniteTransition(label = "waveformPulse").animateFloat(
         0f, 6.283185f, infiniteRepeatable(tween(1650, easing = LinearEasing), RepeatMode.Restart), label = "waveformPhase")
         else remember(trackKey) { mutableFloatStateOf(0f) }
@@ -63,14 +73,14 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     LaunchedEffect(moving, trackKey) { pulse.animateTo(if (moving) 1f else 0f, tween(if (neo.reducedMotion) 0 else 240)) }
     Column(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(44.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
-            contentDescription = "Song position waveform"
+            contentDescription = if (style == ScrubberStyle.WAVEFORM) "Song position waveform" else "Song position"
             stateDescription = "${LrcParser.formatTimestamp(shownPosition)} of ${LrcParser.formatTimestamp(durationMs.coerceAtLeast(0))}"
-            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, bars.size - 1)
+            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, 0)
             if (!enabled) disabled()
             setProgress { value ->
                 if (!enabled || !value.isFinite()) false else { seek(waveformTarget(value, durationMs)); true }
             }
-        }.pointerInput(trackKey, durationMs, enabled, haptics) {
+        }.pointerInput(trackKey, durationMs, enabled, haptics, style) {
             if (!enabled) return@pointerInput
             try {
                 awaitEachGesture {
@@ -79,7 +89,8 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                     var lastBar = -1
                     var lastTick = 0L
                     fun previewAt(x: Float, time: Long) {
-                        val value = (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val (start, span) = scrubberSpan(size.width.toFloat(), density, style, bars.size)
+                        val value = ((x - start) / span).coerceIn(0f, 1f)
                         preview = value
                         val bar = (value * (bars.size - 1)).roundToInt()
                         if (bar != lastBar && time - lastTick >= 35L && tickEnabled) {
@@ -98,16 +109,28 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                 }
             } finally { preview = null }
         }) {
-            val barWidth = minOf(2.5.dp.toPx(), size.width / (bars.size * 1.8f))
-            val gap = ((size.width - barWidth * bars.size) / (bars.size - 1)).coerceAtLeast(0f)
+            if (blend < 1f) {
+                val radius = 6.5.dp.toPx()
+                val (start, width) = scrubberSpan(size.width, density, ScrubberStyle.CLASSIC)
+                val centerY = size.height / 2f
+                val x = start + width * fraction
+                drawLine(ink.copy(alpha = 0.25f * (1f - blend)), Offset(start, centerY), Offset(start + width, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(ink.copy(alpha = 1f - blend), Offset(start, centerY), Offset(x, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(ink.copy(alpha = 1f - blend), radius, Offset(x, centerY))
+            }
+            val (waveStart, waveWidth) = scrubberSpan(size.width, density, ScrubberStyle.WAVEFORM, bars.size)
+            val scale = waveWidth / (bars.size * 2.5f + (bars.size - 1) * 2f)
+            val barWidth = 2.5f * scale
+            val gap = 2f * scale
             val playhead = fraction * (bars.size - 1)
             bars.forEachIndexed { index, peak ->
                 val proximity = (1f - abs(index - playhead) / 5f).coerceIn(0f, 1f)
                 val motion = 1f + sin(phase.value + index * 0.71f) * 0.08f * proximity * pulse.value
                 val touched = preview != null && index == playhead.roundToInt()
                 val height = (6.dp.toPx() + 20.dp.toPx() * peak) * motion * if (touched) 1.25f else 1f
-                drawRoundRect(if (index.toFloat() < fraction * bars.size) played else unplayed,
-                    Offset(index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))
+                val color = if (index.toFloat() < fraction * bars.size) played else unplayed
+                drawRoundRect(color.copy(alpha = color.alpha * blend),
+                    Offset(waveStart + index * (barWidth + gap), (size.height - height) / 2f), Size(barWidth, height), CornerRadius(barWidth / 2f))
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -116,4 +139,13 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
                 else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(11.5f, ink.copy(alpha = 0.65f)))
         }
     }
+}
+
+/** Both styles share exactly one gesture owner and timestamp row, so switching cannot move controls. */
+@Composable
+internal fun PlaybackScrubber(trackKey: String, positionMs: Long, durationMs: Long, isPlaying: Boolean,
+    onSeek: (Long) -> Unit, modifier: Modifier = Modifier, showRemaining: Boolean = true,
+    tag: String = "now_playing_seek_slider") {
+    WaveformScrubber(trackKey, positionMs, durationMs, isPlaying, onSeek, modifier, showRemaining, tag,
+        style = LocalNeoTheme.current.scrubberStyle)
 }

@@ -1516,6 +1516,7 @@ class LibraryViewModel(
     fun setGlassBlur(blur: Float) { viewModelScope.launch { prefsRepo.setGlassBlur(blur) } }
     fun setCornerStyle(corner: CornerStyle) { viewModelScope.launch { prefsRepo.setCornerStyle(corner) } }
     fun setFontPreset(preset: FontPreset) { viewModelScope.launch { prefsRepo.setFontPreset(preset) } }
+    fun setScrubberStyle(style: com.neoplayer.app.ui.theme.ScrubberStyle) { viewModelScope.launch { prefsRepo.setScrubberStyle(style) } }
     fun setArtworkMode(mode: ArtworkMode) { viewModelScope.launch { prefsRepo.setArtworkMode(mode) } }
     fun setBackgroundStyle(style: BackgroundStyle) { viewModelScope.launch { prefsRepo.setBackgroundStyle(style) } }
     fun setCustomBackgroundUri(uri: String) { viewModelScope.launch { prefsRepo.setCustomBackgroundUri(uri) } }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.neoplayer.app.ui.theme.ScrubberStyle
 import com.neoplayer.app.ui.theme.GlassStyle
 import com.neoplayer.app.ui.theme.CornerStyle
 import com.neoplayer.app.ui.theme.ThemeMode
@@ -18,6 +19,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SidebarPinsTest {
+    @Test fun `scrubber defaults classic and both choices survive repository recreation`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = PreferencesRepository(context)
+        assertEquals(ScrubberStyle.CLASSIC, repository.getSnapshot().scrubberStyle)
+        repository.setThemeMode(ThemeMode.LIGHT)
+        for (style in listOf(ScrubberStyle.WAVEFORM, ScrubberStyle.CLASSIC)) {
+            repository.setScrubberStyle(style)
+            val restored = PreferencesRepository(context).getSnapshot()
+            assertEquals(style, restored.scrubberStyle)
+            assertEquals(ThemeMode.LIGHT, restored.themeMode)
+        }
+    }
+    @Test fun `unknown scrubber restores classic and reset restores default`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = PreferencesRepository(context)
+        context.neoDataStore.edit { it[stringPreferencesKey("scrubber_style")] = "future" }
+        assertEquals(ScrubberStyle.CLASSIC, repository.getSnapshot().scrubberStyle)
+        repository.setScrubberStyle(ScrubberStyle.WAVEFORM)
+        repository.resetThemeDefaults()
+        assertEquals(ScrubberStyle.CLASSIC, PreferencesRepository(context).getSnapshot().scrubberStyle)
+    }
     @Test fun `pin changes persist through repository recreation without changing unrelated preferences`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = PreferencesRepository(context)
