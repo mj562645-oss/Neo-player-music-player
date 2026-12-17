@@ -495,12 +495,10 @@ fun LiquidGlassChip(
 }
 
 /**
- * Full-bleed Ambient Chromatic & Album-Art Canvas:
- * - On Now Playing (`forceNowPlayingArtwork = true`, `gentleArtBlur = true`), renders the playing
- *   song's actual Album Art clearly and vividly across the background with only a light, soft
- *   atmospheric blur (`14f` px) so the cover art itself shines through without intense blurring.
- * - On Home & Browse screens (`forceNowPlayingArtwork = false`), brings the canvas alive with
- *   breathing Chameleon color clouds, a subtle upper album-art wash, and animated Glassmorphic Phasers.
+ * Full-bleed ambient artwork and Chameleon color canvas. Playback-local palettes always use
+ * ArtworkMesh's heavily blurred cover, independent of browse background settings; the legacy
+ * gentleArtBlur parameter only applies outside that playback-local palette.
+ * Browse retains its color clouds, subtle art wash and glass phasers.
  */
 @Composable
 fun AmbientChromaticCanvas(

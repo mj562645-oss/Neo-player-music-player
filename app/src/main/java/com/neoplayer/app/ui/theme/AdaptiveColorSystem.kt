@@ -137,6 +137,8 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null) {
                     alpha = if (colors.bright) 0.24f else 0.38f
                     if (modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
                 })
+            // Even an all-white cover must not wash out white transport/metadata ink.
+            if (!colors.bright) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
         }
     }
 }

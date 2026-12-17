@@ -77,9 +77,9 @@ class WideAlbumLayoutTest {
         assertEquals(stage.bottom, pills.bottom, 1f)
     }
 
-    @Test fun `wide standard mode hides duplicate top title but keeps floating chrome`() {
+    @Test fun `wide standard mode retains centered source label and floating chrome`() {
         compose.setContent { player() }
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithText("Test song").assertIsDisplayed()
         compose.onNodeWithText("MP3").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
@@ -166,7 +166,7 @@ class WideAlbumLayoutTest {
         assertEquals(bounds("frame").center.x, bounds("now_playing_artwork").center.x, 1f)
         assertTrue(bounds("now_playing_artwork").bottom < bounds("now_playing_track_header").top)
         compose.runOnIdle { width = 960.dp; height = 600.dp }
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         assertTrue(bounds("now_playing_artwork").right < bounds("now_playing_track_header").left)
     }
 

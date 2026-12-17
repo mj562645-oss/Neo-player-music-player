@@ -66,9 +66,9 @@ class WideLyricsLayoutTest {
         assertTrue(bounds("now_playing_controls").bottom <= pills.top)
     }
 
-    @Test fun `wide top label hidden while handle buttons and song identity remain`() {
+    @Test fun `wide top label stays visible with handle buttons and song identity`() {
         compose.setContent { player() }
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithText("Song title").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_collapse_button").assertIsDisplayed()
@@ -90,7 +90,7 @@ class WideLyricsLayoutTest {
         var mode by mutableStateOf(true)
         compose.setContent { player(mode = mode, onLyrics = { mode = !mode }) }
         compose.onNodeWithTag("now_playing_lyrics_btn").performClick()
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
         assertTrue(bounds("now_playing_artwork").right < bounds("now_playing_track_header").left)
@@ -141,7 +141,7 @@ class WideLyricsLayoutTest {
         compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithTag("lyrics_resume_sync").assertExists()
         compose.runOnIdle { width = 960.dp; height = 600.dp }
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithTag("lyrics_resume_sync").performClick()
         compose.onNodeWithTag("lyrics_line_20").assertIsSelected().assertIsDisplayed()
     }
@@ -161,7 +161,7 @@ class WideLyricsLayoutTest {
         compose.setContent { player(width = 900.dp, height = 1100.dp) }
         assertTrue(bounds("now_playing_pills").right < bounds("now_playing_lyrics_viewport").left)
         compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
-        compose.onNodeWithText("Album").assertDoesNotExist()
+        compose.onNodeWithText("Album").assertIsDisplayed()
     }
 
     @Test fun `large fonts keep pills separate and volume reachable in short window`() {
