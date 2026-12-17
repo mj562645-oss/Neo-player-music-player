@@ -120,7 +120,7 @@ class UnifiedWideHomeTest {
         compose.onNodeWithTag("home_feed").performScrollToNode(hasTestTag("home_insights_card"))
         compose.onNodeWithTag("home_insights_card").performClick()
         compose.runOnIdle { assertEquals(listOf("stats"), calls) }
-        compose.onNodeWithText("1 plays · 0h 4m · Top: Artist 1 (Rock)").assertExists()
+        compose.onNodeWithText("1 play this week · 0h 4m · Top: Artist 1 (Rock)").assertExists()
     }
     @Test fun `wide neo shelf fits four columns and artist shelf fits six circular portraits`() {
         compose.setContent { theme { Box(Modifier.size(1150.dp, 950.dp)) { home() } } }
