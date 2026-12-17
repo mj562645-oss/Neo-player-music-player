@@ -247,14 +247,25 @@ jobs:
           print("::notice title=Merged manifest permissions::" + "; ".join(sorted(permissions)))
           PY
 
+      - name: Verify APK signature and stage phone-friendly download
+        env:
+          TESTED_SHA: ${{ steps.revision.outputs.tested_sha }}
+        run: |
+          set -euo pipefail
+          apk=$(python3 -c 'from pathlib import Path; files=list(Path("app/build/outputs/apk/debug").glob("*.apk")); assert len(files)==1, "Expected exactly one APK"; print(files[0])')
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$apksigner"
+          "$apksigner" verify --verbose "$apk"
+          python3 ci/package_apk.py --commit "$TESTED_SHA"
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: neo-player-debug-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            ci-evidence/checkout.json
-            ci-evidence/test-results.json
+          # APKs are already ZIPs. Store the outer ZIP without recompression for phone file
+          # manager compatibility; one directory also keeps the APK at the archive root.
+          path: app/build/outputs/installable/
+          compression-level: 0
           if-no-files-found: error
 
       - name: Upload test and lint reports
@@ -609,7 +620,7 @@ jobs:
           EVENT_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY_VERIFY'
-          import json, os
+          import hashlib, json, os, zipfile
           from pathlib import Path
           expected = os.environ['TESTED_SHA']
           if expected != os.environ['EVENT_SHA']:
@@ -620,7 +631,18 @@ jobs:
           report = json.loads(evidence[0].read_text())
           if report.get('commit') != expected or report.get('passed') is not True:
               raise SystemExit('APK lacks passing test evidence for the exact producer commit')
-          print(f'::notice::Publishing APK tested at {expected}')
+          apks = list(Path('apk').glob('*.apk'))
+          if len(apks) != 1:
+              raise SystemExit('Expected one APK at the download root')
+          manifest = json.loads(Path('apk/distribution.json').read_text())
+          if (manifest.get('commit') != expected or manifest.get('filename') != apks[0].name
+                  or manifest.get('bytes') != apks[0].stat().st_size
+                  or manifest.get('sha256') != hashlib.sha256(apks[0].read_bytes()).hexdigest()):
+              raise SystemExit('Downloaded APK integrity does not match producer evidence')
+          with zipfile.ZipFile(apks[0]) as archive:
+              if archive.testzip() is not None:
+                  raise SystemExit('Downloaded APK CRC check failed')
+          print(f'::notice::Publishing intact APK tested at {expected}')
           PY_VERIFY
 
       - name: Name the asset
@@ -630,6 +652,7 @@ jobs:
           built=$(find apk -name '*.apk' | head -n 1)
           asset="neo-player-${TESTED_SHA::7}.apk"
           cp "$built" "$asset"
+          sha256sum "$asset" > "$asset.sha256"
           ls -lh "$asset"
           echo "path=$asset" >> "$GITHUB_OUTPUT"
 
@@ -649,8 +672,8 @@ jobs:
 
           # Re-running replaces the asset instead of failing.
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
           else
-            gh release create "$TAG" "$ASSET" --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
           fi
           gh release view "$TAG" --json url -q .url
