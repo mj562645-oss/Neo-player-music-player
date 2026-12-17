@@ -77,7 +77,7 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                     .padding(horizontal = 16.dp).testTag("dock_expanded_search"), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, null); Spacer(Modifier.width(10.dp)); Text("Search your music")
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).height(maxOf(58.dp, (34f + 14f * fontScale).dp)).liquidGlass(RoundedCornerShape(29.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.weight(1f).height(maxOf(58.dp, (30f + 28f * fontScale).dp)).liquidGlass(RoundedCornerShape(29.dp), rimTopAlpha = 0.25f, elevated = true).testTag("bottom_navigation_pill").padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf("home" to "Home", "library" to "Library", "radar" to "Radar", "stats" to "Stats").forEach { (key, label) ->
                             val active = when (key) {
                                 "radar" -> radioSelected
@@ -86,13 +86,13 @@ internal fun PortraitEditorialDock(state: PlaybackUiState, showMini: Boolean, se
                                 else -> !radioSelected && !librarySelected && !statsSelected && selected == DockTab.HOME
                             }
                             val ink = if (active) Color(0xFFFA2D48) else Color.White.copy(alpha = 0.65f)
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(25.dp))
+                            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp))
                                 .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
                                 .clickable { when (key) {
                                     "home" -> onTab(DockTab.HOME); "library" -> onLibrary()
                                     "radar" -> onRadio(); else -> onStats()
                                 } }.semantics { this.selected = active }.padding(vertical = 4.dp).testTag("nav_tab_$key"),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 OpticalDockIcon(key, ink, Modifier.size(22.dp))
                                 Text(label, color = ink, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)

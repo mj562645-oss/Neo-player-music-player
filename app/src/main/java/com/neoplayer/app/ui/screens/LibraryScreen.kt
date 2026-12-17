@@ -280,7 +280,7 @@ fun LibraryScreen(
 
             }
 
-            Spacer(Modifier.height(12.dp))
+            if (autoFixBatchState.isRunning) Spacer(Modifier.height(8.dp))
 
             when (activeTab) {
                 LibraryTab.SONGS, LibraryTab.FAVOURITES, LibraryTab.RECENT -> {

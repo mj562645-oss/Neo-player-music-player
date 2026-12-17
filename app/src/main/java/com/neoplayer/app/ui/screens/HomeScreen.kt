@@ -349,17 +349,17 @@ fun HomeScreen(
                                         }
                                         Text(
                                             text = item.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Spacer(Modifier.height(1.dp))
+                                    Spacer(Modifier.height(3.dp))
                                     Text(
                                         text = item.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        fontSize = 12.sp, lineHeight = 15.6.sp,
+                                        color = Color(0xFF9898A2),
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }

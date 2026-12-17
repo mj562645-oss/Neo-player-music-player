@@ -1,5 +1,8 @@
 # OS 26 UI rollout — phase 1 (2026-11-29)
 
+> Historical phase-1 record. The subsequent browse revision supersedes the old dock order,
+> media-card enclosures and fifth material described below. See `browse-ui-revision.md`.
+
 ## Implemented in this phase
 
 - A shell-owned Search/device utility → editorial title/counts → destination navigation → .08
