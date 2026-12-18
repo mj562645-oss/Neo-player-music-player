@@ -31,7 +31,7 @@ def parse_badging(text):
 
 
 def parse_certificate(text):
-    matches = re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F:]+)\s*$", text, re.MULTILINE)
+    matches = re.findall(r"^Signer (?:#[0-9]+|\(minSdkVersion=[0-9]+, maxSdkVersion=[0-9]+\)) certificate SHA-256 digest: ([0-9a-fA-F:]+)\s*$", text, re.MULTILINE)
     if len(matches) != 1:
         raise ValueError("Expected exactly one APK signer")
     return certificate_digest(matches[0])
@@ -105,7 +105,7 @@ def main():
             cert = parse_certificate(signed)
         except ValueError as error:
             from ci.report_tests import annotation
-            annotation("error", "APK tool output", (badging + "\n" + signed)[:5000])
+            annotation("error", "APK tool output", (signed + "\n" + badging)[:5000])
             raise error
         signing = json.loads(Path("ci-evidence/debug-signing.json").read_text())
         from ci.report_tests import annotation

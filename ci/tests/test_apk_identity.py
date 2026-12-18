@@ -35,6 +35,12 @@ class UpdateIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_badging("unreadable APK")
 
+    def test_sdk_range_signer_output_from_current_android_build_tools(self):
+        line = "Signer (minSdkVersion=26, maxSdkVersion=2147483647) certificate SHA-256 digest: " + "a" * 64
+        self.assertEqual("a" * 64, parse_certificate(line))
+        with self.assertRaisesRegex(ValueError, "exactly one APK signer"):
+            parse_certificate(line + "\n" + line.replace("26", "28", 1))
+
     def test_signature_parser_ignores_public_key_digest_and_requires_one_signer(self):
         line = "Signer #1 certificate SHA-256 digest: " + "A" * 64
         self.assertEqual("a" * 64, parse_certificate(line + "\nSigner #1 public key SHA-256 digest: " + "b" * 64))
