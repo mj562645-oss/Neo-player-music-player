@@ -174,8 +174,8 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
-    // Normal Now Playing stays dark; only light-appearance lyrics opts into frosted artwork ink.
-    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true, lightLyrics = lyricsMode) {
+    // Both appearances share this artwork-first composition and controls; light uses tinted ink.
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)

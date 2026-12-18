@@ -5,8 +5,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 
-/** Shared playback ink. Dark playback retains the reference; light lyrics explicitly opts in
- * to contrast-bounded artwork ink without changing the ordinary Now Playing presentation. */
+/** Shared playback ink: the dark reference uses neutral bright text; its light counterpart
+ * keeps the same controls and artwork composition with contrast-bounded artwork-tinted ink. */
 data class PlaybackForeground(
     val primary: Color,
     val metadata: Color,

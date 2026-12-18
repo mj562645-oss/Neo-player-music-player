@@ -1,5 +1,7 @@
 # Light lyrics: artwork-adaptive ink
 
+> Background/scope updated by the subsequent user request in `light-playback-counterpart-2026-11-29.md`: light regular playback now follows the same style too, with a continuous light gradient and unblurred artwork instead of a uniform frost. The ink idea and contrast gates remain.
+
 ## Scope
 Explicit light appearance + lyrics only (both the dedicated Lyrics view and Now Playing's lyrics mode). Ordinary Now Playing and dark lyrics retain their reference palette. Browse backgrounds and the static waveform geometry are unchanged.
 

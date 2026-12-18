@@ -5,11 +5,20 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 
-/** Light lyrics only. A bounded frost makes contrast independent of the cover's pixels. */
-internal object LightLyricsStyle {
+/** Light counterpart of the dark artwork player, sharing its layout and gradient silhouette. */
+internal object LightPlaybackStyle {
     val frost = Color(0xFFF8F7FA)
-    const val frostAlpha = 0.96f
-    val darkestBackground = frost.copy(alpha = frostAlpha).compositeOver(Color.Black)
+    const val minimumShadeAlpha = 0.72f
+    val darkestBackground = frost.copy(alpha = minimumShadeAlpha).compositeOver(Color.Black)
+    val glassTop = Color.White.copy(alpha = 0.16f)
+    val glassBottom = frost.copy(alpha = 0.24f)
+
+    // Same anchors/reading treatment as dark playback, reversed to a light shade. The minimum
+    // is lifted to 72% so even black cover pixels support 7:1 tinted ink without pure black.
+    fun shadeStops(reading: Boolean = false): Array<Pair<Float, Color>> =
+        PlaybackReferenceStyle.shadeStops(reading).map { (position, darkShade) ->
+            position to frost.copy(alpha = (darkShade.alpha + 0.16f).coerceAtMost(0.96f))
+        }.toTypedArray()
     private val charcoal = Color(0xFF1C1C1E)
 
     fun contrast(ink: Color, background: Color = darkestBackground): Double =
@@ -62,6 +71,10 @@ internal object LightLyricsStyle {
             sungLyric = readable(primaryInk, 0.28f, 3.0),
             remaining = readable(primaryInk, 0.33f, 4.5)
         )
-        return ArtworkColors(primaryInk, secondaryInk, frost, true, true, foreground)
+        return ArtworkColors(
+            if (hasArtwork) Color(swatches.artworkPrimaryArgb) else Color(0xFF86868B),
+            if (hasArtwork) Color(swatches.artworkSecondaryArgb) else Color(0xFFAEAEB2),
+            frost, true, true, foreground
+        )
     }
 }

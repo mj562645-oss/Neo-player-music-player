@@ -110,15 +110,16 @@ class AdaptiveColorSystemTest {
         assertEquals(PlaybackReferenceStyle.glassTop, dark.glass)
         assertTrue(ArtworkColors.from(cover).bright)
     }
-    @Test fun `light browse opens reference player without a pastel wash`() {
+    @Test fun `light playback keeps source hues and uses contrast bounded tinted ink`() {
         val source = swatches(0xFF56143B.toInt())
         val light = ArtworkColors.playback(source, false)
-        assertEquals(PlaybackForeground.reference().primary, light.ink)
-        assertEquals(PlaybackReferenceStyle.canvas, light.canvas)
-        assertFalse(light.bright)
-        assertEquals(PlaybackReferenceStyle.glassTop, light.glass)
-        assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.primary.toArgb()) >= 4.5)
-        assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(), light.secondary.toArgb()) >= 4.5)
+        assertEquals(LightPlaybackStyle.frost, light.canvas)
+        assertTrue(light.bright)
+        assertTrue(light.foreground!!.deepInk)
+        assertEquals(Color(source.artworkPrimaryArgb), light.primary)
+        assertEquals(Color(source.artworkSecondaryArgb), light.secondary)
+        assertEquals(LightPlaybackStyle.glassTop, light.glass)
+        assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
     }
 
 }

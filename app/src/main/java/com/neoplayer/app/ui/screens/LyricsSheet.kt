@@ -128,7 +128,7 @@ fun LyricsSheet(
     isReadingFile: Boolean = false,
     fileLyricsNotice: String? = null
 ) {
-    AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb, followAppearance = true, lightLyrics = true) {
+    AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb, followAppearance = true) {
 
     BackHandler(onBack = onDismiss)
 

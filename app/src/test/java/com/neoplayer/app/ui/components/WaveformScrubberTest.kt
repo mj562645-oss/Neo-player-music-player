@@ -79,7 +79,7 @@ class WaveformScrubberTest {
         compose.runOnIdle { assertEquals(0, seeks) }
         compose.onNodeWithTag("now_playing_seek_slider_elapsed").assertTextEquals("0:10")
     }
-    @Test fun `reference playback stays dark when browse appearance changes without resetting content`() {
+    @Test fun `playback follows light and dark appearance without resetting content`() {
         var dark by mutableStateOf(false); var ink = Color.Unspecified; var canvas = Color.Unspecified
         var foreground: PlaybackForeground? = null
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
@@ -90,7 +90,7 @@ class WaveformScrubberTest {
                 Text("Playback")
             }
         } }
-        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); dark = true }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertTrue(foreground!!.deepInk); dark = true }
         compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); assertEquals(PlaybackReferenceStyle.canvas, canvas) }
     }
     @Test fun `playback foreground stays local and nested collection restores parent tokens on exit`() {

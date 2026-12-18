@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 class LightLyricsUiTest {
     @get:Rule val compose = createComposeRule()
     private val swatches = ChameleonSwatches(0xFFCE2770.toInt(), 0xFF235EE0.toInt(), -1, -1)
-    private val colors = LightLyricsStyle.colors(swatches)
+    private val colors = LightPlaybackStyle.colors(swatches)
     private lateinit var root: View
 
     private fun textStyle(tag: String): androidx.compose.ui.text.TextStyle {
@@ -43,21 +43,20 @@ class LightLyricsUiTest {
         return result.single().layoutInput.style
     }
 
-    @Test fun `light lyrics opts in while ordinary player and dark lyrics retain the dark reference`() {
+    @Test fun `playback follows appearance consistently without a separate lyrics palette`() {
         var dark by mutableStateOf(false)
-        var lyrics by mutableStateOf(true)
         var observed: ArtworkColors? = null
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
             AdaptiveArtworkTheme(null, "cover", swatches.primaryArgb, swatches.secondaryArgb,
-                followAppearance = true, lightLyrics = lyrics) {
+                followAppearance = true) {
                 val palette = LocalArtworkColors.current
                 SideEffect { observed = palette }
                 androidx.compose.material3.Text("Palette")
             }
         } }
-        compose.runOnIdle { assertTrue(observed!!.bright); assertTrue(observed!!.foreground!!.deepInk); lyrics = false }
-        compose.runOnIdle { assertEquals(PlaybackForeground.reference(), observed!!.foreground); lyrics = true; dark = true }
-        compose.runOnIdle { assertEquals(PlaybackForeground.reference(), observed!!.foreground) }
+        compose.runOnIdle { assertTrue(observed!!.bright); assertTrue(observed!!.foreground!!.deepInk); dark = true }
+        compose.runOnIdle { assertEquals(PlaybackForeground.reference(), observed!!.foreground); dark = false }
+        compose.runOnIdle { assertTrue(observed!!.bright); assertTrue(observed!!.foreground!!.deepInk) }
     }
 
     @Test fun `active lyric is heavy and upcoming is semibold with shared ink and seek intact`() {
@@ -65,7 +64,7 @@ class LightLyricsUiTest {
         var sought = -1L
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
             CompositionLocalProvider(LocalPlaybackForeground provides colors.foreground, LocalArtworkColors provides colors) {
-                Box(Modifier.size(400.dp, 700.dp).background(LightLyricsStyle.frost)) {
+                Box(Modifier.size(400.dp, 700.dp).background(LightPlaybackStyle.frost)) {
                     SyncedLyricsList(1, lines, 1, false, true, 30.sp, 18.dp, colors.ink,
                         { sought = it }, centerActive = true)
                 }
@@ -89,15 +88,16 @@ class LightLyricsUiTest {
         assertEquals(colors.ink, textStyle("now_playing_seek_slider_elapsed").color)
         val remaining = textStyle("now_playing_seek_slider_remaining").color
         assertEquals(colors.foreground!!.remaining, remaining)
-        assertTrue(LightLyricsStyle.contrast(remaining) >= 4.5)
+        assertTrue(LightPlaybackStyle.contrast(remaining) >= 4.5)
     }
 
-    @Test fun `real light lyrics route shares active lyric ink with transport scrubber and restores normal player`() {
+    @Test fun `light lyrics and ordinary player share foreground and restore dark mode on appearance change`() {
         var mode by mutableStateOf(true)
+        var dark by mutableStateOf(false)
         val track = com.neoplayer.app.data.local.TrackEntity(1, title = "Song", artist = "Artist", album = "Album",
             contentUri = "content://media/1", dominantColorArgb = swatches.primaryArgb,
             secondaryColorArgb = swatches.secondaryArgb)
-        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
             com.neoplayer.app.ui.screens.NowPlayingScreen(
                 playbackState = com.neoplayer.app.playback.PlaybackUiState(currentTrack = track, positionMs = 1500,
                     durationMs = 10000), showRemainingTime = true, artworkMode = ArtworkMode.ALBUM_COVER,
@@ -107,16 +107,48 @@ class LightLyricsUiTest {
                 onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode,
                 lyrics = com.neoplayer.app.data.local.LyricsEntity(1, syncedLrc = "[00:01.00]Active line"))
         } }
-        compose.onNodeWithTag("light_lyrics_artwork_frost").assertExists()
+        compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
         val active = textStyle("lyrics_line_0").color
-        assertTrue(LightLyricsStyle.contrast(active) >= 7)
+        assertTrue(LightPlaybackStyle.contrast(active) >= 7)
         assertEquals(active, textStyle("now_playing_seek_slider_elapsed").color)
         compose.runOnIdle { mode = false }
-        compose.onNodeWithTag("light_lyrics_artwork_frost").assertDoesNotExist()
+        compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
+        assertEquals(active, textStyle("now_playing_seek_slider_elapsed").color)
+        val tags = listOf("now_playing_artwork", "now_playing_track_header", "now_playing_controls", "now_playing_seek_slider")
+        val lightBounds = tags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        compose.runOnIdle { dark = true }
+        for (tag in tags) assertEquals("Layout changed for $tag", lightBounds[tag], compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag("light_playback_artwork_shade").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_artwork_shade").assertExists()
     }
 
-    @Test fun `actual frost compositor protects ink over a black cover`() {
+    @Test fun `light artwork keeps source edges and has a continuous brighter control zone`() {
+        compose.setContent {
+            val view = LocalView.current
+            SideEffect { root = view }
+            ArtworkBackdropLayers(Modifier.size(200.dp, 400.dp).testTag("cover"), colors) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Color.Red, size = androidx.compose.ui.geometry.Size(size.width / 2f, size.height))
+                    drawRect(Color.Blue, topLeft = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                        size = androidx.compose.ui.geometry.Size(size.width / 2f, size.height))
+                }
+            }
+        }
+        val bounds = compose.onNodeWithTag("cover").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle {
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bitmap))
+            fun pixel(x: Int, y: Int) = Color(bitmap.getPixel(bounds.left.toInt() + x, bounds.top.toInt() + y))
+            val left = pixel(99, 160); val right = pixel(100, 160)
+            assertTrue(left.red - left.blue > 0.20f)
+            assertTrue(right.blue - right.red > 0.20f)
+            assertTrue(pixel(100, 398).green > pixel(100, 160).green + 0.15f)
+            for (y in 1 until 400) assertTrue(kotlin.math.abs(pixel(100, y).green - pixel(100, y - 1).green) < 0.02f)
+            bitmap.recycle()
+        }
+    }
+
+    @Test fun `actual light gradient protects ink over a black cover`() {
         compose.setContent {
             val view = LocalView.current
             SideEffect { root = view }
@@ -130,8 +162,8 @@ class LightLyricsUiTest {
             root.draw(android.graphics.Canvas(bitmap))
             for (y in listOf(10, 200, 390)) {
                 val background = Color(bitmap.getPixel(bounds.left.toInt() + 100, bounds.top.toInt() + y))
-                assertTrue(background.red > 0.90f && background.green > 0.90f && background.blue > 0.90f)
-                assertTrue(LightLyricsStyle.contrast(colors.ink, background) >= 7)
+                assertTrue(background.red > 0.69f && background.green > 0.69f && background.blue > 0.69f)
+                assertTrue(LightPlaybackStyle.contrast(colors.ink, background) >= 7)
             }
             bitmap.recycle()
         }

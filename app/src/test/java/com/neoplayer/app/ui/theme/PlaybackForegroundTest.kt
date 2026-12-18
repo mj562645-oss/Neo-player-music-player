@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import org.junit.Assert.*
@@ -37,14 +38,16 @@ class PlaybackForegroundTest {
     @Test fun `text uses ordinary source over not screen or multiply layers`() {
         assertEquals(BlendMode.SrcOver, PlaybackForeground.reference().textBlend)
     }
-    @Test fun `browse light and dark both open the same dark artwork player`() {
+    @Test fun `playback follows appearance with shared artwork and opposite ink polarity`() {
         for (source in listOf(0xFF000000, 0xFFFFFFFF, 0xFFED3355, 0xFF183ABD)) {
             val dark = ArtworkColors.playback(swatches(source.toInt()), true)
             val light = ArtworkColors.playback(swatches(source.toInt()), false)
-            assertEquals(dark, light)
-            assertFalse(light.bright)
-            assertEquals(PlaybackReferenceStyle.canvas, light.canvas)
-            assertEquals(PlaybackForeground.reference(), light.foreground)
+            assertFalse(dark.bright)
+            assertEquals(PlaybackReferenceStyle.canvas, dark.canvas)
+            assertEquals(PlaybackForeground.reference(), dark.foreground)
+            assertTrue(light.bright)
+            assertTrue(light.foreground!!.deepInk)
+            assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
         }
     }
     @Test fun `white cover worst case retains normal text contrast at every shade stop`() {
@@ -72,7 +75,8 @@ class PlaybackForegroundTest {
         for (dark in listOf(true, false)) for (source in listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFFF00, 0xFF1F4FAA, 0xFFFF0044)) {
             val colors = ArtworkColors.playback(swatches(source.toInt()), dark)
             for (endpoint in listOf(colors.primary, colors.secondary, colors.canvas)) {
-                assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), endpoint.toArgb()) >= 4.5)
+                val background = if (dark) endpoint else LightPlaybackStyle.frost.copy(alpha = LightPlaybackStyle.minimumShadeAlpha).compositeOver(endpoint)
+                assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), background.toArgb()) >= 4.5)
             }
         }
     }

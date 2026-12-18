@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 class PlaybackReferenceRenderTest {
     @get:Rule val compose = createComposeRule()
-    private val colors = ArtworkColors.playback(ChameleonSwatches(-1, -1, -1, -1), false)
+    private val colors = ArtworkColors.playback(ChameleonSwatches(-1, -1, -1, -1), true)
     private lateinit var root: View
     @Composable private fun CaptureRoot(content: @Composable () -> Unit) {
         val view = LocalView.current

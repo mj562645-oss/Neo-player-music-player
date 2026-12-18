@@ -141,7 +141,7 @@ internal fun SyncedLyricsList(
                     light -> {
                         val target = if (index < activeIndex) foreground!!.sungLyric else foreground!!.inactiveLyric
                         // WCAG large text threshold is 24sp; smaller accessibility layouts need 4.5:1.
-                        com.neoplayer.app.ui.theme.LightLyricsStyle.readable(ink, target.alpha, if (fontSize.value >= 24f) 3.0 else 4.5).alpha
+                        com.neoplayer.app.ui.theme.LightPlaybackStyle.readable(ink, target.alpha, if (fontSize.value >= 24f) 3.0 else 4.5).alpha
                     }
                     foreground != null -> foreground.inactiveLyric.alpha; com.neoplayer.app.ui.theme.LocalArtworkColors.current != null -> if (com.neoplayer.app.ui.theme.LocalArtworkColors.current!!.bright) 0.35f else 0.45f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")

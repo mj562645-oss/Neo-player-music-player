@@ -57,7 +57,7 @@ val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
-    val glass: Color get() = if (foreground?.deepInk == true) Color.White.copy(alpha = 0.65f) else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
+    val glass: Color get() = if (foreground?.deepInk == true) LightPlaybackStyle.glassTop else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
     companion object {
         private fun richColor(argb: Int, maxLuminance: Double = 0.16): Color {
             var adjusted = argb
@@ -65,10 +65,10 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
             while (ColorUtils.calculateLuminance(adjusted) > maxLuminance) adjusted = ColorUtils.blendARGB(adjusted, android.graphics.Color.BLACK, 0.08f)
             return Color(adjusted)
         }
-        /** Playback always follows the reference's dark artwork presentation, independently of
-         * browse appearance. Raw cover colors remain available to the fallback mesh and glass. */
-        @Suppress("UNUSED_PARAMETER")
-        fun playback(swatches: ChameleonSwatches, dark: Boolean): ArtworkColors = ArtworkColors(
+        /** Same artwork-first playback composition in both appearances; only the light shade
+         * and foreground polarity differ. Dark reference tokens are deliberately unchanged. */
+        fun playback(swatches: ChameleonSwatches, dark: Boolean, hasArtwork: Boolean = true): ArtworkColors =
+            if (!dark) LightPlaybackStyle.colors(swatches, hasArtwork) else ArtworkColors(
             richColor(swatches.artworkPrimaryArgb, 0.12), richColor(swatches.artworkSecondaryArgb, 0.12),
             PlaybackReferenceStyle.canvas, false, true, PlaybackForeground.reference()
         )
@@ -90,7 +90,7 @@ internal fun playbackArtworkMatrix(light: Boolean): ColorMatrix = ColorMatrix().
 
 /** A local surface palette: independent of the browse theme. No nested window/system-bar side effects. */
 @Composable
-fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true, followAppearance: Boolean = false, lightLyrics: Boolean = false,
+fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true, followAppearance: Boolean = false,
     content: @Composable () -> Unit) {
     val context = LocalContext.current
     val parent = LocalNeoTheme.current
@@ -98,8 +98,8 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
     val colors = when {
-        lightLyrics && !parent.isDark -> LightLyricsStyle.colors(swatches, !artworkUri.isNullOrBlank() || (hintPrimary != null && hintPrimary != 0xFF2B1B24.toInt()))
-        followAppearance -> ArtworkColors.playback(swatches, parent.isDark)
+        followAppearance -> ArtworkColors.playback(swatches, parent.isDark,
+            !artworkUri.isNullOrBlank() || (hintPrimary != null && hintPrimary != 0xFF2B1B24.toInt()))
         else -> ArtworkColors.from(swatches)
     }
     val lightInk = colors.foreground?.takeIf { it.deepInk }
@@ -134,7 +134,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
             .apply { if (!colors.playbackSurface && !modernBlur) transformations(AmbientArtworkBlur()) }.build()
     }
     val imageFilter = remember(colors.bright, colors.playbackSurface) {
-        if (colors.playbackSurface && !colors.bright) null else ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright))
+        if (colors.playbackSurface) null else ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright))
     }
     ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
@@ -145,7 +145,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
                     scaleX = if (colors.playbackSurface) PlaybackReferenceStyle.artworkScale else 1.18f
                     scaleY = scaleX
                     alpha = if (colors.playbackSurface || colors.bright) 1f else 0.38f
-                    if ((!colors.playbackSurface || colors.bright) && modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
+                    if (!colors.playbackSurface && modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
                 })
             if (!colors.playbackSurface && !colors.bright) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
         }
@@ -162,8 +162,8 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
         }
         artwork()
         if (colors.foreground?.deepInk == true) {
-            Box(Modifier.fillMaxSize().background(LightLyricsStyle.frost.copy(alpha = LightLyricsStyle.frostAlpha))
-                .testTag("light_lyrics_artwork_frost"))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*LightPlaybackStyle.shadeStops(readingSurface)))
+                .testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.
             // It is continuous: no rectangular opaque plate underneath the bottom controls.
