@@ -92,6 +92,30 @@ class LightLyricsUiTest {
         assertTrue(LightLyricsStyle.contrast(remaining) >= 4.5)
     }
 
+    @Test fun `real light lyrics route shares active lyric ink with transport scrubber and restores normal player`() {
+        var mode by mutableStateOf(true)
+        val track = com.neoplayer.app.data.local.TrackEntity(1, title = "Song", artist = "Artist", album = "Album",
+            contentUri = "content://media/1", dominantColorArgb = swatches.primaryArgb,
+            secondaryColorArgb = swatches.secondaryArgb)
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = false, reducedMotion = true)) {
+            com.neoplayer.app.ui.screens.NowPlayingScreen(
+                playbackState = com.neoplayer.app.playback.PlaybackUiState(currentTrack = track, positionMs = 1500,
+                    durationMs = 10000), showRemainingTime = true, artworkMode = ArtworkMode.ALBUM_COVER,
+                onToggleArtworkMode = {}, onDismiss = {}, onTogglePlayPause = {}, onPrevious = {}, onNext = {},
+                onSeekTo = {}, onToggleShuffle = {}, onCycleRepeat = {}, onToggleLike = {}, onVolumeChange = {},
+                onOpenLyrics = {}, onOpenEqualizer = {}, onOpenQueue = {}, onOpenTrackOptions = {},
+                onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode,
+                lyrics = com.neoplayer.app.data.local.LyricsEntity(1, syncedLrc = "[00:01.00]Active line"))
+        } }
+        compose.onNodeWithTag("light_lyrics_artwork_frost").assertExists()
+        val active = textStyle("lyrics_line_0").color
+        assertTrue(LightLyricsStyle.contrast(active) >= 7)
+        assertEquals(active, textStyle("now_playing_seek_slider_elapsed").color)
+        compose.runOnIdle { mode = false }
+        compose.onNodeWithTag("light_lyrics_artwork_frost").assertDoesNotExist()
+        compose.onNodeWithTag("now_playing_artwork_shade").assertExists()
+    }
+
     @Test fun `actual frost compositor protects ink over a black cover`() {
         compose.setContent {
             val view = LocalView.current

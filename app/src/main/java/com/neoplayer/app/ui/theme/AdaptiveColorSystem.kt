@@ -98,7 +98,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
     val colors = when {
-        lightLyrics && !parent.isDark -> LightLyricsStyle.colors(swatches, !artworkUri.isNullOrBlank() || hintPrimary != null || hintSecondary != null)
+        lightLyrics && !parent.isDark -> LightLyricsStyle.colors(swatches, !artworkUri.isNullOrBlank() || (hintPrimary != null && hintPrimary != 0xFF2B1B24.toInt()))
         followAppearance -> ArtworkColors.playback(swatches, parent.isDark)
         else -> ArtworkColors.from(swatches)
     }

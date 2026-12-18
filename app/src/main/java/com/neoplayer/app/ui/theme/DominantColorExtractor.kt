@@ -146,7 +146,7 @@ object DominantColorExtractor {
         hintPrimaryArgb: Int? = null,
         hintSecondaryArgb: Int? = null
     ): ChameleonSwatches {
-        val key = artworkUri?.takeIf { it.isNotBlank() } ?: "seed:$fallbackSeed:${hintPrimaryArgb ?: 0}"
+        val key = artworkUri?.takeIf { it.isNotBlank() } ?: "seed:$fallbackSeed:${hintPrimaryArgb ?: 0}:${hintSecondaryArgb ?: 0}"
         chameleonCache.get(key)?.let { return it }
 
         val extracted = withContext(Dispatchers.IO) {

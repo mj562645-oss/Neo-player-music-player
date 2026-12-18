@@ -357,7 +357,7 @@ fun LyricsSheet(
                                 else -> "Lyrics Studio"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.60f),
+                            color = LocalPlaybackForeground.current?.takeIf { it.deepInk }?.metadata ?: MaterialTheme.colorScheme.autoInk.copy(alpha = 0.60f),
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
 
@@ -700,7 +700,7 @@ private fun LyricsToolbarPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) neo.activeAccent.copy(alpha = 0.24f) else (LocalArtworkColors.current?.glass ?: MaterialTheme.colorScheme.surfaceVariant))
+            .background(if (active) neo.activeAccent.copy(alpha = if (LocalPlaybackForeground.current?.deepInk == true) 0.08f else 0.24f) else (LocalArtworkColors.current?.glass ?: MaterialTheme.colorScheme.surfaceVariant))
             .border(
                 1.dp,
                 if (active) neo.activeAccent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f),

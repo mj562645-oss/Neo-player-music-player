@@ -53,13 +53,13 @@ internal fun LyricsPlayPauseButton(
     val pressed by interactions.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.94f else 1f,
         tween(if (reducedMotion) 0 else 140), label = "lyricsPress")
-    val pulse = if (isPlaying && enabled && !reducedMotion) {
+    val foreground = LocalPlaybackForeground.current
+    val pulse = if (isPlaying && enabled && !reducedMotion && foreground?.deepInk != true) {
         val transition = rememberInfiniteTransition(label = "lyricsPlaying")
         val value by transition.animateFloat(0.86f, 1f,
             infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "lyricsHalo")
         value
     } else 0f
-    val foreground = LocalPlaybackForeground.current
     val disc = if (foreground?.deepInk == true) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.autoInk
     val glyph = foreground?.onPlay ?: if (disc.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
     val showBuffering = isBuffering && !isPlaying
