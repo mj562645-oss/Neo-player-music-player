@@ -16,3 +16,17 @@
 local.properties
 .env
 debug.keystore
+debug.keystore.base64
+*.p12
+*.pfx
+# Signing material must never be committed
+my-upload-key.jks
+*.jks
+*.keystore
+
+# Generated CI evidence (uploaded as artifacts, never source)
+/ci-evidence/
+__pycache__/
+
+# Local CI-tool dependency cache
+/.cache/

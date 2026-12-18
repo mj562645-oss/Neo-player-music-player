@@ -1,0 +1,125 @@
+package com.neoplayer.app.ui.theme
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class AdaptiveColorSystemTest {
+    private fun swatches(color: Int): ChameleonSwatches {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        return try { DominantColorExtractor.extractChameleonSync(bitmap) } finally { bitmap.recycle() }
+    }
+    @Test fun `light uses exact white canvas ink slate coral and grouped tokens`() {
+        val scheme = neoLightColorScheme()
+        assertEquals(Color.White, scheme.background)
+        assertEquals(Color.Black, scheme.onBackground)
+        assertEquals(Color(0xFF1C1C1E), scheme.autoInk)
+        assertEquals(Color(0xFF8E8E93), scheme.onSurfaceVariant)
+        assertEquals(Color(0xFFFA2D48), scheme.primary)
+        assertEquals(Color(0xFFF2F2F7), scheme.surface)
+    }
+    @Test fun `system mode follows device but explicit light and dark do not`() {
+        for (deviceDark in listOf(true, false)) {
+            assertFalse(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
+            assertTrue(resolveDarkTheme(ThemeMode.DARK, deviceDark))
+            assertEquals(deviceDark, resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
+        }
+    }
+    @Test fun `white cover detected before normalized palette filters white out`() {
+        val extracted = swatches(android.graphics.Color.WHITE)
+        assertTrue(extracted.brightArtwork)
+        val colors = ArtworkColors.from(extracted)
+        assertEquals(NeoLightTokens.ink, colors.ink)
+        assertTrue(ColorUtils.calculateLuminance(colors.canvas.toArgb()) > 0.8)
+    }
+    @Test fun `pastel with high hsl saturation still selects charcoal`() {
+        val colors = ArtworkColors.from(swatches(0xFFFFF5DA.toInt()))
+        assertTrue(colors.bright)
+        assertEquals(NeoLightTokens.ink, colors.ink)
+        assertEquals(0.35f, colors.muted.alpha, 0.01f)
+    }
+    @Test fun `rich covers retain white ink and every mesh endpoint passes contrast`() {
+        for (source in listOf(0xFFCC1638.toInt(), 0xFFFFFF00.toInt(), 0xFF1466E8.toInt(), android.graphics.Color.BLACK)) {
+            val colors = ArtworkColors.from(swatches(source))
+            assertFalse(colors.bright)
+            assertEquals(Color.White, colors.ink)
+            for (background in listOf(colors.primary, colors.secondary, colors.canvas)) {
+                assertTrue("source=$source background=$background", ColorUtils.calculateContrast(colors.ink.toArgb(), background.toArgb()) >= 4.5)
+            }
+        }
+    }
+    @Test fun `a small white logo does not invert a predominantly dark cover`() {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.BLACK)
+            for (y in 0..20) for (x in 0..95) setPixel(x, y, android.graphics.Color.WHITE)
+        }
+        assertFalse(DominantColorExtractor.extractChameleonSync(bitmap).brightArtwork)
+        bitmap.recycle()
+    }
+    @Test fun `bright cover endpoints keep charcoal readable and dark glass`() {
+        val colors = ArtworkColors.from(swatches(0xFFFFFAFD.toInt()))
+        for (background in listOf(colors.primary, colors.secondary, colors.canvas)) {
+            assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), background.toArgb()) >= 4.5)
+        }
+        assertEquals(Color.Black.copy(alpha = 0.08f), colors.glass)
+    }
+    @Test fun `explicit selected palette does not drift to cover accent in light mode`() {
+        val config = NeoThemeConfig(darkTheme = false, palette = NeoPalettes.CobaltStudio,
+            hasActiveTrackArt = true, chameleonAccent = Color.Green)
+        assertEquals(NeoPalettes.CobaltStudio.accent, config.activeAccent)
+        assertFalse(config.isDark)
+    }
+    @Test fun `nested surface dismissal restores underlying contrast not browse contrast`() {
+        val bars = SystemBarPolarity()
+        val player = Any(); val queue = Any()
+        assertNull(bars.lightIconsBackground)
+        bars.update(player, false)
+        bars.update(queue, true)
+        assertEquals(true, bars.lightIconsBackground)
+        bars.update(player, true)
+        bars.update(player, false)
+        assertEquals(true, bars.lightIconsBackground)
+        bars.remove(queue)
+        assertEquals(false, bars.lightIconsBackground)
+        bars.remove(player)
+        assertNull(bars.lightIconsBackground)
+    }
+
+    @Test fun `chameleon follows active cover only when explicitly selected in either appearance`() {
+        for (dark in listOf(true, false)) {
+            val auto = NeoThemeConfig(darkTheme = dark, palette = NeoPalettes.Chameleon, hasActiveTrackArt = true, chameleonAccent = Color.Green)
+            assertEquals(Color.Green, auto.activeAccent)
+            assertEquals(NeoPalettes.Chameleon.accent, auto.copy(hasActiveTrackArt = false).activeAccent)
+            assertEquals(NeoPalettes.CobaltStudio.accent, auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
+        }
+    }
+
+    @Test fun `playback mode overrides bright cover polarity but not collection detail policy`() {
+        val cover = swatches(0xFFFFFAFD.toInt())
+        val dark = ArtworkColors.playback(cover, true)
+        assertEquals(PlaybackForeground.reference().primary, dark.ink); assertEquals(PlaybackReferenceStyle.canvas, dark.canvas)
+        assertEquals(PlaybackReferenceStyle.glassTop, dark.glass)
+        assertTrue(ArtworkColors.from(cover).bright)
+    }
+    @Test fun `light playback keeps source hues and uses contrast bounded tinted ink`() {
+        val source = swatches(0xFF56143B.toInt())
+        val light = ArtworkColors.playback(source, false)
+        assertEquals(LightPlaybackStyle.frost, light.canvas)
+        assertTrue(light.bright)
+        assertTrue(light.foreground!!.deepInk)
+        assertEquals(Color(source.artworkPrimaryArgb), light.primary)
+        assertEquals(Color(source.artworkSecondaryArgb), light.secondary)
+        assertEquals(LightPlaybackStyle.glassTop, light.glass)
+        assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
+    }
+
+}

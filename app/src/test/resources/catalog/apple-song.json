@@ -1,0 +1,18 @@
+{
+  "resultCount": 1,
+  "results": [{
+    "wrapperType": "track",
+    "kind": "song",
+    "trackId": 101010,
+    "trackName": "Digits",
+    "artistName": "Young Thug",
+    "collectionName": "Fixture Album",
+    "artistId": 202020,
+    "trackNumber": 4,
+    "releaseDate": "2016-03-25T07:00:00Z",
+    "primaryGenreName": "Hip-Hop/Rap",
+    "trackTimeMillis": 176000,
+    "artworkUrl100": "https://example.invalid/art/100x100bb.jpg",
+    "unknownFutureField": "ignored"
+  }]
+}

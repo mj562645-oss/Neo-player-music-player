@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- Optional, user-granted ringing-state detection; no call log or phone numbers are read. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -61,7 +64,7 @@
             android:label="@string/widget_label_bar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -74,7 +77,7 @@
             android:label="@string/widget_label_compact">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -87,7 +90,7 @@
             android:label="@string/widget_label_vinyl">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -100,7 +103,7 @@
             android:label="@string/widget_label_studio">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.widget.ACTION_WIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

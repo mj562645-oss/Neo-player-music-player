@@ -1,0 +1,575 @@
+package com.neoplayer.app.ui.screens
+
+import com.neoplayer.app.ui.components.EditorialArtistPortrait
+import com.neoplayer.app.ui.components.FeaturedAlbumsShelf
+import com.neoplayer.app.ui.components.WideLibraryCollection
+import androidx.compose.material3.TextButton
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import com.neoplayer.app.ui.components.BrowseOptionsState
+import com.neoplayer.app.ui.components.BrowseOptionsMenu
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.neoplayer.app.data.local.AlbumEntity
+import com.neoplayer.app.data.local.ArtistEntity
+import com.neoplayer.app.data.local.PlaylistEntity
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.data.media.NeoGeneratedMix
+import com.neoplayer.app.ui.components.NeoAlbumArtwork
+import com.neoplayer.app.ui.components.NeoStudioIcons
+import com.neoplayer.app.ui.components.TrackListRow
+import com.neoplayer.app.ui.components.LocalSongActions
+import com.neoplayer.app.ui.components.songActions
+import com.neoplayer.app.ui.theme.LiquidGlassButton
+import com.neoplayer.app.ui.theme.LocalScreenMetrics
+import com.neoplayer.app.ui.theme.LiquidGlassCard
+import com.neoplayer.app.ui.theme.LiquidGlassChip
+import com.neoplayer.app.ui.theme.LocalNeoTheme
+import com.neoplayer.app.ui.theme.glassmorphicPhaser
+import com.neoplayer.app.ui.theme.liquidGlass
+import com.neoplayer.app.ui.viewmodel.AutoFixBatchState
+import com.neoplayer.app.ui.viewmodel.SortField
+import com.neoplayer.app.ui.theme.autoInk
+import com.neoplayer.app.ui.theme.readableSp
+
+enum class LibraryTab(val label: String) {
+    SONGS("Songs"),
+    ALBUMS("Albums"),
+    ARTISTS("Artists"),
+    PLAYLISTS("Playlists"),
+    FAVOURITES("Favourites"),
+    RECENT("Recently Added")
+}
+
+@Composable
+fun LibraryScreen(
+    initialTab: LibraryTab,
+    tracks: List<TrackEntity>,
+    albums: List<AlbumEntity>,
+    artists: List<ArtistEntity>,
+    playlists: List<PlaylistEntity>,
+    favourites: List<TrackEntity>,
+    madeForYouMixes: List<NeoGeneratedMix> = emptyList(),
+    autoFixBatchState: AutoFixBatchState = AutoFixBatchState(),
+    currentTrackId: Long?,
+    isScanning: Boolean,
+    onSelectTab: (LibraryTab) -> Unit,
+    onScanDevice: () -> Unit,
+    onPickSafFiles: () -> Unit,
+    onPlayTracks: (List<TrackEntity>, Int) -> Unit,
+    onToggleFavourite: (Long, Boolean) -> Unit,
+    onPlayNext: (TrackEntity) -> Unit,
+    onAddToPlaylist: (List<Long>) -> Unit,
+    onEditMetadata: (TrackEntity) -> Unit,
+    onEnrichTrack: (TrackEntity) -> Unit,
+    onEnrichBatch: (List<TrackEntity>) -> Unit,
+    onAutoFixAllSongs: () -> Unit = {},
+    onCancelAutoFixAll: () -> Unit = {},
+    onDeleteTracks: (List<Long>, Boolean) -> Unit = { _, _ -> },
+    onTrashTracks: (List<Long>) -> Unit = {},
+    onOpenAlbum: (AlbumEntity) -> Unit,
+    onOpenArtist: (ArtistEntity) -> Unit,
+    onOpenPlaylist: (PlaylistEntity) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    onCreateSmartPlaylist: () -> Unit = onCreatePlaylist,
+    onImportM3uPlaylist: () -> Unit = {},
+    onCurateByNeo: () -> Unit = {},
+    onSaveNeoMix: (NeoGeneratedMix) -> Unit = {},
+    onSyncArtistPortraits: () -> Unit = {},
+    isFetchingPhotos: Boolean = false,
+    libraryNotice: String? = null,
+    optionsState: BrowseOptionsState? = null
+) {
+    val neo = LocalNeoTheme.current
+    val activeTab = initialTab
+    // Deleting a track is irreversible when the device file goes with it, so it is always confirmed.
+    var pendingDeleteIds by remember { mutableStateOf<List<Long>?>(null) }
+    val scope = rememberCoroutineScope()
+    val options = optionsState ?: remember { BrowseOptionsState() }
+    val songHost = LocalSongActions.current
+    val isSelectionMode = songHost.selection.active
+    val selectedIds = songHost.selection.selectedIds
+
+    // The header filter container is gone, so this only orders the list now.
+    val sortedSongs = remember(tracks, favourites, activeTab, options.sortField, options.sortDescending) {
+        val base = when (activeTab) {
+            LibraryTab.FAVOURITES -> favourites
+            LibraryTab.RECENT -> tracks.sortedByDescending { it.dateAdded }
+            else -> tracks
+        }
+        val comparator: Comparator<TrackEntity> = when (options.sortField) {
+            SortField.DATE_ADDED -> compareBy { it.dateAdded }
+            SortField.TITLE -> compareBy { it.title.lowercase() }
+            SortField.ARTIST -> compareBy { it.artist.lowercase() }
+            SortField.ALBUM -> compareBy { it.album.lowercase() }
+            SortField.DURATION -> compareBy { it.durationMs }
+            SortField.PLAY_COUNT -> compareBy { it.playCount }
+        }
+        if (options.sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
+    }
+    androidx.compose.runtime.LaunchedEffect(sortedSongs, activeTab) {
+        songHost.refreshSource("library:$activeTab", sortedSongs.map { it.id })
+    }
+
+    androidx.compose.runtime.SideEffect {
+        options.libraryActive = true
+        options.selectionActive = isSelectionMode
+        options.fixSongs = {
+            if (isSelectionMode && selectedIds.isNotEmpty()) {
+                onEnrichBatch(sortedSongs.filter { it.id in selectedIds }); songHost.cancelSelection()
+            } else onAutoFixAllSongs()
+        }
+        options.selectSongs = {
+            if (isSelectionMode) songHost.cancelSelection()
+            else songHost.begin(0L, sortedSongs.map { it.id }, null, "library:$activeTab")
+        }
+    }
+
+    val metrics = LocalScreenMetrics.current
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val mediaColumns = when { density.fontScale > 1.5f -> 1; maxWidth >= 1100.dp -> 6; maxWidth >= 840.dp -> 5; maxWidth >= 600.dp -> 4; maxWidth < 340.dp -> 2; else -> 2 }
+        val dockClearance = com.neoplayer.app.ui.theme.dockContentClearance(with(density) { com.neoplayer.app.ui.theme.LocalBottomBarHeight.current.toDp() })
+        Column(
+            modifier = Modifier
+                .widthIn(max = 980.dp)
+                .fillMaxSize()
+        ) {
+            // Streamlined Adaptive Header + Controls
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.gutter),
+                verticalArrangement = Arrangement.spacedBy(if (metrics.compactHeight) 9.dp else 12.dp)
+            ) {
+                if (optionsState == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    BrowseOptionsMenu(options, onScanDevice, onPickSafFiles, onAutoFixAllSongs)
+                }
+
+                // Live Auto-Fix All Songs Progress Banner
+                if (autoFixBatchState.isRunning) {
+                    val progressFraction = if (autoFixBatchState.total > 0) {
+                        (autoFixBatchState.completed.toFloat() / autoFixBatchState.total.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    LiquidGlassCard(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassmorphicPhaser(enabled = true, intensity = 0.7f)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = neo.activeAccent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Auto-Fixing Library · ${autoFixBatchState.completed} / ${autoFixBatchState.total} (${autoFixBatchState.fixedCount} fixed)",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        if (autoFixBatchState.currentSongTitle.isNotBlank()) {
+                                            Text(
+                                                text = autoFixBatchState.currentSongTitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                LiquidGlassButton(
+                                    onClick = onCancelAutoFixAll,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Stop", modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Stop", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                color = neo.activeAccent,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                            )
+                        }
+                    }
+                }
+
+            }
+
+            if (autoFixBatchState.isRunning) Spacer(Modifier.height(8.dp))
+
+            when (activeTab) {
+                LibraryTab.SONGS, LibraryTab.FAVOURITES, LibraryTab.RECENT -> {
+                    if (options.grid) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(mediaColumns),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(sortedSongs, key = { it.id }) { track ->
+                                LiquidGlassCard(
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier.songActions(track.id, { sortedSongs.map { it.id } }, sourceKey = "library:$activeTab") {
+                                        onPlayTracks(sortedSongs, sortedSongs.indexOf(track).coerceAtLeast(0))
+                                    },
+                                    contentPadding = PaddingValues(11.dp)
+                                ) {
+                                    Column {
+                                        if (isSelectionMode) androidx.compose.material3.Checkbox(
+                                            checked = track.id in selectedIds, onCheckedChange = { songHost.toggle(track.id) })
+                                        NeoAlbumArtwork(
+                                            artworkUri = track.artworkUri,
+                                            seed = "${track.album}-${track.artist}",
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                            cornerRadius = 14.dp
+                                        )
+                                        Spacer(Modifier.height(9.dp))
+                                        Text(track.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Unified Chameleon Glass Song Table Card (matching Screenshot 8)
+                        val songsListState = rememberLazyListState()
+                        // letter -> index of its first song, for the fast-scroll rail
+                        val letterAnchors = remember(sortedSongs) {
+                            buildLetterAnchors(sortedSongs)
+                        }
+                        // Letter of the first visible row, so the rail can highlight where you are.
+                        val currentLetter by remember(songsListState, sortedSongs) {
+                            derivedStateOf {
+                                val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
+                                sortedSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            LazyColumn(
+                                state = songsListState,
+                                modifier = Modifier
+                                    .fillMaxWidth().testTag("library_open_tracklist"),
+                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = dockClearance),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                itemsIndexed(sortedSongs, key = { _, t -> t.id }) { idx, track ->
+                                    TrackListRow(
+                                        track = track,
+                                        isActive = track.id == currentTrackId,
+                                        collectionTracks = sortedSongs,
+                                        sourceKey = "library:$activeTab",
+                                        onClick = { onPlayTracks(sortedSongs, idx) },
+                                        onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
+                                        onPlayNext = { onPlayNext(track) },
+                                        onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
+                                        onEditMetadata = { onEditMetadata(track) },
+                                        onEnrich = { onEnrichTrack(track) },
+                                        onDelete = { pendingDeleteIds = listOf(track.id) }
+                                    )
+                                }
+                                item { Text("${sortedSongs.size} songs, ${sortedSongs.sumOf { it.durationMs } / 3_600_000} hours ${sortedSongs.sumOf { it.durationMs } / 60_000 % 60} minutes",
+                                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp).testTag("library_summary_footer")) }
+                            }
+
+
+                            if (letterAnchors.size >= 4) {
+                                AlphabetIndexRail(
+                                    anchors = letterAnchors,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 2.dp),
+                                    onLetterSelected = { index ->
+                                        // Scroll to that letter and keep the rail usable.
+                                        val target = index.coerceIn(0, sortedSongs.lastIndex.coerceAtLeast(0))
+                                        scope.launch { songsListState.scrollToItem(target) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LibraryTab.ALBUMS -> {
+                    val collections = remember(albums, tracks) {
+                        val grouped = tracks.groupBy { it.album to it.artist }
+                        albums.map { album -> WideLibraryCollection("album:${album.title}\u0000${album.artist}", album.title, album.artist, grouped[album.title to album.artist].orEmpty(), album.artworkUri) }
+                    }
+                    var newest by remember { mutableStateOf(true) }
+                    val ordered = remember(collections, newest) { if (newest) collections.sortedByDescending { it.tracks.maxOfOrNull { t -> t.dateAdded } ?: 0 } else collections.sortedBy { it.title.lowercase() } }
+                    val open: (WideLibraryCollection) -> Unit = { selected -> albums.firstOrNull { it.title == selected.title && it.artist == selected.subtitle }?.let(onOpenAlbum) }
+                    LazyVerticalGrid(columns = GridCells.Fixed(mediaColumns),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
+                        verticalArrangement = Arrangement.spacedBy(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) { FeaturedAlbumsShelf(collections, open) }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("All Albums", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { newest = !newest }) { Text(if (newest) "Date Added ⌄" else "Title ⌄", color = neo.activeAccent, maxLines = 1) }
+                            }
+                        }
+                        items(ordered, key = { it.key }) { album ->
+                            Column(Modifier.fillMaxWidth().clickable { open(album) }.testTag("album_grid_${album.title}-${album.subtitle}")) {
+                                NeoAlbumArtwork(album.artwork, album.title, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
+                                Text(album.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(album.subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+
+                LibraryTab.ARTISTS -> {
+                    LazyVerticalGrid(columns = GridCells.Fixed(mediaColumns),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
+                        verticalArrangement = Arrangement.spacedBy(24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Artists & Discographies", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = onSyncArtistPortraits, enabled = !isFetchingPhotos, contentPadding = PaddingValues(start = 8.dp)) {
+                                    if (isFetchingPhotos) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.dp)
+                                    Text(if (isFetchingPhotos) "Fetching…" else "Fetch Photos", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = neo.activeAccent, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+                        items(artists, key = { it.name }) { artist ->
+                            EditorialArtistPortrait(artist.name, artist.artworkUri,
+                                artist.bio.ifBlank { "${artist.trackCount} songs · ${artist.albumCount} albums" }) { onOpenArtist(artist) }
+                        }
+                    }
+                }
+
+                LibraryTab.PLAYLISTS -> {
+                    PlaylistsContent(
+                        playlists = playlists,
+                        tracks = tracks,
+                        favourites = favourites,
+                        madeForYouMixes = madeForYouMixes,
+                        onCreatePlaylist = onCreatePlaylist,
+                        onCreateSmartPlaylist = onCreateSmartPlaylist,
+                        onImportM3uPlaylist = onImportM3uPlaylist,
+                        onCurateByNeo = onCurateByNeo,
+                        onSaveNeoMix = onSaveNeoMix,
+                        onOpenPlaylist = onOpenPlaylist,
+                        onPlaySmartTracks = { list -> onPlayTracks(list, 0) }
+                    )
+                }
+            }
+        }
+
+        pendingDeleteIds?.let { ids ->
+            val selected = tracks.filter { it.id in ids }
+            fun close() { pendingDeleteIds = null; songHost.cancelSelection() }
+            com.neoplayer.app.ui.components.FileOperationDialog(
+                count = ids.size,
+                titles = selected.map { it.title },
+                onRemove = { onDeleteTracks(ids, false); close() },
+                onDelete = { onDeleteTracks(ids, true); close() },
+                onTrash = if (selected.any { it.contentUri.startsWith("content://media/") }) ({ onTrashTracks(ids); close() }) else null,
+                onDismiss = { pendingDeleteIds = null }
+            )
+        }
+    }
+}
+
+/**
+ * Letter -> first-item-position map for an alphabetically sorted song list.
+ *
+ * Non-letter starts (digits, symbols, emoji) collapse into "#" so the rail never shows a letter
+ * that cannot be reached.
+ */
+/** First letter of a song title, `#` for digits/symbols — the rail's unit of navigation. */
+internal fun letterOf(track: TrackEntity): String {
+    val sortKey = track.title.trim().firstOrNull()?.uppercaseChar()
+    return if (sortKey != null && sortKey in 'A'..'Z') sortKey.toString() else "#"
+}
+
+internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String, Int> {
+    val anchors = LinkedHashMap<String, Int>()
+    tracks.forEachIndexed { index, track ->
+        anchors.putIfAbsent(letterOf(track), index)
+    }
+    // Always present the rail in A→Z order with "#" last, regardless of the list's current sort
+    // direction — the anchors still point at each letter's first row in the list as sorted.
+    val ordered = LinkedHashMap<String, Int>()
+    anchors.keys.filter { it != "#" }.sorted().forEach { letter -> ordered[letter] = anchors.getValue(letter) }
+    anchors["#"]?.let { ordered["#"] = it }
+    return ordered
+}
+
+/**
+ * Tap-and-drag alphabetical index rail (A–Z, #) drawn over the song list.
+ *
+ * Dragging moves through letters continuously rather than requiring a precise tap on each one,
+ * which is what makes long libraries navigable one-handed.
+ */
+@Composable
+fun AlphabetIndexRail(
+    anchors: Map<String, Int>,
+    modifier: Modifier = Modifier,
+    highlight: String? = null,
+    onLetterSelected: (Int) -> Unit
+) {
+    val neo = LocalNeoTheme.current
+    val letters = anchors.keys.toList()
+    var activeLetter by remember { mutableStateOf<String?>(null) }
+    var railHeight by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    fun selectAt(y: Float) {
+        if (railHeight <= 0 || letters.isEmpty()) return
+        val slotHeight = railHeight.toFloat() / letters.size
+        val index = (y / slotHeight).toInt().coerceIn(0, letters.size - 1)
+        val letter = letters[index]
+        if (letter != activeLetter) {
+            activeLetter = letter
+            anchors[letter]?.let(onLetterSelected)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .width(26.dp)
+            .onSizeChanged { railHeight = it.height }
+            .pointerInput(letters) {
+                detectDragGestures(
+                    onDragStart = { offset -> selectAt(offset.y) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        selectAt(change.position.y)
+                    },
+                    onDragEnd = { activeLetter = null },
+                    onDragCancel = { activeLetter = null }
+                )
+            }
+            .pointerInput(letters) {
+                detectTapGestures(onTap = { selectAt(it.y) })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 0.6.dp)
+                .padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            letters.forEach { letter ->
+                val isActive = letter == activeLetter || (activeLetter == null && letter.equals(highlight, true))
+                Box(
+                    modifier = Modifier
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (isActive) Modifier.background(neo.activeAccent) else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = letter,
+                        fontSize = readableSp(8.5f),
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isActive) MaterialTheme.colorScheme.autoInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("alphabet_rail_$letter")
+                    )
+                }
+            }
+        }
+    }
+}
