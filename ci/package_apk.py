@@ -93,4 +93,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from ci.report_tests import annotation
+    try:
+        main()
+    except (ValueError, OSError, KeyError, zipfile.BadZipFile) as error:
+        annotation("error", "APK update packaging", str(error))
+        raise SystemExit(1)

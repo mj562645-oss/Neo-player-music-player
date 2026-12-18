@@ -69,4 +69,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from ci.report_tests import annotation
+    try:
+        main()
+    except ValueError as error:
+        annotation("error", "Debug signing setup", str(error))
+        raise SystemExit(1)
+    except (OSError, subprocess.CalledProcessError):
+        annotation("error", "Debug signing setup", "keytool could not prepare/read the configured debug keystore; check its format, alias and password")
+        raise SystemExit(1)

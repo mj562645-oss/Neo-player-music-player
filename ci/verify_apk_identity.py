@@ -100,9 +100,16 @@ def main():
         apk = Path(args.apk)
         signed = subprocess.check_output([args.apksigner, "verify", "--verbose", "--print-certs", str(apk)], text=True)
         badging = subprocess.check_output([args.aapt, "dump", "badging", str(apk)], text=True)
-        package, code, name = parse_badging(badging)
-        cert = parse_certificate(signed)
+        try:
+            package, code, name = parse_badging(badging)
+            cert = parse_certificate(signed)
+        except ValueError as error:
+            from ci.report_tests import annotation
+            annotation("error", "APK tool output", (badging + "\n" + signed)[:5000])
+            raise error
         signing = json.loads(Path("ci-evidence/debug-signing.json").read_text())
+        from ci.report_tests import annotation
+        annotation("notice", "APK actual identity", f"package={package}; versionCode={code}; versionName={name}; mode={signing['mode']}; certificate={cert}")
         if cert != signing["certificate_sha256"]:
             raise ValueError("Signed APK did not use the prepared keystore")
         if code != debug_version(os.environ.get("GITHUB_RUN_NUMBER", "")):
@@ -118,4 +125,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from ci.report_tests import annotation
+    try:
+        main()
+    except (ValueError, OSError, KeyError) as error:
+        annotation("error", "APK update identity", str(error))
+        raise SystemExit(1)
+    except subprocess.CalledProcessError as error:
+        annotation("error", "APK update identity", f"APK inspection tool failed with exit code {error.returncode}")
+        raise SystemExit(1)
