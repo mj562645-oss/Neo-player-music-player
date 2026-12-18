@@ -31,8 +31,9 @@ def parse_badging(text):
 
 
 def parse_certificate(text):
-    matches = re.findall(r"^Signer (?:#[0-9]+|\(minSdkVersion=[0-9]+, maxSdkVersion=[0-9]+\)) certificate SHA-256 digest: ([0-9a-fA-F:]+)\s*$", text, re.MULTILINE)
-    if len(matches) != 1:
+    matches = re.findall(r"^(?:Signer (?:#[0-9]+|\(minSdkVersion=[0-9]+, maxSdkVersion=[0-9]+\))|V[123](?:\.[0-9]+)? Signer:) certificate SHA-256 digest: ([0-9a-fA-F:]+)\s*$", text, re.MULTILINE)
+    signer_counts = re.findall(r"^Number of signers: ([0-9]+)\s*$", text, re.MULTILINE)
+    if (len(matches) != 1 or (signer_counts and signer_counts != ["1"])):
         raise ValueError("Expected exactly one APK signer")
     return certificate_digest(matches[0])
 
