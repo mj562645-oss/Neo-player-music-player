@@ -7,6 +7,8 @@ import re
 import shutil
 import zipfile
 
+from ci.verify_apk_identity import validate_identity
+
 
 def inspect_apk(path):
     path = Path(path)
@@ -44,15 +46,18 @@ def stage_apk(apks, evidence, output, commit):
     if results.get("commit") != commit or results.get("passed") is not True:
         raise ValueError("APK does not have passing test evidence for its producer")
     info = inspect_apk(apks[0])
+    identity = validate_identity(json.loads((evidence / "apk-identity.json").read_text()))
+    if identity["commit"] != commit or identity["apk_sha256"] != info["sha256"]:
+        raise ValueError("APK identity evidence does not match the signed APK")
     # Never accidentally upload stale APKs/evidence from a previous attempt.
     if output.exists() and any(output.iterdir()):
         raise ValueError("APK staging directory must be empty")
     output.mkdir(parents=True, exist_ok=True)
     filename = "neo-player-debug.apk"
     shutil.copyfile(apks[0], output / filename)
-    for name in ("checkout.json", "test-results.json"):
+    for name in ("checkout.json", "test-results.json", "apk-identity.json"):
         shutil.copyfile(evidence / name, output / name)
-    info.update({"commit": commit, "filename": filename})
+    info.update({"commit": commit, "filename": filename, "identity": identity})
     (output / "distribution.json").write_text(json.dumps(info, indent=2) + "\n")
     (output / "SHA256SUMS").write_text(f"{info['sha256']}  {filename}\n")
     (output / "INSTALL.txt").write_text(
@@ -64,7 +69,13 @@ def stage_apk(apks, evidence, output, commit):
         "Allow installation from the browser/Files app only if Android asks and you trust this build.\n"
         "If extraction fails again, delete only the incomplete download and download it again.\n"
         "Do not uninstall an existing Neo Player installation or clear its data to fix a ZIP error.\n"
-        "If installation (after extraction) fails, report that exact Android installer message.\n\n"
+        "If installation (after extraction) fails, report that exact Android installer message.\n"
+        "A persistent-key build cannot update an old install signed with a different discarded key.\n"
+        "Do not uninstall or clear data to work around a certificate mismatch without a backup.\n\n"
+        f"Signing mode: {identity['signing_mode']}\nPackage: {identity['package']}\n"
+        f"Version code: {identity['version_code']}\nCertificate SHA-256: {identity['certificate_sha256']}\n"
+        + ("TEST-ONLY build: not an update-channel APK; do not install over your regular app.\n\n"
+           if identity["signing_mode"] == "test-only" else "Persistent update-channel signing identity.\n\n") +
         f"Source commit: {commit}\nAPK bytes: {info['bytes']}\nSHA-256: {info['sha256']}\n"
     )
     return info

@@ -22,6 +22,7 @@ class ApkPackageTests(unittest.TestCase):
         self.sha = "a" * 40
         self.write_evidence()
         self.write_apk()
+        self.write_identity()
 
     def write_evidence(self, passed=True, commit=None):
         commit = commit or self.sha
@@ -37,6 +38,13 @@ class ApkPackageTests(unittest.TestCase):
             if extra:
                 archive.writestr(extra, b"extra")
 
+    def write_identity(self):
+        (self.evidence / "apk-identity.json").write_text(json.dumps({
+            "commit": self.sha, "package": "com.neoplayer.app.debug", "version_code": 1000123,
+            "version_name": "1.0.debug.1000123", "certificate_sha256": "c" * 64,
+            "signing_mode": "persistent", "apk_sha256": hashlib.sha256(self.apk.read_bytes()).hexdigest()
+        }))
+
     def stage(self, apks=None):
         return stage_apk([self.apk] if apks is None else apks, self.evidence, self.output, self.sha)
 
@@ -46,7 +54,7 @@ class ApkPackageTests(unittest.TestCase):
         self.assertEqual(original, (self.output / "neo-player-debug.apk").read_bytes())
         self.assertTrue(info["crc_verified"])
         self.assertEqual(hashlib.sha256(original).hexdigest(), info["sha256"])
-        self.assertEqual(6, len(list(self.output.iterdir())))
+        self.assertEqual(7, len(list(self.output.iterdir())))
         self.assertTrue(all(path.is_file() for path in self.output.iterdir()))
         self.assertEqual(f"{info['sha256']}  neo-player-debug.apk\n", (self.output / "SHA256SUMS").read_text())
         self.assertIn("Do not uninstall", (self.output / "INSTALL.txt").read_text())
@@ -115,9 +123,22 @@ class ApkPackageTests(unittest.TestCase):
 
     def test_deflated_apk_is_supported_but_exotic_compression_is_rejected(self):
         self.write_apk(compression=zipfile.ZIP_DEFLATED)
+        self.write_identity()
         self.assertTrue(inspect_apk(self.apk)["crc_verified"])
         self.write_apk(compression=zipfile.ZIP_BZIP2)
         with self.assertRaisesRegex(ValueError, "unsupported ZIP"):
+            self.stage()
+
+    def test_stale_apk_identity_cannot_be_staged(self):
+        info = json.loads((self.evidence / "apk-identity.json").read_text())
+        info["apk_sha256"] = "e" * 64
+        (self.evidence / "apk-identity.json").write_text(json.dumps(info))
+        with self.assertRaisesRegex(ValueError, "identity evidence"):
+            self.stage()
+
+    def test_missing_signing_evidence_cannot_be_staged(self):
+        (self.evidence / "apk-identity.json").unlink()
+        with self.assertRaises(FileNotFoundError):
             self.stage()
 
     def test_nonempty_staging_directory_fails_closed(self):

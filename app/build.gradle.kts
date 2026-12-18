@@ -41,9 +41,10 @@ android {
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
-      // The standard, publicly documented Android debug key. It signs debug builds only and is
-      // never used for a release: an APK signed with it cannot be published or updated as a
-      // production install.
+      // Update builds decode ONE persistent private debug key from GitHub Actions secrets.
+      // Standard debug alias/password do not determine the certificate: never regenerate this
+      // key for published builds. PR checks use explicitly test-only, non-publishable keys.
+      // Debug APKs cannot update production installs signed by a different release identity.
       storeFile = file("${rootDir}/debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"

@@ -151,23 +151,22 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Prepare debug keystore
+      # Private signing material is never exposed to PR/push code. Only explicitly dispatched
+      # trusted builds can use the persistent update identity; missing secrets fail closed.
+      - name: Prepare update signing identity
+        env:
+          NEO_DEBUG_KEYSTORE_BASE64: ${{ github.event_name == 'workflow_dispatch' && secrets.NEO_DEBUG_KEYSTORE_BASE64 || '' }}
+          NEO_DEBUG_CERT_SHA256: ${{ github.event_name == 'workflow_dispatch' && secrets.NEO_DEBUG_CERT_SHA256 || '' }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 -m ci.prepare_debug_signing
+          else
+            python3 -m ci.prepare_debug_signing --ephemeral
           fi
+
+      - name: Resolve monotonic debug version
+        run: python3 -m ci.verify_apk_identity version
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -183,7 +182,7 @@ jobs:
           # Never accept restored/stale XML as evidence of this run.
           rm -rf app/build/test-results/testDebugUnitTest app/build/reports/tests/testDebugUnitTest
           set +e
-          gradle :app:testDebugUnitTest --rerun-tasks --no-build-cache --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          gradle -Pneo.versionCode="$NEO_DEBUG_VERSION_CODE" -Pneo.versionName="$NEO_DEBUG_VERSION_NAME" :app:testDebugUnitTest --rerun-tasks --no-build-cache --stacktrace 2>&1 | tee /tmp/gradle-test.log
           rc=${PIPESTATUS[0]}
           if [ $rc -ne 0 ]; then
             grep -E "^e: |FAILED|FAILURE:|Caused by:|What went wrong:" -A 2 /tmp/gradle-test.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
@@ -214,7 +213,7 @@ jobs:
       - name: Run Android Lint
         run: |
           set +e
-          gradle :app:lintDebug --stacktrace 2>&1 | tee /tmp/gradle-lint.log
+          gradle -Pneo.versionCode="$NEO_DEBUG_VERSION_CODE" -Pneo.versionName="$NEO_DEBUG_VERSION_NAME" :app:lintDebug --stacktrace 2>&1 | tee /tmp/gradle-lint.log
           rc=${PIPESTATUS[0]}
           if [ $rc -ne 0 ]; then
             grep -E "Error:|FAILURE:|What went wrong:" -A 2 /tmp/gradle-lint.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
@@ -224,7 +223,7 @@ jobs:
       - name: Build Debug APK
         run: |
           set +e
-          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/gradle-apk.log
+          gradle -Pneo.versionCode="$NEO_DEBUG_VERSION_CODE" -Pneo.versionName="$NEO_DEBUG_VERSION_NAME" :app:assembleDebug --stacktrace 2>&1 | tee /tmp/gradle-apk.log
           rc=${PIPESTATUS[0]}
           if [ $rc -ne 0 ]; then
             grep -E "^e: |FAILURE:|What went wrong:" -A 2 /tmp/gradle-apk.log | head -n 30 | while IFS= read -r line; do echo "::error::$line"; done
@@ -250,13 +249,17 @@ jobs:
       - name: Verify APK signature and stage phone-friendly download
         env:
           TESTED_SHA: ${{ steps.revision.outputs.tested_sha }}
+          NEO_DEBUG_CERT_SHA256: ${{ github.event_name == 'workflow_dispatch' && secrets.NEO_DEBUG_CERT_SHA256 || '' }}
         run: |
           set -euo pipefail
           apk=$(python3 -c 'from pathlib import Path; files=list(Path("app/build/outputs/apk/debug").glob("*.apk")); assert len(files)==1, "Expected exactly one APK"; print(files[0])')
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -n "$apksigner"
           "$apksigner" verify --verbose "$apk"
-          python3 ci/package_apk.py --commit "$TESTED_SHA"
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          test -n "$aapt"
+          python3 -m ci.verify_apk_identity apk --apk "$apk" --aapt "$aapt" --apksigner "$apksigner"
+          python3 -m ci.package_apk --commit "$TESTED_SHA"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
@@ -599,6 +602,10 @@ jobs:
   # asset is a plain public URL.
   publish_apk:
     name: Publish installable APK
+    # Serialize all branches, not just this workflow's branch-specific build group.
+    concurrency:
+      group: neo-player-debug-update-channel
+      cancel-in-progress: false
     needs: build_and_test
     if: github.event_name == 'workflow_dispatch' && inputs.publish_apk == true
     runs-on: ubuntu-latest
@@ -609,6 +616,12 @@ jobs:
       TESTED_SHA: ${{ needs.build_and_test.outputs.tested_sha }}
 
     steps:
+      - name: Checkout tested update verifier
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build_and_test.outputs.tested_sha }}
+          persist-credentials: false
+
       - name: Download the debug APK
         uses: actions/download-artifact@v4
         with:
@@ -639,11 +652,31 @@ jobs:
                   or manifest.get('bytes') != apks[0].stat().st_size
                   or manifest.get('sha256') != hashlib.sha256(apks[0].read_bytes()).hexdigest()):
               raise SystemExit('Downloaded APK integrity does not match producer evidence')
+          identity = json.loads(Path('apk/apk-identity.json').read_text())
+          if (manifest.get('identity') != identity or identity.get('apk_sha256') != manifest['sha256']
+                  or identity.get('commit') != expected):
+              raise SystemExit('APK signing/version evidence differs from the staged artifact')
           with zipfile.ZipFile(apks[0]) as archive:
               if archive.testzip() is not None:
                   raise SystemExit('Downloaded APK CRC check failed')
           print(f'::notice::Publishing intact APK tested at {expected}')
           PY_VERIFY
+
+      - name: Enforce persistent signer and increasing update version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NEO_DEBUG_CERT_SHA256: ${{ secrets.NEO_DEBUG_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          gh release view v1.0-debug --json assets > previous-release.json
+          if python3 -c 'import json,sys; sys.exit(0 if any(a["name"] == "update-channel.json" for a in json.load(open("previous-release.json"))["assets"]) else 1)'; then
+            gh release download v1.0-debug --pattern update-channel.json --dir previous-channel
+            python3 -m ci.verify_apk_identity channel --identity apk/apk-identity.json --previous previous-channel/update-channel.json
+          else
+            # One-time bootstrap: historical random-key builds had no durable update channel.
+            python3 -m ci.verify_apk_identity channel --identity apk/apk-identity.json
+          fi
 
       - name: Name the asset
         id: asset
@@ -667,13 +700,14 @@ jobs:
           notes="Neo Player debug build (${TESTED_SHA::7}) from ${GITHUB_REF_NAME}.
 
           Install: download the APK, allow installs from unknown sources, open it.
-          This is signed with the standard Android debug key - it installs and runs on a device, but
-          it is not a Play Store build."
+          This uses the persistent Neo Player debug signing identity with an increasing update version.
+          It is not a Play Store build. Older random-key installs may need a separate migration;
+          do not uninstall or clear app data without backing up your playlists and settings."
 
           # Re-running replaces the asset instead of failing.
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" update-channel.json --clobber
           else
-            gh release create "$TAG" "$ASSET" "$ASSET.sha256" --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" update-channel.json --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
           fi
           gh release view "$TAG" --json url -q .url
