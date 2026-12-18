@@ -23,7 +23,9 @@ data class ChameleonSwatches(
     val artworkSecondaryArgb: Int = secondaryArgb,
     val artworkBackdropArgb: Int = deepBackdropArgb,
     val brightArtwork: Boolean = false,
-    val artworkDarkestArgb: Int = artworkBackdropArgb
+    val artworkDarkestArgb: Int = artworkBackdropArgb,
+    val lyricsPrimaryArgb: Int = artworkPrimaryArgb,
+    val lyricsSecondaryArgb: Int = artworkSecondaryArgb
 )
 
 object DominantColorExtractor {
@@ -71,7 +73,9 @@ object DominantColorExtractor {
         val average = if (count > 0) android.graphics.Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()) else dominant
         return normalizeSwatches(vibrant, secondaryRaw, tertiaryRaw).copy(
             artworkPrimaryArgb = if (highLuminance) average else vibrant, artworkSecondaryArgb = if (highLuminance) average else secondaryRaw,
-            artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance, artworkDarkestArgb = darkest)
+            artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance, artworkDarkestArgb = darkest,
+            lyricsPrimaryArgb = if (count > 0 && saturation / count < 0.02f) average else vibrant,
+            lyricsSecondaryArgb = if (count > 0 && saturation / count < 0.02f) average else secondaryRaw)
     }
 
     private fun normalizeSwatches(

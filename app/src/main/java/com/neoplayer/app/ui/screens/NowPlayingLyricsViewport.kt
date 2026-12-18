@@ -40,7 +40,7 @@ internal fun NowPlayingLyricsViewport(
     // stale timestamps or another song's plain words in that window.
     val current = lyrics?.takeIf { it.trackId == trackId }
     val lines = remember(current?.syncedLrc) { LrcParser.parse(current?.syncedLrc.orEmpty()) }
-    Box(modifier.then(if (wide) Modifier.lyricsEdgeFade() else Modifier)) {
+    Box(modifier.then(if (wide && com.neoplayer.app.ui.theme.LocalPlaybackForeground.current?.deepInk != true) Modifier.lyricsEdgeFade() else Modifier)) {
         when {
             current != null && lines.isNotEmpty() -> SyncedLyricsList(
                 trackId, lines, LrcParser.findActiveIndex(lines, positionMs), playing, reducedMotion,

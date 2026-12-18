@@ -59,14 +59,14 @@ internal fun LyricsPlayPauseButton(
             infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "lyricsHalo")
         value
     } else 0f
-    val disc = MaterialTheme.colorScheme.autoInk
     val foreground = LocalPlaybackForeground.current
+    val disc = if (foreground?.deepInk == true) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.autoInk
     val glyph = foreground?.onPlay ?: if (disc.luminance() > 0.5f) Color(0xFF0A0C12) else Color.White
     val showBuffering = isBuffering && !isPlaying
     Box(Modifier.size(size.coerceAtLeast(48.dp))
         .graphicsLayer { scaleX = pressScale; scaleY = pressScale; alpha = if (enabled) 1f else 0.45f }
         .drawBehind {
-            if (pulse > 0f) drawCircle(disc.copy(alpha = 0.15f * pulse), radius = this.size.minDimension * 0.56f * pulse)
+            if (pulse > 0f && foreground?.deepInk != true) drawCircle(disc.copy(alpha = 0.15f * pulse), radius = this.size.minDimension * 0.56f * pulse)
         }
         .clip(CircleShape).background(disc)
         .drawBehind { if (pressed) drawCircle(playbackPressTint(disc.luminance() > 0.5f)) }

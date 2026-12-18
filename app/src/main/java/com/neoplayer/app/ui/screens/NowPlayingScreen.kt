@@ -174,8 +174,8 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
-    // Playback is intentionally dark/artwork-backed even over a light library.
-    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
+    // Normal Now Playing stays dark; only light-appearance lyrics opts into frosted artwork ink.
+    AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true, lightLyrics = lyricsMode) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
@@ -507,7 +507,7 @@ internal fun NowPlayingControlStack(
             // Glass look kept: the disc is autoInk. The glyph is derived from the disc
             // instead of hard-coded, so light mode cannot paint a near-black icon on a
             // near-black circle.
-            val playDiscColor = ink
+            val playDiscColor = if (LocalPlaybackForeground.current?.deepInk == true) MaterialTheme.colorScheme.background else ink
             val playGlyphColor = LocalPlaybackForeground.current?.onPlay ?: if (playDiscColor.luminance() > 0.5f) {
                 Color(0xFF0E0E12)
             } else {
@@ -517,7 +517,7 @@ internal fun NowPlayingControlStack(
             Box(
                 modifier = Modifier
                     .size((66 * playScale).dp)
-                    .shadow(16.dp, CircleShape)
+                    .shadow(if (LocalPlaybackForeground.current?.deepInk == true) 2.dp else 16.dp, CircleShape)
                     .clip(CircleShape)
                     // Solid ink disc with a glass rim over it: the primary control stays
                     // unmistakable while reading as part of the glass family.

@@ -90,21 +90,28 @@ internal fun playbackArtworkMatrix(light: Boolean): ColorMatrix = ColorMatrix().
 
 /** A local surface palette: independent of the browse theme. No nested window/system-bar side effects. */
 @Composable
-fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true, followAppearance: Boolean = false,
+fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = null, hintSecondary: Int? = null, systemBars: Boolean = true, followAppearance: Boolean = false, lightLyrics: Boolean = false,
     content: @Composable () -> Unit) {
     val context = LocalContext.current
     val parent = LocalNeoTheme.current
     val swatches by produceState(DominantColorExtractor.fallbackChameleonSwatches(seed, hintPrimary, hintSecondary), artworkUri, seed, hintPrimary, hintSecondary) {
         value = DominantColorExtractor.extractChameleonFromUri(context, artworkUri, seed, hintPrimary, hintSecondary)
     }
-    val colors = if (followAppearance) ArtworkColors.playback(swatches, parent.isDark) else ArtworkColors.from(swatches)
+    val colors = when {
+        lightLyrics && !parent.isDark -> LightLyricsStyle.colors(swatches, !artworkUri.isNullOrBlank() || hintPrimary != null || hintSecondary != null)
+        followAppearance -> ArtworkColors.playback(swatches, parent.isDark)
+        else -> ArtworkColors.from(swatches)
+    }
+    val lightInk = colors.foreground?.takeIf { it.deepInk }
     if (systemBars) SurfaceSystemBars(colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
-        primary = parent.activeAccent, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
+        primary = lightInk?.primary ?: parent.activeAccent, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
         surfaceTint = Color.Transparent, outline = colors.ink.copy(alpha = 0.12f))
     val config = parent.copy(darkTheme = !colors.bright, artworkSurface = true, ambientPrimary = colors.primary,
-        ambientSecondary = colors.secondary, ambientBackdrop = colors.canvas)
+        ambientSecondary = colors.secondary, ambientBackdrop = colors.canvas,
+        palette = if (lightInk != null) parent.palette.copy(accent = lightInk.primary) else parent.palette,
+        chameleonAccent = lightInk?.primary ?: parent.chameleonAccent)
     val layer = if (followAppearance) rememberGraphicsLayer() else null
     val ownBackdrop = remember(layer) { layer?.let { if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(it) else null } }
     CompositionLocalProvider(LocalWideGlass provides (followAppearance || LocalWideGlass.current),
@@ -127,7 +134,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
             .apply { if (!colors.playbackSurface && !modernBlur) transformations(AmbientArtworkBlur()) }.build()
     }
     val imageFilter = remember(colors.bright, colors.playbackSurface) {
-        if (colors.playbackSurface) null else ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright))
+        if (colors.playbackSurface && !colors.bright) null else ColorFilter.colorMatrix(playbackArtworkMatrix(colors.bright))
     }
     ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
@@ -138,7 +145,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
                     scaleX = if (colors.playbackSurface) PlaybackReferenceStyle.artworkScale else 1.18f
                     scaleY = scaleX
                     alpha = if (colors.playbackSurface || colors.bright) 1f else 0.38f
-                    if (!colors.playbackSurface && modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
+                    if ((!colors.playbackSurface || colors.bright) && modernBlur) renderEffect = BlurEffect(80f, 80f, TileMode.Clamp)
                 })
             if (!colors.playbackSurface && !colors.bright) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
         }
@@ -154,7 +161,10 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
             drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
         }
         artwork()
-        if (colors.playbackSurface) {
+        if (colors.foreground?.deepInk == true) {
+            Box(Modifier.fillMaxSize().background(LightLyricsStyle.frost.copy(alpha = LightLyricsStyle.frostAlpha))
+                .testTag("light_lyrics_artwork_frost"))
+        } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.
             // It is continuous: no rectangular opaque plate underneath the bottom controls.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*PlaybackReferenceStyle.shadeStops(readingSurface)))

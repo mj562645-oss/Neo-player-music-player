@@ -4,4 +4,4 @@ Keep the waveform **static** during playback, per the user's explicit preference
 
 # Browse background requirement
 
-Use Home's shared artwork-tinted ambient background on non-playback screens. Keep browse roots transparent and inherit the shell foreground palette; collection hero artwork may fade to transparency, not an opaque replacement canvas. Modal browse sheets use the shared Home artwork seed. Now Playing and Lyrics retain their separate artwork-first playback styling.
+Use Home's shared artwork-tinted ambient background on non-playback screens. Keep browse roots transparent and inherit the shell foreground palette; collection hero artwork may fade to transparency, not an opaque replacement canvas. Modal browse sheets use the shared Home artwork seed. Ordinary Now Playing and dark Lyrics retain their separate artwork-first playback styling. Light-appearance Lyrics explicitly uses the contrast-bounded frosted background and artwork-tinted dark ink described in docs/light-lyrics-artwork-ink-2026-11-29.md. Requested low opacities must not override composited AA contrast floors.

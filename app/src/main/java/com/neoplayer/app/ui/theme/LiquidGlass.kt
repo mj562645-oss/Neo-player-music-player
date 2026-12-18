@@ -99,6 +99,7 @@ fun Modifier.liquidGlass(
 
     val artwork = LocalArtworkColors.current
     val surfaceBrush = if (dockGlass) Brush.linearGradient(List(2) { if (neo.isDark) Color(0xFF16161C).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.84f) })
+    else if (artwork?.foreground?.deepInk == true) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.70f), Color.White.copy(alpha = 0.55f)))
     else if (artwork?.playbackSurface == true) Brush.verticalGradient(listOf(PlaybackReferenceStyle.glassTop, PlaybackReferenceStyle.glassBottom))
     else if (artwork != null) {
         val glass = artwork.glass
@@ -148,7 +149,8 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val rimBrush = if (artwork?.playbackSurface == true) Brush.linearGradient(listOf(PlaybackReferenceStyle.rimTop, PlaybackReferenceStyle.rimBottom))
+    val rimBrush = if (artwork?.foreground?.deepInk == true) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), artwork.ink.copy(alpha = 0.12f)))
+    else if (artwork?.playbackSurface == true) Brush.linearGradient(listOf(PlaybackReferenceStyle.rimTop, PlaybackReferenceStyle.rimBottom))
     else if (dockGlass) Brush.linearGradient(listOf(
         Color.White.copy(alpha = if (neo.isDark) 0.22f else 0.90f), Color.White.copy(alpha = if (neo.isDark) 0.05f else 0.90f)))
     else if (!neo.isDark && artwork == null) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.90f))) else if (wideGlass) Brush.linearGradient(listOf(

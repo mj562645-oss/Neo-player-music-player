@@ -5,8 +5,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 
-/** Playback is a dark, artwork-backed presentation in either browse appearance. The reference
- * uses neutral white ink, not cover-tinted black text on a pastel reconstruction of the cover. */
+/** Shared playback ink. Dark playback retains the reference; light lyrics explicitly opts in
+ * to contrast-bounded artwork ink without changing the ordinary Now Playing presentation. */
 data class PlaybackForeground(
     val primary: Color,
     val metadata: Color,
@@ -14,9 +14,12 @@ data class PlaybackForeground(
     val played: Color,
     val unplayed: Color,
     val onPlay: Color,
-    val deepInk: Boolean
+    val deepInk: Boolean,
+    val secondary: Color = primary,
+    val sungLyric: Color = inactiveLyric,
+    val remaining: Color = metadata
 ) {
-    val inactiveIcon: Color get() = Color.White.copy(alpha = 0.72f)
+    val inactiveIcon: Color get() = if (deepInk) primary else Color.White.copy(alpha = 0.72f)
     val textBlend: BlendMode get() = BlendMode.SrcOver
     companion object {
         fun reference() = PlaybackForeground(

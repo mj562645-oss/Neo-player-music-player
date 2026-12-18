@@ -75,6 +75,7 @@ internal fun SyncedLyricsList(
     positionMs: Long = 0L
 ) {
     val foreground = LocalPlaybackForeground.current
+    val light = foreground?.deepInk == true
     val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     val viewportHeight by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height } }
@@ -135,15 +136,27 @@ internal fun SyncedLyricsList(
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
                 val active = index == activeIndex
                 val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
-                val alpha by animateFloatAsState(when { active -> 1f; foreground != null -> foreground.inactiveLyric.alpha; com.neoplayer.app.ui.theme.LocalArtworkColors.current != null -> if (com.neoplayer.app.ui.theme.LocalArtworkColors.current!!.bright) 0.35f else 0.45f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
+                val alpha by animateFloatAsState(when {
+                    active -> 1f
+                    light -> {
+                        val target = if (index < activeIndex) foreground!!.sungLyric else foreground!!.inactiveLyric
+                        // WCAG large text threshold is 24sp; smaller accessibility layouts need 4.5:1.
+                        com.neoplayer.app.ui.theme.LightLyricsStyle.readable(ink, target.alpha, if (fontSize.value >= 24f) 3.0 else 4.5).alpha
+                    }
+                    foreground != null -> foreground.inactiveLyric.alpha; com.neoplayer.app.ui.theme.LocalArtworkColors.current != null -> if (com.neoplayer.app.ui.theme.LocalArtworkColors.current!!.bright) 0.35f else 0.45f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
-                val scale by animateFloatAsState(if (active) 1f else 0.97f,
+                val scale by animateFloatAsState(if (light) { if (active) 1.07f else 1f } else if (active) 1f else 0.97f,
                     tween(if (reducedMotion) 0 else 240), label = "lyricScale")
-                Text(if (centerActive) timedLyricText(line, active, positionMs, ink, foreground?.inactiveLyric ?: ink.copy(alpha = 0.35f)) else AnnotatedString(line.text.ifBlank { "♪" }), style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = fontSize, lineHeight = fontSize * 1.3f, fontWeight = FontWeight.Bold),
+                val lightBlur by animateFloatAsState(if (light && !active && !reducedMotion) 0.35f else 0f,
+                    tween(if (reducedMotion) 0 else 240), label = "lightLyricFocus")
+                Text(if (centerActive) timedLyricText(line, active, positionMs, ink, foreground?.inactiveLyric ?: ink.copy(alpha = 0.35f), light) else AnnotatedString(line.text.ifBlank { "♪" }), style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = fontSize, lineHeight = fontSize * 1.3f,
+                    fontWeight = if (light) { if (active) FontWeight.ExtraBold else FontWeight.SemiBold } else FontWeight.Bold,
+                    shadow = if (light && active) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else null),
                     color = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink,
                     modifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
-                        .then(if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
+                        .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
+                            else if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
                             Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
                         .clickable(role = Role.Button) { tappedIndex = index.takeUnless { it == activeIndex }; following = true; onSeekTo(line.timeMs) }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
@@ -158,14 +171,14 @@ internal fun SyncedLyricsList(
 }
 
 /** Only real Enhanced LRC word onsets illuminate separately. Ordinary LRC stays line-synced. */
-internal fun timedLyricText(line: LrcLine, active: Boolean, positionMs: Long, ink: Color, inactiveInk: Color = ink.copy(alpha = 0.35f)): AnnotatedString = buildAnnotatedString {
+internal fun timedLyricText(line: LrcLine, active: Boolean, positionMs: Long, ink: Color, inactiveInk: Color = ink.copy(alpha = 0.35f), light: Boolean = false): AnnotatedString = buildAnnotatedString {
     append(line.text.ifBlank { "♪" })
     if (active && line.words.isNotEmpty()) {
         addStyle(SpanStyle(color = inactiveInk), 0, length)
         val current = line.words.indexOfLast { positionMs >= it.timeMs }
         line.words.forEachIndexed { index, word ->
             if (index <= current) addStyle(SpanStyle(color = ink,
-                shadow = if (index == current) Shadow(color = ink.copy(alpha = 0.35f), blurRadius = 12f) else null), word.start, word.end)
+                shadow = if (index == current) if (light) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else Shadow(color = ink.copy(alpha = 0.35f), blurRadius = 12f) else null), word.start, word.end)
         }
     }
 }
