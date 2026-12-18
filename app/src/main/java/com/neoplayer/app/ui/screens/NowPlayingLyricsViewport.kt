@@ -63,7 +63,7 @@ internal fun NowPlayingLyricsViewport(
                     }
                 }
                 TextButton(onClick = onTools, modifier = Modifier.testTag("now_playing_lyrics_tools")) {
-                    Text("Search, import or edit lyrics", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+                    Text("Search, import or edit lyrics", color = com.neoplayer.app.ui.theme.LocalPlaybackForeground.current?.takeIf { it.deepInk }?.metadata ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
                 }
             }
         }

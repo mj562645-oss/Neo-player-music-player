@@ -57,7 +57,7 @@ val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
-    val glass: Color get() = if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
+    val glass: Color get() = if (foreground?.deepInk == true) Color.White.copy(alpha = 0.65f) else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
     companion object {
         private fun richColor(argb: Int, maxLuminance: Double = 0.16): Color {
             var adjusted = argb

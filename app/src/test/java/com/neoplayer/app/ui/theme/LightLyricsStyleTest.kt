@@ -79,6 +79,12 @@ class LightLyricsStyleTest {
             assertTrue(ColorUtils.calculateContrast(ink.toArgb(), background.toArgb()) >= 7)
         }
     }
+    @Test fun `light glass cannot reintroduce a dark playback veil over small text`() {
+        val colors = LightLyricsStyle.colors(swatches(0xFFE32971.toInt()))
+        val glassBackground = colors.glass.compositeOver(LightLyricsStyle.darkestBackground)
+        assertTrue(ColorUtils.calculateLuminance(glassBackground.toArgb()) >= ColorUtils.calculateLuminance(LightLyricsStyle.darkestBackground.toArgb()))
+        assertTrue(LightLyricsStyle.contrast(colors.foreground!!.metadata, glassBackground) >= 4.5)
+    }
     @Test fun `ordinary dark reference remains neutral and untouched`() {
         val dark = ArtworkColors.playback(swatches(0xFFE32971.toInt()), false)
         assertFalse(dark.bright)
