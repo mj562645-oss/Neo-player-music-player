@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "290444623209",
+    "project_id": "neo-player-android",
+    "storage_bucket": "neo-player-android.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:290444623209:android:35e9cee3505cde02d851f8",
+        "android_client_info": {
+          "package_name": "com.neoplayer.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "290444623209-s60bng1084k3m1etoae62pf5u6v0avct.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.neoplayer.app",
+            "certificate_hash": "032f3d419b18b1a96b7fafddb26152d6765730ba"
+          }
+        },
+        {
+          "client_id": "290444623209-0vo15v3j0vra84ao7lcjb85v27mt9sfh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALZoXxMWJKtLxWiS4aPdlF1UMqEc2-NzA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "290444623209-0vo15v3j0vra84ao7lcjb85v27mt9sfh.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
