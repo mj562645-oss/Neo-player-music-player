@@ -1,9 +1,0 @@
-{
-  "functions": [{
-    "source": "services/neo-int",
-    "codebase": "neo-int",
-    "runtime": "nodejs22",
-    "ignore": ["node_modules", ".git", "*.test.mjs", ".env*", "README.md"]
-  }],
-  "firestore": {"rules": "firestore.rules"}
-}

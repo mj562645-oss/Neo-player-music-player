@@ -26,7 +26,6 @@ import com.neoplayer.app.data.media.DownloadManager
 import com.neoplayer.app.data.media.OnlineTrack
 import com.neoplayer.app.data.media.EnrichmentDiff
 import com.neoplayer.app.data.media.EnrichmentRepository
-import com.neoplayer.app.data.media.saveGeneratedMixAsNewPlaylist
 import com.neoplayer.app.data.media.NeoGeneratedMix
 import com.neoplayer.app.data.media.NeoSonicCurator
 import com.neoplayer.app.data.media.SongDescription
@@ -213,12 +212,6 @@ class LibraryViewModel(
     fun previewPlaylist(prompt: String) = previewCoordinator.preview(prompt)
     suspend fun explainSong(id: Long): String = container.intelligence.explain(id)
     fun clearPlaylistPreview() = previewCoordinator.clear()
-    fun setConnectedPlaylistIntelligence(enabled: Boolean) {
-        if (!enabled) clearPlaylistPreview()
-        viewModelScope.launch(Dispatchers.IO) {
-            prefsRepo.setAllowConnectedPlaylistIntelligence(enabled)
-        }
-    }
 
     /** Only ever nudge for the notification grant once per process. */
     private var notificationsNudged = false
@@ -533,13 +526,12 @@ class LibraryViewModel(
         if (mix.tracks.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             // A generated save is always a new user-owned snapshot, never title-based replacement.
-            val savedCount = db.saveGeneratedMixAsNewPlaylist(mix)
-            when {
-                savedCount == 0 -> _events.emit(LibraryUiEvent.Message("No preview songs remain available; playlist was not created"))
-                savedCount < mix.tracks.distinctBy { it.id }.size ->
-                    _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" with $savedCount available song(s); unavailable songs were omitted"))
-                else -> _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" to your Playlists"))
+            db.withTransaction {
+                val pid = playlistDao.insertPlaylist(PlaylistEntity(name=mix.title,description=mix.description,
+                    artworkUri=mix.tracks.firstOrNull()?.artworkUri,moodCategory=mix.moodCategory))
+                playlistDao.appendUnique(pid,mix.tracks.map { it.id })
             }
+            _events.emit(LibraryUiEvent.Message("Saved \"${mix.title}\" to your Playlists"))
         }
     }
 
@@ -810,22 +802,6 @@ class LibraryViewModel(
             _candidateSearchNotice.value = null
             _enrichmentDiff.value = null
             try {
-                val connected = enrichment.fetchNeoIntTagSuggestion(track)
-                currentCoroutineContext().ensureActive()
-                if (connected != null) {
-                    _candidateMatches.value = emptyList()
-                    _candidateSearchNotice.value = if (connected.reasoning.isNotEmpty()) {
-                        connected.reasoning.joinToString(" ")
-                    } else {
-                        "Connected Neo-int Gemini suggestion is ready for review."
-                    }
-                    _enrichmentDiff.value = connected
-                    if (connected.duplicateWarning.isNotBlank()) {
-                        _candidateSearchNotice.value =
-                            "${_candidateSearchNotice.value} Duplicate warning: ${connected.duplicateWarning}"
-                    }
-                    return@launch
-                }
                 val report = enrichment.searchTrackCandidatesReport(track)
                 _candidateMatches.value = report.candidates
                 _candidateSearchNotice.value = report.notice
@@ -890,21 +866,6 @@ class LibraryViewModel(
         viewModelScope.launch {
             _isAutoFixingTrack.value = true
             try {
-                val connected = enrichment.fetchNeoIntTagSuggestion(track)
-                currentCoroutineContext().ensureActive()
-                if (connected != null && connected.titleVerified && !connected.artistChanged) {
-                    applyEnrichmentDiffInternal(connected, onUpdated)
-                    return@launch
-                }
-                if (connected != null && (!connected.titleVerified || connected.artistChanged)) {
-                    _events.emit(
-                        LibraryUiEvent.Message(
-                            "Connected Neo-int is not confident enough to rewrite \"${track.title}\" — open Fix to review"
-                        )
-                    )
-                    onNeedsSearch()
-                    return@launch
-                }
                 val report = enrichment.searchTrackCandidatesReport(track)
                 report.notice?.let { _events.emit(LibraryUiEvent.Message(it)) }
                 if (report.candidates.isEmpty() && !report.isComplete) {

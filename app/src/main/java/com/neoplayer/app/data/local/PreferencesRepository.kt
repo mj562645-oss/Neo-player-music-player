@@ -70,8 +70,6 @@ data class UserPreferences(
     val bassBoostLevel: Int = 0,
     val loudnessGainMb: Int = 0,
     val autoEnrichOnImport: Boolean = false,
-    /** Explicit consent for sending bounded playlist metadata and aggregate counts to Neo-int. */
-    val allowConnectedPlaylistIntelligence: Boolean = false,
     val radarTrendingAlerts: Boolean = true,
     val radarReleaseAlerts: Boolean = true,
     val radarDeviceNotifications: Boolean = false,
@@ -125,7 +123,6 @@ class PreferencesRepository(private val context: Context) {
         val BASS_BOOST = intPreferencesKey("bass_boost_level")
         val LOUDNESS_GAIN = intPreferencesKey("loudness_gain_mb")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich_on_import")
-        val CONNECTED_PLAYLIST_INTELLIGENCE = booleanPreferencesKey("allow_connected_playlist_intelligence")
         val RADAR_TRENDING = booleanPreferencesKey("radar_trending")
         val RADAR_RELEASES = booleanPreferencesKey("radar_releases")
         val RADAR_PUSH = booleanPreferencesKey("radar_device_notifications")
@@ -183,7 +180,6 @@ class PreferencesRepository(private val context: Context) {
             bassBoostLevel = p[Keys.BASS_BOOST] ?: 0,
             loudnessGainMb = p[Keys.LOUDNESS_GAIN] ?: 0,
             autoEnrichOnImport = p[Keys.AUTO_ENRICH] ?: false,
-            allowConnectedPlaylistIntelligence = p[Keys.CONNECTED_PLAYLIST_INTELLIGENCE] ?: false,
             radarTrendingAlerts = p[Keys.RADAR_TRENDING] ?: true,
             radarReleaseAlerts = p[Keys.RADAR_RELEASES] ?: true,
             radarDeviceNotifications = p[Keys.RADAR_PUSH] ?: false,
@@ -267,8 +263,6 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setAutoEnrichOnImport(enabled: Boolean) = update { it[Keys.AUTO_ENRICH] = enabled }
-    suspend fun setAllowConnectedPlaylistIntelligence(enabled: Boolean) =
-        update { it[Keys.CONNECTED_PLAYLIST_INTELLIGENCE] = enabled }
     suspend fun setRadarTrendingAlerts(enabled: Boolean) = update { it[Keys.RADAR_TRENDING] = enabled }
     suspend fun setRadarReleaseAlerts(enabled: Boolean) = update { it[Keys.RADAR_RELEASES] = enabled }
     suspend fun setRadarDeviceNotifications(enabled: Boolean) = update { it[Keys.RADAR_PUSH] = enabled }

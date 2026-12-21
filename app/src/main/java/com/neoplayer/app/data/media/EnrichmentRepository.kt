@@ -303,7 +303,6 @@ data class EnrichmentDiff(
     val suggestedTitle: String,
     val suggestedArtist: String,
     val suggestedAlbum: String,
-    val suggestedAlbumArtist: String = "",
     val suggestedGenre: String,
     val suggestedYear: Int,
     val suggestedTrackNumber: Int,
@@ -316,14 +315,7 @@ data class EnrichmentDiff(
     /** Artist the match is NOT certain about; shown as a warning instead of silently applied. */
     val artistChanged: Boolean = false,
     /** True when the title was verified, so only "safe" fields may be rewritten. */
-    val titleVerified: Boolean = false,
-    val albumArtistVerified: Boolean = false,
-    val genreVerified: Boolean = false,
-    val yearVerified: Boolean = false,
-    val trackNumberVerified: Boolean = false,
-    val suggestedMood: String = "",
-    val reasoning: List<String> = emptyList(),
-    val duplicateWarning: String = ""
+    val titleVerified: Boolean = false
 )
 
 class EnrichmentRepository(
@@ -336,9 +328,7 @@ class EnrichmentRepository(
     private val historyDao: ListeningHistoryDao,
     private val tagEditor: TagEditorRepository,
     private val scanner: MediaStoreScanner,
-    catalogSource: TagCatalogSource? = null,
-    private val connectedTaggingProvider: NeoIntBackendProvider? = null,
-    private val hasConnectedTaggingConsent: suspend () -> Boolean = { false }
+    catalogSource: TagCatalogSource? = null
 ) {
     companion object {
         const val CHANNEL_ARTIST_RADAR = "neo_artist_radar_alerts"
@@ -865,88 +855,6 @@ class EnrichmentRepository(
      * duration) and rewrote title + artist + album together, so an unrelated track of similar
      * length could rename a perfectly good file.
      */
-    suspend fun fetchNeoIntTagSuggestion(track: TrackEntity): EnrichmentDiff? = withContext(Dispatchers.IO) {
-        val provider = connectedTaggingProvider
-        if (provider == null || !provider.taggingIsConfigured) return@withContext null
-        val consent = try {
-            hasConnectedTaggingConsent()
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return@withContext null
-        }
-        if (!consent) return@withContext null
-
-        val result = try {
-            provider.identifyTagging(track)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            ConnectedTaggingResult.Unavailable("Neo-int could not be reached")
-        }
-        val suggestion = (result as? ConnectedTaggingResult.Success)?.suggestion
-            ?: return@withContext null
-        val titleVerified = suggestion.titleVerified && suggestion.overallConfidence >= MIN_TRUST_SCORE
-        val artistVerified = suggestion.artistVerified && suggestion.overallConfidence >= MIN_TRUST_SCORE
-        val mayRewriteIdentity = titleVerified && artistVerified
-        val keepRealArtist = track.artist.isNotBlank() &&
-            !track.artist.equals("Unknown Artist", ignoreCase = true)
-        val downloadedArtwork = suggestion.coverArtUrl?.let { downloadImageToCache(track.id, it) }
-        val artistChanged = !suggestion.artist.equals(track.artist, ignoreCase = true)
-
-        EnrichmentDiff(
-            trackId = track.id,
-            suggestedTitle = if (mayRewriteIdentity) suggestion.title else track.title,
-            suggestedArtist = if (mayRewriteIdentity) {
-                suggestion.artist
-            } else if (keepRealArtist) {
-                track.artist
-            } else {
-                suggestion.artist
-            },
-            suggestedAlbum = if (suggestion.albumVerified || mayRewriteIdentity) {
-                suggestion.album.ifBlank { track.album }
-            } else {
-                track.album
-            },
-            suggestedAlbumArtist = if (suggestion.albumArtist.isNotBlank()) {
-                suggestion.albumArtist
-            } else {
-                if (mayRewriteIdentity) suggestion.artist else track.albumArtist
-            },
-            suggestedGenre = if (suggestion.genreVerified) {
-                suggestion.genre.ifBlank { track.genre }
-            } else {
-                track.genre
-            },
-            suggestedYear = if (suggestion.yearVerified && suggestion.year > 0) suggestion.year else track.year,
-            suggestedTrackNumber = if (suggestion.trackNumberVerified && suggestion.trackNumber > 0) {
-                suggestion.trackNumber
-            } else {
-                track.trackNumber
-            },
-            suggestedArtworkUri = downloadedArtwork ?: track.artworkUri,
-            suggestedPlainLyrics = null,
-            suggestedSyncedLrc = null,
-            sourceLabel = buildString {
-                append("Neo-int Gemini")
-                if (suggestion.musicBrainzStatus.isNotBlank()) {
-                    append(" + MusicBrainz (${suggestion.musicBrainzStatus})")
-                }
-            },
-            matchScore = suggestion.overallConfidence,
-            artistChanged = artistChanged && !mayRewriteIdentity,
-            titleVerified = titleVerified,
-            albumArtistVerified = mayRewriteIdentity,
-            genreVerified = suggestion.genreVerified,
-            yearVerified = suggestion.yearVerified,
-            trackNumberVerified = suggestion.trackNumberVerified,
-            suggestedMood = suggestion.mood,
-            reasoning = suggestion.reasoning,
-            duplicateWarning = suggestion.duplicateWarning
-        )
-    }
-
     suspend fun fetchEnrichmentSuggestion(
         track: TrackEntity,
         rankedCandidates: List<SongMatchCandidate>? = null
@@ -1052,16 +960,16 @@ class EnrichmentRepository(
                 title = diff.suggestedTitle,
                 artist = diff.suggestedArtist,
                 album = diff.suggestedAlbum,
-                albumArtist = diff.suggestedAlbumArtist.ifBlank { diff.suggestedArtist },
+                albumArtist = diff.suggestedArtist,
                 genre = diff.suggestedGenre,
                 year = diff.suggestedYear,
                 trackNumber = diff.suggestedTrackNumber,
-                moodTag = diff.suggestedMood.ifBlank { classified.moodTag },
+                moodTag = classified.moodTag,
                 situationTag = classified.situationTag,
                 newArtworkUri = diff.suggestedArtworkUri,
                 plainLyrics = diff.suggestedPlainLyrics,
                 syncedLrc = diff.suggestedSyncedLrc,
-                lyricsSource = if (diff.sourceLabel.startsWith("Neo-int Gemini")) "Neo-int Gemini" else "LRCLIB",
+                lyricsSource = "LRCLIB",
                 renameFile = true
             ),
             writeToAudioFile = true

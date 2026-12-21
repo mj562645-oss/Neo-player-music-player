@@ -216,17 +216,6 @@ jobs:
       - name: Test CI verification tools
         run: python3 -m unittest discover -s ci/tests -v
 
-      - name: Set up Node for intelligence service tests
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Test OpenAI service contracts without provider credentials
-        run: |
-          npm ci --prefix services/neo-int --ignore-scripts
-          npm test --prefix services/neo-int
-          node --input-type=module -e "import('./services/neo-int/firebase.mjs').then(m => { if (typeof m.neoInt !== 'function') process.exit(1) })"
-
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:

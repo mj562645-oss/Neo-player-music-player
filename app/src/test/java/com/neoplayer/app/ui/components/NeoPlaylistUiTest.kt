@@ -31,7 +31,6 @@ class NeoPlaylistUiTest {
         compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->}, preview=mix) } }
         compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
         compose.onNodeWithTag("neo_preview_count").performScrollTo().assertTextContains("0 matches",substring=true)
-        compose.onNodeWithTag("neo_preview_count").assertTextContains("Offline rules",substring=true)
         compose.onNodeWithTag("neo_playlist_save_preview").assertDoesNotExist()
     }
     @Test fun `generated playlist requires explicit save and passes exact preview tracks`() {
@@ -43,13 +42,6 @@ class NeoPlaylistUiTest {
         compose.runOnIdle { assertNull(saved) }
         compose.onNodeWithTag("neo_playlist_save_preview").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(1L),saved!!.tracks.map { it.id }) }
-    }
-    @Test fun `preview identifies whether results came from Neo-int or offline rules`() {
-        val song=TrackEntity(id=1,title="Song",artist="Artist",album="Album",contentUri="content://fixture/1")
-        val connected=NeoGeneratedMix("remote","Connected Mix","NEO-INT","Connected","Prompt",listOf(song))
-        compose.setContent { MaterialTheme { CreatePlaylistDialog({}, {_,_,_->},preview=connected) } }
-        compose.onNodeWithTag("neo_playlist_preview").performScrollTo().performClick()
-        compose.onNodeWithTag("neo_preview_count").performScrollTo().assertTextContains("Connected Neo-int",substring=true)
     }
     @Config(qualifiers="w320dp-h480dp")
     @Test fun `loading disables duplicate preview and never exposes save`() {

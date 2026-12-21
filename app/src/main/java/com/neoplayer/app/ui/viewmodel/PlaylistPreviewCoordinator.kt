@@ -26,10 +26,10 @@ class PlaylistPreviewCoordinator(private val scope: CoroutineScope, private val 
             } catch(timeout: TimeoutCancellationException) {
                 // Own timeout leaves this job active; a parent's timeout must still cancel us.
                 currentCoroutineContext().ensureActive()
-                if(request==revision) mutable.value=PlaylistPreviewState(error="Playlist preview timed out. Try fewer filters or retry.")
+                if(request==revision) mutable.value=PlaylistPreviewState(error="Offline preview timed out. Try fewer filters or retry.")
             } catch(cancelled: CancellationException) { throw cancelled }
             catch(_: Exception) {
-                if(request==revision) mutable.value=PlaylistPreviewState(error="Could not build this playlist preview. Your playlists were not changed. Try again.")
+                if(request==revision) mutable.value=PlaylistPreviewState(error="Could not build this offline preview. Your playlists were not changed. Try again.")
             }
         }
     }
