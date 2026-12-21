@@ -32,6 +32,8 @@ internal class CrossfadeEngine(
     private var baseVolume = 1f
     private var fadeMs = 0L
     private var started = false
+    private var waitingForStart = false
+    private var startRequestedMs = 0L
     private var handingOver = false
     private var handoffStartedMs = 0L
     private var lastSeekMs = 0L
@@ -77,7 +79,13 @@ internal class CrossfadeEngine(
             incoming = deck
             deck.volume = 0f
         }
-        if (deck.failed) { cancel(); return }
+        if (deck.failed || (!handingOver && nextIndex != targetIndex)) { cancel(); return }
+        if (waitingForStart) {
+            if (deck.playing) waitingForStart = false
+            else if (nowMs - startRequestedMs > 1000L || primary.durationMs - primary.positionMs <= 100L) {
+                cancel(); return
+            } else return
+        }
         if (handingOver) {
             // The preview stays audible through the primary's decoder seek/buffer operation.
             // Bound retries: a decoder that cannot catch up must not leave an orphan playing.
@@ -101,12 +109,19 @@ internal class CrossfadeEngine(
             // A late prepare shortens the overlap rather than rewinding either song.
             fadeMs = minOf(effectiveFade, remaining)
             started = true
+            startRequestedMs = nowMs
             deck.play()
+            // ExoPlayer.play() expresses intent; isPlaying may update on a later event loop.
+            // Keep primary untouched until the incoming decoder actually starts.
+            if (!deck.playing) { waitingForStart = true; return }
         }
         if (!deck.playing) { cancel(); return }
         val fraction = (deck.positionMs.toFloat() / fadeMs.coerceAtLeast(1)).coerceIn(0f, 1f)
-        primary.volume = baseVolume * (1f - fraction)
-        deck.volume = baseVolume * fraction
+        // Complementary smoothstep gains have zero slope at either end: fewer abrupt gain
+        // changes while retaining headroom even for highly correlated/duplicate recordings.
+        val gain = fraction * fraction * (3f - 2f * fraction)
+        primary.volume = baseVolume * (1f - gain)
+        deck.volume = baseVolume * gain
     }
 
     /** Called synchronously by the primary's AUTO transition listener, not for manual skips. */
@@ -144,6 +159,7 @@ internal class CrossfadeEngine(
         val deck = incoming ?: return
         incoming = null
         started = false
+        waitingForStart = false
         handingOver = false
         pendingHandoffSeek = null
         try { deck.release() } finally { primary.volume = baseVolume }

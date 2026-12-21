@@ -13,9 +13,10 @@ class CrossfadeEngineTest {
         override var volume = 0.8f
         var releases = 0
         var plays = 0
+        var startsImmediately = true
         var seeks = mutableListOf<Long>()
         var onSeek: () -> Unit = {}
-        override fun play() { playing = true; plays++ }
+        override fun play() { playing = startsImmediately; plays++ }
         override fun seek(positionMs: Long) { this.positionMs = positionMs; seeks += positionMs; onSeek() }
         override fun release() { playing = false; releases++ }
     }
@@ -37,6 +38,43 @@ class CrossfadeEngineTest {
         ) = engine.tick(now, seconds, suppressed, index, next, repeatOne, identity, local)
         fun start() { primary.positionMs = 96_000; tick() }
         fun halfway() { start(); primary.positionMs = 98_000; preview.positionMs = 2000; tick() }
+    }
+
+    @Test fun `asynchronous incoming start keeps primary audible until playing callback`() {
+        val f = Fixture(); f.preview.startsImmediately = false
+        f.start()
+        assertEquals(0, f.preview.releases)
+        assertEquals(0.8f, f.primary.volume, 0.001f)
+        f.tick(now = 100)
+        assertEquals(0, f.preview.releases)
+        f.preview.playing = true; f.preview.positionMs = 2000; f.primary.positionMs = 98000
+        f.tick(now = 200)
+        assertEquals(0.4f, f.primary.volume, 0.001f)
+    }
+
+    @Test fun `incoming start timeout restores primary and never retries source`() {
+        val f = Fixture(); f.preview.startsImmediately = false; f.start()
+        f.tick(now = 1001); f.tick(now = 1100)
+        assertEquals(1, f.preview.releases); assertEquals(1, f.prepares)
+        assertEquals(0.8f, f.primary.volume, 0.001f)
+    }
+
+    @Test fun `changing next queue target cancels wrong incoming track`() {
+        val f = Fixture(); f.halfway(); f.tick(next = 2)
+        assertEquals(1, f.preview.releases)
+        assertEquals(0.8f, f.primary.volume, 0.001f)
+    }
+
+    @Test fun `smooth overlap remains monotonic complementary and inside user headroom`() {
+        val f = Fixture(); f.start(); var previous = 0f
+        for (position in 0L..4000L step 100L) {
+            f.preview.positionMs = position; f.primary.positionMs = 96000 + position
+            f.tick(now = position)
+            assertTrue(f.preview.volume >= previous)
+            assertTrue(f.preview.volume in 0f..0.8f)
+            assertEquals(0.8f, f.preview.volume + f.primary.volume, 0.001f)
+            previous = f.preview.volume
+        }
     }
 
     @Test fun `off does not construct a second player`() {

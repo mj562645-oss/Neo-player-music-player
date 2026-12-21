@@ -4,6 +4,7 @@ import com.neoplayer.app.ui.theme.BrowseBottomSheet
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,6 +34,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -115,6 +121,7 @@ fun EqualizerSheet(
     val compactHeight = metrics.compactHeight
     val gutter = if (compactWidth) 10.dp else 20.dp
 
+    var presetsExpanded by remember { mutableStateOf(false) }
     val bands = preferences.bandLevels
 
     // Local copy so a drag is never fought by the DataStore round-trip: the finger wins, and the
@@ -166,12 +173,12 @@ fun EqualizerSheet(
                             text = "Equalizer",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontSize = if (compactWidth) 19.sp else 22.sp
+                                fontSize = if (compactWidth) 25.sp else 30.sp
                             )
                         )
                         if (!compactWidth) {
                             Text(
-                                text = "10 bands · ${preferences.equalizerPreset} · Speed & Sleep Timer",
+                                text = "Shape your sound · ${preferences.equalizerPreset}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -186,10 +193,23 @@ fun EqualizerSheet(
                             )
                         }
                     }
+                    TextButton(onClick = onDismiss, modifier = Modifier.testTag("eq_done")) {
+                        Text("Done", color = neo.activeAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Equalizer", fontWeight = FontWeight.SemiBold)
+                            Text(if (preferences.equalizerEnabled) "Customise your listening" else "Off · original sound",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     NeoFluidSwitch(
                         checked = preferences.equalizerEnabled,
                         onCheckedChange = onToggleEq
                     )
+                    }
                 }
 
                 // ---- Live response curve ---------------------------------------------------
@@ -205,7 +225,7 @@ fun EqualizerSheet(
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                             Text(
-                                text = if (preferences.equalizerEnabled) "Live" else "Bypassed",
+                                text = if (preferences.equalizerEnabled) "Curve enabled" else "Bypassed",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (preferences.equalizerEnabled) Color(0xFF30D158)
                                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -319,36 +339,29 @@ fun EqualizerSheet(
                     }
                 }
 
-                // ---- Presets (horizontal scroller, like a normal player) --------------------
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Presets",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                // iOS-style inset preset selector; reuse the same DSP presets and callbacks.
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                    Box {
+                        Row(Modifier.fillMaxWidth().clickable { presetsExpanded = true }
+                            .padding(vertical = 8.dp).testTag("eq_preset_selector"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Preset", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(preferences.equalizerPreset, color = neo.activeAccent)
+                            Icon(Icons.Filled.ExpandMore, "Choose preset", tint = neo.activeAccent)
+                        }
+                        DropdownMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
                             EqPresets.all.forEach { preset ->
                                 val selected = preferences.equalizerPreset.equals(preset.name, ignoreCase = true)
-                                LiquidGlassChip(
-                                    selected = selected,
+                                DropdownMenuItem(
+                                    text = { Text(preset.name) },
+                                    trailingIcon = { if (selected) Icon(Icons.Filled.Check, "Selected", tint = neo.activeAccent) },
                                     onClick = {
                                         liveBands = EqBands.normalise(preset.bandOffsetsMb)
                                         onSelectPreset(preset)
+                                        presetsExpanded = false
                                     },
                                     modifier = Modifier.testTag("eq_preset_${preset.name.lowercase().replace(' ', '_')}")
-                                ) {
-                                    Text(
-                                        text = preset.name,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
+                                )
                             }
                         }
                     }

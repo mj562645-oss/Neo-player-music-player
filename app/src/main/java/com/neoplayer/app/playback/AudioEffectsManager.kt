@@ -66,7 +66,7 @@ class AudioEffectsManager {
                 val maxMb = range?.get(1)?.toInt()?.takeIf { it > 0 } ?: EqBands.MAX_MB
                 val minMb = range?.get(0)?.toInt()?.takeIf { it < 0 } ?: EqBands.MIN_MB
                 HardwareInfo(
-                    available = true,
+                    available = bands > 0,
                     hardwareCentreHz = centre,
                     minMb = minMb,
                     maxMb = maxMb
@@ -74,6 +74,7 @@ class AudioEffectsManager {
             }
         }.getOrElse { t ->
             Log.w(TAG, "Equalizer unavailable on this device", t)
+            runCatching { equalizer?.release() }
             equalizer = null
             HardwareInfo(available = false)
         }
