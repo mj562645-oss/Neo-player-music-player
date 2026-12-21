@@ -1,5 +1,7 @@
 # Neo Intelligence Gemini service — integration foundation
 
+**Firebase deployment option:** see [FIREBASE.md](FIREBASE.md) for the new authenticated Cloud Functions entry point. The generic operator setup below applies to the standalone server, not Firebase.
+
 Native Neo Player already has a consent-gated Kotlin adapter (`NeoIntBackendProvider`), Settings toggle, playlist preview and reviewed tagging integration. This directory implements the corresponding server contract without replacing Compose UI, Room, playback or the offline engine.
 
 ## Implemented

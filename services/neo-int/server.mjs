@@ -45,10 +45,16 @@ export function createServer({ invoke = geminiInvoker(), token = process.env.NEO
     buckets.set(minute, buckets.get(minute) + 1); active++;
     try {
       let bytes = 0; const chunks = [];
-      for await (const chunk of req) {
-        bytes += chunk.length;
-        if (bytes > 128 * 1024) { send(413, { error: 'Request too large' }); return; }
-        chunks.push(chunk);
+      // Firebase has already consumed the stream; use only its original raw bytes, not req.body.
+      if (Buffer.isBuffer(req.rawBody)) {
+        if (req.rawBody.length > 128 * 1024) { send(413, { error: 'Request too large' }); return; }
+        chunks.push(req.rawBody);
+      } else {
+        for await (const chunk of req) {
+          bytes += chunk.length;
+          if (bytes > 128 * 1024) { send(413, { error: 'Request too large' }); return; }
+          chunks.push(chunk);
+        }
       }
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }

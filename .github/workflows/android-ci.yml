@@ -146,7 +146,10 @@ jobs:
           node-version: '22'
 
       - name: Test Gemini service contracts without provider credentials
-        run: node --test services/neo-int/*.test.mjs
+        run: |
+          npm ci --prefix services/neo-int --ignore-scripts
+          npm test --prefix services/neo-int
+          node --input-type=module -e "import('./services/neo-int/firebase.mjs').then(m => { if (typeof m.neoInt !== 'function') process.exit(1) })"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
