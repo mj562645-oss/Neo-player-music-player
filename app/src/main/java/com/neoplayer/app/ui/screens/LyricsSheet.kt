@@ -128,6 +128,7 @@ fun LyricsSheet(
     isReadingFile: Boolean = false,
     fileLyricsNotice: String? = null
 ) {
+    com.neoplayer.app.ui.components.KeepLyricsScreenOn()
     AdaptiveArtworkTheme(track?.artworkUri, "${track?.album}-${track?.artist}", track?.dominantColorArgb, track?.secondaryColorArgb, followAppearance = true) {
 
     BackHandler(onBack = onDismiss)

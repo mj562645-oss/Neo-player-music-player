@@ -23,6 +23,21 @@ import org.robolectric.annotation.Config
 class LyricsViewTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun `lyrics keeps screen awake until final reader leaves and restores prior flag`() {
+        val view = android.view.View(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>())
+        val first = LyricsScreenAwake.acquire(view)
+        val second = LyricsScreenAwake.acquire(view)
+        assertTrue(view.keepScreenOn)
+        first(); first()
+        assertTrue(view.keepScreenOn)
+        second()
+        assertFalse(view.keepScreenOn)
+        view.keepScreenOn = true
+        val release = LyricsScreenAwake.acquire(view)
+        release()
+        assertTrue(view.keepScreenOn)
+    }
+
     @Test fun `reading controls disappear only after three seconds and pause reveals them`() {
         var playing by mutableStateOf(true)
         lateinit var state: LyricsControlsVisibility

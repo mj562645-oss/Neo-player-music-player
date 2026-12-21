@@ -174,6 +174,7 @@ fun NowPlayingScreen(
     onFetchLyrics: () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
+    com.neoplayer.app.ui.components.KeepLyricsScreenOn(lyricsMode)
     // Both appearances share this artwork-first composition and controls; light uses tinted ink.
     AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
