@@ -1,6 +1,6 @@
 {
-  "name": "Neo Player",
-  "description": "Native Android local music player with Liquid Glass design, Media3 playback, synced lyrics, equalizer, tag editor, and home-screen widget.",
+  "name": "Neo Intelligence",
+  "description": "Local-first AI music intelligence backend with smart tag fixing, natural-language mood playlists, weekly auto-refresh, and client-side audio feature analysis.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

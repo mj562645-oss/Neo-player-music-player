@@ -1,3 +1,11 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
 *.iml
 .gradle
 .kotlin
@@ -7,12 +15,9 @@
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+/.idea/assetWizard.xml
 /build
 /captures
 .externalNativeBuild
 .cxx
-local.properties
-.env
 debug.keystore
