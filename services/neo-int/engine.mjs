@@ -71,7 +71,7 @@ export function validatePlaylist(raw, input, refresh = false) {
   if (!title || !description) fail('Missing playlist description');
   // Descriptive inference only; never persist invented audio measurements.
   const intentProfile = { moods: [], genres: [], bpmMin: 0, bpmMax: 400, energyMin: 0, energyMax: 1, valenceTarget: 0.5, tasteWeightNote: 'Broad request constraints, not measured audio features; aggregate habits influence ranking.', arcStrategy: ['steady','ascending','descending','wave'].includes(raw.intentProfile?.arcStrategy) ? raw.intentProfile.arcStrategy : 'steady' };
-  const result = { title, description, intentProfile, sequencedTracks, source: 'gemini' };
+  const result = { title, description, intentProfile, sequencedTracks, source: 'openai' };
   if (refresh) {
     const old = new Set(input.currentTrackIds);
     result.addedTrackIds = [...seen].filter(v => !old.has(v));
@@ -99,7 +99,7 @@ export function validateTags(raw, input) {
   // This service has no independent identity lookup yet. No AI-invented artwork or verified fields.
   suggested.coverArtUrl = '';
   suggested.featuredArtists = [];
-  const reasoning = ['Gemini suggestion, not a verified recording identity. Review all fields before saving.'];
+  const reasoning = ['OpenAI suggestion, not a verified recording identity. Review all fields before saving.'];
   return { source: 'hybrid', musicBrainzStatus: 'not_queried', alternateMatches: [], result: {
     suggested, provenance, confidence: { overall: 0 }, reasoning, duplicateWarning: ''
   }};

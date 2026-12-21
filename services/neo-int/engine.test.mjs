@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { playlistInput, taggingInput, validatePlaylist, validateTags, generate } from './engine.mjs';
-import { createServer, geminiInvoker } from './server.mjs';
+import { createServer, openAiInvoker } from './server.mjs';
 const body = () => ({ prompt: 'midnight drive', libraryTracks: [{ id: '1', title: 'A', artist: 'B', contentUri: 'private', lyrics: 'secret' }, { id: '2', title: 'C' }], maxTracks: 2 });
 const output = () => ({ title: 'Midnight', description: 'A quiet sequence', sequencedTracks: [{ trackId: '1', matchScore: 80, transitionReason: 'Fits the request' }] });
 test('request projects only bounded metadata, never paths, lyrics or arbitrary taste payload', () => {
@@ -36,12 +36,12 @@ test('tag payload omits supplied audio and library context', () => {
 test('provider only receives sanitized data', async () => {
  await generate('playlist',body(),async (task,input)=>{assert.equal(input.libraryTracks[0].contentUri,undefined);return output();});
 });
-test('Gemini model must be explicitly configured', async () => {
- await assert.rejects(geminiInvoker({GEMINI_API_KEY:'fake'})('task',{}));
+test('OpenAI model must be explicitly configured', async () => {
+ await assert.rejects(openAiInvoker({OPENAI_API_KEY:'fake'})('task',{}));
 });
-test('Gemini adapter sends key in header and rejects incomplete output', async () => {
- const invoke=geminiInvoker({GEMINI_API_KEY:'fake',GEMINI_MODEL:'configured-model'}, async (url,options)=>{
-  assert.ok(!url.includes('fake')); assert.equal(options.headers['x-goog-api-key'],'fake');
+test('OpenAI adapter sends key in header and rejects incomplete output', async () => {
+ const invoke=openAiInvoker({OPENAI_API_KEY:'fake',OPENAI_MODEL:'configured-model'}, async (url,options)=>{
+  assert.ok(!url.includes('fake')); assert.equal(url,'https://api.openai.com/v1/responses'); assert.equal(options.headers.authorization,'Bearer fake'); assert.equal(JSON.parse(options.body).store,false);
   return new Response(JSON.stringify({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{}'}]}}]}));
  });
  await assert.rejects(invoke('task',{}));
@@ -61,4 +61,27 @@ test('unconfigured access does not allow AI calls', async t=>{
  const server=createServer({token:''});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>new Promise(resolve=>server.close(resolve)));
  const res=await fetch(`http://127.0.0.1:${server.address().port}/api/tagging/identify`,{method:'POST'});assert.equal(res.status,503);
+});
+test('OpenAI completed Responses output is parsed and validated', async () => {
+ const invoke=openAiInvoker({OPENAI_API_KEY:'fake',OPENAI_MODEL:'configured-model'},async()=>new Response(JSON.stringify({
+  status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(output())}]}]
+ })));
+ const result=await generate('playlist',body(),invoke);
+ assert.equal(result.source,'openai');assert.equal(result.sequencedTracks[0].trackId,'1');
+});
+test('OpenAI refusals, empty and truncated responses never become recommendations', async () => {
+ for(const envelope of [
+  {status:'completed',output:[{type:'message',content:[{type:'refusal',refusal:'no'}]}]},
+  {status:'completed',output:[]},
+  {status:'incomplete',output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]}
+ ]){
+  const invoke=openAiInvoker({OPENAI_API_KEY:'fake',OPENAI_MODEL:'configured-model'},async()=>new Response(JSON.stringify(envelope)));
+  await assert.rejects(invoke('task',{}));
+ }
+});
+test('OpenAI error and oversized response are rejected', async () => {
+ for(const response of [new Response('private provider error',{status:429}),new Response('x'.repeat(256*1024+1))]){
+  const invoke=openAiInvoker({OPENAI_API_KEY:'fake',OPENAI_MODEL:'configured-model'},async()=>response);
+  await assert.rejects(invoke('task',{}));
+ }
 });

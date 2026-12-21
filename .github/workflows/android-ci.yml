@@ -221,7 +221,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Test Gemini service contracts without provider credentials
+      - name: Test OpenAI service contracts without provider credentials
         run: |
           npm ci --prefix services/neo-int --ignore-scripts
           npm test --prefix services/neo-int

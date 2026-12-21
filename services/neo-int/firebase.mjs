@@ -5,12 +5,12 @@ import { getAppCheck } from 'firebase-admin/app-check';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { createServer, geminiInvoker } from './server.mjs';
+import { createServer, openAiInvoker } from './server.mjs';
 import { firebaseGateway } from './gateway.mjs';
 
 initializeApp();
-const apiKey = defineSecret('GEMINI_API_KEY');
-const model = defineString('GEMINI_MODEL', { description: 'Gemini model ID enabled for this project; no default is assumed' });
+const apiKey = defineSecret('OPENAI_API_KEY');
+const model = defineString('OPENAI_MODEL', { description: 'OpenAI model ID enabled for this project; no default is assumed' });
 const operatorToken = randomBytes(32).toString('hex');
 let handler;
 
@@ -42,8 +42,8 @@ export const neoInt = onRequest({
   maxInstances: 2, concurrency: 4, cors: false, secrets: [apiKey]
 }, async (req, res) => {
   if (!handler) {
-    const server = createServer({ token: operatorToken, invoke: geminiInvoker({
-      GEMINI_API_KEY: apiKey.value(), GEMINI_MODEL: model.value()
+    const server = createServer({ token: operatorToken, invoke: openAiInvoker({
+      OPENAI_API_KEY: apiKey.value(), OPENAI_MODEL: model.value()
     }) });
     handler = firebaseGateway({
       verifyIdentity: token => getAuth().verifyIdToken(token, true),

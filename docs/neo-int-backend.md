@@ -24,7 +24,7 @@ Set the public service base URL using the Gradle property
 `-PneoInt.baseUrl=https://your-host` or the build environment variable
 `NEO_INT_BASE_URL`. This URL is configuration, not a credential; the app
 rejects non-HTTPS URLs and URL-embedded credentials. No server/provider key is
-put in the APK. Neo-int reads `GEMINI_API_KEY` on its server.
+put in the APK. The Firebase service reads `OPENAI_API_KEY` from Secret Manager; `OPENAI_MODEL` selects the Responses API model. See `services/neo-int/FIREBASE.md` for deployment and remaining Android authentication work.
 
 Connected intelligence is disabled unless the user enables **Connected Neo-int
 intelligence** in Settings. If the build has no HTTPS base URL, generation and

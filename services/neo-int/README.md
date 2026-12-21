@@ -1,4 +1,4 @@
-# Neo Intelligence Gemini service — integration foundation
+# Neo Intelligence OpenAI service — integration foundation
 
 **Firebase deployment option:** see [FIREBASE.md](FIREBASE.md) for the new authenticated Cloud Functions entry point. The generic operator setup below applies to the standalone server, not Firebase.
 
@@ -9,15 +9,15 @@ Native Neo Player already has a consent-gated Kotlin adapter (`NeoIntBackendProv
 - `POST /api/playlists/generate`: bounded local candidate metadata and aggregate track habits → sequenced, validated local IDs.
 - `POST /api/tagging/identify`: filename/embedded metadata → explicitly **unverified** tag suggestions for review. Model confidence is not proof of identity.
 - `POST /api/playlists/weekly-refresh`: stateless refresh **proposal**, with added/removed IDs computed by the server, including removed tracks no longer accessible.
-- Server-only Gemini key; configurable model; request/output size bounds, timeout, strict ID/score checks, maximum concurrency and operator quota; no request/body logging.
+- Server-only OpenAI key; configurable model; request/output size bounds, timeout, strict ID/score checks, maximum concurrency and operator quota; no request/body logging.
 - No dependencies, audio upload, arbitrary model URL, file modification or playlist database writes.
 
 ## Local operator setup
 
 Requires Node 22+. Set these through your hosting provider's secret configuration or private local environment (never commit them):
 
-- `GEMINI_API_KEY`: Gemini provider credential.
-- `GEMINI_MODEL`: an actual model identifier enabled for your Gemini account. `gemini-helium` from the supplied sample is **not assumed to be an available public API identifier**. This service uses the generateContent REST contract; live API availability has not been tested.
+- `OPENAI_API_KEY`: OpenAI provider credential.
+- `OPENAI_MODEL`: an actual model identifier enabled for your OpenAI account. `the previously supplied model alias` from the supplied sample is **not assumed to be an available public API identifier**. This service uses the OpenAI Responses API contract; live API availability has not been tested.
 - `NEO_SERVICE_TOKEN`: private operator/gateway bearer token. Never compile this shared token into the Android APK.
 
 Run `npm test` and `npm start` in this directory. Default listening address is loopback port 8080. For a container/private network, explicitly set `HOST=0.0.0.0`. Expose only `/health` for liveness checks; it says nothing about provider configuration/readiness.
@@ -37,7 +37,7 @@ Once secure access is integrated, configure the app's public HTTPS endpoint with
 - No independent MusicBrainz/ISRC/fingerprint verification here. Android's existing metadata-search flow remains available. This server never calls AI tags verified and clears generated artwork URLs. Unknown identity is unknown; a totally mislabeled recording cannot reliably be identified from filename text alone.
 - No new audio analyzer, fingerprinting library, BPM/energy detector or ONNX model. Supplied numeric measurements are optional and must have genuine provenance. Broad output intent ranges describe search constraints, not measured features.
 - No weekly Android scheduler, durable managed-playlist settings or automatic replacement of user playlists. This endpoint is a proposal generator, not a scheduler. Future opt-in WorkManager integration needs consent checks, persistence, retries, version/conflict guards and protection of manual edits.
-- No live Gemini call, deployment, production authentication, automatic cloud scheduling or device acceptance was completed in this workspace.
+- No live OpenAI call, deployment, production authentication, automatic cloud scheduling or device acceptance was completed in this workspace.
 
 ## Validation
 
