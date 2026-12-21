@@ -38,15 +38,23 @@ internal class CallAwareAudioFocus(
     scope: CoroutineScope,
     private val onCallPause: () -> Unit = {},
     private val callSignal: (() -> Boolean)? = null,
-    monitor: Boolean = true
+    monitor: Boolean = true,
+    private val recordingSignal: (() -> Boolean)? = null
 ) : AutoCloseable {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val policy = CallPlaybackPolicy()
     private var focusHeld = false
     private var focusBlocked = false
+    private var recordingActive = false
+    private var recordingRegistered = false
+    private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>?) {
+            refreshCallState()
+        }
+    }
     private var closed = false
     private var unduckedVolume: Float? = null
-    val allowsCrossfade: Boolean get() = unduckedVolume == null && !policy.callActive && !focusBlocked
+    val allowsCrossfade: Boolean get() = unduckedVolume == null && !policy.callActive && !recordingActive && !focusBlocked
     private val listener = AudioManager.OnAudioFocusChangeListener(::onFocusChanged)
     internal val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -99,6 +107,11 @@ internal class CallAwareAudioFocus(
     init {
         player.addListener(lifecycle)
         if (monitor) {
+            // Observe exposed capture activity only; never request microphone access or capture audio.
+            recordingRegistered = runCatching {
+                audio.registerAudioRecordingCallback(recordingCallback, Handler(Looper.getMainLooper()))
+                true
+            }.getOrDefault(false)
             ContextCompat.registerReceiver(context, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
                 ContextCompat.RECEIVER_NOT_EXPORTED)
             noisyRegistered = true
@@ -128,6 +141,9 @@ internal class CallAwareAudioFocus(
         return callMode || cellular
     }
 
+    internal fun readRecordingSignal(): Boolean = recordingSignal?.invoke()
+        ?: runCatching { audio.activeRecordingConfigurations.isNotEmpty() }.getOrDefault(false)
+
     internal fun onFocusChanged(change: Int) {
         if (closed) return
         guarded {
@@ -141,7 +157,7 @@ internal class CallAwareAudioFocus(
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                     refreshCallState()
-                    if (!policy.callActive && !focusBlocked && policy.wantsPlayback && player.playWhenReady) {
+                    if (!policy.callActive && !recordingActive && !focusBlocked && policy.wantsPlayback && player.playWhenReady) {
                         // Cancel an overlapping deck BEFORE snapshotting/restoring the primary gain.
                         if (unduckedVolume == null) {
                             onCallPause()
@@ -165,10 +181,12 @@ internal class CallAwareAudioFocus(
     internal fun refreshCallState() {
         if (closed) return
         guarded {
+            val wasRecording = recordingActive
+            recordingActive = readRecordingSignal()
             val transition = policy.callChanged(readCallSignal())
             if (transition == CallPlaybackPolicy.Transition.PAUSE) focusHeld = false
-            if (policy.callActive || focusBlocked) pauseForInterruption()
-            else if (transition == CallPlaybackPolicy.Transition.RESUME) resumeIfWanted()
+            if (policy.callActive || recordingActive || focusBlocked) pauseForInterruption()
+            else if (transition == CallPlaybackPolicy.Transition.RESUME || wasRecording) resumeIfWanted()
         }
     }
 
@@ -182,7 +200,7 @@ internal class CallAwareAudioFocus(
     }
 
     private fun resumeIfWanted() {
-        if (!policy.wantsPlayback || policy.callActive || focusBlocked || player.playWhenReady) return
+        if (!policy.wantsPlayback || policy.callActive || recordingActive || focusBlocked || player.playWhenReady) return
         if (player.mediaItemCount > 0 && player.playerError == null) {
             if (requestFocus()) guarded { player.play() } else policy.pauseRequested()
         }
@@ -218,7 +236,7 @@ internal class CallAwareAudioFocus(
         if (closed) return
         refreshCallState()
         if (player.mediaItemCount == 0) { policy.pauseRequested(); return }
-        if (policy.playRequested()) {
+        if (policy.playRequested() && !recordingActive) {
             if (requestFocus()) guarded { player.play() } else policy.pauseRequested()
         }
     }
@@ -261,6 +279,7 @@ internal class CallAwareAudioFocus(
         cancelResume()
         monitoring?.cancel()
         player.removeListener(lifecycle)
+        if (recordingRegistered) runCatching { audio.unregisterAudioRecordingCallback(recordingCallback) }
         if (noisyRegistered) context.unregisterReceiver(noisy)
         if (Build.VERSION.SDK_INT >= 31) modeListener?.let { audio.removeOnModeChangedListener(it) }
     }

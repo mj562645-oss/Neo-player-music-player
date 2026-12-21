@@ -65,6 +65,33 @@ class CallAwareAudioFocusTest {
         shadowOf(it).setNextFocusRequestResponse(if (grant) AudioManager.AUDIOFOCUS_REQUEST_GRANTED else AudioManager.AUDIOFOCUS_REQUEST_FAILED)
     }
 
+    @Test fun `microphone capture pauses and waits for focus return before resuming`() = runTest {
+        audio(); val deck = Deck(); var recording = false
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { false }, monitor = false,
+            recordingSignal = { recording }).use { focus ->
+            focus.play()
+            recording = true; focus.refreshCallState()
+            assertFalse(deck.playing); assertFalse(focus.allowsCrossfade)
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            recording = false; focus.refreshCallState()
+            assertFalse(deck.playing)
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            assertTrue(deck.playing)
+        }
+    }
+
+    @Test fun `manual pause during microphone capture cancels automatic resume`() = runTest {
+        audio(); val deck = Deck(); var recording = false
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { false }, monitor = false,
+            recordingSignal = { recording }).use { focus ->
+            focus.play(); recording = true; focus.refreshCallState()
+            focus.sessionPlayer.pause()
+            recording = false; focus.refreshCallState()
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(deck.playing)
+        }
+    }
+
     @Test fun `voice note ducks once restores volume and manual pause cancels resume`() = runTest {
         audio()
         val deck = Deck()

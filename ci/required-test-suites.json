@@ -49,7 +49,7 @@
   "com.neoplayer.app.ui.components.EditorialScreensTest": 9,
   "com.neoplayer.app.ui.components.OpticalBrowseTest": 10,
   "com.neoplayer.app.playback.CallPlaybackPolicyTest": 5,
-  "com.neoplayer.app.playback.CallAwareAudioFocusTest": 17,
+  "com.neoplayer.app.playback.CallAwareAudioFocusTest": 21,
   "com.neoplayer.app.ui.components.MiniPlayerSwipeTest": 5,
   "com.neoplayer.app.data.local.LocalProfileTest": 2,
   "com.neoplayer.app.data.media.SituationPlaylistTest": 6,
