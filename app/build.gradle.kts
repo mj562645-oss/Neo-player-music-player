@@ -10,15 +10,18 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.neoplayer.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.neoplayer.kxmzqr"
+    applicationId = "com.neoplayer.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI passes both values from the workflow (-Pneo.versionCode / -Pneo.versionName). The
+    // fallbacks let a local `assembleDebug` run with no extra setup. versionCode must keep
+    // increasing or an update will be refused over an existing install.
+    versionCode = providers.gradleProperty("neo.versionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("neo.versionName").orNull ?: "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -27,13 +30,21 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
+      // No credentials in source: the keystore path, passwords and alias come from the environment,
+      // which is how CI injects repository secrets and how a local release build is configured.
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
+      // CI may export KEY_ALIAS as an empty string when the optional secret is unset, so a blank
+      // value must fall back to the standard alias just like a missing one does.
+      keyAlias = System.getenv("KEY_ALIAS").orEmpty().ifBlank { "upload" }
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
+      // Update builds decode ONE persistent private debug key from GitHub Actions secrets.
+      // Standard debug alias/password do not determine the certificate: never regenerate this
+      // key for published builds. PR checks use explicitly test-only, non-publishable keys.
+      // Debug APKs cannot update production installs signed by a different release identity.
       storeFile = file("${rootDir}/debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
@@ -44,7 +55,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -54,6 +66,10 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      // Debug and release use different signing keys, so they can never update each other. Giving
+      // debug its own applicationId lets both sit side by side on a device instead of forcing an
+      // uninstall, and it keeps a debug build from touching a release install's data.
+      applicationIdSuffix = ".debug"
     }
   }
   compileOptions {
@@ -86,9 +102,15 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// Room schema export: every schema version is written to app/schemas and committed, so migration
+// tests can open historical versions and schema drift shows up in code review.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation(libs.androidx.work.runtime)
+  testImplementation(libs.androidx.work.testing)
   implementation(platform(libs.androidx.compose.bom))
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
@@ -155,4 +177,14 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// CI prefetches the exact SDK used by Robolectric 4.16.1. Gradle's own GRADLE_OPTS are
+// not automatically forwarded to forked Test JVMs: configure those JVMs explicitly.
+val robolectricDependencies = providers.environmentVariable("ROBOLECTRIC_DEPS_DIR")
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  robolectricDependencies.orNull?.takeIf { it.isNotBlank() }?.let { directory ->
+    systemProperty("robolectric.dependency.dir", directory)
+    systemProperty("robolectric.offline", "true")
+  }
 }
