@@ -768,14 +768,15 @@ fun MainAppShell(
 
                 Scaffold(
                     containerColor = Color.Transparent,
-                    contentWindowInsets = if (currentRouteName.contains("DetailRoute") || currentRouteName.contains("SettingsRoute")) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+                    contentWindowInsets = if (currentRouteName.contains("DetailRoute") || currentRouteName.contains("SettingsRoute") || currentRouteName.contains("ProfileRoute")) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
-                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") && !currentRouteName.contains("SettingsRoute") &&
+                        if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") && !currentRouteName.contains("SettingsRoute") && !currentRouteName.contains("ProfileRoute") &&
                             !wideDevice) {
                             TopSearchHeader(
+                                onOpenProfile = { navController.navigate(NeoRoute.ProfileRoute) { launchSingleTop = true } },
                                 unreadRadarCount = unreadRadarCount,
                                 isMusicPlaying = playbackState.isPlaying,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
@@ -817,10 +818,11 @@ fun MainAppShell(
                         onMore = { scope.launch { drawerState.open() } },
                         modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
                         sidebar = { UnifiedDrawer(permanent = true) },
-                        utilityHeader = if (currentRouteName.contains("SettingsRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("LibraryOverviewRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
+                        utilityHeader = if (currentRouteName.contains("ProfileRoute") || currentRouteName.contains("SettingsRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("LibraryOverviewRoute")) null else { { TopSearchHeader(unreadRadarCount, playbackState.isPlaying, {},
                             { navController.navigate(NeoRoute.SearchRoute) { launchSingleTop = true } },
                             { playerViewModel.refreshAudioOutputName(); showAudioOutputDialog = true },
-                            { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false) } },
+                            { showRadarDialog = true }, showMenu = false, includeStatusBarInsets = false,
+                            onOpenProfile = { navController.navigate(NeoRoute.ProfileRoute) { launchSingleTop = true } }) } },
                         showCategories = browseRoute,
                         editorialHeader = if (browseRoute) ({ BrowseTitle() }) else null,
                         showCompactSourceMenu = browseRoute,
@@ -1346,6 +1348,21 @@ fun MainAppShell(
                                     onClearHistory = libraryViewModel::clearHistory,
                                     onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) }
                                 )
+                            }
+
+                            composable<NeoRoute.ProfileRoute> {
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 160.dp)
+                                ) {
+                                    item {
+                                        SettingsProfileHeader(
+                                            libraryCount = tracks.size,
+                                            playlistCount = playlists.size,
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                }
                             }
 
                             composable<NeoRoute.SettingsRoute> {

@@ -397,7 +397,7 @@ class PlaybackController(
                 _state.update { it.copy(isBuffering=false,playbackError="Playback service did not connect. Try again.") }
                 return@withLock
             }
-            if(controller.isPlaying) controller.pause() else {
+            if(controller.playWhenReady) controller.pause() else {
                 if(controller.playbackState==Player.STATE_IDLE) controller.prepare()
                 controller.play()
             }
@@ -413,11 +413,8 @@ class PlaybackController(
 
     fun skipPrevious() {
         val controller = mediaController ?: return
-        if (controller.currentPosition > 3000L || !controller.hasPreviousMediaItem()) {
-            controller.seekTo(0L)
-        } else {
-            controller.seekToPreviousMediaItem()
-        }
+        // Previous selects the preceding track even when paused; service owns autoplay/focus.
+        controller.seekToPreviousMediaItem()
     }
 
     fun seekTo(positionMs: Long) {

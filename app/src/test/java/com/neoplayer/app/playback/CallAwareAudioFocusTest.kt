@@ -19,6 +19,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class CallAwareAudioFocusTest {
     private class Deck {
+        var volume = 0.75f
+        var previous = 0
         var playing = false
         var plays = 0
         var pauses = 0
@@ -43,13 +45,17 @@ class CallAwareAudioFocusTest {
                 "setAudioAttributes" -> { managedFocus = args!![1] as Boolean; null }
                 "getPlayWhenReady", "isPlaying" -> { if (failRead) throw IllegalStateException("released deck"); playing }
                 "getMediaItemCount" -> items
+                "getVolume" -> volume
+                "setVolume" -> { volume = args!![0] as Float; null }
+                "hasPreviousMediaItem" -> true
+                "seekToPreviousMediaItem", "seekToPrevious" -> { previous++; null }
                 "hasNextMediaItem" -> next
                 "seekToNextMediaItem" -> { nexts++; null }
                 "getPlaybackState" -> state
                 "prepare" -> { prepares++; state = Player.STATE_READY; null }
                 "getPlayerError" -> null
                 "getApplicationLooper" -> android.os.Looper.getMainLooper()
-                // Reading/writing volume would fail: focus handling must never duck or restore it.
+                // Fail unexpected accesses so focus and queue commands remain explicit.
                 else -> error("Unexpected player access: ${method.name}")
             }
         } as Player
@@ -59,6 +65,34 @@ class CallAwareAudioFocusTest {
         shadowOf(it).setNextFocusRequestResponse(if (grant) AudioManager.AUDIOFOCUS_REQUEST_GRANTED else AudioManager.AUDIOFOCUS_REQUEST_FAILED)
     }
 
+    @Test fun `voice note ducks once restores volume and manual pause cancels resume`() = runTest {
+        audio()
+        val deck = Deck()
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { false }, monitor = false).use { focus ->
+            focus.play()
+            repeat(2) { focus.onFocusChanged(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) }
+            assertTrue(deck.playing)
+            assertEquals(0.15f, deck.volume, 0.001f)
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(0.75f, deck.volume, 0.001f)
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            focus.pause()
+            focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(deck.playing)
+            assertEquals(0.75f, deck.volume, 0.001f)
+        }
+    }
+
+    @Test fun `previous selects track and starts paused player`() = runTest {
+        audio()
+        val deck = Deck()
+        CallAwareAudioFocus(context, deck.player, backgroundScope, callSignal = { false }, monitor = false).use { focus ->
+            focus.sessionPlayer.seekToPreviousMediaItem()
+            assertEquals(1, deck.previous)
+            assertTrue(deck.playing)
+        }
+    }
+
     @Test fun `other audio pauses on every focus loss and resumes only once on gain`() = runTest {
         audio()
         val deck = Deck(); var cancelled = 0
@@ -66,7 +100,7 @@ class CallAwareAudioFocusTest {
             assertEquals(AudioAttributes.USAGE_MEDIA, focus.focusRequest.audioAttributes.usage)
             assertEquals(AudioAttributes.CONTENT_TYPE_MUSIC, focus.focusRequest.audioAttributes.contentType)
             assertTrue(focus.focusRequest.willPauseWhenDucked())
-            for (event in listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            for (event in listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                 AudioManager.AUDIOFOCUS_LOSS)) {
                 focus.play()
                 val before = deck.plays
@@ -75,7 +109,7 @@ class CallAwareAudioFocusTest {
                 focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN); focus.onFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
                 assertTrue(deck.playing); assertEquals(before + 1, deck.plays)
             }
-            assertEquals(3, cancelled)
+            assertEquals(2, cancelled)
         }
     }
     @Test fun `call pause and resume affect only the owned player and cancel crossfade`() = runTest {

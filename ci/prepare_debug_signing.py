@@ -36,7 +36,9 @@ def main():
     parser.add_argument("--ephemeral", action="store_true", help="Test-only identity; NEVER publish this APK")
     args = parser.parse_args()
     ephemeral = args.ephemeral
-    if ephemeral and os.environ.get("GITHUB_EVENT_NAME") not in ("pull_request", "push"):
+    if ephemeral and os.environ.get("GITHUB_EVENT_NAME") not in ("pull_request", "push") and not (
+        os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and os.environ.get("NEO_RELEASE_TEST_ONLY") == "true"
+    ):
         raise ValueError("Ephemeral signing is only allowed for non-publishing push/PR checks")
     path = Path("debug.keystore")
     if path.exists() or path.is_symlink():

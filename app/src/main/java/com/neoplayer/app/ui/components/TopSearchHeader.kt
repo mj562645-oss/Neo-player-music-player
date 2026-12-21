@@ -48,7 +48,8 @@ fun TopSearchHeader(
     modifier: Modifier = Modifier,
     showMenu: Boolean = true,
     showNotifications: Boolean = true,
-    includeStatusBarInsets: Boolean = true
+    includeStatusBarInsets: Boolean = true,
+    onOpenProfile: () -> Unit = onOpenDrawer
 ) {
     val neo = LocalNeoTheme.current
     Box(
@@ -179,7 +180,7 @@ fun TopSearchHeader(
             }
             if (com.neoplayer.app.ui.screens.LocalListenerProfile.current != null) {
                 com.neoplayer.app.ui.screens.ProfileAvatar(com.neoplayer.app.ui.screens.LocalListenerProfile.current, 36.dp,
-                    Modifier.clickable(onClick = onOpenDrawer).testTag("header_profile_avatar"))
+                    Modifier.clickable(onClick = onOpenProfile).testTag("header_profile_avatar"))
             }
         }
     }

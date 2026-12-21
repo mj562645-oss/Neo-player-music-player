@@ -45,11 +45,13 @@ internal class CallAwareAudioFocus(
     private var focusHeld = false
     private var focusBlocked = false
     private var closed = false
+    private var unduckedVolume: Float? = null
+    val allowsCrossfade: Boolean get() = unduckedVolume == null && !policy.callActive && !focusBlocked
     private val listener = AudioManager.OnAudioFocusChangeListener(::onFocusChanged)
     internal val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        // Receive MAY_DUCK explicitly: pause rather than mixing/ducking under another app.
+        // Receive MAY_DUCK explicitly so voice notes can mix at a controlled level.
         .setWillPauseWhenDucked(true)
         .setAcceptsDelayedFocusGain(false)
         .setOnAudioFocusChangeListener(listener, Handler(Looper.getMainLooper()))
@@ -79,6 +81,8 @@ internal class CallAwareAudioFocus(
         override fun pause() = this@CallAwareAudioFocus.pause()
         override fun seekToNextMediaItem() = nextAndPlay()
         override fun seekToNext() = nextAndPlay()
+        override fun seekToPreviousMediaItem() = previousAndPlay(false)
+        override fun seekToPrevious() = previousAndPlay(true)
         override fun setPlayWhenReady(playWhenReady: Boolean) {
             if (playWhenReady) play() else pause()
         }
@@ -129,14 +133,26 @@ internal class CallAwareAudioFocus(
         guarded {
             when (change) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
+                    restoreVolume()
                     focusHeld = true
                     focusBlocked = false
                     refreshCallState()
                     resumeIfWanted()
                 }
-                AudioManager.AUDIOFOCUS_LOSS,
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    refreshCallState()
+                    if (!policy.callActive && !focusBlocked && policy.wantsPlayback && player.playWhenReady) {
+                        // Cancel an overlapping deck BEFORE snapshotting/restoring the primary gain.
+                        if (unduckedVolume == null) {
+                            onCallPause()
+                            unduckedVolume = player.volume
+                            player.volume = player.volume * 0.2f
+                        }
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    restoreVolume()
                     focusHeld = false
                     focusBlocked = true
                     refreshCallState()
@@ -160,6 +176,7 @@ internal class CallAwareAudioFocus(
         // Do not use sessionPlayer.pause(): automatic interruption must preserve user intent.
         if (player.playWhenReady) {
             guarded { onCallPause() }
+            restoreVolume()
             guarded { player.pause() }
         }
     }
@@ -178,6 +195,23 @@ internal class CallAwareAudioFocus(
             player.seekToNextMediaItem()
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
         }) play()
+    }
+
+    private fun previousAndPlay(restartThreshold: Boolean) {
+        if (closed || player.mediaItemCount == 0) return
+        if (guarded {
+            if (restartThreshold) player.seekToPrevious()
+            else if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+            else player.seekTo(0L)
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        }) play()
+    }
+
+    private fun restoreVolume() {
+        unduckedVolume?.let { volume ->
+            unduckedVolume = null
+            guarded { player.volume = volume }
+        }
     }
 
     fun play() {
@@ -214,6 +248,7 @@ internal class CallAwareAudioFocus(
 
     private fun cancelResume() {
         policy.pauseRequested()
+        restoreVolume()
         focusHeld = false
         focusBlocked = false
         try { audio.abandonAudioFocusRequest(focusRequest) }

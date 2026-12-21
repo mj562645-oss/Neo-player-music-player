@@ -155,11 +155,12 @@ jobs:
       # trusted builds can use the persistent update identity; missing secrets fail closed.
       - name: Prepare update signing identity
         env:
+          NEO_RELEASE_TEST_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release == true && inputs.publish_apk != true && 'true' || 'false' }}
           NEO_DEBUG_KEYSTORE_BASE64: ${{ github.event_name == 'workflow_dispatch' && secrets.NEO_DEBUG_KEYSTORE_BASE64 || '' }}
           NEO_DEBUG_CERT_SHA256: ${{ github.event_name == 'workflow_dispatch' && secrets.NEO_DEBUG_CERT_SHA256 || '' }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$NEO_RELEASE_TEST_ONLY" != true ]; then
             python3 -m ci.prepare_debug_signing
           else
             python3 -m ci.prepare_debug_signing --ephemeral
@@ -322,7 +323,8 @@ jobs:
             echo "Missing ANDROID_KEYSTORE_BASE64 repository secret."
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -333,11 +335,9 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          # A store-compatible versionCode must strictly increase on every upload. The commit
-          # count of the branch is monotonic for the lifetime of the repository; the run number
-          # is a second source of growth if the history is ever rewritten.
-          commits=$(git rev-list --count HEAD)
-          code=$(( commits > 1 ? commits : 1 ))
+          # Workflow run numbers increase across branches and repeat builds.
+          code=$((1000000 + GITHUB_RUN_NUMBER))
+          test "$code" -le 2100000000
           # A tag such as v1.2.3 wins over the fallback, so the name always matches what shipped.
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             name="${GITHUB_REF#refs/tags/v}"

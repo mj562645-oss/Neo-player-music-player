@@ -156,7 +156,7 @@ class PlaybackService : MediaSessionService() {
                         SystemClock.elapsedRealtime(), crossfadeSeconds, endOfTrackSleep,
                         player.currentMediaItemIndex, next,
                         player.repeatMode == Player.REPEAT_MODE_ONE, crossfadeQueueIdentity,
-                        local(player.currentMediaItemIndex) && local(next)
+                        callAudioFocus.allowsCrossfade && local(player.currentMediaItemIndex) && local(next)
                     )
                 }
                 delay(if (crossfadeSeconds > 0) 50L else 500L)

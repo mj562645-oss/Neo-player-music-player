@@ -36,6 +36,7 @@ import com.neoplayer.app.ui.theme.playbackTextBlend
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -130,7 +131,7 @@ internal fun SyncedLyricsList(
         // Stable typography prevents each active-line transition from reflowing the list.
         // Padding leaves context above the sung line and lets the last line reach the same anchor.
         LazyColumn(state = list,
-            contentPadding = PaddingValues(top = maxHeight * (if (centerActive) 0.5f else 0.24f), bottom = maxHeight * (if (centerActive) 0.5f else 0.76f)),
+            contentPadding = PaddingValues(start = 16.dp, end = maxWidth * 0.07f + 16.dp, top = maxHeight * (if (centerActive) 0.5f else 0.24f), bottom = maxHeight * (if (centerActive) 0.5f else 0.76f)),
             verticalArrangement = Arrangement.spacedBy(lineGap),
             modifier = Modifier.fillMaxSize().testTag("synced_lyrics_list")) {
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
@@ -154,7 +155,7 @@ internal fun SyncedLyricsList(
                     fontWeight = if (light) { if (active) FontWeight.ExtraBold else FontWeight.SemiBold } else FontWeight.Bold,
                     shadow = if (light && active) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else null),
                     color = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink,
-                    modifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
+                    modifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
                         .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
                             else if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
                             Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
