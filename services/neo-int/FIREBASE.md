@@ -12,6 +12,8 @@ The root Firestore rules deny direct client access. Admin SDK calls use the func
 
 ## Owner setup
 
+The repository default project is `neo-player-android` in `.firebaserc`, as supplied by the owner. This is configuration only: project existence, ownership, billing and service activation have not been verified from this workspace.
+
 Use a Firebase project you control with Cloud Functions/Secret Manager/Firestore enabled and billing configured as required by Firebase. Configure budget alerts, Gemini provider quotas and monitoring; alerts alone do not cap spend. Enable only the Authentication providers needed by your app. Register the release Android application `com.neoplayer.app` and configure App Check (e.g. Play Integrity for distributed Android builds). Use restricted debug App Check tokens only for local testing, never ship debug enforcement bypasses.
 
 From an authenticated developer computer at the repository root:
@@ -19,8 +21,8 @@ From an authenticated developer computer at the repository root:
 ```sh
 npm ci --prefix services/neo-int
 npm test --prefix services/neo-int
-firebase functions:secrets:set GEMINI_API_KEY --project YOUR_PROJECT_ID
-firebase deploy --only functions:neo-int --project YOUR_PROJECT_ID
+firebase functions:secrets:set GEMINI_API_KEY --project neo-player-android
+firebase deploy --only functions:neo-int --project neo-player-android
 ```
 
 Install the Firebase CLI separately if needed. CLI authentication and your Gemini secret must be entered privately on your own computer/provider console, never pasted into chat or committed. Deployment asks for `GEMINI_MODEL`; enter a real API model ID available to your project. No alias such as `gemini-helium` is assumed.
@@ -28,7 +30,7 @@ Install the Firebase CLI separately if needed. CLI authentication and your Gemin
 Create the default Firestore database if not already present. Review and deploy the supplied deny-client rules (only safe without merging if this is a dedicated backend project):
 
 ```sh
-firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
+firebase deploy --only firestore:rules --project neo-player-android
 ```
 
 Enable a Firestore TTL policy on collection group `_neoIntQuota`, field `expiresAt`, to prune expired counters. Until TTL is configured, enforcement works but documents accumulate. Counter document names contain a hash of the authenticated UID, not the raw UID; treat them as pseudonymous user data in privacy/retention documentation. Firestore/Functions logs may contain platform request metadata; bodies are not logged by this implementation.
