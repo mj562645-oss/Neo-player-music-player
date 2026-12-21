@@ -102,7 +102,8 @@ fun DiscoverScreen(
     onToggleFollowArtist: (String, Boolean) -> Unit,
     onPlaySmartMix: (List<TrackEntity>) -> Unit,
     onMarkRadarRead: (Long) -> Unit,
-    onOpenArtist: (ArtistEntity) -> Unit
+    onOpenArtist: (ArtistEntity) -> Unit,
+    onPlayRadarPreview: (ArtistRadarEntity) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     var showRegionMenu by remember { mutableStateOf(false) }
@@ -110,8 +111,8 @@ fun DiscoverScreen(
     val featured = remember(radarItems) { radarItems.filterNot { it.isTrending }.take(12) }
     fun tune(item: ArtistRadarEntity) {
         onMarkRadarRead(item.id)
-        val matching = tracks.filter { it.artist.equals(item.artistName, true) || it.title.equals(item.title, true) }
-        if (matching.isNotEmpty()) onPlaySmartMix(matching)
+        // A release tap must never silently start unrelated local songs by this artist.
+        onPlayRadarPreview(item)
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp,

@@ -1349,6 +1349,20 @@ class LibraryViewModel(
         }
     }
 
+    fun playRadarPreview(item: com.neoplayer.app.data.local.ArtistRadarEntity, onReadyToPlay: (TrackEntity) -> Unit) {
+        val preview = item.previewUrl?.takeIf { it.startsWith("https://") }
+        if (preview == null) {
+            _events.tryEmit(LibraryUiEvent.Message("No official preview is available for \"${item.title}\""))
+            return
+        }
+        playOnlineTrack(OnlineTrack(
+            id = "radar-${item.id}", providerId = "radar", providerName = "Radar",
+            title = item.title, artist = item.artistName,
+            artworkUrl = item.artworkUri.orEmpty(), durationMs = 30_000L,
+            canPlay = true, isPreview = true, canDownload = false, streamUrl = preview
+        ), onReadyToPlay)
+    }
+
     /** Plays a catalogue result through the existing Media3 engine. */
     fun playOnlineTrack(
         item: OnlineTrack,

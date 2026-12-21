@@ -616,10 +616,10 @@ fun MainAppShell(
     }
 
     // Settings now retains the dock; measured clearance is supplied to its grouped feed.
-    // Search and the dedicated customization form still own their input surfaces.
-    val hideFloatingDock = currentRouteName.contains("SearchRoute") || currentRouteName.contains("PersonalizationRoute")
+    // Search retains the same floating navigation/playback pills as other browse screens.
+    val hideFloatingDock = currentRouteName.contains("PersonalizationRoute")
 
-    // Search owns its input surface; removing the dock also resets its one-shot expansion on Back.
+    // Only the dedicated customization form hides the dock.
     // Other browsing routes keep the pill, including the pager's initially blank route name.
     val showFloatingDock = !hideFloatingDock
 
@@ -1244,6 +1244,11 @@ fun MainAppShell(
                                     onToggleFollowArtist = libraryViewModel::toggleArtistFollow,
                                     onPlaySmartMix = { list -> playerViewModel.playTracks(list, 0) },
                                     onMarkRadarRead = libraryViewModel::markRadarItemRead,
+                                    onPlayRadarPreview = { item ->
+                                        libraryViewModel.playRadarPreview(item) { preview ->
+                                            playerViewModel.playTracks(listOf(preview), 0)
+                                        }
+                                    },
                                     onOpenArtist = { navController.navigate(NeoRoute.ArtistDetailRoute(it.name)) }
                                 )
                             }

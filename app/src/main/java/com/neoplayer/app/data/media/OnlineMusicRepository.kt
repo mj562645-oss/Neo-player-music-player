@@ -207,9 +207,9 @@ class OnlineMusicRepository(
      * caller can show. Never fabricates an audio address.
      */
     suspend fun resolvePlayableTrack(item: OnlineTrack): TrackEntity? = withContext(Dispatchers.IO) {
-        // 1. A local copy always wins — it is the best quality and costs nothing.
-        localCopyOf(item.title, item.artist)?.let { return@withContext it }
-        // 2. Only providers that permit playback are allowed to produce a stream.
+        // An explicit catalogue tap means this exact provider preview, never a local substitute.
+        // Local library playback remains a separate action.
+        // Only providers that permit playback are allowed to produce a stream.
         if (!item.canPlay || item.streamUrl.isNullOrBlank()) return@withContext null
 
         val cached = synchronized(verifiedStreams) { verifiedStreams[item.stableRequestKey()] }
