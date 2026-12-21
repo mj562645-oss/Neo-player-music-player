@@ -261,15 +261,18 @@ fun CreatePlaylistDialog(
                 Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
                     label={ Text("Heartbreak, rainy drive, Sunday morning…") },modifier=Modifier.testTag("neo_playlist_prompt"))
-                TextButton(enabled=!previewLoading,onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
+                TextButton(enabled=!previewLoading,onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview matches") }
                 if(previewLoading) Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.testTag("neo_preview_loading")) {
                     CircularProgressIndicator(modifier=Modifier.size(20.dp),strokeWidth=2.dp)
-                    Text("Building offline preview…",modifier=Modifier.padding(start=8.dp))
+                    Text("Building playlist preview…",modifier=Modifier.padding(start=8.dp))
                 }
                 if(previewError != null) Text(previewError,color=MaterialTheme.colorScheme.error,
                     modifier=Modifier.testTag("neo_preview_error").semantics { liveRegion=LiveRegionMode.Polite })
                 if(preview != null && previewPrompt==prompt && !previewLoading && previewError==null) {
-                    Text("${preview.title} · ${preview.tracks.size} matches",modifier=Modifier.testTag("neo_preview_count"))
+                    Text(
+                        "${if (preview.badge == "NEO-INT") "Connected Neo-int" else "Offline rules"} · ${preview.title} · ${preview.tracks.size} matches",
+                        modifier=Modifier.testTag("neo_preview_count")
+                    )
                     Text(preview.description,style=MaterialTheme.typography.bodySmall)
                     if(preview.tracks.isEmpty()) Text("No matches. Broaden the filters; missing BPM/energy is not guessed.")
                     preview.tracks.take(10).forEach { track ->
@@ -280,7 +283,7 @@ fun CreatePlaylistDialog(
                     if(preview.tracks.isNotEmpty()) TextButton(onClick={ onSavePreview(preview); onDismiss() },modifier=Modifier.testTag("neo_playlist_save_preview")) { Text("Save all ${preview.tracks.size} as a new playlist") }
                 }
                 if(history.isNotEmpty()) {
-                    Text("Recent local generations (retained on this device)",style=MaterialTheme.typography.titleSmall)
+                    Text("Recent playlist previews (retained on this device)",style=MaterialTheme.typography.titleSmall)
                     history.take(5).forEach { run -> Text("${run.kind} · ${run.context.take(80)} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(run.createdAt))}",style=MaterialTheme.typography.bodySmall) }
                     Text("Clear listening history in Settings to reset learned behaviour and generation history.",style=MaterialTheme.typography.bodySmall)
                 }

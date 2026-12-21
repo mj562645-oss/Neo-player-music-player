@@ -17,8 +17,18 @@ class AppContainer(application: Application) {
     /** Kept so ViewModels can reach ContentResolver for MediaStore deletions. */
     val appContext: android.content.Context = application.applicationContext
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
-    val intelligence = com.neoplayer.app.data.media.NeoIntelligenceRepository(database, application)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(application)
+    val connectedIntelligenceProvider = com.neoplayer.app.data.media.NeoIntBackendProvider(
+        BuildConfig.NEO_INT_BASE_URL
+    )
+    val intelligence = com.neoplayer.app.data.media.NeoIntelligenceRepository(
+        database = database,
+        context = application,
+        connectedProvider = connectedIntelligenceProvider,
+        hasCloudConsent = {
+            preferencesRepository.getSnapshot().allowConnectedPlaylistIntelligence
+        }
+    )
     val scanner: MediaStoreScanner = MediaStoreScanner(
         context = application,
         trackDao = database.trackDao(),
@@ -51,7 +61,11 @@ class AppContainer(application: Application) {
         playlistDao = database.playlistDao(),
         historyDao = database.listeningHistoryDao(),
         tagEditor = tagEditorRepository,
-        scanner = scanner
+        scanner = scanner,
+        connectedTaggingProvider = connectedIntelligenceProvider,
+        hasConnectedTaggingConsent = {
+            preferencesRepository.getSnapshot().allowConnectedPlaylistIntelligence
+        }
     )
     /**
      * The Download Manager owns every save-to-disk operation (queue, pause/resume, history,

@@ -459,6 +459,23 @@ fun TrackMetadataSheet(
                                 DiffRow("Title", track.title, enrichmentDiff.suggestedTitle)
                                 DiffRow("Artist", track.artist, enrichmentDiff.suggestedArtist)
                                 DiffRow("Album", track.album, enrichmentDiff.suggestedAlbum)
+                                if (enrichmentDiff.suggestedGenre.isNotBlank()) {
+                                    DiffRow("Genre", track.genre, enrichmentDiff.suggestedGenre)
+                                }
+                                if (enrichmentDiff.reasoning.isNotEmpty()) {
+                                    Text(
+                                        enrichmentDiff.reasoning.joinToString(" "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (enrichmentDiff.duplicateWarning.isNotBlank()) {
+                                    Text(
+                                        "Duplicate warning: ${enrichmentDiff.duplicateWarning}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = neo.activeAccent
+                                    )
+                                }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = onDismissDiff) { Text("Discard") }
                                     Spacer(Modifier.width(8.dp))

@@ -6,11 +6,71 @@ import com.neoplayer.app.data.local.TrackFeatureEntity
 import java.util.Locale
 import kotlin.math.ln
 
-/** Providers return existing library IDs only. No remote provider is configured or required. */
+/** Offline providers return existing library IDs; connected generation is an optional adapter. */
 interface PlaylistIntelligenceProvider {
     val providerLabel: String
     fun generate(request: PlaylistRequest, input: IntelligenceInput): List<ExplainedTrack>
 }
+
+interface ConnectedPlaylistIntelligenceProvider {
+    val isConfigured: Boolean
+    suspend fun generate(request: PlaylistRequest, input: IntelligenceInput): ConnectedPlaylistResult
+}
+
+sealed interface ConnectedPlaylistResult {
+    data class Success(val playlist: ConnectedPlaylistResponse) : ConnectedPlaylistResult
+    data class Unavailable(val reason: String) : ConnectedPlaylistResult
+}
+
+data class ConnectedPlaylistResponse(
+    val title: String,
+    val description: String,
+    val recommendations: List<ConnectedTrackRecommendation>
+)
+
+data class ConnectedTrackRecommendation(
+    val trackId: String,
+    val matchScore: Int,
+    val transitionReason: String
+)
+
+sealed interface ConnectedTaggingResult {
+    data class Success(val suggestion: ConnectedTaggingSuggestion) : ConnectedTaggingResult
+    data class Unavailable(val reason: String) : ConnectedTaggingResult
+}
+
+data class ConnectedTaggingSuggestion(
+    val title: String,
+    val artist: String,
+    val featuredArtists: List<String>,
+    val albumArtist: String,
+    val album: String,
+    val releaseType: String,
+    val genre: String,
+    val subgenre: String,
+    val year: Int,
+    val trackNumber: Int,
+    val versionType: String,
+    val explicitStatus: String,
+    val isrc: String,
+    val mood: String,
+    val coverArtUrl: String?,
+    val titleVerified: Boolean,
+    val artistVerified: Boolean,
+    val albumVerified: Boolean,
+    val genreVerified: Boolean,
+    val yearVerified: Boolean,
+    val trackNumberVerified: Boolean,
+    val overallConfidence: Int,
+    val filenameSignal: Int,
+    val metadataSignal: Int,
+    val databaseSignal: Int,
+    val acousticSignal: Int,
+    val reasoning: List<String>,
+    val duplicateWarning: String,
+    val musicBrainzStatus: String,
+    val musicBrainzQuery: String
+)
 
 data class PlaylistRequest(
     val prompt: String = "", val kind: String = "recommendations", val seedIds: Set<Long> = emptySet(),
@@ -26,7 +86,7 @@ data class IntelligenceInput(val tracks: List<TrackEntity>, val stats: List<List
 data class ExplainedTrack(val track: TrackEntity, val score: Double, val reasons: List<String>)
 
 object LocalPlaylistParser {
-    const val HELP = "Offline filters: artist:Name; album:Title; genre:Jazz; mood:calm; bpm:90-120; energy:0.2-0.6; limit:20. Try heartbreak and moving on, rainy late-night drive, confident workout or Sunday morning. Also favourites, forgotten, discovery, focus, sad, happy, romantic, party. Situation matches use cached lyrics and title/tags; themes are inferred, not verified meanings. Live Apple/Last.fm/MusicBrainz and streaming candidates are not connected to this builder. Missing audio features never guessed. No cloud model is connected."
+    const val HELP = "Offline filters: artist:Name; album:Title; genre:Jazz; mood:calm; bpm:90-120; energy:0.2-0.6; limit:20. Try heartbreak and moving on, rainy late-night drive, confident workout or Sunday morning. Also favourites, forgotten, discovery, focus, sad, happy, romantic, party. Situation matches use cached lyrics and title/tags; themes are inferred, not verified meanings. Live Apple/Last.fm/MusicBrainz and streaming candidates are not connected to this builder. Missing audio features are never guessed. Optional connected Neo-int previews require an HTTPS endpoint and explicit consent; offline recommendations remain available."
     fun parse(raw: String): PlaylistRequest {
         val text = raw.trim().take(500)
         var rest = text

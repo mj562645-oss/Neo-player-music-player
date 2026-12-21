@@ -5,6 +5,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.neoplayer.app.data.local.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -149,6 +153,123 @@ class NeoIntelligenceRepositoryTest {
         assertEquals(40000L,db.intelligenceDao().stat(id)!!.listenedMs)
         assertEquals(40000L,db.intelligenceDao().session("session")!!.listenedMs)
     }
+
+    @Test fun `connected result maps only live accessible library ids and preserves existing playlist`() = runBlocking {
+        val unavailableId = db.trackDao().insertTrack(
+            TrackEntity(title="Unavailable",artist="B",album="B",contentUri="content://fixture/unavailable")
+        )
+        val existingId = db.playlistDao().insertPlaylist(PlaylistEntity(name="Backend Mix"))
+        db.playlistDao().appendUnique(existingId,listOf(id))
+        val backend = FakeConnectedProvider(ConnectedPlaylistResult.Success(
+            ConnectedPlaylistResponse(
+                title="Backend Mix",
+                description="Connected recommendations.",
+                recommendations=listOf(
+                    ConnectedTrackRecommendation("999999",90,"Not in the submitted library"),
+                    ConnectedTrackRecommendation(id.toString(),82,"Local metadata match"),
+                    ConnectedTrackRecommendation(unavailableId.toString(),70,"Became unavailable")
+                )
+            )
+        )) {
+            db.trackDao().setAvailability(unavailableId,"VOLUME_UNAVAILABLE")
+        }
+        val connectedRepo = NeoIntelligenceRepository(db,connectedProvider=backend,hasCloudConsent={true})
+
+        val mix=connectedRepo.generate(PlaylistRequest(prompt="quiet drive",kind="prompt"))
+
+        assertEquals("NEO-INT",mix.badge)
+        assertEquals(listOf(id),mix.tracks.map { it.id })
+        assertTrue(mix.explanations[id]!!.any { it.contains("Local metadata match") })
+        assertTrue(mix.explanations[id]!!.any { it.contains("match score 82") })
+        assertTrue(mix.description.contains("suggestion(s) were unavailable"))
+        assertEquals(listOf(id),db.playlistDao().memberIds(existingId))
+        assertEquals(1,db.playlistDao().observeAllPlaylists().first().size)
+    }
+
+    @Test fun `explicit generated save creates a new playlist without replacing same title playlist`() = runBlocking {
+        val existingTrack=db.trackDao().insertTrack(
+            TrackEntity(title="Existing",artist="A",album="B",contentUri="content://fixture/existing")
+        )
+        val unavailableTrack=db.trackDao().insertTrack(
+            TrackEntity(title="Gone",artist="A",album="B",contentUri="content://fixture/gone")
+        )
+        db.trackDao().setAvailability(unavailableTrack,"VOLUME_UNAVAILABLE")
+        val existingPlaylist=db.playlistDao().insertPlaylist(PlaylistEntity(name="Backend Mix"))
+        db.playlistDao().appendUnique(existingPlaylist,listOf(existingTrack))
+        val mix=NeoGeneratedMix(
+            id="backend",title="Backend Mix",badge="NEO-INT",description="Connected",
+            moodCategory="Prompt",tracks=listOf(db.trackDao().getTrackById(id)!!,db.trackDao().getTrackById(unavailableTrack)!!)
+        )
+
+        val saved=db.saveGeneratedMixAsNewPlaylist(mix)
+        val playlists=db.playlistDao().observeAllPlaylists().first()
+
+        assertEquals(1,saved)
+        assertEquals(2,playlists.size)
+        assertEquals(listOf(existingTrack),db.playlistDao().memberIds(existingPlaylist))
+        val generated=playlists.single { it.id != existingPlaylist }
+        assertEquals("Backend Mix",generated.name)
+        assertEquals(listOf(id),db.playlistDao().memberIds(generated.id))
+    }
+
+    @Test fun `connected service failure falls back to explicitly labeled offline rules`() = runBlocking {
+        val backend=FakeConnectedProvider(ConnectedPlaylistResult.Unavailable("Neo-int is rate limited (HTTP 429)"))
+        val connectedRepo=NeoIntelligenceRepository(db,connectedProvider=backend,hasCloudConsent={true})
+
+        val mix=connectedRepo.generate(PlaylistRequest(prompt="quiet drive",kind="prompt"))
+
+        assertEquals("OFFLINE",mix.badge)
+        assertEquals(listOf(id),mix.tracks.map { it.id })
+        assertTrue(mix.description.contains("rate limited"))
+        assertTrue(mix.description.contains("local fallback, not a backend response"))
+        assertFalse(mix.description.contains("Connected Neo-int ·"))
+    }
+
+    @Test fun `empty connected result falls back to offline and is not labeled as backend success`() = runBlocking {
+        val backend=FakeConnectedProvider(ConnectedPlaylistResult.Success(
+            ConnectedPlaylistResponse("Empty Mix","No recommendations.",emptyList())
+        ))
+        val connectedRepo=NeoIntelligenceRepository(db,connectedProvider=backend,hasCloudConsent={true})
+
+        val mix=connectedRepo.generate(PlaylistRequest(prompt="quiet drive",kind="prompt"))
+
+        assertEquals("OFFLINE",mix.badge)
+        assertEquals(listOf(id),mix.tracks.map { it.id })
+        assertTrue(mix.description.contains("no usable local track matches"))
+        assertTrue(mix.description.contains("local fallback, not a backend response"))
+    }
+
+    @Test fun `cloud opt in is required before connected provider can receive library input`() = runBlocking {
+        val backend=FakeConnectedProvider(ConnectedPlaylistResult.Success(
+            ConnectedPlaylistResponse("Cloud Mix","Should not be used",emptyList())
+        ))
+        val localRepo=NeoIntelligenceRepository(db,connectedProvider=backend,hasCloudConsent={false})
+
+        val mix=localRepo.generate(PlaylistRequest(prompt="quiet drive",kind="prompt"))
+
+        assertEquals(0,backend.calls)
+        assertEquals("OFFLINE",mix.badge)
+        assertTrue(mix.description.contains("No track or listening data was sent"))
+    }
+
+    @Test fun `connected call cancellation propagates instead of publishing fallback`() = runBlocking {
+        val called=CompletableDeferred<Unit>()
+        val backend=object: ConnectedPlaylistIntelligenceProvider {
+            override val isConfigured=true
+            override suspend fun generate(request: PlaylistRequest,input: IntelligenceInput): ConnectedPlaylistResult {
+                called.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val connectedRepo=NeoIntelligenceRepository(db,connectedProvider=backend,hasCloudConsent={true})
+        val job=launch {
+            connectedRepo.generate(PlaylistRequest(prompt="quiet drive",kind="prompt"))
+        }
+
+        called.await()
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+    }
     @Test fun `stale radio requester cannot consume new session candidates`() = runBlocking {
         for(i in 2..25) db.trackDao().insertTrack(TrackEntity(title="Song $i",artist="A",album="B",contentUri="content://fixture/$i"))
         val old=repo.startRadio("song",id.toString())
@@ -157,6 +278,19 @@ class NeoIntelligenceRepositoryTest {
         assertNull(repo.extendRadio(old.radioSessionId))
         assertEquals(before,db.intelligenceDao().activeRadio())
         assertNotNull(repo.extendRadio(latest.radioSessionId))
+    }
+
+    private class FakeConnectedProvider(
+        private val result: ConnectedPlaylistResult,
+        private val beforeResult: suspend () -> Unit = {}
+    ) : ConnectedPlaylistIntelligenceProvider {
+        override val isConfigured=true
+        var calls=0
+        override suspend fun generate(request: PlaylistRequest,input: IntelligenceInput): ConnectedPlaylistResult {
+            calls++
+            beforeResult()
+            return result
+        }
     }
 
 }

@@ -103,6 +103,7 @@ fun SettingsScreen(
     onResetHistory: () -> Unit,
     onClearLibrary: () -> Unit,
     onSetAutoEnrich: (Boolean) -> Unit,
+    onSetConnectedPlaylistIntelligence: (Boolean) -> Unit,
     onAutoEnrichMissing: () -> Unit,
     onSyncRadar: () -> Unit,
     onSetRadarTrending: (Boolean) -> Unit,
@@ -119,7 +120,8 @@ fun SettingsScreen(
     pendingFileCount: Int = 0,
     onContinueFileOperation: () -> Unit = {},
     onCancelFileOperation: () -> Unit = {},
-    onOpenDownloads: () -> Unit = {}
+    onOpenDownloads: () -> Unit = {},
+    connectedPlaylistIntelligenceConfigured: Boolean = false
 ) {
     CompositionLocalProvider(LocalGroupedSurface provides true) {
 
@@ -565,6 +567,36 @@ fun SettingsScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                LiquidGlassCard(modifier = Modifier.padding(horizontal = metrics.gutter), shape = RoundedCornerShape(22.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Neo Intelligence",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        if (connectedPlaylistIntelligenceConfigured) {
+                            ToggleRow(
+                                title = "Connected Neo-int intelligence",
+                                subtitle = "Optional: send playlist prompts plus bounded track metadata/listening counts for connected previews, or send the current file's filename and embedded tags to Gemini-assisted tagging. No audio, lyrics, file paths, event-by-event history or cover cache contents are sent. Neo-int currently has no client authentication; only enable this for a host you trust. Turn this off to keep intelligence on-device.",
+                                checked = preferences.allowConnectedPlaylistIntelligence,
+                                onCheckedChange = onSetConnectedPlaylistIntelligence
+                            )
+                        } else {
+                            Text(
+                                "No Neo-int HTTPS service is configured for this build. Playlist generation stays on-device; no library or listening data is sent.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (preferences.allowConnectedPlaylistIntelligence) {
+                                TextButton(onClick = { onSetConnectedPlaylistIntelligence(false) }) {
+                                    Text("Revoke saved connected-preview consent")
+                                }
                             }
                         }
                     }

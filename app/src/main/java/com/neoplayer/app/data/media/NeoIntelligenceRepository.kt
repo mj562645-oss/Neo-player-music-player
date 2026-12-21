@@ -11,7 +11,12 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Single Room-backed owner. Pure ranking runs off main; writes share Room's transaction boundary. */
-class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val context: android.content.Context? = null) {
+class NeoIntelligenceRepository(
+    private val db: NeoPlayerDatabase,
+    private val context: android.content.Context? = null,
+    private val connectedProvider: ConnectedPlaylistIntelligenceProvider? = null,
+    private val hasCloudConsent: suspend () -> Boolean = { false }
+) {
     private val dao = db.intelligenceDao()
     private val generationMutex = Mutex()
     private val radioMutex = Mutex()
@@ -78,39 +83,165 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
     }
 
     suspend fun generate(request: PlaylistRequest, cacheWeekly: Boolean = false, now: Long = System.currentTimeMillis()): NeoGeneratedMix =
-        withContext(Dispatchers.IO) { generationMutex.withLock {
-            generateFrom(request,input(now),cacheWeekly,now)
-        } }
+        withContext(Dispatchers.IO) {
+            val snapshot = generationMutex.withLock { input(now) }
+            val connectedAttempt = requestConnected(request, snapshot, cacheWeekly)
+            generationMutex.withLock {
+                generateFrom(request, snapshot, cacheWeekly, now, connectedAttempt)
+            }
+        }
 
-    private suspend fun generateFrom(request: PlaylistRequest, input: IntelligenceInput, cacheWeekly: Boolean, now: Long): NeoGeneratedMix {
+    private data class ConnectedAttempt(
+        val result: ConnectedPlaylistResult? = null,
+        val reason: String? = null,
+        val attempted: Boolean = false
+    )
+
+    private suspend fun requestConnected(
+        request: PlaylistRequest,
+        input: IntelligenceInput,
+        cacheWeekly: Boolean
+    ): ConnectedAttempt {
+        if (cacheWeekly || request.kind != "prompt") return ConnectedAttempt()
+        val provider = connectedProvider
+        if (provider == null || !provider.isConfigured) {
+            return ConnectedAttempt(reason = "Connected Neo-int is not configured")
+        }
+        val consent = try {
+            hasCloudConsent()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return ConnectedAttempt(reason = "Cloud consent could not be checked")
+        }
+        if (!consent) return ConnectedAttempt()
+        val result = try {
+            provider.generate(request, input)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ConnectedPlaylistResult.Unavailable("Neo-int could not be reached")
+        }
+        return ConnectedAttempt(result = result, attempted = true)
+    }
+
+    private suspend fun generateFrom(
+        request: PlaylistRequest,
+        input: IntelligenceInput,
+        cacheWeekly: Boolean,
+        now: Long,
+        connectedAttempt: ConnectedAttempt = ConnectedAttempt()
+    ): NeoGeneratedMix {
             val startEpoch = epoch()
             val context = if(cacheWeekly) "week:${Math.floorDiv(now,604_800_000L)}" else request.prompt.ifBlank { request.kind + request.mood?.let { ":$it" }.orEmpty() }
             val previous = if(cacheWeekly) dao.latest(request.kind,context) else null
+            var fallbackReason = connectedAttempt.reason
+            val connected = if (previous == null && !cacheWeekly && request.kind == "prompt") {
+                when (val result = connectedAttempt.result) {
+                    is ConnectedPlaylistResult.Success ->
+                        mapConnectedResponse(result.playlist, request, input)
+                            ?: run {
+                                fallbackReason = "Neo-int returned no usable local track matches"
+                                null
+                            }
+                    is ConnectedPlaylistResult.Unavailable -> {
+                        fallbackReason = result.reason
+                        null
+                    }
+                    null -> null
+                }
+            } else null
             val ranked = if(previous != null) {
                 val byId = input.tracks.associateBy { it.id }
                 val reasons = JSONObject(previous.explanationsJson)
                 val ids = decodeIds(previous.trackIdsJson)
                 ids.mapNotNull { id -> byId[id]?.let { t -> ExplainedTrack(t,0.0,
                     reasons.optJSONArray(id.toString())?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()) } }
-            } else withContext(Dispatchers.Default) { OfflineNeoIntelligence.generate(request,input) }
+            } else if (connected != null) {
+                connected.tracks.map { track ->
+                    val reasons = connected.explanations[track.id].orEmpty()
+                    ExplainedTrack(track, 0.0, reasons)
+                }
+            } else {
+                withContext(Dispatchers.Default) { OfflineNeoIntelligence.generate(request,input) }
+            }
             val situation = SituationPlaylist.intents.firstOrNull { it.id == request.situation }
-            val title = situation?.title ?: when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
-            val description = if(request.issues.isNotEmpty()) request.issues.joinToString(". ") else
-                "${situation?.description.orEmpty()}\nOffline rules using favourites, measured listening, cached lyrics and local metadata. Themes inferred, not verified song meanings. Live streaming suggestions unavailable. ${if(cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud model or invented tracks."}"
-            val explanations = ranked.associate { it.track.id to it.reasons }
-            if(previous == null && request.issues.isEmpty() && epoch() == startEpoch && (!cacheWeekly || input.tracks.isNotEmpty())) {
+            val title = connected?.title ?: situation?.title ?: when(request.kind) { "discovery" -> if(cacheWeekly) "Weekly Local Discovery" else "Local Discovery"; "forgotten" -> "Forgotten Gems"; "radio" -> "Neo Local Radio"; "prompt" -> "Your Offline Playlist"; else -> request.mood?.let { "${it.replaceFirstChar(Char::titlecase)} Mix" } ?: "Recommended for You" }
+            val connectedMix = connected != null
+            val description = connected?.description ?: if(request.issues.isNotEmpty()) request.issues.joinToString(". ") else
+                listOfNotNull(
+                    fallbackReason?.let { "$it; offline rules were used instead." },
+                    situation?.description,
+                    "Offline rules using favourites, measured listening and local metadata. Themes are inferred, not verified song meanings.",
+                    if (cacheWeekly) "Weekly cached order; inaccessible tracks omitted." else "No cloud response was used."
+                ).joinToString("\n")
+            val explanations = connected?.explanations ?: ranked.associate { it.track.id to it.reasons }
+            if(previous == null && (request.issues.isEmpty() || connectedMix) && epoch() == startEpoch && (!cacheWeekly || input.tracks.isNotEmpty())) {
                 val reasons = JSONObject(); explanations.forEach { (id,why) -> reasons.put(id.toString(),JSONArray(why)) }
                 val last = dao.latest(request.kind,context)
                 val idsJson = encodeIds(ranked.map { it.track.id })
                 val whyJson = reasons.toString()
                 if(request.kind == "prompt" || last == null || last.trackIdsJson != idsJson || last.explanationsJson != whyJson) {
-                dao.saveRun(GenerationRunEntity(UUID.randomUUID().toString(),request.kind,context,now,OfflineNeoIntelligence.VERSION,
+                dao.saveRun(GenerationRunEntity(UUID.randomUUID().toString(),request.kind,context,now,
+                    if (connectedMix) "neo-int:/api/playlists/generate" else OfflineNeoIntelligence.VERSION,
                     "tracks=${input.tracks.size};stats=${input.stats.sumOf { it.plays+it.skips }};epoch=${epoch()}",
                     idsJson,whyJson,description))
                 dao.pruneRuns()
                 }
             }
-            return NeoGeneratedMix("neo_${request.kind}_${request.mood.orEmpty()}",title,"OFFLINE",description,request.mood ?: "Local",ranked.map { it.track },explanations)
+            val source = if (connectedMix) "NEO-INT" else "OFFLINE"
+            val sourceDescription = if (connectedMix) {
+                "$description\nGenerated by connected Neo-int."
+            } else {
+                val privacyNote = if (connectedAttempt.attempted) {
+                    "The connected request failed; these results are local fallback, not a backend response."
+                } else {
+                    "No track or listening data was sent."
+                }
+                "$description\nGenerated by offline rules · $privacyNote"
+            }
+            val mixId = if (connectedMix) "neo_int_${UUID.randomUUID()}" else "neo_${request.kind}_${request.mood.orEmpty()}"
+            return NeoGeneratedMix(mixId,
+                title,source,sourceDescription,request.mood ?: "Local",ranked.map { it.track },explanations)
+    }
+
+    private suspend fun mapConnectedResponse(
+        response: ConnectedPlaylistResponse,
+        request: PlaylistRequest,
+        input: IntelligenceInput
+    ): NeoGeneratedMix? {
+        val submitted = OfflineNeoIntelligence.generate(
+            request.copy(issues = emptyList(), limit = 80),
+            input
+        ).map { it.track }.distinctBy { it.id }
+        val submittedById = submitted.associateBy { it.id.toString() }
+        val currentlyAvailable = db.trackDao().getAllTracksOnce()
+            .filter { it.id > 0L && it.contentUri.isNotBlank() && it.availability == "AVAILABLE" && !it.isExcluded }
+            .associateBy { it.id }
+        val seen = mutableSetOf<Long>()
+        val availableRecommendations = response.recommendations.mapNotNull { recommendation ->
+            val submittedTrack = submittedById[recommendation.trackId] ?: return@mapNotNull null
+            val track = currentlyAvailable[submittedTrack.id] ?: return@mapNotNull null
+            if (track.id <= 0L || track.contentUri.isBlank() || track.availability != "AVAILABLE" ||
+                track.isExcluded || !seen.add(track.id)
+            ) return@mapNotNull null
+            track to listOf(recommendation.transitionReason, "Neo-int match score ${recommendation.matchScore}")
+        }
+        val mapped = availableRecommendations.take(request.limit.coerceIn(1, 20))
+        if (mapped.isEmpty() || response.title.isBlank() || response.description.isBlank()) return null
+        return NeoGeneratedMix(
+            id = "neo_int_${UUID.randomUUID()}",
+            title = response.title,
+            badge = "NEO-INT",
+            description = buildString {
+                append(response.description)
+                val omitted = response.recommendations.size - availableRecommendations.size
+                if (omitted > 0) append("\n$omitted returned suggestion(s) were unavailable in the submitted library and were omitted.")
+            },
+            moodCategory = request.mood ?: "Prompt",
+            tracks = mapped.map { it.first },
+            explanations = mapped.associate { (track, reasons) -> track.id to reasons }
+        )
     }
 
     suspend fun explain(id: Long): String = withContext(Dispatchers.IO) {

@@ -9,6 +9,10 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val neoIntBaseUrl = providers.gradleProperty("neoInt.baseUrl")
+  .orElse(providers.environmentVariable("NEO_INT_BASE_URL"))
+  .getOrElse("")
+
 android {
   namespace = "com.neoplayer.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -24,6 +28,11 @@ android {
     versionName = providers.gradleProperty("neo.versionName").orNull ?: "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    buildConfigField(
+      "String",
+      "NEO_INT_BASE_URL",
+      "\"${neoIntBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

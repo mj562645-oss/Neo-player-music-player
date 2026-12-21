@@ -1400,6 +1400,7 @@ fun MainAppShell(
                                     onResetHistory = libraryViewModel::clearHistory,
                                     onClearLibrary = libraryViewModel::clearAllLibraryData,
                                     onSetAutoEnrich = libraryViewModel::setAutoEnrichOnImport,
+                                    onSetConnectedPlaylistIntelligence = libraryViewModel::setConnectedPlaylistIntelligence,
                                     onAutoEnrichMissing = libraryViewModel::autoEnrichMissing,
                                     onSyncRadar = libraryViewModel::syncMusicRadar,
                                     onSetRadarTrending = libraryViewModel::setRadarTrendingAlerts,
@@ -1411,6 +1412,10 @@ fun MainAppShell(
                                     onOpenDownloads = {
                                         navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true }
                                     },
+                                    connectedPlaylistIntelligenceConfigured =
+                                        com.neoplayer.app.data.media.NeoIntBackendProvider.isSecureHttpsBaseUrl(
+                                            com.neoplayer.app.BuildConfig.NEO_INT_BASE_URL
+                                        ),
                                 )
                             }
 

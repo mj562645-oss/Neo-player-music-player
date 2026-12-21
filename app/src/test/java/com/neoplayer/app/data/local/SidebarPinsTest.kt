@@ -79,4 +79,16 @@ class SidebarPinsTest {
         context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = "unknown" }
         assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
     }
+    @Test fun `connected playlist consent defaults off and persists explicit opt in and opt out`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.neoDataStore.edit { it.clear() }
+        val repository = PreferencesRepository(context)
+        assertFalse(repository.getSnapshot().allowConnectedPlaylistIntelligence)
+
+        repository.setAllowConnectedPlaylistIntelligence(true)
+        assertTrue(PreferencesRepository(context).getSnapshot().allowConnectedPlaylistIntelligence)
+
+        repository.setAllowConnectedPlaylistIntelligence(false)
+        assertFalse(PreferencesRepository(context).getSnapshot().allowConnectedPlaylistIntelligence)
+    }
 }
