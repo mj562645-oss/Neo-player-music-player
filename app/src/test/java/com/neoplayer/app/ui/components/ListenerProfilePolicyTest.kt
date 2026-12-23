@@ -1,0 +1,29 @@
+package com.neoplayer.app.ui.components
+
+import com.neoplayer.app.data.local.ListeningHistoryEntity
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.ui.screens.profileRecentTracks
+import org.junit.Assert.*
+import org.junit.Test
+
+class ListenerProfilePolicyTest {
+    private fun track(id: Long) = TrackEntity(id = id, title = "Song $id", artist = "Artist", album = "Album", contentUri = "content://audio/$id")
+    private fun heard(id: Long, at: Long) = ListeningHistoryEntity(trackId = id, trackTitle = "Old title", artistName = "Artist", albumName = "Album", genre = "Pop", durationListenedMs = 30000, playedAt = at)
+
+    @Test fun `recent cards use current metadata and keep latest unique track order`() {
+        val tracks = listOf(track(1), track(2))
+        val result = profileRecentTracks(listOf(heard(1, 1), heard(2, 2), heard(1, 3)), tracks)
+        assertEquals(listOf(1L, 2L), result.map { it.id })
+        assertEquals("Song 1", result.first().title)
+    }
+
+    @Test fun `missing excluded inaccessible and empty URI songs cannot be offered for playback`() {
+        val tracks = listOf(track(1).copy(isExcluded = true), track(2).copy(availability = "MISSING"), track(3).copy(contentUri = ""))
+        assertTrue(profileRecentTracks((1L..4L).map { heard(it, it) }, tracks).isEmpty())
+    }
+
+    @Test fun `profile limits recent feed and empty history stays empty`() {
+        assertTrue(profileRecentTracks(emptyList(), listOf(track(1))).isEmpty())
+        assertEquals(6, profileRecentTracks((1L..10L).map { heard(it, it) }, (1L..10L).map { track(it) }).size)
+    }
+}

@@ -72,5 +72,6 @@
   "com.neoplayer.app.ui.components.SearchCardPlaybackTest": 4,
   "com.neoplayer.app.ui.screens.BrowseBackgroundRenderTest": 5,
   "com.neoplayer.app.ui.components.LightLyricsUiTest": 6,
-  "com.neoplayer.app.ui.theme.LightPlaybackStyleTest": 11
+  "com.neoplayer.app.ui.theme.LightPlaybackStyleTest": 11,
+  "com.neoplayer.app.ui.components.ListenerProfilePolicyTest": 3
 }

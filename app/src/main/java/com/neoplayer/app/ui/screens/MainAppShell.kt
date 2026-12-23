@@ -1356,18 +1356,16 @@ fun MainAppShell(
                             }
 
                             composable<NeoRoute.ProfileRoute> {
-                                androidx.compose.foundation.lazy.LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 160.dp)
-                                ) {
-                                    item {
-                                        SettingsProfileHeader(
-                                            libraryCount = tracks.size,
-                                            playlistCount = playlists.size,
-                                            onBack = { navController.popBackStack() }
-                                        )
-                                    }
-                                }
+                                ListenerProfileScreen(
+                                    tracks = tracks, playlists = playlists, history = history,
+                                    playback = playbackState,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenPlayer = { showNowPlaying = true },
+                                    onOpenStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
+                                    onOpenPlaylist = { navController.navigate(NeoRoute.PlaylistDetailRoute(it.id)) },
+                                    onOpenPlaylists = { navController.navigate(NeoRoute.PlaylistsRoute) { launchSingleTop = true } },
+                                    onPlayTrack = { playerViewModel.playTracks(listOf(it), 0) }
+                                )
                             }
 
                             composable<NeoRoute.SettingsRoute> {
