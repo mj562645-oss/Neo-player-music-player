@@ -1,0 +1,10 @@
+# Durable resume and notification/widget cleanup
+
+- Last local track ID, queue occurrence and position are restored paused. Track identity is preferred over a stale queue index after missing files are pruned. If the saved track is gone, the replacement starts at zero rather than inheriting its position.
+- Checkpoints are serialized by an application-owned writer, not a service-owned coroutine immediately cancelled by onDestroy. Invalid/transient checkpoints cannot erase the last local resume point. Write errors are caught and logged without metadata, instead of escaping the main coroutine and potentially terminating the process. Periodic five-second writes remain; sudden process/device termination may still lose the most recent seconds. No claim that every unexpected stop has been diagnosed without crash/device logs.
+- Cold widget Play waits for saved-queue restoration before falling back to the library. Previous routes through the same focus-aware autoplay boundary as the app.
+- The extra Live album-art notification and its settings toggle are removed. The standard Media3 foreground media notification and lockscreen/session controls remain, as required for background playback. The in-app bottom playback pill remains.
+- New Neo Editorial 4×2 launcher widget: artwork-led background, larger metadata and previous/play/next controls, cached artwork and event-driven updates through the existing widget state owner. Existing compact/vinyl/studio/wide widgets remain.
+- No data reset, database migration, new permission or signing identity change. Existing resume-on-launch preference is respected.
+
+Validation: local Python tooling tests and XML syntax checks; new Kotlin regression tests cover queue identity restoration, duplicate occurrences, unavailable saved songs, final checkpoint conflation and recovery after failed writes. Android build/tests and physical launcher/background/process-recreation/Bluetooth acceptance must be reported separately. OEM force-stop, battery restrictions, lost URI access and OS audio interruptions remain possible; do not disable focus safeguards or restart stopped music unconditionally.

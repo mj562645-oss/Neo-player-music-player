@@ -71,6 +71,15 @@
                 android:resource="@xml/neo_player_widget_info" />
         </receiver>
 
+        <receiver android:name=".widget.NeoEditorialWidgetProvider" android:exported="true"
+            android:label="@string/widget_label_editorial">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.neoplayer.app.widget.ACTION_WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/neo_player_widget_editorial_info" />
+        </receiver>
+
         <receiver
             android:name=".widget.NeoCompactWidgetProvider"
             android:exported="true"

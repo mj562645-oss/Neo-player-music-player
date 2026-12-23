@@ -19,6 +19,12 @@ class AppContainer(application: Application) {
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
     val intelligence = com.neoplayer.app.data.media.NeoIntelligenceRepository(database, application)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(application)
+    private val resumeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    internal val resumeWriter by lazy {
+        com.neoplayer.app.playback.PlaybackResumeWriter(resumeScope, { snapshot ->
+            preferencesRepository.savePlaybackCheckpoint(snapshot.trackId, snapshot.index, snapshot.positionMs)
+        }, { android.util.Log.w("NeoResume", "Could not save playback checkpoint") })
+    }
     val scanner: MediaStoreScanner = MediaStoreScanner(
         context = application,
         trackDao = database.trackDao(),

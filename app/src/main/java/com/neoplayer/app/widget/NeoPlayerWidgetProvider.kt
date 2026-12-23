@@ -97,6 +97,9 @@ class NeoPlayerWidgetProvider : AppWidgetProvider() {
             manager.getAppWidgetIds(ComponentName(context, NeoPlayerWidgetProvider::class.java))
                 .forEach { updateSingleWidget(context, manager, it) }
 
+            manager.getAppWidgetIds(ComponentName(context, NeoEditorialWidgetProvider::class.java))
+                .forEach { NeoEditorialWidgetProvider.updateSingleWidget(context, manager, it) }
+
             manager.getAppWidgetIds(ComponentName(context, NeoCompactWidgetProvider::class.java))
                 .forEach { NeoCompactWidgetProvider.updateSingleWidget(context, manager, it) }
 

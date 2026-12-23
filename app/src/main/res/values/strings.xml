@@ -23,4 +23,6 @@
     <string name="widget_default_subtitle">Tap to browse music</string>
     <string name="widget_status_paused">PAUSED</string>
     <string name="widget_default_album">Local Library</string>
+    <string name="widget_label_editorial">Neo Editorial</string>
+    <string name="widget_description_editorial">Large artwork player with previous, play/pause and next controls.</string>
 </resources>

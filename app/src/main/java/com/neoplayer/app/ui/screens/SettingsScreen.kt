@@ -417,17 +417,10 @@ fun SettingsScreen(
                                 Icon(Icons.Filled.AutoFixHigh, null, tint = neo.activeAccent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "Phone Notification Center, Lockscreen & 4x1 Widget",
+                                    "Playback Controls & Widgets",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
-                            ToggleRow(
-                                title = "Live Pill in Phone Notification Center",
-                                subtitle = "Show an album-art Live Notification Pill alongside lockscreen Like/Repeat & 4x1 frosted widget",
-                                checked = preferences.liveNotificationPill,
-                                onCheckedChange = onSetLivePill
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                             ToggleRow(
                                 title = "In-App Bottom Media Pill",
                                 subtitle = "Render the floating bottom mini player as a sleek unified pill with playback controls",

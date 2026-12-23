@@ -26,7 +26,7 @@
   "com.neoplayer.app.data.media.NeoIntelligenceRepositoryTest": 16,
   "com.neoplayer.app.ui.components.NeoPlaylistUiTest": 7,
   "com.neoplayer.app.data.media.SongUiSnapshotStoreTest": 6,
-  "com.neoplayer.app.playback.PlaybackCheckpointGateTest": 4,
+  "com.neoplayer.app.playback.PlaybackCheckpointGateTest": 8,
   "com.neoplayer.app.ui.viewmodel.PlaylistPreviewCoordinatorTest": 5,
   "com.neoplayer.app.playback.QueueTimelinePolicyTest": 13,
   "com.neoplayer.app.ui.viewmodel.RecoveringFlowTest": 4,
