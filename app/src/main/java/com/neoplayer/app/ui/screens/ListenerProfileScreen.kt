@@ -69,21 +69,28 @@ internal fun ListenerProfileScreen(
                     Text("Your listening", Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = onOpenStats) { Text("See all") }
                 }
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
-                    Column(Modifier.fillMaxWidth().clickable(onClick = onOpenStats).testTag("profile_listening_stats"),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("ALL-TIME LISTENING", style = MaterialTheme.typography.labelMedium,
+                // Unboxed editorial typography: the shared artwork wash is the only backdrop.
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp)
+                        .testTag("profile_listening_stats"),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${insights.totalMinutes}", fontSize = 48.sp, lineHeight = 52.sp,
+                            letterSpacing = (-1.5).sp, fontWeight = FontWeight.Bold)
+                        Text("Minutes listened · All time", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${insights.totalMinutes} minutes", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${insights.plays} plays")
-                            Text("${insights.uniqueArtists} artists")
-                            Text("${tracks.count { it.isFavourite }} favourites")
-                        }
-                        Text(if (history.isEmpty()) "Your listening story starts with your first song."
-                            else "From saved listening history. Older entries may include estimated listening time.",
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ProfileListeningMetric("${insights.plays}", "Plays", Modifier.weight(1f))
+                        ProfileListeningMetric("${insights.uniqueArtists}", "Artists", Modifier.weight(1f))
+                        ProfileListeningMetric("${tracks.count { it.isFavourite }}", "Favourites", Modifier.weight(1f))
+                    }
+                    if (history.isEmpty()) {
+                        Text("Your listening story starts with your first song.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    // The existing detailed Stats screen explains legacy duration estimates.
                 }
                 if (insights.topArtist != null) ProfileSpotlight(
                     "IN THE SPOTLIGHT", insights.topArtist, "Your most-listened artist · all time",
@@ -137,6 +144,15 @@ internal fun ListenerProfileScreen(
 internal fun profileRecentTracks(history: List<ListeningHistoryEntity>, tracks: List<TrackEntity>): List<TrackEntity> {
     val available = tracks.filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }.associateBy { it.id }
     return history.sortedByDescending { it.playedAt }.mapNotNull { available[it.trackId] }.distinctBy { it.id }.take(6)
+}
+
+@Composable
+private fun ProfileListeningMetric(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(value, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
