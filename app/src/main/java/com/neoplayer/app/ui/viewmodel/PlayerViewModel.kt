@@ -41,6 +41,34 @@ class PlayerViewModel(
     private val enrichment = container.enrichmentRepository
     private val prefsRepo = container.preferencesRepository
 
+    private val externalAudio = com.neoplayer.app.data.media.ExternalAudioCoordinator(viewModelScope,
+        resolve = { request ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // Only ask for the read grant the sender actually offered, never write access.
+                if (request.persistRead && request.uri.scheme == "content") runCatching {
+                    container.appContext.contentResolver.takePersistableUriPermission(request.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val declaredType = request.mimeType
+                val providerType = runCatching { container.appContext.contentResolver.getType(request.uri) }.getOrNull()
+                if (declaredType == null || declaredType == "application/octet-stream") {
+                    require(providerType == null || com.neoplayer.app.data.media.isExternalAudioMime(providerType.substringBefore(';').lowercase()))
+                }
+                container.scanner.importAudioUris(listOf(request.uri), persistAccess = false, readEmbeddedLyrics = false)
+                val row = container.database.trackDao().getTrackByUri(request.uri.toString()) ?: error("Audio metadata unavailable")
+                require(!row.isExcluded && row.availability == "AVAILABLE")
+                row
+            }
+        }, play = { playbackController.playTracks(listOf(it), 0, "external:open-with") })
+    internal val externalAudioStatus = externalAudio.status
+    fun clearExternalAudioError() = externalAudio.clearError()
+
+    fun openExternalAudio(intent: android.content.Intent, deliveryId: String) {
+        try {
+            val request = com.neoplayer.app.data.media.externalAudioRequest(container.appContext, intent) ?: return
+            externalAudio.open(request, deliveryId)
+        } catch (_: Exception) { externalAudio.reject() }
+    }
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
     val queue: StateFlow<List<QueueTrackRow>> = container.queueManager.queueFlow

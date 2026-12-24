@@ -310,13 +310,13 @@ class MediaStoreScanner(
         return verifyOrExtractArtUri(contentUri, albumArtUri, mediaId)
     }
 
-    suspend fun importAudioUris(uris: List<Uri>): ScanSummary = withContext(Dispatchers.IO) { reconciliationMutex.withLock {
+    suspend fun importAudioUris(uris: List<Uri>, persistAccess: Boolean = true, readEmbeddedLyrics: Boolean = true): ScanSummary = withContext(Dispatchers.IO) { reconciliationMutex.withLock {
         val imported = mutableListOf<TrackEntity>()
         val importedUris = mutableListOf<String>()
         val embeddedLyricsByUri = mutableMapOf<String, String>()
 
         uris.distinctBy { it.toString() }.forEach { uri ->
-            runCatching {
+            if (persistAccess) runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -356,14 +356,14 @@ class MediaStoreScanner(
                     ?.toIntOrNull() ?: 0
                 val mime = context.contentResolver.getType(uri) ?: "audio/mpeg"
 
-                val artBytes = retriever.embeddedPicture
+                val artBytes = retriever.embeddedPicture?.takeIf { it.size <= 8 * 1024 * 1024 }
                 val cachedArtUri = if (artBytes != null) {
                     val file = File(artCacheDir, "saf_${uri.toString().hashCode()}.jpg")
                     FileOutputStream(file).use { it.write(artBytes) }
                     Uri.fromFile(file).toString()
                 } else null
 
-                val embeddedLyrics = extractEmbeddedLyricsTag(uri, rawDisplayName)
+                val embeddedLyrics = if (readEmbeddedLyrics) extractEmbeddedLyricsTag(uri, rawDisplayName) else null
                 if (!embeddedLyrics.isNullOrBlank()) {
                     embeddedLyricsByUri[uri.toString()] = embeddedLyrics
                 }
@@ -655,12 +655,16 @@ class MediaStoreScanner(
     } catch (_: Exception) { 0L }
 
     private fun queryDisplayName(uri: Uri): String {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) return c.getString(idx) ?: "Track"
+        // Some messaging/file providers allow the stream but do not implement query(), and file://
+        // has no ContentProvider. Metadata fallback must not turn a readable file into an error.
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val index = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) c.getString(index) else null
+                } else null
             }
-        }
-        return uri.lastPathSegment ?: "Track"
+        }.getOrNull()
+        return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: "Track"
     }
 }

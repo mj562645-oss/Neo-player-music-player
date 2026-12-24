@@ -127,6 +127,7 @@ fun MainAppShell(
 
     val prefs by libraryViewModel.preferences.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.playbackState.collectAsStateWithLifecycle()
+    val externalAudioStatus by playerViewModel.externalAudioStatus.collectAsStateWithLifecycle()
     val queue by playerViewModel.queue.collectAsStateWithLifecycle()
     val lyrics by playerViewModel.currentLyrics.collectAsStateWithLifecycle()
     val parsedLrc by playerViewModel.parsedLrcLines.collectAsStateWithLifecycle()
@@ -176,6 +177,7 @@ fun MainAppShell(
     val storageSummary by libraryViewModel.storageSummary.collectAsStateWithLifecycle()
 
     var showNowPlaying by androidx.compose.runtime.saveable.rememberSaveable(initialOpenNowPlaying, launchSignal) { mutableStateOf(initialOpenNowPlaying) }
+
     // Lyrics is a mode of Now Playing; the old sheet remains only as the search/import/edit studio.
     var lyricsViewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
@@ -636,6 +638,17 @@ fun MainAppShell(
         showAboutDialog || showFixOptionsSheet || editingTrack != null ||
         pendingPlaylistTrackIds != null || shellTrackPendingDelete != null || songContext != null ||
         pendingSongFileIds != null || pendingPlaylistRemoval != null
+    LaunchedEffect(externalAudioStatus.loading) {
+        if (externalAudioStatus.loading) {
+            // Dispose Replay's temporary preview/dialog before playing an external document.
+            showLyricsSheet = false
+            showQueueSheet = false
+            showEqualizerSheet = false
+            showTrackOptionsModal = false
+            navController.popBackStack(NeoRoute.HomeRoute, inclusive = false)
+            showNowPlaying = true
+        }
+    }
     val pillIsOnScreen = showFloatingDock && !showNowPlaying && !showLyricsSheet &&
         !imeVisibleNow && !formIsOpen
 
@@ -1879,6 +1892,21 @@ fun MainAppShell(
                         onLyrics = { showQueueSheet = false; showNowPlaying = true; lyricsViewMode = true },
                         onEqualizer = { showEqualizerSheet = true }, onMore = { showTrackOptionsModal = true }
                     )
+                }
+
+                if (externalAudioStatus.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Opening audio file…", Modifier.liquidGlass(RoundedCornerShape(24.dp)).padding(24.dp))
+                }
+
+                externalAudioStatus.error?.let { message ->
+                    AlertDialog(onDismissRequest = {
+                        playerViewModel.clearExternalAudioError()
+                        if (playbackState.currentTrack == null) showNowPlaying = false
+                    }, title = { Text("Unable to open audio") }, text = { Text(message) },
+                        confirmButton = { TextButton(onClick = {
+                            playerViewModel.clearExternalAudioError()
+                            if (playbackState.currentTrack == null) showNowPlaying = false
+                        }) { Text("Close") } })
                 }
 
                 if (showEqualizerSheet) {

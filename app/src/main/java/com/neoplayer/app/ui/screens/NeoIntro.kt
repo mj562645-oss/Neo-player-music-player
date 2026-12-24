@@ -185,12 +185,13 @@ fun NeoIntro(
 @Composable
 fun IntroHost(
     accent: Color = Color(0xFFFF2D55),
+    skipIntro: Boolean = false,
     content: @Composable () -> Unit
 ) {
     var showIntro by remember { mutableStateOf(true) }
     Box(modifier = Modifier.fillMaxSize()) {
         content()
-        if (showIntro) {
+        if (showIntro && !skipIntro) {
             NeoIntro(accent = accent, onFinished = { showIntro = false })
         }
     }
