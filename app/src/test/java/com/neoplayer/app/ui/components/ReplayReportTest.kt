@@ -20,11 +20,15 @@ class ReplayReportTest {
         assertEquals(1, replayReport(history, emptyList(), year.copy(range = ReplayRange.MONTHS), now, utc).plays)
         assertEquals(3, replayReport(history, emptyList(), year.copy(range = ReplayRange.ALL_TIME), now, utc).plays)
     }
-    @Test fun `ten qualifying plays unlock reel and negatives or partial previews do not`() {
+    @Test fun `both fifteen qualifying plays and thirty minutes are required`() {
         val invalid = listOf(row(1, millis = -1), row(1, millis = 10000))
-        assertFalse(replayReport(List(9) { row(1) } + invalid, listOf(track(1)), year, now, utc).unlocked)
-        assertTrue(replayReport(List(10) { row(1) } + invalid, listOf(track(1)), year, now, utc).unlocked)
-        assertEquals(10L, replayReport(List(10) { row(1) }, emptyList(), year, now, utc).minutes)
+        assertFalse(replayReport(List(14) { row(1, millis = 180000) } + invalid, listOf(track(1)), year, now, utc).unlocked)
+        assertFalse(replayReport(List(15) { row(1) }, listOf(track(1)), year, now, utc).unlocked)
+        val unlocked = replayReport(List(15) { row(1, millis = 120000) } + invalid, listOf(track(1)), year, now, utc)
+        assertTrue(unlocked.unlocked)
+        assertEquals(30L, unlocked.minutes)
+        assertEquals(1f, unlocked.unlockProgress, 0.0001f)
+        assertEquals(0.5f, replayReport(List(15) { row(1) }, emptyList(), year, now, utc).unlockProgress, 0.0001f)
     }
     @Test fun `complete short files qualify but incomplete short files do not`() {
         val report = replayReport(listOf(row(1, millis = 5000), row(1, millis = 4999)), listOf(track(1).copy(durationMs = 5000)), year, now, utc)

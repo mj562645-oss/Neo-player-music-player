@@ -72,100 +72,71 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         confirmButton = { TextButton(onClick = { reset = false; onClearHistory() }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
     BoxWithConstraints(Modifier.fillMaxSize().testTag("replay_dashboard")) {
-        ReplayAmbient(report.albums.firstOrNull()?.artwork ?: report.artists.firstOrNull()?.artwork, Modifier.matchParentSize())
+        ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize())
         val twoColumns = maxWidth >= 900.dp && LocalDensity.current.fontScale < 1.5f
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            stickyHeader {
-                Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(0.dp), style = GlassStyle.FROSTED)
-                    .padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                        Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { reset = true }) { Icon(Icons.Filled.DeleteOutline, "Reset listening history") }
-                    }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReplayPill("Months", range == ReplayRange.MONTHS) { range = ReplayRange.MONTHS }
-                        Box {
-                            ReplayPill("$year ⌄", range == ReplayRange.YEAR) { if (range != ReplayRange.YEAR) range = ReplayRange.YEAR else yearMenu = true }
-                            DropdownMenu(yearMenu, { yearMenu = false }) { years.forEach { item ->
-                                DropdownMenuItem(text = { Text("$item") }, onClick = { year = item; yearMenu = false })
-                            } }
-                        }
-                        ReplayPill("All-Time", range == ReplayRange.ALL_TIME) { range = ReplayRange.ALL_TIME }
-                    }
-                    if (range == ReplayRange.MONTHS) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (1..12).forEach { item -> ReplayPill(Month.of(item).getDisplayName(TextStyle.SHORT, Locale.getDefault()), month == item) { month = item } }
-                        }
-                        TextButton(onClick = { yearMenu = true }) { Text("$year · Change year", color = ReplayCoral) }
-                    }
-                }
-            }
-            if (!report.unlocked) item {
-                ReplayGroup(Modifier.padding(horizontal = 20.dp)) {
-                    Text("Keep Listening to Unlock Your Replay", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("${report.plays} of 10 qualifying plays", style = tabularNumericStyle(15f))
-                    LinearProgressIndicator(progress = { (report.plays / 10f).coerceIn(0f, 1f) }, color = ReplayCoral, modifier = Modifier.fillMaxWidth())
-                    Text("A qualifying play is at least 30 seconds, or a complete shorter track.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            item {
-                if (twoColumns) Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        ReplayHero(report) { reel = report }
-                        ReplayMetrics(report)
-                        ReplayArtists(report, onPlayTracks)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        ReplaySongs(report, onPlayTracks)
-                        ReplayAlbums(report, onPlayTracks)
-                    }
-                } else Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                    ReplayHero(report) { reel = report }
-                    ReplayMetrics(report)
-                    ReplayArtists(report, onPlayTracks)
-                    ReplaySongs(report, onPlayTracks)
-                    ReplayAlbums(report, onPlayTracks)
-                }
-            }
-            item {
-                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Your listening palette", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    // Chunked wrap keeps every genre reachable at large font sizes, without clipping.
-                    report.genres.take(12).chunked(if (twoColumns) 4 else 2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { genre ->
-                            Text("${genre.name} · ${genre.percent}%", Modifier.weight(1f).liquidGlass(RoundedCornerShape(50)).padding(12.dp), style = MaterialTheme.typography.bodySmall)
-                        } }
-                    }
-                }
-            }
-            item {
-                ReplayGroup(Modifier.padding(horizontal = 20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Box(Modifier.size(94.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(ReplayCoral, Color(0xFF682757)))), contentAlignment = Alignment.Center) {
-                            Text("NEO\nREPLAY\n${if (range == ReplayRange.ALL_TIME) "∞" else year}", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("Replay ${period.label} — Your Top 100", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Text("${report.playlist.size} available songs · Ranked by listening time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        @Composable fun header() {
+            Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(0.dp), style = GlassStyle.FROSTED)
+                .padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
+                    Box {
+                        ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "$year ⌄", false) { yearMenu = true }
+                        DropdownMenu(yearMenu, { yearMenu = false }) {
+                            years.forEach { item -> DropdownMenuItem(text = { Text("$item") }, onClick = { year = item; range = ReplayRange.YEAR; yearMenu = false }) }
+                            DropdownMenuItem(text = { Text("All Time") }, onClick = { range = ReplayRange.ALL_TIME; yearMenu = false })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Reset listening history") }, onClick = { reset = true; yearMenu = false })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { onPlayTracks(report.playlist, 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = ReplayCoral)) { Icon(Icons.Filled.PlayArrow, null); Text("Play") }
-                        OutlinedButton(onClick = { onPlayTracks(report.playlist.shuffled(), 0) }, enabled = report.playlist.isNotEmpty()) { Icon(Icons.Filled.Shuffle, null); Text("Shuffle") }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("replay_months"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    @Composable fun tab(label: String, active: Boolean, click: () -> Unit) {
+                        Text(label, Modifier.semantics { selected = active }.clickable(onClick = click).padding(vertical = 14.dp),
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 1f else 0.55f))
                     }
+                    tab("$year", range == ReplayRange.YEAR) { range = ReplayRange.YEAR }
+                    (1..12).forEach { item -> tab(Month.of(item).getDisplayName(TextStyle.SHORT, Locale.getDefault()), range == ReplayRange.MONTHS && month == item) { range = ReplayRange.MONTHS; month = item } }
                 }
             }
-            item { Text("Private, on-device Replay · Based on retained history (up to 5,000 events). Legacy listening times may be estimated. Genre shares use listening time, not global popularity.",
-                Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        @Composable fun intro() {
+            if (report.unlocked) ReplayHero(report) { reel = report }
+            else ReplayGroup {
+                Text("Keep listening to unlock your ${period.label} Highlight Reel", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("${report.plays} / 15 qualifying plays • ${report.minutes} / 30 minutes", style = tabularNumericStyle(14f), modifier = Modifier.testTag("replay_unlock_progress"))
+                LinearProgressIndicator(progress = { report.unlockProgress }, color = ReplayCoral, modifier = Modifier.fillMaxWidth())
+                Text("At least 30 seconds per play, or a complete shorter track. Both milestones unlock your reel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        @Composable fun footer() {
+            Text("Private, on-device Replay · Based on retained history (up to 5,000 events). Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (twoColumns) Column(Modifier.fillMaxSize()) {
+            header()
+            Row(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    intro(); ReplayMetrics(report); ReplayPlaylist(report, onPlayTracks)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks); ReplayAlbums(report, onPlayTracks); ReplayGenres(report); footer()
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            stickyHeader { header() }
+            item { Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                intro(); ReplayMetrics(report); ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks)
+                ReplayAlbums(report, onPlayTracks); ReplayGenres(report); ReplayPlaylist(report, onPlayTracks); footer()
+            } }
         }
     }
     reel?.let { ReplayReel(it, onPauseLibrary, onDismiss = { reel = null }) }
 }
 
 @Composable internal fun ReplayPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(label, Modifier.clip(RoundedCornerShape(50)).liquidGlass(RoundedCornerShape(50))
+    Text(label, Modifier.clip(RoundedCornerShape(50)).liquidGlass(RoundedCornerShape(50), style = GlassStyle.FROSTED, backdropBlur = 24f)
         .background(if (selected) ReplayCoral else Color.Transparent).semantics { this.selected = selected }
         .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
@@ -179,17 +150,12 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
 }
 
 @Composable private fun ReplayHero(report: ReplayReport, onReel: () -> Unit) {
-    val reduced = LocalNeoTheme.current.reducedMotion
-    val transition = rememberInfiniteTransition(label = "replaySheen")
-    val phase = if (reduced) 0.5f else transition.animateFloat(0f, 1f, infiniteRepeatable(tween(10000, easing = LinearEasing), RepeatMode.Reverse), label = "sheen").value
-    Box(Modifier.fillMaxWidth().heightIn(min = 270.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF19151F)).testTag("replay_hero")) {
-        Row(Modifier.matchParentSize()) { report.albums.take(3).forEach { AsyncImage(it.artwork, null, Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop) } }
-        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.3f + phase * 0.1f), Color.Black.copy(alpha = 0.88f)))))
-        Column(Modifier.align(Alignment.BottomStart).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("YOUR MUSIC. YOUR YEAR.", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
-            Text("Your ${report.period.label}\nHighlight Reel", fontSize = 32.sp, lineHeight = 35.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("${report.minutes} minutes. Uniquely you.", style = tabularNumericStyle(15f, Color.White))
-            Button(onClick = onReel, enabled = report.unlocked, colors = ButtonDefaults.buttonColors(containerColor = ReplayCoral), modifier = Modifier.testTag("replay_launch")) { Icon(Icons.Filled.PlayArrow, null); Text("Play Reel") }
+    Box(Modifier.fillMaxWidth().heightIn(min = 300.dp).clip(RoundedCornerShape(26.dp)).testTag("replay_hero"), contentAlignment = Alignment.Center) {
+        ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize(), saturated = true)
+        Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("YOUR ${report.period.label.uppercase()} REPLAY", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+            Text("Replay your year\nin music.", fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Button(onClick = onReel, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B)), modifier = Modifier.testTag("replay_launch")) { Icon(Icons.Filled.PlayArrow, null); Text("Play Highlight Reel") }
         }
     }
 }
@@ -209,15 +175,17 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     var all by remember(report.period) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ReplayHeading("Top Artists", if (all) "Show less" else "See all") { all = !all }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             itemsIndexed(report.artists.take(if (all) 100 else 5)) { index, artist ->
-                Column(Modifier.width(110.dp).clickable(enabled = artist.tracks.isNotEmpty()) { play(artist.tracks, 0) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box {
-                        NeoAlbumArtwork(artist.artwork, artist.title, Modifier.size(110.dp), isCircular = true)
-                        Text("${index + 1}", Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(ReplayCoral).padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, style = tabularNumericStyle(12f))
+                Box(Modifier.width(180.dp).aspectRatio(3f / 4f).clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF25232B)).clickable(enabled = artist.tracks.isNotEmpty()) { play(artist.tracks, 0) }) {
+                    AsyncImage(artist.artwork, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.85f)))))
+                    Text("${index + 1}", Modifier.align(Alignment.TopStart).padding(14.dp), style = tabularNumericStyle(64f, Color.White), fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
+                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                        Text(artist.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("${artist.minutes} minutes", style = tabularNumericStyle(12f, Color.White.copy(alpha = 0.8f)))
                     }
-                    Spacer(Modifier.height(8.dp)); Text(artist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text("${artist.minutes} min", style = tabularNumericStyle(12f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -246,19 +214,59 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
 }
 
 @Composable private fun ReplayAlbums(report: ReplayReport, play: (List<TrackEntity>, Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val host = LocalSongActions.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Top Albums", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        report.albums.take(6).chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                pair.forEach { album -> Column(Modifier.weight(1f).clickable(enabled = album.tracks.isNotEmpty()) { play(album.tracks, 0) }) {
-                    NeoAlbumArtwork(album.artwork, album.title, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 14.dp)
-                    Spacer(Modifier.height(8.dp)); Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+        report.albums.take(5).forEachIndexed { index, album ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = album.tracks.isNotEmpty()) { play(album.tracks, 0) }, verticalAlignment = Alignment.CenterVertically) {
+                NeoAlbumArtwork(album.artwork, album.title, Modifier.size(48.dp), cornerRadius = 8.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     Text(album.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${album.plays} plays", style = tabularNumericStyle(12f))
-                } }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Text("${album.plays} plays", style = tabularNumericStyle(11f))
+                IconButton(enabled = album.tracks.isNotEmpty(), onClick = { album.tracks.firstOrNull()?.let { host.browse(album.title, album.tracks.map { row -> row.id }) } }) { Icon(Icons.Filled.MoreHoriz, "Album actions for ${album.title}") }
+            }
+            if (index < minOf(report.albums.size, 5) - 1) HorizontalDivider(Modifier.padding(start = 60.dp), thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        }
+    }
+}
+
+@Composable private fun ReplayGenres(report: ReplayReport) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Your listening palette", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        report.genres.take(12).chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { genre -> Text("${genre.name} · ${genre.percent}%", Modifier.weight(1f).liquidGlass(RoundedCornerShape(50)).padding(12.dp), style = tabularNumericStyle(12f)) }
+        } }
+    }
+}
+
+@Composable private fun ReplayPlaylist(report: ReplayReport, play: (List<TrackEntity>, Int) -> Unit) {
+    var expanded by remember(report.period) { mutableStateOf(false) }
+    val host = LocalSongActions.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))) {
+            ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize(), saturated = true)
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (report.period.range == ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}", style = tabularNumericStyle(96f, Color.White), fontWeight = FontWeight.ExtraBold, letterSpacing = (-4).sp)
+                Text("Replay ${report.period.label} — Your Top 100", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("${report.playlist.size} available tracks", style = tabularNumericStyle(12f, Color.White.copy(alpha = 0.8f)))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { play(report.playlist, 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B))) { Icon(Icons.Filled.PlayArrow, null); Text("Play") }
+                    OutlinedButton(onClick = { play(report.playlist.shuffled(), 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Icon(Icons.Filled.Shuffle, null); Text("Shuffle") }
+                }
             }
         }
+        report.playlist.take(if (expanded) 100 else 5).forEachIndexed { index, track ->
+            Row(Modifier.fillMaxWidth().clickable { play(report.playlist, index) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}", Modifier.width(32.dp), style = tabularNumericStyle(17f, ReplayCoral))
+                NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(48.dp), cornerRadius = 8.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { host.open(track.id, report.playlist.map { it.id }, null, "replay:top100") }) { Icon(Icons.Filled.MoreHoriz, "Replay actions for ${track.title}") }
+            }
+            if (index < minOf(report.playlist.size, if (expanded) 100 else 5) - 1) HorizontalDivider(Modifier.padding(start = 92.dp), thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        }
+        if (report.playlist.size > 5) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show ranked tracklist", color = ReplayCoral) }
     }
 }
 
@@ -266,20 +274,5 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         TextButton(onClick = onClick) { Text(action, color = ReplayCoral) }
-    }
-}
-
-/** Replay alone uses its period's top artwork; other browse routes keep the shared Home seed. */
-@Composable internal fun ReplayAmbient(artwork: String?, modifier: Modifier = Modifier) {
-    val dark = LocalNeoTheme.current.isDark
-    val reduced = LocalNeoTheme.current.reducedMotion
-    val transition = rememberInfiniteTransition(label = "replayAmbient")
-    val shift = if (reduced) 0f else transition.animateFloat(-24f, 24f,
-        infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse), label = "artworkMesh").value
-    Box(modifier.background(if (dark) Color(0xFF0A0A0C) else Color(0xFFF8F8FA))) {
-        AsyncImage(artwork, null, Modifier.matchParentSize().graphicsLayer {
-            scaleX = 1.2f; scaleY = 1.2f; translationX = shift
-        }.blur(64.dp), contentScale = ContentScale.Crop)
-        Box(Modifier.matchParentSize().background((if (dark) Color(0xFF0A0A0C) else Color.White).copy(alpha = if (dark) 0.80f else 0.91f)))
     }
 }

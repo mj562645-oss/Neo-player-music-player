@@ -1,5 +1,7 @@
 # Neo Replay
 
+> Visual layout, slide order and unlock rule are superseded by `replay-highlight-reel-v2.md` (15 qualifying plays AND 30 minutes). Playback/data safeguards below remain applicable.
+
 ## Scope
 
 The Stats route now opens a new native Compose Replay dashboard. The previous Stats components and their regression suites are retained. No paid/cloud service, API key, permission or signing change is introduced. The PR has not been merged as part of this work.

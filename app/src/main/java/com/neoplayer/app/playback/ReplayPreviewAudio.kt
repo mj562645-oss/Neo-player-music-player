@@ -47,7 +47,7 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
     }
     private fun applyGains() { decks.forEachIndexed { index, deck -> deck.volume = (gains[index] * master).coerceIn(0f, 1f) } }
 
-    fun sample(track: TrackEntity?) {
+    fun sample(track: TrackEntity?, fadeMs: Long = 300L) {
         transition?.cancel()
         if (closed || interrupted) return
         if (track == null || !(track.contentUri.startsWith("content://") || track.contentUri.startsWith("file://"))) {
@@ -73,8 +73,9 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
                 decks.forEach { it.pause() }; return@launch
             }
             val oldGain = gains[outgoing]
-            for (step in 0..15) {
-                val fraction = step / 15f
+            val steps = (fadeMs / 20).toInt().coerceIn(1, 60)
+            for (step in 0..steps) {
+                val fraction = step / steps.toFloat()
                 gains[outgoing] = oldGain * (1f - fraction)
                 gains[incoming] = fraction
                 applyGains(); delay(20)

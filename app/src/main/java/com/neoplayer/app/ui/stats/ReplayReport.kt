@@ -23,11 +23,12 @@ internal data class ReplayReport(val period: ReplayPeriod, val plays: Int, val m
     val artists: List<ReplayRank>, val songs: List<ReplayRank>, val albums: List<ReplayRank>,
     val genres: List<ReplayGenre>, val streak: Int, val peakMonth: String?, val peakHour: Int?) {
     val minutes: Long get() = millis / 60_000
-    val unlocked: Boolean get() = plays >= 10
+    val unlocked: Boolean get() = plays >= 15 && millis >= 30 * 60_000L
+    val unlockProgress: Float get() = minOf(plays / 15f, millis / 1_800_000f).coerceIn(0f, 1f)
     val playlist: List<TrackEntity> get() = songs.mapNotNull { it.tracks.firstOrNull() }.distinctBy { it.id }.take(100)
     val slideTracks: List<TrackEntity?> get() = listOf(songs.firstOrNull()?.tracks?.firstOrNull(),
-        artists.firstOrNull()?.tracks?.firstOrNull(), songs.firstOrNull()?.tracks?.firstOrNull(),
-        albums.firstOrNull()?.tracks?.firstOrNull(), songs.getOrNull(1)?.tracks?.firstOrNull(), songs.firstOrNull()?.tracks?.firstOrNull())
+        songs.firstOrNull()?.tracks?.firstOrNull(), songs.firstOrNull()?.tracks?.firstOrNull(),
+        artists.firstOrNull()?.tracks?.firstOrNull(), albums.firstOrNull()?.tracks?.firstOrNull(), songs.firstOrNull()?.tracks?.firstOrNull())
 }
 
 internal fun replayReport(history: List<ListeningHistoryEntity>, tracks: List<TrackEntity>, period: ReplayPeriod,
