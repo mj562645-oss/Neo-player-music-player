@@ -99,7 +99,7 @@ internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Bool
             awaitCancellation()
         } finally {
             withContext(NonCancellable + Dispatchers.Main.immediate) {
-                val safe = allowRestore && foreground && !audio.interrupted
+                val safe = allowRestore && foreground && audio.canRestoreLibrary
                 audio.close()
                 release?.invoke(safe)
             }

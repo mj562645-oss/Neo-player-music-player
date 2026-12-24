@@ -28,3 +28,7 @@ The report is based only on the device's retained history (up to 5,000 events); 
 77 Python tooling tests pass locally; new Kotlin policy tests cover period boundaries, future/partial/short plays, 10-play gate, unavailable songs, time-based ranking/genre shares, calendar streaks, queue cap and excerpt bounds. Three Robolectric dashboard tests cover low-data, unlock and period controls. These require Android CI and have not been claimed as locally executed.
 
 Device acceptance is still required for actual audio crossfades, phone/capture focus behavior, manual media-session commands during a reel, configuration changes, large-font/split-screen layouts, light/dark readability, poster sharing, long/non-Latin metadata and missing/revoked artwork/audio access. Android OEM microphone privacy limitations still apply. No guarantees are made about capturing every external no-op pause command on an already-paused library session.
+
+### CI checkpoint
+
+Replay revision `7288230433d8c7ff7425dbdc18c18fff8e57acf2` passed all 710 Android tests (zero failures/errors/skips), Android lint, schema verification, debug assembly and debug signature verification in run `51628150123`. A follow-up audio safety guard fails closed if the library service cannot be paused and rechecks live call/recording/focus permission before restoration; that follow-up needs its own exact-SHA CI result. No physical audio/visual acceptance is implied by these CI checks.

@@ -393,7 +393,7 @@ class PlaybackController(
     /** Pause without replacing/seeking the library queue. A lease may restore only its unchanged session. */
     suspend fun pauseForReplay(): (Boolean) -> Unit = withContext(Dispatchers.Main.immediate) {
         queueMutationMutex.withLock {
-            val controller = awaitController() ?: return@withLock { _: Boolean -> Unit }
+            val controller = awaitController() ?: error("Playback service unavailable for Replay pause")
             val item = controller.currentMediaItem?.mediaId
             val index = controller.currentMediaItemIndex
             val position = controller.currentPosition

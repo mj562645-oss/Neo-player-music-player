@@ -90,7 +90,12 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
     }
     fun resume() { if (!closed && !interrupted && decks[active].mediaItemCount > 0) {
         gains[1 - active] = 0f; gains[active] = 1f; applyGains(); focus.play()
+        if (!decks[active].playWhenReady) interrupted = true
     } }
+    val canRestoreLibrary: Boolean get() {
+        focus.refreshCallState()
+        return !interrupted && focus.allowsCrossfade
+    }
     override fun close() {
         if (closed) return
         closed = true; transition?.cancel(); focus.close(); decks.forEach { it.release() }
