@@ -167,17 +167,20 @@ internal fun WideLibraryContent(
     var newestAlbums by remember { mutableStateOf(true) }
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val folders = remember(tracks) { libraryFolders(tracks) }
-    val quick = remember(tracks, mixes) {
-        val generated = mixes.mapNotNull { mix ->
+    val generated = remember(tracks, mixes) {
+        mixes.mapNotNull { mix ->
             val songs = mix.tracks.mapNotNull { byId[it.id] }
             if (songs.isEmpty()) null else WideLibraryCollection("mix:${mix.id}", mix.title, mix.description, songs)
         }
+    }
+    val allQuick = remember(tracks, generated) {
         (generated + listOf(
             WideLibraryCollection("quick:favourites", "Your favourites", "Songs you love", tracks.filter { it.isFavourite }),
             WideLibraryCollection("quick:added", "Recently added", "Your latest local files", tracks.filter { it.dateAdded > 0 && trackOrigin(it) == TrackOrigin.LOCAL }.sortedByDescending { it.dateAdded }.take(50)),
             WideLibraryCollection("quick:streams", "Streaming queue", "Known streams from this session", tracks.filter { trackOrigin(it) == TrackOrigin.STREAMING })
-        )).filter { it.tracks.isNotEmpty() }.distinctBy { it.key }.take(4)
+        )).distinctBy { it.key }
     }
+    val quick = allQuick.filter { it.tracks.isNotEmpty() }.take(4)
     val albums = remember(tracks) { tracks.groupBy { it.album to it.artist }.map { (id, songs) ->
         WideLibraryCollection("album:${id.first}\u0000${id.second}", id.first.ifBlank { "Unknown album" }, id.second, songs)
     } }
@@ -185,7 +188,7 @@ internal fun WideLibraryContent(
         val profile = artistProfiles.firstOrNull { it.name == name }
         WideLibraryCollection("artist:$name", name, profile?.bio?.takeIf { it.isNotBlank() } ?: "${songs.size} songs · ${songs.map { it.album }.distinct().size} albums", songs, profile?.artworkUri ?: songs.firstOrNull()?.artworkUri) } }
     val recent = remember(tracks) { tracks.filter { it.lastPlayedAt > 0 }.sortedByDescending { it.lastPlayedAt }.take(20) }
-    val collection = (folders + quick).firstOrNull { it.key == openCollection }
+    val collection = (folders + allQuick).firstOrNull { it.key == openCollection }
     val rowTracks = when {
         openCollection != null -> collection?.tracks.orEmpty()
         section == WideLibrarySection.TRACKS -> tracks
