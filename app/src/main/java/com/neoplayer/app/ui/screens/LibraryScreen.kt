@@ -92,6 +92,7 @@ import com.neoplayer.app.ui.components.LocalSongActions
 import com.neoplayer.app.ui.components.songActions
 import com.neoplayer.app.ui.theme.LiquidGlassButton
 import com.neoplayer.app.ui.theme.LocalScreenMetrics
+import com.neoplayer.app.ui.components.EditorialTrackRow
 import com.neoplayer.app.ui.theme.LiquidGlassCard
 import com.neoplayer.app.ui.theme.LiquidGlassChip
 import com.neoplayer.app.ui.theme.LocalNeoTheme
@@ -339,28 +340,19 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 16.dp)
                         ) {
                             LazyColumn(
                                 state = songsListState,
                                 modifier = Modifier
                                     .fillMaxWidth().testTag("library_open_tracklist"),
-                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = dockClearance),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                contentPadding = PaddingValues(bottom = dockClearance)
                             ) {
                                 itemsIndexed(sortedSongs, key = { _, t -> t.id }) { idx, track ->
-                                    TrackListRow(
-                                        track = track,
-                                        isActive = track.id == currentTrackId,
-                                        collectionTracks = sortedSongs,
-                                        sourceKey = "library:$activeTab",
-                                        onClick = { onPlayTracks(sortedSongs, idx) },
-                                        onToggleFavourite = { onToggleFavourite(track.id, track.isFavourite) },
-                                        onPlayNext = { onPlayNext(track) },
-                                        onAddToPlaylist = { onAddToPlaylist(listOf(track.id)) },
-                                        onEditMetadata = { onEditMetadata(track) },
-                                        onEnrich = { onEnrichTrack(track) },
-                                        onDelete = { pendingDeleteIds = listOf(track.id) }
+                                    EditorialTrackRow(
+                                        track = track, collectionTracks = sortedSongs,
+                                        sourceKey = "library:$activeTab", isActive = track.id == currentTrackId,
+                                        showDivider = idx < sortedSongs.lastIndex,
+                                        onClick = { onPlayTracks(sortedSongs, idx) }
                                     )
                                 }
                                 item { Text("${sortedSongs.size} songs, ${sortedSongs.sumOf { it.durationMs } / 3_600_000} hours ${sortedSongs.sumOf { it.durationMs } / 60_000 % 60} minutes",
