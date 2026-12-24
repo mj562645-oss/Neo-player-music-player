@@ -93,6 +93,7 @@ import com.neoplayer.app.ui.theme.AmbientChromaticCanvas
 import com.neoplayer.app.ui.theme.ArtworkMode
 import com.neoplayer.app.ui.theme.DominantColorExtractor
 import com.neoplayer.app.ui.theme.LiquidGlassButton
+import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.LiquidGlassCard
 import com.neoplayer.app.ui.theme.NeoPalettes
 import com.neoplayer.app.ui.theme.NeoPlayerTheme
