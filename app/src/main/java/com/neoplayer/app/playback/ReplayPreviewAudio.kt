@@ -1,0 +1,98 @@
+package com.neoplayer.app.playback
+
+import android.content.Context
+import androidx.media3.common.*
+import androidx.media3.exoplayer.ExoPlayer
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.ui.stats.replayPreviewStart
+import kotlinx.coroutines.*
+
+/** Ephemeral local-only decks. Never writes queue/history or changes the library player's volume. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class ReplayPreviewAudio(context: Context, private val scope: CoroutineScope) : AutoCloseable {
+    private val decks = Array(2) { ExoPlayer.Builder(context.applicationContext).build().apply {
+        setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+        volume = 0f
+    } }
+    private var active = 0
+    private var master = 1f
+    private val gains = floatArrayOf(0f, 0f)
+    private var controlledPause = false
+    var interrupted = false; private set
+    private var transition: Job? = null
+    private var closed = false
+    private val group = object : ForwardingPlayer(decks[0]) {
+        override fun getPlayWhenReady() = decks.any { it.playWhenReady }
+        override fun getMediaItemCount() = decks[active].mediaItemCount
+        override fun getPlaybackState() = decks[active].playbackState
+        override fun getPlayerError() = decks[active].playerError
+        override fun play() { if (!interrupted) decks[active].play() }
+        override fun pause() { if (!controlledPause) interrupted = true; decks.forEach { it.pause() } }
+        override fun getVolume() = master
+        override fun setVolume(volume: Float) { master = volume; applyGains() }
+    }
+    private val focus = CallAwareAudioFocus(context.applicationContext, group, scope, onCallPause = {
+        interrupted = true
+        transition?.cancel()
+        decks.forEach { it.pause() }
+    })
+    init {
+        decks.forEach { deck -> deck.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                interrupted = true
+                transition?.cancel()
+                decks.forEach { it.pause() }
+            }
+        }) }
+    }
+    private fun applyGains() { decks.forEachIndexed { index, deck -> deck.volume = (gains[index] * master).coerceIn(0f, 1f) } }
+
+    fun sample(track: TrackEntity?) {
+        transition?.cancel()
+        if (closed || interrupted) return
+        if (track == null || !(track.contentUri.startsWith("content://") || track.contentUri.startsWith("file://"))) {
+            pause(); return
+        }
+        val outgoing = active
+        active = 1 - active
+        val incoming = active
+        decks[incoming].stop()
+        gains[incoming] = 0f; applyGains()
+        val start = replayPreviewStart(track.durationMs)
+        val item = MediaItem.Builder().setUri(track.contentUri)
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start)
+                .setEndPositionMs(if (track.durationMs > 0) minOf(start + 15_000, track.durationMs) else start + 15_000).build()).build()
+        decks[incoming].setMediaItem(item); decks[incoming].prepare()
+        focus.play()
+        if (!decks[incoming].playWhenReady) { interrupted = true; decks.forEach { it.pause() }; return }
+        transition = scope.launch {
+            // Keep the outgoing deck audible until the incoming decoder is ready; bounded timeout.
+            var waits = 0
+            while (decks[incoming].playbackState != Player.STATE_READY && waits++ < 100 && !interrupted) delay(20)
+            if (interrupted || decks[incoming].playbackState != Player.STATE_READY || !focus.allowsCrossfade) {
+                decks.forEach { it.pause() }; return@launch
+            }
+            val oldGain = gains[outgoing]
+            for (step in 0..15) {
+                val fraction = step / 15f
+                gains[outgoing] = oldGain * (1f - fraction)
+                gains[incoming] = fraction
+                applyGains(); delay(20)
+            }
+            decks[outgoing].pause(); decks[outgoing].clearMediaItems()
+        }
+    }
+    fun pause() {
+        transition?.cancel()
+        controlledPause = true
+        try { focus.pause() } finally { controlledPause = false }
+        decks.forEach { it.pause() }
+    }
+    fun resume() { if (!closed && !interrupted && decks[active].mediaItemCount > 0) {
+        gains[1 - active] = 0f; gains[active] = 1f; applyGains(); focus.play()
+    } }
+    override fun close() {
+        if (closed) return
+        closed = true; transition?.cancel(); focus.close(); decks.forEach { it.release() }
+    }
+}

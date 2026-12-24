@@ -390,6 +390,41 @@ class PlaybackController(
         } }
     }
 
+    /** Pause without replacing/seeking the library queue. A lease may restore only its unchanged session. */
+    suspend fun pauseForReplay(): (Boolean) -> Unit = withContext(Dispatchers.Main.immediate) {
+        queueMutationMutex.withLock {
+            val controller = awaitController() ?: return@withLock { _: Boolean -> Unit }
+            val item = controller.currentMediaItem?.mediaId
+            val index = controller.currentMediaItemIndex
+            val position = controller.currentPosition
+            val resume = controller.playWhenReady && _state.value.sleepTimerOption == SleepTimerOption.OFF
+            var unchanged = true
+            var closed = false
+            controller.pause()
+            val listener = object : Player.Listener {
+                override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { unchanged = false }
+                override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) { unchanged = false }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (playWhenReady) unchanged = false }
+                override fun onPlayerError(error: PlaybackException) { unchanged = false }
+            }
+            controller.addListener(listener)
+            val release: (Boolean) -> Unit = { allowResume ->
+                if (!closed) {
+                    closed = true
+                    controller.removeListener(listener)
+                    if (allowResume && resume && unchanged && mediaController === controller &&
+                        !controller.playWhenReady && controller.currentMediaItem?.mediaId == item &&
+                        controller.currentMediaItemIndex == index && kotlin.math.abs(controller.currentPosition - position) < 1000 &&
+                        _state.value.sleepTimerOption == SleepTimerOption.OFF) {
+                        // MediaSession's call-aware boundary still makes the final focus/call decision.
+                        controller.play()
+                    }
+                }
+            }
+            release
+        }
+    }
+
     fun togglePlayPause() {
         scope.launch { queueMutationMutex.withLock {
             val controller=awaitController()

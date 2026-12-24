@@ -1,0 +1,59 @@
+package com.neoplayer.app.ui.components
+
+import com.neoplayer.app.data.local.ListeningHistoryEntity
+import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.ui.stats.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class ReplayReportTest {
+    private val utc = ZoneId.of("UTC")
+    private val now = Instant.parse("2026-12-31T23:59:59Z").toEpochMilli()
+    private val year = ReplayPeriod(ReplayRange.YEAR, 2026, 1)
+    private fun track(id: Long) = TrackEntity(id, title = "Song$id", artist = "Artist$id", album = "Album$id", contentUri = "content://audio/$id", durationMs = 120000)
+    private fun row(id: Long, date: String = "2026-01-02T12:00:00Z", millis: Long = 60000) = ListeningHistoryEntity(trackId = id, trackTitle = "Song$id", artistName = "Artist$id", albumName = "Album$id", genre = "Pop", durationListenedMs = millis, playedAt = Instant.parse(date).toEpochMilli())
+    @Test fun `periods use calendar boundaries and exclude future events`() {
+        val history = listOf(row(1), row(2, "2025-12-31T23:59:59Z"), row(3, "2026-02-01T00:00:00Z"), row(4, "2027-01-01T00:00:00Z"))
+        assertEquals(2, replayReport(history, emptyList(), year, now, utc).plays)
+        assertEquals(1, replayReport(history, emptyList(), year.copy(range = ReplayRange.MONTHS), now, utc).plays)
+        assertEquals(3, replayReport(history, emptyList(), year.copy(range = ReplayRange.ALL_TIME), now, utc).plays)
+    }
+    @Test fun `ten qualifying plays unlock reel and negatives or partial previews do not`() {
+        val invalid = listOf(row(1, millis = -1), row(1, millis = 10000))
+        assertFalse(replayReport(List(9) { row(1) } + invalid, listOf(track(1)), year, now, utc).unlocked)
+        assertTrue(replayReport(List(10) { row(1) } + invalid, listOf(track(1)), year, now, utc).unlocked)
+        assertEquals(10L, replayReport(List(10) { row(1) }, emptyList(), year, now, utc).minutes)
+    }
+    @Test fun `complete short files qualify but incomplete short files do not`() {
+        val report = replayReport(listOf(row(1, millis = 5000), row(1, millis = 4999)), listOf(track(1).copy(durationMs = 5000)), year, now, utc)
+        assertEquals(1, report.plays)
+    }
+    @Test fun `removed tracks retain historical rankings but never enter playable queue`() {
+        val report = replayReport(listOf(row(1), row(2), row(3), row(4)), listOf(track(1), track(2).copy(isExcluded = true), track(3).copy(availability = "MISSING")), year, now, utc)
+        assertEquals(4, report.songs.size)
+        assertEquals(listOf(1L), report.playlist.map { it.id })
+    }
+    @Test fun `rankings and genre shares use duration not raw play counts`() {
+        val report = replayReport(List(3) { row(1, millis = 30000) } + row(2, millis = 180000).copy(genre = "Jazz"), listOf(track(1), track(2)), year, now, utc)
+        assertEquals("Song2", report.songs.first().title)
+        assertEquals("Jazz", report.genres.first().name)
+        assertEquals(66, report.genres.first().percent)
+    }
+    @Test fun `daily streak is longest calendar run not just latest run`() {
+        val history = listOf(row(1), row(1, "2026-01-03T12:00:00Z"), row(1, "2026-01-04T12:00:00Z"), row(1, "2026-03-01T23:00:00Z"))
+        val report = replayReport(history, emptyList(), year, now, utc)
+        assertEquals(3, report.streak); assertEquals(12, report.peakHour)
+    }
+    @Test fun `replay queue deduplicates caps at hundred and empty reports stay empty`() {
+        val tracks = (1L..110L).map { track(it) }
+        assertEquals(100, replayReport(tracks.map { row(it.id) }, tracks, year, now, utc).playlist.size)
+        val empty = replayReport(emptyList(), tracks, year, now, utc)
+        assertEquals(0, empty.streak); assertTrue(empty.playlist.isEmpty()); assertNull(empty.peakHour)
+    }
+    @Test fun `excerpt start never overruns short or unknown media`() {
+        assertEquals(0L, replayPreviewStart(-1)); assertEquals(0L, replayPreviewStart(5000))
+        assertEquals(5000L, replayPreviewStart(20000)); assertEquals(30000L, replayPreviewStart(100000))
+    }
+}

@@ -1395,10 +1395,11 @@ fun MainAppShell(
                             }
 
                             composable<NeoRoute.StatsRoute> {
-                                StatsScreen(
+                                ReplayScreen(
                                     history = history,
                                     allTracks = tracks,
-                                    currentTrackId = currentTrack?.id,
+                                    onPauseLibrary = playerViewModel::pauseForReplay,
+                                    artistArtwork = remember(artists) { artists.associate { it.name to it.artworkUri } },
                                     onBack = { navController.popBackStack() },
                                     onClearHistory = libraryViewModel::clearHistory,
                                     onPlayTracks = { list, idx -> playerViewModel.playTracks(list, idx) }

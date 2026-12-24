@@ -140,6 +140,8 @@ class PlayerViewModel(
     fun playSingleTrack(track: TrackEntity, contextTracks: List<TrackEntity>) =
         playbackController.playSingleTrack(track, contextTracks)
 
+    suspend fun pauseForReplay(): (Boolean) -> Unit = playbackController.pauseForReplay()
+
     fun togglePlayPause() = playbackController.togglePlayPause()
     fun skipNext() = playbackController.skipNext()
     fun skipPrevious() = playbackController.skipPrevious()
