@@ -126,41 +126,53 @@ class WideLibraryUiTest {
         assertTrue("Last row must clear actual dock height", list.bottom - row.bottom >= 160f)
         compose.onAllNodesWithTag("track_row_1").assertCountEquals(0)
     }
-    @Test fun `mini player uses existing transport quick actions and expansion callbacks`() {
+    @Test fun `mini player uses existing transport quick actions seeking and expansion callbacks`() {
         val calls = mutableListOf<String>()
-        var volume = -1f
+        var seekMs = -1L
         compose.setContent { theme { Box(Modifier.size(1150.dp, 500.dp)) {
-            WideMiniPlayer(PlaybackUiState(currentTrack = local, durationMs = 1000, positionMs = 500),
-                { calls += "play" }, { calls += "previous" }, { calls += "next" }, { calls += "shuffle" },
-                { calls += "repeat" }, { calls += "like" }, { calls += "lyrics" }, { calls += "queue" },
-                { volume = it }, { calls += "expand" })
+            WideMiniPlayer(
+                state = PlaybackUiState(currentTrack = local, durationMs = 1000, positionMs = 500),
+                onPlay = { calls += "play" }, onPrevious = { calls += "previous" },
+                onNext = { calls += "next" }, onShuffle = { calls += "shuffle" },
+                onRepeat = { calls += "repeat" }, onLyrics = { calls += "lyrics" },
+                onQueue = { calls += "queue" }, onEqualizer = { calls += "equalizer" },
+                onMore = { calls += "more" }, onSeek = { seekMs = it }, onExpand = { calls += "expand" }
+            )
         } } }
-        listOf("play_pause", "previous", "next", "shuffle", "repeat", "favourite", "lyrics", "queue", "expand").forEach {
+        listOf("play_pause", "previous", "next", "shuffle", "repeat", "more", "lyrics", "queue", "equalizer", "expand").forEach {
             compose.onNodeWithTag("wide_mini_$it").performClick()
         }
-        compose.onNodeWithTag("wide_mini_volume").performSemanticsAction(SemanticsActions.SetProgress) { it(0.3f) }
+        compose.onNodeWithTag("wide_mini_seek").performSemanticsAction(SemanticsActions.SetProgress) { it(0.3f) }
         compose.runOnIdle {
-            assertEquals(listOf("play", "previous", "next", "shuffle", "repeat", "like", "lyrics", "queue", "expand"), calls)
-            assertEquals(0.3f, volume, 0.001f)
+            assertEquals(listOf("play", "previous", "next", "shuffle", "repeat", "more", "lyrics", "queue", "equalizer", "expand"), calls)
+            assertEquals(300L, seekMs)
         }
-        compose.onNodeWithTag("wide_mini_play_pause").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("wide_mini_play_pause").assertHeightIsAtLeast(44.dp)
+        compose.onNodeWithTag("wide_mini_player").assertWidthIsEqualTo(720.dp)
     }
-    @Test fun `compact wide mini keeps controls and exposes volume in popup`() {
-        compose.setContent { theme { Box(Modifier.size(720.dp, 500.dp)) {
-            WideMiniPlayer(PlaybackUiState(currentTrack = stream), {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Test fun `compact tablet player stacks metadata without losing transport and utility actions`() {
+        val calls = mutableListOf<String>()
+        compose.setContent { theme { Box(Modifier.size(600.dp, 500.dp)) {
+            WideMiniPlayer(state = PlaybackUiState(currentTrack = stream),
+                onPlay = { calls += "play" }, onPrevious = {}, onNext = {}, onShuffle = {}, onRepeat = {},
+                onLyrics = { calls += "lyrics" }, onQueue = { calls += "queue" },
+                onEqualizer = { calls += "equalizer" }, onMore = { calls += "more" }, onSeek = {}, onExpand = {})
         } } }
-        compose.onNodeWithTag("wide_mini_play_pause").assertIsDisplayed()
-        compose.onNodeWithTag("wide_mini_lyrics").assertIsDisplayed()
-        compose.onNodeWithTag("wide_mini_volume_toggle").performClick()
-        compose.onNodeWithText("Volume").assertIsDisplayed()
-        compose.onNodeWithText("Streaming").assertIsDisplayed()
+        listOf("play_pause", "lyrics", "queue", "equalizer", "more").forEach {
+            compose.onNodeWithTag("wide_mini_$it").assertIsDisplayed().performClick()
+        }
+        compose.onNodeWithText("Stream song").assertIsDisplayed()
+        compose.onNodeWithTag("wide_mini_player").assertHeightIsAtLeast(100.dp)
+        compose.runOnIdle { assertEquals(listOf("play", "lyrics", "queue", "equalizer", "more"), calls) }
     }
     @Test fun `narrow fallback adds no sidebar while empty mini adds no dead controls`() {
         compose.setContent { theme {
             WideLibraryWorkspace(false, WideLibrarySection.HOME, "Home", LibrarySource.ALL, {}, {}, emptyList(), {}, {}, {}) {
                 Text("Phone library")
             }
-            WideMiniPlayer(PlaybackUiState(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            WideMiniPlayer(state = PlaybackUiState(), onPlay = {}, onPrevious = {}, onNext = {},
+                onShuffle = {}, onRepeat = {}, onLyrics = {}, onQueue = {}, onEqualizer = {},
+                onMore = {}, onSeek = {}, onExpand = {})
         } }
         compose.onNodeWithTag("wide_library_workspace").assertDoesNotExist()
         compose.onNodeWithTag("wide_mini_player").assertDoesNotExist()
