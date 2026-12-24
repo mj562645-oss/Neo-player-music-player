@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +64,11 @@ internal fun WideMiniPlayer(
                         Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                     }
-                    FluidTrackSlider(seeking ?: progress, { seeking = it }, Modifier.fillMaxWidth().height(16.dp).testTag("wide_mini_seek"),
+                    FluidTrackSlider(seeking ?: progress, { seeking = it }, Modifier.fillMaxWidth().height(16.dp)
+                            // A nested merge boundary keeps the adjustable slider independent of
+                            // the capsule's expand action in the merged accessibility tree.
+                            .semantics(mergeDescendants = true) { contentDescription = "Playback position" }
+                            .testTag("wide_mini_seek"),
                         onValueChangeFinished = { seeking?.let { onSeek((it * state.durationMs).toLong()) }; seeking = null },
                         activeTrackColor = accent, thumbColor = Color.White, thumbRadius = 3.dp, trackHeight = 2.dp)
                 }

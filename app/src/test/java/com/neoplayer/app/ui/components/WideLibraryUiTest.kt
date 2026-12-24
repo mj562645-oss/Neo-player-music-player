@@ -142,7 +142,11 @@ class WideLibraryUiTest {
         listOf("play_pause", "previous", "next", "shuffle", "repeat", "more", "lyrics", "queue", "equalizer", "expand").forEach {
             compose.onNodeWithTag("wide_mini_$it").performClick()
         }
-        compose.onNodeWithTag("wide_mini_seek").performSemanticsAction(SemanticsActions.SetProgress) { it(0.3f) }
+        // Use the merged tree intentionally: the scrubber must remain separately accessible
+        // inside the tappable capsule, not merely discoverable with useUnmergedTree.
+        compose.onNodeWithTag("wide_mini_seek").assertIsDisplayed()
+            .assertContentDescriptionEquals("Playback position")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.3f) }
         compose.runOnIdle {
             assertEquals(listOf("play", "previous", "next", "shuffle", "repeat", "more", "lyrics", "queue", "equalizer", "expand"), calls)
             assertEquals(300L, seekMs)
