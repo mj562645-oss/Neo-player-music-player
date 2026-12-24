@@ -1,5 +1,8 @@
 package com.neoplayer.app.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +93,9 @@ fun NeoDrawerContent(
 ) {
     val neo = LocalNeoTheme.current
     val panelShape = RoundedCornerShape(0.dp)
-    val panelGlass = Modifier.liquidGlass(panelShape, smokeAlpha = 0.55f, rimTopAlpha = 0.20f, backdropBlur = 30f, backdropSaturation = 1.5f)
+    val panelGlass = Modifier.liquidGlass(panelShape, smokeAlpha = 0.88f, rimTopAlpha = 0.12f, backdropBlur = 32f, backdropSaturation = 1.5f)
+        .background(if (neo.isDark) Color(0xFF141418).copy(alpha = 0.88f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+        .drawBehind { drawLine(Color.White.copy(alpha = 0.12f), Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f) }
 
     var showMiniCard by rememberSaveable { mutableStateOf(true) }
     @Composable fun drawerBody() {
@@ -155,14 +160,14 @@ fun NeoDrawerContent(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 DrawerRowItem(
-                    icon = Icons.Filled.LibraryMusic,
+                    icon = Icons.Outlined.LibraryMusic,
                     label = "Library",
                     badgeText = libraryCount.takeIf { it > 0 }?.toString(),
                     selected = activeRouteKey == "library",
                     onClick = { onClose(); onNavigateLibrary() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.FolderOpen,
+                    icon = DrawerGlyphs.FolderPlus,
                     label = "Folders / Import",
                     onClick = { onClose(); onImportFolders() }
                 )
@@ -173,48 +178,50 @@ fun NeoDrawerContent(
                     onClick = { onClose(); onOpenQueue() }
                 )
                 DrawerRowItem(
-                    icon = NeoStudioIcons.SlidersHorizontal,
+                    icon = DrawerGlyphs.Faders,
                     label = "Equalizer",
                     onClick = { onClose(); onOpenEqualizer() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.Download,
+                    icon = Icons.Outlined.ArrowCircleDown,
                     label = "Downloads",
                     selected = activeRouteKey == "downloads",
                     onClick = { onClose(); onNavigateDownloads() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.BarChart,
+                    icon = Icons.Outlined.BarChart,
                     label = "Listening stats",
                     selected = activeRouteKey == "stats",
                     onClick = { onClose(); onNavigateStats() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.Radar,
+                    icon = Icons.Outlined.Radar,
                     label = "Music Radar",
                     badgeText = if (unreadRadarCount > 9) "9+" else unreadRadarCount.takeIf { it > 0 }?.toString(),
                     badgeHighlighted = unreadRadarCount > 0,
                     selected = activeRouteKey == "discover",
                     onClick = { onClose(); onNavigateRadar() }
                 )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), thickness = androidx.compose.ui.unit.Dp.Hairline,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                 DrawerRowItem(
                     icon = NeoStudioIcons.LyricsQuote,
                     label = "Lyrics",
                     onClick = { onClose(); onOpenLyrics() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.Search,
+                    icon = DrawerGlyphs.ScanWave,
                     label = "Scan media",
                     onClick = { onClose(); onScanMedia() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.Settings,
+                    icon = Icons.Outlined.Settings,
                     label = "Settings",
                     selected = activeRouteKey == "settings",
                     onClick = { onClose(); onNavigateSettings() }
                 )
                 DrawerRowItem(
-                    icon = Icons.Filled.Info,
+                    icon = Icons.Outlined.Info,
                     label = "About",
                     onClick = { onClose(); onShowAbout() }
                 )
@@ -288,13 +295,13 @@ private fun DrawerRowItem(
     onClick: () -> Unit
 ) {
     val neo = LocalNeoTheme.current
+    val accent = Color(0xFFFA2D48)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (selected) Modifier.liquidGlass(RoundedCornerShape(14.dp), accentTint = neo.activeAccent) else Modifier)
+            .clip(RoundedCornerShape(12.dp))
             .testTag("drawer_item_$label")
-            .background(if (selected) neo.activeAccent.copy(alpha = 0.18f) else Color.Transparent)
+            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -302,23 +309,23 @@ private fun DrawerRowItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) neo.activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(19.dp)
+            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
-            color = if (selected) neo.activeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
             modifier = Modifier.weight(1f)
         )
         if (!badgeText.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (badgeHighlighted) com.neoplayer.app.ui.theme.LocalNeoTheme.current.activeAccent else Color.Transparent)
+                    .background(if (badgeHighlighted) accent else Color.Transparent)
                     .padding(horizontal = if (badgeHighlighted) 7.dp else 4.dp, vertical = 2.dp)
             ) {
                 Text(

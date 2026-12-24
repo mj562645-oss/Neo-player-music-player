@@ -4,7 +4,13 @@ import com.neoplayer.app.ui.theme.BrowseBottomSheet
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,11 +93,10 @@ import kotlin.math.roundToInt
  * The 10-band graphic equaliser.
  *
  * Behaves like the equaliser in any other music player: ten vertical sliders on a fixed dB grid,
- * drag any of them (straight up and down or sideways through its neighbours), a live response curve
- * above, horizontal-scrolling preset chips, reset, and the device's own bass boost.
+ * drag any of them (straight up and down or sideways through its neighbours), an inset preset selector, reset, and the device's own bass boost.
  *
  * Everything scales off the real window size, so a 320dp-wide / 480dp-tall phone gets the same
- * controls without clipping, scrolling the sheet instead of squashing the graph.
+ * controls without clipping, scrolling the sheet instead of squashing the controls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +116,7 @@ fun EqualizerSheet(
     onSetBassBoost: (Int) -> Unit = {},
     onSetVolumeNormalization: (Boolean) -> Unit = {}
 ) {
-    val neo = LocalNeoTheme.current
+    val accent = Color(0xFFFA2D48)
     // Full height, not half: a form you cannot reach the bottom of is the same as a form
     // with missing fields.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -188,80 +197,58 @@ fun EqualizerSheet(
                             Text(
                                 text = preferences.equalizerPreset,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = neo.activeAccent,
+                                color = accent,
                                 maxLines = 1
                             )
                         }
                     }
                     TextButton(onClick = onDismiss, modifier = Modifier.testTag("eq_done")) {
-                        Text("Done", color = neo.activeAccent, fontWeight = FontWeight.SemiBold)
+                        Text("Done", color = accent, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
+                EqInsetGroup() {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Equalizer", fontWeight = FontWeight.SemiBold)
-                            Text(if (preferences.equalizerEnabled) "Customise your listening" else "Off · original sound",
+                            Text(if (preferences.equalizerEnabled) "Customise your listening" else "Off • Original Sound",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    NeoFluidSwitch(
+                    EqSwitch(
                         checked = preferences.equalizerEnabled,
                         onCheckedChange = onToggleEq
                     )
                     }
                 }
 
-                // ---- Live response curve ---------------------------------------------------
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Response",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            Text(
-                                text = if (preferences.equalizerEnabled) "Curve enabled" else "Bypassed",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (preferences.equalizerEnabled) Color(0xFF30D158)
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        EqResponseCurve(
-                            levelsMb = if (preferences.equalizerEnabled) liveBands else EqBands.flat(),
-                            accent = neo.activeAccent,
-                            secondary = neo.palette.secondary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (compactHeight) 62.dp else 78.dp)
-                        )
-                    }
-                }
-
                 // ---- The ten faders --------------------------------------------------------
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
+                EqInsetGroup() {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "10-Band Equalizer",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "dB",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Box {
+                        Row(Modifier.fillMaxWidth().clickable { presetsExpanded = true }
+                            .padding(vertical = 8.dp).testTag("eq_preset_selector"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Preset", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(preferences.equalizerPreset, color = accent)
+                            Icon(Icons.Filled.ExpandMore, "Choose preset", tint = accent)
+                        }
+                        DropdownMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
+                            EqPresets.all.forEach { preset ->
+                                val selected = preferences.equalizerPreset.equals(preset.name, ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = { Text(preset.name) },
+                                    trailingIcon = { if (selected) Icon(Icons.Filled.Check, "Selected", tint = accent) },
+                                    onClick = {
+                                        liveBands = EqBands.normalise(preset.bandOffsetsMb)
+                                        onSelectPreset(preset)
+                                        presetsExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("eq_preset_${preset.name.lowercase().replace(' ', '_')}")
                                 )
                             }
                         }
+                    }
+                        EqInsetDivider()
 
                         // The fader bank scrolls sideways on narrow phones so the sliders never
                         // become hairline-thin; on a comfortable phone all ten fit at once.
@@ -291,8 +278,7 @@ fun EqualizerSheet(
                                         index = index,
                                         label = EqBands.LABELS[index],
                                         valueMb = liveBands.getOrElse(index) { 0 },
-                                        accent = neo.activeAccent,
-                                        secondary = neo.palette.secondary,
+                                        accent = accent,
                                         slotWidth = slot,
                                         onChange = { newValue ->
                                             liveBands = liveBands.toMutableList().apply {
@@ -318,11 +304,11 @@ fun EqualizerSheet(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "-12",
+                                    "-12 dB",
                                     style = tabularNumericStyle(10f, MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
                             }
-                            LiquidGlassChip(selected = false, onClick = onResetEqualizer) {
+                            EqPill(selected = false, onClick = { liveBands = EqBands.flat(); onResetEqualizer() }) {
                                 Icon(
                                     Icons.Filled.Refresh,
                                     contentDescription = null,
@@ -332,43 +318,15 @@ fun EqualizerSheet(
                                 Text("Reset", fontSize = 11.5.sp)
                             }
                             Text(
-                                "+12",
+                                "+12 dB",
                                 style = tabularNumericStyle(10f, MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
                     }
                 }
 
-                // iOS-style inset preset selector; reuse the same DSP presets and callbacks.
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
-                    Box {
-                        Row(Modifier.fillMaxWidth().clickable { presetsExpanded = true }
-                            .padding(vertical = 8.dp).testTag("eq_preset_selector"),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Preset", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                            Text(preferences.equalizerPreset, color = neo.activeAccent)
-                            Icon(Icons.Filled.ExpandMore, "Choose preset", tint = neo.activeAccent)
-                        }
-                        DropdownMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
-                            EqPresets.all.forEach { preset ->
-                                val selected = preferences.equalizerPreset.equals(preset.name, ignoreCase = true)
-                                DropdownMenuItem(
-                                    text = { Text(preset.name) },
-                                    trailingIcon = { if (selected) Icon(Icons.Filled.Check, "Selected", tint = neo.activeAccent) },
-                                    onClick = {
-                                        liveBands = EqBands.normalise(preset.bandOffsetsMb)
-                                        onSelectPreset(preset)
-                                        presetsExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("eq_preset_${preset.name.lowercase().replace(' ', '_')}")
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // ---- Bass boost + loudness -------------------------------------------------
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
+                EqInsetGroup() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -381,18 +339,20 @@ fun EqualizerSheet(
                             )
                             Text(
                                 text = "${preferences.bassBoostLevel / 10}%",
-                                style = tabularNumericStyle(11.5f, neo.activeAccent)
+                                style = tabularNumericStyle(11.5f, accent)
                             )
                         }
                         FluidTrackSlider(
                             value = preferences.bassBoostLevel.toFloat(),
                             onValueChange = { onSetBassBoost(it.roundToInt()) },
                             valueRange = 0f..1000f,
-                            activeTrackColor = neo.activeAccent,
+                            activeTrackColor = accent,
                             inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
-                            thumbColor = MaterialTheme.colorScheme.onSurface
+                            thumbRadius = 9.dp,
+                            thumbColor = Color.White
                         )
 
+                        EqInsetDivider()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -404,14 +364,14 @@ fun EqualizerSheet(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                                 )
                                 Text(
-                                    "Measures mono/stereo audio live toward −14 LUFS; settles as each song plays. Peak-limited, not whole-file analysis.",
+                                    "Live loudness balancing · −14 LUFS target",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = if (compactWidth) 11.sp else 12.sp
                                     ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            NeoFluidSwitch(
+                            EqSwitch(
                                 checked = preferences.volumeNormalization,
                                 onCheckedChange = onSetVolumeNormalization
                             )
@@ -424,6 +384,7 @@ fun EqualizerSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        EqInsetDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Gain",
@@ -435,9 +396,10 @@ fun EqualizerSheet(
                                 value = preferences.loudnessGainMb.toFloat(),
                                 onValueChange = { onUpdateLoudnessGain(it.toInt()) },
                                 valueRange = 0f..1200f,
-                                activeTrackColor = neo.palette.secondary,
+                                activeTrackColor = accent,
                                 inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
-                                thumbColor = MaterialTheme.colorScheme.onSurface,
+                                thumbRadius = 9.dp,
+                            thumbColor = Color.White,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -453,7 +415,7 @@ fun EqualizerSheet(
                 }
 
                 // ---- Playback speed & sleep timer ------------------------------------------
-                LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
+                EqInsetGroup() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             "Playback Speed",
@@ -467,7 +429,7 @@ fun EqualizerSheet(
                         ) {
                             speeds.forEach { spd ->
                                 val selected = abs(playbackSpeed - spd) < 0.01f
-                                LiquidGlassChip(selected = selected, onClick = { onSelectSpeed(spd) }) {
+                                EqPill(selected = selected, onClick = { onSelectSpeed(spd) }) {
                                     Text(
                                         text = "${spd}x",
                                         fontSize = 12.sp,
@@ -478,6 +440,7 @@ fun EqualizerSheet(
                             }
                         }
 
+                        EqInsetDivider()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -490,7 +453,7 @@ fun EqualizerSheet(
                             if (sleepRemainingSeconds > 0) {
                                 Text(
                                     text = "${sleepRemainingSeconds / 60}m ${sleepRemainingSeconds % 60}s left",
-                                    style = tabularNumericStyle(11.5f, neo.activeAccent)
+                                    style = tabularNumericStyle(11.5f, accent)
                                 )
                             }
                         }
@@ -502,7 +465,7 @@ fun EqualizerSheet(
                         ) {
                             SleepTimerOption.entries.forEach { opt ->
                                 val selected = sleepTimerOption == opt
-                                LiquidGlassChip(selected = selected, onClick = { onSelectSleepTimer(opt) }) {
+                                EqPill(selected = selected, onClick = { onSelectSleepTimer(opt) }) {
                                     Text(
                                         text = opt.label,
                                         fontSize = 12.sp,
@@ -532,12 +495,12 @@ private fun EqBandFader(
     label: String,
     valueMb: Int,
     accent: Color,
-    secondary: Color,
     slotWidth: androidx.compose.ui.unit.Dp,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
+    val currentOnChange by rememberUpdatedState(onChange)
     val range = (EqBands.MAX_MB - EqBands.MIN_MB).toFloat()
     val animated by animateFloatAsState(
         targetValue = (valueMb - EqBands.MIN_MB) / range,
@@ -552,16 +515,22 @@ private fun EqBandFader(
         val clamped = fraction.coerceIn(0f, 1f)
         val mb = (EqBands.MIN_MB + clamped * range).roundToInt()
         // Snap to whole deciBels-per-ten so the readout does not flicker on noise.
-        onChange((mb / 10) * 10)
+        currentOnChange((mb / 10) * 10)
     }
 
     Column(
-        modifier = modifier.width(slotWidth),
+        modifier = modifier.width(slotWidth).semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(valueMb.toFloat(), EqBands.MIN_MB.toFloat()..EqBands.MAX_MB.toFloat())
+            setProgress { target ->
+                currentOnChange(target.roundToInt().coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+                true
+            }
+        },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = dbText,
-            fontSize = readableSp(9.5f),
+            style = tabularNumericStyle(9.5f, MaterialTheme.colorScheme.onSurfaceVariant),
             fontWeight = FontWeight.SemiBold,
             color = if (abs(valueMb) < 5) MaterialTheme.colorScheme.onSurfaceVariant else accent,
             maxLines = 1,
@@ -590,8 +559,8 @@ private fun EqBandFader(
             Canvas(modifier = Modifier.fillMaxHeight().fillMaxWidth()) {
                 val trackW = 5.dp.toPx()
                 val cx = size.width / 2f
-                val top = 6.dp.toPx()
-                val bottom = size.height - 6.dp.toPx()
+                val top = 10.dp.toPx()
+                val bottom = size.height - 10.dp.toPx()
                 val usable = (bottom - top).coerceAtLeast(1f)
                 val centreY = top + usable / 2f
                 val valueY = bottom - animated * usable
@@ -612,23 +581,14 @@ private fun EqBandFader(
                 )
                 // Fill from 0 dB towards the current value
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.30f),
-                    topLeft = Offset(cx - trackW / 2f, minOf(centreY, valueY)),
-                    size = androidx.compose.ui.geometry.Size(trackW, abs(valueY - centreY).coerceAtLeast(1f)),
+                    color = accent,
+                    topLeft = Offset(cx - trackW / 2f, valueY),
+                    size = androidx.compose.ui.geometry.Size(trackW, (bottom - valueY).coerceAtLeast(1f)),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackW / 2f)
                 )
-                // Thumb
-                drawCircle(
-                    brush = Brush.verticalGradient(listOf(ink, secondary)),
-                    radius = 8.dp.toPx(),
-                    center = Offset(cx, valueY)
-                )
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.22f),
-                    radius = 8.dp.toPx(),
-                    center = Offset(cx, valueY),
-                    style = Stroke(width = 1.dp.toPx())
-                )
+                // White tactile thumb with a small offset shadow.
+                drawCircle(Color.Black.copy(alpha = 0.22f), 10.dp.toPx(), Offset(cx, valueY + 1.dp.toPx()))
+                drawCircle(Color.White, 9.dp.toPx(), Offset(cx, valueY))
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -642,71 +602,34 @@ private fun EqBandFader(
     }
 }
 
-/** Smooth response curve over a subtle dB grid. */
+
 @Composable
-private fun EqResponseCurve(
-    levelsMb: List<Int>,
-    accent: Color,
-    secondary: Color,
-    modifier: Modifier = Modifier
-) {
+private fun EqInsetGroup(content: @Composable ColumnScope.() -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val midY = h / 2f
-        val amplitude = h * 0.42f
+    Column(Modifier.fillMaxWidth()
+        .background(ink.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+        .border(1.dp, ink.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+        .padding(16.dp), content = content)
+}
 
-        // dB grid: -12, -6, 0, +6, +12
-        listOf(-1f, -0.5f, 0f, 0.5f, 1f).forEach { level ->
-            val y = midY - level * amplitude
-            drawLine(
-                color = ink.copy(alpha = if (level == 0f) 0.22f else 0.09f),
-                start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = if (level == 0f) 1.4f else 1f
-            )
-        }
+@Composable
+private fun EqInsetDivider() {
+    HorizontalDivider(Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
+        thickness = androidx.compose.ui.unit.Dp.Hairline,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+}
 
-        val levels = EqBands.normalise(levelsMb)
-        val points = levels.mapIndexed { index, mb ->
-            val x = (index.toFloat() / (EqBands.COUNT - 1)) * w
-            val y = midY - EqBands.normalised(mb) * amplitude
-            Offset(x, y)
-        }
+@Composable
+private fun EqSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Switch(checked, onCheckedChange, colors = SwitchDefaults.colors(
+        checkedTrackColor = Color(0xFFFA2D48), checkedThumbColor = Color.White,
+        uncheckedThumbColor = Color.White))
+}
 
-        if (points.size >= 2) {
-            val curve = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                for (i in 0 until points.lastIndex) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    val cx = (p0.x + p1.x) / 2f
-                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-                }
-            }
-            // Soft fill under the curve
-            val fill = Path().apply {
-                addPath(curve)
-                lineTo(points.last().x, h)
-                lineTo(points.first().x, h)
-                close()
-            }
-            drawPath(
-                path = fill,
-                brush = Brush.verticalGradient(
-                    listOf(accent.copy(alpha = 0.22f), Color.Transparent)
-                )
-            )
-            drawPath(
-                path = curve,
-                brush = Brush.horizontalGradient(listOf(accent, secondary)),
-                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
-            )
-            points.forEach { p ->
-                drawCircle(color = ink, radius = 4.5f, center = p)
-                drawCircle(color = accent, radius = 2.5f, center = p)
-            }
-        }
-    }
+@Composable
+private fun EqPill(selected: Boolean, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.heightIn(min = 32.dp)
+        .background(if (selected) Color(0xFFFA2D48) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(50))
+        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 }
