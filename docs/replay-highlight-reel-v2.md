@@ -12,14 +12,14 @@ Supersedes the visual layout, slide sequence and unlock criteria in `replay-expe
 
 ## Revised six-slide sequence
 
-1. Intro: four asymmetrical album covers and “Say hi to your year in music.” with inward reveal; initial local excerpt fade is 1.2s.
+1. Intro: four asymmetrical album covers and “Say hi to your year in music.” with inward reveal; initial local excerpt fade is 500ms (updated by the offline hook revision).
 2. Total minutes: 1.4s tabular count-up, slight end bounce and hours/days subtitle.
 3. Top song: 240dp cover, oversized rank 1, title/artist/plays; cover scale and rank slide reveal.
 4. Artist loyalty: portrait collage, “You stayed loyal to this artist.” and **personal share of listening time**, not a fabricated global listener percentile.
 5. Album: crisp cover over blurred artwork, alternating-direction low-opacity kinetic title rows, plays.
 6. Final recap: four-slice artwork banner, oversized year, 2×2 Minutes/Artist/Song/Album metadata and Neo badge.
 
-Chrome now places the Neo Replay ’year badge at top-left, Close at top-right, Mute at bottom-left and Share at bottom-right (sharing always exports the final recap). Holding pauses ambient drift, reveal/count-up/kinetic motion, slide timer and preview audio; reduced-motion preference disables decorative movement. Tap/back/swipe/lifecycle policy is retained. Excerpts are still estimated local segments, not verified chorus timestamps. The 15-second clip cap and 6-second slide duration remain; previews need not play all 15 seconds.
+Chrome now places the Neo Replay ’year badge at top-left, Close at top-right, Mute at bottom-left and Share at bottom-right (sharing always exports the final recap). Holding pauses ambient drift, reveal/count-up/kinetic motion, slide timer and preview audio; reduced-motion preference disables decorative movement. Tap/back/swipe/lifecycle policy is retained. Excerpts now use the offline hook heuristic described in `replay-offline-hooks.md`, not verified chorus timestamps. Slides and excerpts run up to 15 seconds, with 500ms audio envelopes.
 
 The PNG exporter now matches the recap composition at 1080×1920 with a watermark and no controls/status bars. Bounded three-line metadata cells prevent overflow. It uses existing cached artwork, copying bitmaps before recycling. No MP4 export has been added; no remote audio, paid AI or global listener telemetry is introduced.
 

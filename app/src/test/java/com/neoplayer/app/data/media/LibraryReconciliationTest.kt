@@ -102,4 +102,12 @@ class LibraryReconciliationTest {
         try { plan(emptyList(), snapshot(row(),row())); fail("duplicate URI accepted") }
         catch (_: IllegalArgumentException) { }
     }
+    @Test fun `hook cache survives unchanged scan but is invalidated when audio changes`() {
+        val cached = row().copy(catchyStartMs = 32_000)
+        assertTrue(plan(listOf(cached), snapshot(row())).updates.isEmpty())
+        val changed = row().copy(sizeBytes = 700_000, dateModifiedSeconds = 123)
+        assertNull(plan(listOf(cached), snapshot(changed)).updates.single().catchyStartMs)
+        assertEquals(9, plan(listOf(cached), snapshot(changed)).updates.single().playCount)
+    }
+
 }

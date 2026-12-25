@@ -52,7 +52,7 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
     }
     private fun applyGains() { decks.forEachIndexed { index, deck ->
         val remaining = minOf(slideRemainingMs, (clipLengths[index] - deck.currentPosition).coerceAtLeast(0))
-        val tail = (remaining / 500f).coerceIn(0f, 1f)
+        val tail = replayFadeGain(remaining)
         deck.volume = (gains[index] * master * tail).coerceIn(0f, 1f)
     } }
 
@@ -115,3 +115,5 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
         closed = true; envelope.cancel(); transition?.cancel(); focus.close(); decks.forEach { it.release() }
     }
 }
+
+internal fun replayFadeGain(remainingMs: Long): Float = (remainingMs / 500f).coerceIn(0f, 1f)

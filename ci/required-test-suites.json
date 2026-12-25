@@ -10,7 +10,7 @@
   "com.neoplayer.app.playback.NormalizationAudioProcessorTest": 14,
   "com.neoplayer.app.playback.TrackLoudnessTest": 12,
   "com.neoplayer.app.CiEnvironmentTest": 1,
-  "com.neoplayer.app.data.media.LibraryReconciliationTest": 18,
+  "com.neoplayer.app.data.media.LibraryReconciliationTest": 19,
   "com.neoplayer.app.data.media.LibrarySyncIntegrationTest": 11,
   "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 14,
   "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 4,
@@ -79,5 +79,5 @@
   "com.neoplayer.app.ui.components.ReplayPosterTest": 1,
   "com.neoplayer.app.data.media.ExternalAudioTest": 10,
   "com.neoplayer.app.playback.PlayerExtensionsTest": 10,
-  "com.neoplayer.app.playback.HookDetectorTest": 12
+  "com.neoplayer.app.playback.HookDetectorTest": 13
 }

@@ -16,6 +16,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class HookDetectorTest {
+    @Test fun `final five hundred milliseconds fade smoothly to silence`() {
+        assertEquals(1f, replayFadeGain(15_000), 0f)
+        assertEquals(1f, replayFadeGain(500), 0f)
+        assertEquals(0.5f, replayFadeGain(250), 0f)
+        assertEquals(0f, replayFadeGain(0), 0f)
+        assertEquals(0f, replayFadeGain(-1), 0f)
+    }
     @Test fun `structural fallback handles short unknown and long media`() {
         assertEquals(0L, replayPreviewStart(-1)); assertEquals(0L, replayPreviewStart(44_999))
         assertEquals(14_400L, replayPreviewStart(45_000)); assertEquals(64_000L, replayPreviewStart(200_000))
