@@ -231,10 +231,11 @@ class PlaybackController(
                 val controller = mediaController
                 if (controller != null) {
                     maybeExtendAutoplay()
+                    val activeItem = controller.currentMediaItem
                     _state.update {
                         it.copy(
                             positionMs = if (activeItem == null) 0L else controller.currentPosition.coerceAtLeast(0L),
-                            durationMs = controller.duration.takeIf { d -> d > 0 }
+                            durationMs = if (activeItem == null) 0L else controller.duration.takeIf { d -> d > 0 }
                                 ?: (it.currentTrack?.durationMs ?: it.durationMs),
                             mediaVolumeRatio = readSystemMediaVolumeRatio()
                         )
