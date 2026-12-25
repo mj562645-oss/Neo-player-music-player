@@ -27,6 +27,7 @@ data class TrackEntity(
     val trackNumber: Int = 0,
     val durationMs: Long = 0L,
     val contentUri: String,
+    val catchyStartMs: Long? = null,
     val filePath: String = "",
     val originalFileName: String = "",
     val currentFileName: String = "",

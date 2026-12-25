@@ -58,6 +58,27 @@ class ReplayReportTest {
     }
     @Test fun `excerpt start never overruns short or unknown media`() {
         assertEquals(0L, replayPreviewStart(-1)); assertEquals(0L, replayPreviewStart(5000))
-        assertEquals(5000L, replayPreviewStart(20000)); assertEquals(30000L, replayPreviewStart(100000))
+        assertEquals(0L, replayPreviewStart(20000)); assertEquals(32000L, replayPreviewStart(100000))
     }
+    @Test fun `artist random pool excludes top song but includes unplayed library songs`() {
+        val top = track(1).copy(artist = "Artist")
+        val other = track(2).copy(artist = "Artist", playCount = 0)
+        val report = replayReport(listOf(row(1).copy(artistName = "Artist")), listOf(top, other), year, now, utc)
+        assertEquals(2L, randomizedReplayTracks(report, listOf(top, other), kotlin.random.Random(7))[3]!!.id)
+        assertEquals(1L, report.slideTracks[3]!!.id) // Rankings are not mutated.
+    }
+    @Test fun `artist selection varies across launch seeds and excludes unavailable catalog entries`() {
+        val top = track(1).copy(artist = "Artist")
+        val pool = (2L..6L).map { track(it).copy(artist = "Artist", playCount = it.toInt()) }
+        val report = replayReport(listOf(row(1).copy(artistName = "Artist")), listOf(top) + pool, year, now, utc)
+        val invalid = listOf(track(7).copy(artist = "Artist", isExcluded = true), track(8).copy(artist = "Artist", availability = "MISSING"))
+        val selected = (1..40).map { randomizedReplayTracks(report, listOf(top) + pool + invalid, kotlin.random.Random(it))[3]!!.id }.toSet()
+        assertTrue(selected.size > 1); assertTrue(selected.all { it in 2L..6L })
+    }
+    @Test fun `artist with only top song gets silence instead of a duplicate or another artist`() {
+        val top = track(1)
+        val report = replayReport(listOf(row(1)), listOf(top), year, now, utc)
+        assertNull(randomizedReplayTracks(report, listOf(top, track(2)), kotlin.random.Random(3))[3])
+    }
+
 }

@@ -49,11 +49,17 @@ import com.neoplayer.app.ui.theme.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit) {
+internal fun ReplayReel(report: ReplayReport, library: List<com.neoplayer.app.data.local.TrackEntity>, pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val audio = remember { ReplayPreviewAudio(context, scope) }
+    val storyboard = remember { com.neoplayer.app.ui.stats.randomizedReplayTracks(report, library) }
+    val detector = remember { com.neoplayer.app.playback.HookDetector(context,
+        com.neoplayer.app.data.local.NeoPlayerDatabase.getInstance(context)) }
+    var audioLoading by remember { mutableStateOf(false) }
+    val hookStarts = remember { mutableMapOf<Long, Long>() }
+
     val currentPause by rememberUpdatedState(pauseLibrary)
     var ready by remember { mutableStateOf(false) }
     var slide by remember { mutableIntStateOf(0) }
@@ -70,7 +76,8 @@ internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Bool
     var loadedSlide by remember { mutableIntStateOf(-1) }
     var previewAllowed by remember { mutableStateOf(true) }
     val reduced = LocalNeoTheme.current.reducedMotion
-    val paused by rememberUpdatedState(held || !foreground || sharing || finished || !ready)
+    val paused by rememberUpdatedState(held || !foreground || sharing || finished || !ready || audioLoading)
+    SideEffect { audio.setSlideRemaining(((1f - progress) * 15_000).toLong()) }
     fun dismiss(normal: Boolean) { if (!closing) { closing = true; allowRestore = normal; onDismiss() } }
     fun go(next: Int) {
         if (next > 5) { finished = true; progress = 1f }
@@ -109,7 +116,7 @@ internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Bool
         var previous = withFrameNanos { it }
         while (progress < 1f) {
             val now = withFrameNanos { it }
-            if (!paused) progress = (progress + ((now - previous).coerceIn(0, 100_000_000) / 6_000_000_000f)).coerceAtMost(1f)
+            if (!paused) progress = (progress + ((now - previous).coerceIn(0, 100_000_000) / 15_000_000_000f)).coerceAtMost(1f)
             previous = now
         }
         if (slide < 5) go(slide + 1) else finished = true
@@ -117,9 +124,22 @@ internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Bool
     LaunchedEffect(slide, muted, held, foreground, sharing, ready, finished) {
         if (!ready || !previewAllowed || muted || held || !foreground || sharing || finished) audio.pause()
         else runCatching {
-            if (loadedSlide != slide) { audio.sample(report.slideTracks.getOrNull(slide), if (slide == 0) 1200L else 300L); loadedSlide = slide }
-            else audio.resume()
-        }.onFailure { error = "Audio preview unavailable. Your reel is still ready to view."; audio.pause() }
+            if (loadedSlide != slide) {
+                val track = storyboard.getOrNull(slide)
+                audioLoading = true
+                try {
+                    val start = track?.let { hookStarts[it.id] ?: detector.detect(it).also { start -> hookStarts[it.id] = start } } ?: 0L
+                    audio.sample(track, start)
+                    loadedSlide = slide
+                    // Analyze the next local excerpt off the UI thread before its slide activates.
+                    storyboard.getOrNull(slide + 1)?.let { next -> scope.launch {
+                        try { if (next.id !in hookStarts) hookStarts[next.id] = detector.detect(next) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { /* Current preview remains usable; next slide can retry. */ }
+                    } }
+                } finally { audioLoading = false }
+            } else audio.resume()
+        }.onFailure { if (it is CancellationException) throw it; error = "Audio preview unavailable. Your reel is still ready to view."; audio.pause() }
     }
     Dialog(onDismissRequest = { dismiss(true) }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {
@@ -169,7 +189,7 @@ internal fun ReplayReel(report: ReplayReport, pauseLibrary: suspend () -> ((Bool
                     }
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Text("${slide + 1} / 6 · Hold to pause · Swipe down to close", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Local song excerpts · Estimated segment, not verified chorus", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (audioLoading) "Finding an offline hook…" else "Local excerpts · Offline hook estimate", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

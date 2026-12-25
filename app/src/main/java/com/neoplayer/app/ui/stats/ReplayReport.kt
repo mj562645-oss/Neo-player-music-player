@@ -70,5 +70,21 @@ internal fun replayReport(history: List<ListeningHistoryEntity>, tracks: List<Tr
         peakMonth?.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")), peakHour)
 }
 
+/** A new storyboard per opening; rankings and poster statistics are never randomized. */
+internal fun randomizedReplayTracks(report: ReplayReport, library: List<TrackEntity>,
+    random: kotlin.random.Random = kotlin.random.Random.Default): List<TrackEntity?> {
+    val result = report.slideTracks.toMutableList()
+    val top = report.songs.firstOrNull()?.tracks?.firstOrNull()
+    val artist = report.artists.firstOrNull()?.title
+    val pool = library.filter { it.artist.equals(artist, ignoreCase = true) && it.availability == "AVAILABLE" &&
+        !it.isExcluded && (it.contentUri.startsWith("content://") || it.contentUri.startsWith("file://")) &&
+        it.id != top?.id && it.contentUri != top?.contentUri }.distinctBy { it.contentUri }
+    // Square-root weighting favours familiar tracks without locking out lesser-played library songs.
+    val weights = pool.map { kotlin.math.sqrt(it.playCount.coerceAtLeast(1).toDouble()) }
+    var draw = random.nextDouble() * weights.sum()
+    result[3] = pool.indices.firstOrNull { draw -= weights[it]; draw < 0 }?.let { pool[it] }
+    return result
+}
+
 internal fun replayPreviewStart(durationMs: Long): Long =
-    ((durationMs.coerceAtLeast(0) * 0.3).toLong()).coerceAtMost((durationMs - 15_000).coerceAtLeast(0))
+    if (durationMs < 45_000L) 0L else (durationMs * 0.32).toLong().coerceIn(0L, (durationMs - 15_000).coerceAtLeast(0))

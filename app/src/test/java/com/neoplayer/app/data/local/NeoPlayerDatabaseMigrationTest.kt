@@ -463,4 +463,19 @@ class NeoPlayerDatabaseMigrationTest {
         assertEquals(30000L,openCurrent(name).intelligenceDao().stat(7)!!.listenedMs)
     }
 
+    @Test fun `version 6 to 7 preserves songs and queue with nullable hook cache`() = runBlocking {
+        val statements = javaClass.getResource("/schema-v6.sql")!!.readText().lines().filter { it.isNotBlank() }
+        val name = "migration-v6-v7.db"
+        val file = createLegacyDatabase(name, 6, statements)
+        seedV1Rows(file, includeV2Columns = true)
+        val current = openCurrent(name)
+        val track = current.trackDao().getTrackById(7)!!
+        assertNull(track.catchyStartMs)
+        assertEquals(12, track.playCount)
+        assertEquals(listOf(7L), current.queueDao().getQueueTracksOnce().map { it.id })
+        current.trackDao().cacheHook(7, track.contentUri, track.durationMs, track.dateModifiedSeconds, track.sizeBytes, 30_000)
+        current.close()
+        assertEquals(30_000L, openCurrent(name).trackDao().getTrackById(7)!!.catchyStartMs)
+    }
+
 }

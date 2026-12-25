@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListeningStatsEntity::class, MeasuredSessionEntity::class, TrackFeatureEntity::class,
         GenerationRunEntity::class, RadioSessionEntity::class, IntelligenceStateEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
@@ -145,7 +145,13 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN catchyStartMs INTEGER")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {

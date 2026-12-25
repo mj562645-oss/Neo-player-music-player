@@ -92,6 +92,9 @@ object LibraryReconciliation {
                     mediaStoreId = fresh.mediaStoreId, contentUri = fresh.contentUri,
                     filePath = fresh.filePath, currentFileName = fresh.currentFileName,
                     originalFileName = old.originalFileName.ifBlank { fresh.currentFileName },
+                    catchyStartMs = old.catchyStartMs.takeIf { old.durationMs == fresh.durationMs &&
+                        old.sizeBytes == fresh.sizeBytes && old.dateModifiedSeconds == fresh.dateModifiedSeconds &&
+                        old.audioFingerprint == fresh.audioFingerprint.ifBlank { old.audioFingerprint } },
                     sizeBytes = fresh.sizeBytes, durationMs = fresh.durationMs, mimeType = fresh.mimeType,
                     mediaVolume = fresh.mediaVolume, mediaVersion = fresh.mediaVersion,
                     relativePath = fresh.relativePath, dateModifiedSeconds = fresh.dateModifiedSeconds,

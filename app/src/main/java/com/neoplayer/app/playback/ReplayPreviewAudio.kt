@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import com.neoplayer.app.data.local.TrackEntity
-import com.neoplayer.app.ui.stats.replayPreviewStart
 import kotlinx.coroutines.*
 
 /** Ephemeral local-only decks. Never writes queue/history or changes the library player's volume. */
@@ -45,9 +44,20 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
             }
         }) }
     }
-    private fun applyGains() { decks.forEachIndexed { index, deck -> deck.volume = (gains[index] * master).coerceIn(0f, 1f) } }
+    private var slideRemainingMs = 15_000L
+    fun setSlideRemaining(remainingMs: Long) { slideRemainingMs = remainingMs.coerceAtLeast(0) }
+    private val clipLengths = LongArray(2) { 15_000L }
+    private val envelope = scope.launch {
+        while (isActive && !closed) { applyGains(); delay(20) }
+    }
+    private fun applyGains() { decks.forEachIndexed { index, deck ->
+        val remaining = minOf(slideRemainingMs, (clipLengths[index] - deck.currentPosition).coerceAtLeast(0))
+        val tail = (remaining / 500f).coerceIn(0f, 1f)
+        deck.volume = (gains[index] * master * tail).coerceIn(0f, 1f)
+    } }
 
-    fun sample(track: TrackEntity?, fadeMs: Long = 300L) {
+
+    fun sample(track: TrackEntity?, startMs: Long, fadeMs: Long = 500L) {
         transition?.cancel()
         if (closed || interrupted) return
         if (track == null || !(track.contentUri.startsWith("content://") || track.contentUri.startsWith("file://"))) {
@@ -58,7 +68,8 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
         val incoming = active
         decks[incoming].stop()
         gains[incoming] = 0f; applyGains()
-        val start = replayPreviewStart(track.durationMs)
+        val start = startMs.coerceIn(0L, (track.durationMs - 15_000L).coerceAtLeast(0L))
+        clipLengths[incoming] = if (track.durationMs > 0) minOf(15_000, track.durationMs - start) else 15_000L
         val item = MediaItem.Builder().setUri(track.contentUri)
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start)
                 .setEndPositionMs(if (track.durationMs > 0) minOf(start + 15_000, track.durationMs) else start + 15_000).build()).build()
@@ -90,7 +101,9 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
         decks.forEach { it.pause() }
     }
     fun resume() { if (!closed && !interrupted && decks[active].mediaItemCount > 0) {
-        gains[1 - active] = 0f; gains[active] = 1f; applyGains(); focus.play()
+        gains[1 - active] = 0f
+        decks[1 - active].pause(); decks[1 - active].clearMediaItems()
+        gains[active] = 1f; applyGains(); focus.play()
         if (!decks[active].playWhenReady) interrupted = true
     } }
     val canRestoreLibrary: Boolean get() {
@@ -99,6 +112,6 @@ internal class ReplayPreviewAudio(context: Context, private val scope: Coroutine
     }
     override fun close() {
         if (closed) return
-        closed = true; transition?.cancel(); focus.close(); decks.forEach { it.release() }
+        closed = true; envelope.cancel(); transition?.cancel(); focus.close(); decks.forEach { it.release() }
     }
 }

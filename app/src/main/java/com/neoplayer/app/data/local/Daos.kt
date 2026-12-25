@@ -28,6 +28,10 @@ data class QueueTrackRow(
 
 @Dao
 interface TrackDao {
+    @Query("UPDATE tracks SET catchyStartMs = :start WHERE id = :id AND contentUri = :uri AND durationMs = :duration AND dateModifiedSeconds = :modified AND sizeBytes = :size")
+    suspend fun cacheHook(id: Long, uri: String, duration: Long, modified: Long, size: Long, start: Long)
+
+
     @Query("SELECT * FROM tracks WHERE availability = 'AVAILABLE' AND isExcluded = 0 ORDER BY dateAdded DESC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
