@@ -35,7 +35,8 @@ class AppContainer(application: Application) {
         database = database
     )
     val fileOperations = com.neoplayer.app.data.media.LibraryFileOperations(
-        database, scanner, com.neoplayer.app.data.media.AndroidAudioFileAccess(application)
+        database, scanner, com.neoplayer.app.data.media.AndroidAudioFileAccess(application),
+        onConfirmedDelete = { uri, id -> playbackController.removeConfirmedDeletedTrack(android.net.Uri.parse(uri), id.toString()) }
     )
     val embeddedLyricsRepository: EmbeddedLyricsRepository = EmbeddedLyricsRepository(
         context = application,

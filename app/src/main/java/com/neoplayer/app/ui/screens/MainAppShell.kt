@@ -311,14 +311,12 @@ fun MainAppShell(
         }
     }
 
-    val deleteConsentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
+    val deleteConsentLauncher = com.neoplayer.app.ui.components.rememberAudioDeleter { granted ->
         val id = pendingFileOperationId
         val token = pendingFileConsentToken
         pendingFileOperationId = null
         pendingFileConsentToken = null
-        if (id != null && token != null) libraryViewModel.fileConsentResult(id, result.resultCode == Activity.RESULT_OK, token)
+        if (id != null && token != null) libraryViewModel.fileConsentResult(id, granted, token)
     }
 
     val batchWriteRequestLauncher = rememberLauncherForActivityResult(
@@ -438,7 +436,7 @@ fun MainAppShell(
                     pendingFileOperationId = event.operationId
                     pendingFileConsentToken = event.requestToken
                     try {
-                        deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                        deleteConsentLauncher(event.intentSender)
                     } catch (_: Exception) {
                         pendingFileOperationId = null
                         pendingFileConsentToken = null
@@ -706,6 +704,14 @@ fun MainAppShell(
     // title, artist and artwork update underneath it.
     LaunchedEffect(tracksRewritten) {
         if (tracksRewritten > 0) playerViewModel.refreshCurrentTrackMetadata()
+    }
+
+    LaunchedEffect(playbackState.currentTrack, playbackState.queuePresentation, externalAudioStatus.loading) {
+        if (!externalAudioStatus.loading && playbackState.currentTrack == null) {
+            showNowPlaying = false
+            showLyricsSheet = false
+            lyricsViewMode = false
+        }
     }
 
     // Layered BackHandler for full-screen overlays

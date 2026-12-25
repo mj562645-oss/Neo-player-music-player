@@ -15,7 +15,7 @@
   "com.neoplayer.app.data.media.MediaStoreSnapshotReaderTest": 14,
   "com.neoplayer.app.data.media.LibrarySyncWorkerTest": 4,
   "com.neoplayer.app.playback.QueueAvailabilityTest": 3,
-  "com.neoplayer.app.data.media.LibraryFileOperationsTest": 30,
+  "com.neoplayer.app.data.media.LibraryFileOperationsTest": 32,
   "com.neoplayer.app.data.media.AndroidAudioFileAccessTest": 16,
   "com.neoplayer.app.data.local.PlaylistActionTest": 10,
   "com.neoplayer.app.data.media.SongActionPolicyTest": 14,
@@ -77,5 +77,6 @@
   "com.neoplayer.app.ui.components.ReplayReportTest": 8,
   "com.neoplayer.app.ui.components.ReplayDashboardTest": 3,
   "com.neoplayer.app.ui.components.ReplayPosterTest": 1,
-  "com.neoplayer.app.data.media.ExternalAudioTest": 10
+  "com.neoplayer.app.data.media.ExternalAudioTest": 10,
+  "com.neoplayer.app.playback.PlayerExtensionsTest": 10
 }

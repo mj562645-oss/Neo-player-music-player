@@ -208,8 +208,8 @@ class PlaybackController(
                     currentTrack = track,
                     queuePresentation = presentation,
                     isPlaying = controller.isPlaying,
-                    positionMs = controller.currentPosition.coerceAtLeast(0L),
-                    durationMs = controller.duration.takeIf { d -> d > 0 } ?: (track?.durationMs ?: 0L),
+                    positionMs = if (activeItem == null) 0L else controller.currentPosition.coerceAtLeast(0L),
+                    durationMs = if (activeItem == null) 0L else controller.duration.takeIf { d -> d > 0 } ?: (track?.durationMs ?: 0L),
                     shuffleEnabled = controller.shuffleModeEnabled,
                     repeatMode = PlaybackService.fromExoRepeatMode(controller.repeatMode),
                     playbackSpeed = controller.playbackParameters.speed,
@@ -233,7 +233,7 @@ class PlaybackController(
                     maybeExtendAutoplay()
                     _state.update {
                         it.copy(
-                            positionMs = controller.currentPosition.coerceAtLeast(0L),
+                            positionMs = if (activeItem == null) 0L else controller.currentPosition.coerceAtLeast(0L),
                             durationMs = controller.duration.takeIf { d -> d > 0 }
                                 ?: (it.currentTrack?.durationMs ?: it.durationMs),
                             mediaVolumeRatio = readSystemMediaVolumeRatio()
@@ -670,6 +670,22 @@ class PlaybackController(
             upcomingMovePlan(count,current,order).forEach { (from,to) -> controller.moveMediaItem(from,to) }
             persistTimeline(controller)
         } }
+    }
+
+    suspend fun removeConfirmedDeletedTrack(uri: android.net.Uri, mediaId: String?) = withContext(Dispatchers.Main.immediate) {
+        queueMutationMutex.withLock {
+            val controller = mediaController?.takeIf { it.isConnected }
+            controller?.removeDeletedTrackFromQueue(uri, mediaId)
+            if (controller != null) {
+                persistTimeline(controller)
+                syncFromController(controller)
+            }
+            if (controller != null && controller.mediaItemCount == 0) {
+                intelligence?.stopRadio()
+                _state.update { it.copy(currentTrack = null, queuePresentation = QueuePresentation(), isPlaying = false,
+                    isBuffering = false, positionMs = 0L, durationMs = 0L, playbackError = null) }
+            }
+        }
     }
 
     fun clearQueue() {

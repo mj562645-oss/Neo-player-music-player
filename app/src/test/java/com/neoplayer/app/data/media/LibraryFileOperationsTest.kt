@@ -60,7 +60,7 @@ class LibraryFileOperationsTest {
     }
     private suspend fun ledger() = db.fileOperationDao().active()
     private suspend fun result(id: String) = db.fileOperationDao().forOperation(id)
-    private suspend fun available(id: Long) = db.trackDao().getTrackById(id)!!.availability
+    private suspend fun available(id: Long) = db.trackDao().getTrackById(id)?.availability
     private suspend fun start(vararg rows: TrackEntity, action: FileAction = FileAction.DELETE) = operations.start(rows.map { it.id }, action)
     private suspend fun consent(vararg rows: TrackEntity, action: FileAction = FileAction.DELETE) = start(*rows,action=action) as FileOperationProgress.Consent
     @Before fun setup() {
@@ -70,6 +70,40 @@ class LibraryFileOperationsTest {
             LibrarySnapshotSource { _,_,_ -> snapshot })
         access=FakeAccess()
         operations=LibraryFileOperations(db,scanner,access)
+    }
+    @Test fun `confirmed deletion evicts playback before row and relationships then stays absent on scan`() = runBlocking {
+        val a = add()
+        val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "Keep"))
+        db.playlistDao().insertCrossRef(PlaylistTrackCrossRef(playlist, a.id, 0))
+        db.lyricsDao().upsertLyrics(LyricsEntity(a.id, plainLyrics = "Words"))
+        db.queueDao().replaceQueue(listOf(a.id, a.id))
+        var callbacks = 0
+        operations = LibraryFileOperations(db, scanner, access) { uri, id ->
+            callbacks++
+            assertEquals(a.contentUri, uri)
+            assertNotNull(db.trackDao().getTrackById(id))
+        }
+        val c = consent(a)
+        assertEquals(0, callbacks)
+        access.states[a.contentUri] = FilePresence.ABSENT
+        operations.consentResult(c.operationId, true, c.requestToken)
+        assertEquals(1, callbacks)
+        assertNull(db.trackDao().getTrackById(a.id))
+        assertNull(db.lyricsDao().getLyricsForTrack(a.id))
+        assertTrue(db.playlistDao().memberIds(playlist).isEmpty())
+        assertTrue(db.queueDao().getQueueTracksOnce().isEmpty())
+        scanner.scanDeviceMediaStore(true)
+        assertNull(db.trackDao().getTrackById(a.id))
+    }
+    @Test fun `denial and trash never invoke permanent deletion callback`() = runBlocking {
+        val a = add()
+        operations = LibraryFileOperations(db, scanner, access) { _, _ -> fail("Not a permanent deletion") }
+        val denied = consent(a)
+        operations.consentResult(denied.operationId, false, denied.requestToken)
+        val trash = consent(a, action = FileAction.TRASH)
+        access.states[a.contentUri] = FilePresence.TRASHED
+        operations.consentResult(trash.operationId, true, trash.requestToken)
+        assertEquals("TRASHED", available(a.id))
     }
     @After fun close() { scanner.stopWatchingDirectories(); db.close() }
 
@@ -113,8 +147,8 @@ class LibraryFileOperationsTest {
         assertEquals("AVAILABLE",available(a.id));assertTrue(access.deleted.isEmpty())
         access.states[a.contentUri]=FilePresence.ABSENT
         operations.consentResult(c.operationId,true,c.requestToken)
-        assertEquals("MISSING",available(a.id));assertTrue(access.deleted.isEmpty());assertEquals("SUCCEEDED",result(c.operationId).single().state)
-        assertTrue(db.trackDao().getTrackById(a.id)!!.isFavourite)
+        assertNull(available(a.id));assertTrue(access.deleted.isEmpty());assertEquals("SUCCEEDED",result(c.operationId).single().state)
+        assertNull(db.trackDao().getTrackById(a.id))
     }
     @Test fun `denial keeps rows and cancels remaining batch`() = runBlocking {
         val a=add();val b=add(2, "content://documents/document/2");val c=consent(a,b)
@@ -141,7 +175,7 @@ class LibraryFileOperationsTest {
         access.sdk=29;val a=add();access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
         val c=consent(a);assertEquals(1,access.deleted.size)
         access.outcomes.remove(a.contentUri);operations.consentResult(c.operationId,true,c.requestToken)
-        assertEquals(2,access.deleted.size);assertEquals("MISSING",available(a.id))
+        assertEquals(2,access.deleted.size);assertNull(available(a.id))
     }
     @Test fun `Android 10 denied recoverable grant never retries`() = runBlocking {
         access.sdk=29;val a=add();access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
@@ -180,7 +214,7 @@ class LibraryFileOperationsTest {
     @Test fun `continue verifies system completion after lost callback`() = runBlocking {
         val a=add();consent(a);access.states[a.contentUri]=FilePresence.ABSENT
         operations=LibraryFileOperations(db,scanner,access);operations.continuePending()
-        assertEquals("MISSING",available(a.id));assertEquals(1,access.requests.size)
+        assertNull(available(a.id));assertEquals(1,access.requests.size)
     }
     @Test fun `continue reopens unfinished consent only on explicit request`() = runBlocking {
         val a=add();consent(a);operations=LibraryFileOperations(db,scanner,access)
@@ -228,7 +262,7 @@ class LibraryFileOperationsTest {
     }
     @Test fun `cancel after lost successful callback reconciles completed files without more requests`() = runBlocking {
         val a=add();consent(a);access.states[a.contentUri]=FilePresence.ABSENT
-        operations.cancelPending();assertEquals("MISSING",available(a.id));assertEquals(1,access.requests.size)
+        operations.cancelPending();assertNull(available(a.id));assertEquals(1,access.requests.size)
     }
     @Test fun `stale metadata writes cannot reverse a newer exclusion`() = runBlocking {
         val a=add();operations.removeFromNeo(listOf(a.id))
@@ -240,8 +274,8 @@ class LibraryFileOperationsTest {
         access.sdk=29;val a=add();val b=add(2)
         access.outcomes[b.contentUri]=AudioDeleteResult.Failed("denied")
         val summary=start(a,b) as FileOperationProgress.Message
-        assertTrue(summary.text.startsWith("1/2"));assertEquals("MISSING",available(a.id))
-        assertEquals("AVAILABLE",available(b.id));assertNotNull(db.trackDao().getTrackById(a.id))
+        assertTrue(summary.text.startsWith("1/2"));assertNull(available(a.id))
+        assertEquals("AVAILABLE",available(b.id));assertNull(db.trackDao().getTrackById(a.id))
     }
     @Test fun `next bounded consent batch contains only unprocessed items`() = runBlocking {
         val rows=(1..501).map { add(it) }

@@ -20,7 +20,8 @@ sealed interface FileOperationProgress {
 class LibraryFileOperations(
     private val db: NeoPlayerDatabase,
     private val scanner: MediaStoreScanner,
-    private val access: AudioFileAccess
+    private val access: AudioFileAccess,
+    private val onConfirmedDelete: suspend (String, Long) -> Unit = { _, _ -> }
 ) {
     private val mutex = Mutex()
     private val ledger get() = db.fileOperationDao()
@@ -182,12 +183,20 @@ class LibraryFileOperations(
     }
 
     private suspend fun complete(item: FileOperationEntity) {
+        // OS deletion is already confirmed. Evict decoder/queue occurrences before deleting Room rows.
+        if (item.action == FileAction.DELETE.name && identityStillMatches(item)) onConfirmedDelete(item.contentUri, item.trackId)
         db.withTransaction {
             if (!identityStillMatches(item)) {
                 ledger.update(item.copy(state = "FAILED", message = "File identity changed during operation"))
                 return@withTransaction
             }
-            db.trackDao().setAvailability(item.trackId, if (item.action == FileAction.TRASH.name) "TRASHED" else LibraryAvailability.MISSING)
+            if (item.action == FileAction.TRASH.name) db.trackDao().setAvailability(item.trackId, "TRASHED")
+            else {
+                db.playlistDao().removeDeletedTrack(item.trackId)
+                db.lyricsDao().deleteLyrics(item.trackId)
+                db.trackDao().deleteTracksByIds(listOf(item.trackId))
+                db.queueDao().pruneUnavailable()
+            }
             ledger.update(item.copy(state = "SUCCEEDED", message = if (item.action == "TRASH") "Moved to device trash" else "Deleted from device"))
         }
     }

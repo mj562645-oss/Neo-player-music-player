@@ -258,6 +258,9 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 
+    @Query("DELETE FROM playlist_track_cross_ref WHERE trackId = :trackId")
+    suspend fun removeDeletedTrack(trackId: Long)
+
     @Query("DELETE FROM playlist_track_cross_ref WHERE playlistId = :playlistId")
     suspend fun clearPlaylistTracks(playlistId: Long)
 

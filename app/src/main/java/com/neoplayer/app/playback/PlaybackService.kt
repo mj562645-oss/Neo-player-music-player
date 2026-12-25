@@ -331,17 +331,20 @@ class PlaybackService : MediaSessionService() {
             app.database.trackDao().observeTrackedTracks().collect { rows ->
                 val byId = rows.associateBy { it.id }
                 var changed = false
+                val unavailable = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { item ->
+                    val id = item.mediaId.toLongOrNull()?.takeIf { it > 0 }
+                    id != null && byId[id].let { it == null || it.isExcluded || it.availability != "AVAILABLE" }
+                }.distinctBy { it.mediaId }
+                for (item in unavailable) {
+                    crossfade.cancel()
+                    if (player.currentMediaItem?.mediaId == item.mediaId) item.mediaId.toLongOrNull()?.let { unavailableEvictions += it }
+                    player.removeDeletedTrackFromQueue(item.localConfiguration?.uri ?: android.net.Uri.EMPTY, item.mediaId)
+                    changed = true
+                }
                 for (index in player.mediaItemCount - 1 downTo 0) {
                     val item = player.getMediaItemAt(index)
-                    val id = item.mediaId.toLongOrNull()?.takeIf { it > 0 } ?: continue
-                    val row = byId[id]
-                    if (row == null || row.isExcluded || row.availability != "AVAILABLE") {
-                        crossfade.cancel()
-                        if(index == player.currentMediaItemIndex) unavailableEvictions += id
-                        if (player.mediaItemCount == 1) player.stop()
-                        player.removeMediaItem(index)
-                        changed = true
-                    } else if (item.localConfiguration?.uri?.toString() != row.contentUri) {
+                    val row = item.mediaId.toLongOrNull()?.let { byId[it] } ?: continue
+                    if (item.localConfiguration?.uri?.toString() != row.contentUri) {
                         crossfade.cancel()
                         player.replaceMediaItem(index, row.toMediaItem(item.radioSessionId).buildUpon()
                             .setMediaMetadata(row.toMediaItem(item.radioSessionId).mediaMetadata.buildUpon().setExtras(item.mediaMetadata.extras).build()).build())
