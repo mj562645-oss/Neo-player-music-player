@@ -9,7 +9,7 @@ Each reel opening snapshots the current Room-backed library. The artist slide se
 ## Detection and caching
 
 1. Use the nullable `tracks.catchyStartMs` cache when valid.
-2. Synced LRC (including embedded lyrics already normalized by the existing importer): prioritize repeated multi-word phrases/adjacent repeated lines in the middle 25–75%, otherwise the densest 15-second lyrical cluster. Lead in by 1.5 seconds.
+2. Synced LRC (including sidecars/embedded lyrics already normalized by the existing importer), then a bounded direct ID3v2.3/v2.4 millisecond SYLT read when no usable cached timed lyrics exist: prioritize repeated multi-word phrases/adjacent repeated lines in the middle 25–75%, otherwise the densest 15-second lyrical cluster. Lead in by 1.5 seconds.
 3. Local MediaExtractor/MediaCodec decode: analyze 20–80% of the song, aggregate roughly 4k sampled frames/second into 250ms mono-energy RMS bins, select the strongest complete 15-second window with a positive-energy-delta transient bonus. Stereo channel energy is combined without phase cancellation. PCM16 and float outputs are supported. Codec resources are released on all exit paths. Compressed audio still has to be decoded; sampling reduces analysis work, not decoder work. The decode loop has an eight-second wall-time budget, cancellation checks and a 20-minute maximum source duration; slow/unsupported providers and codecs fall back safely. Provider opening itself remains platform-controlled.
 4. If analysis cannot return a candidate: zero for tracks shorter than 45s, otherwise 32% clamped to leave 15s. Failure fallbacks are not persisted, so a later playback can retry.
 

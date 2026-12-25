@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 /** Offline heuristic, not a claim of musicological chorus recognition. Never modifies playback. */
 internal class HookDetector(context: Context, private val db: NeoPlayerDatabase,
     private val energyScan: suspend (TrackEntity) -> Long? = LocalPcmHookScanner(context.applicationContext)::scan) {
+    private val appContext = context.applicationContext
     private val lock = Mutex()
     suspend fun detect(track: TrackEntity): Long = withContext(Dispatchers.IO) { lock.withLock {
         val current = db.trackDao().getTrackById(track.id)
@@ -22,7 +23,11 @@ internal class HookDetector(context: Context, private val db: NeoPlayerDatabase,
         current.catchyStartMs?.takeIf { it in 0L..(current.durationMs - 15_000L).coerceAtLeast(0) }?.let { return@withLock it }
         if (current.durationMs < 45_000L) return@withLock 0L
         val lyrics = db.lyricsDao().getLyricsForTrack(current.id)?.syncedLrc.orEmpty()
-        val detected = lyricsHookStart(lyrics, current.durationMs) ?: try { energyScan(current) }
+        val lyricStart = lyricsHookStart(lyrics, current.durationMs) ?: try {
+            readReplaySylt(appContext, current.contentUri)?.let { lyricsHookStart(it, current.durationMs) }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+        val detected = lyricStart ?: try { energyScan(current) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
         // Don't persist fallback after temporary provider/codec failure: allow a later retry.

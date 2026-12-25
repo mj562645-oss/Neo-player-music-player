@@ -79,5 +79,6 @@
   "com.neoplayer.app.ui.components.ReplayPosterTest": 1,
   "com.neoplayer.app.data.media.ExternalAudioTest": 10,
   "com.neoplayer.app.playback.PlayerExtensionsTest": 10,
-  "com.neoplayer.app.playback.HookDetectorTest": 13
+  "com.neoplayer.app.playback.HookDetectorTest": 13,
+  "com.neoplayer.app.playback.ReplaySyncedLyricsTest": 5
 }
