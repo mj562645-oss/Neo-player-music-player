@@ -28,6 +28,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_release:
+        description: "Publish the verified production-signed APK as a GitHub Release (requires build_release)"
+        required: false
+        default: false
+        type: boolean
       publish_apk:
         description: "Publish the debug APK as a public GitHub Release asset (installable download link)"
         required: false
@@ -809,3 +814,91 @@ jobs:
             gh release create "$TAG" "$ASSET" "$ASSET.sha256" update-channel.json --target "$TESTED_SHA" --title "Neo Player $TAG" --notes "$notes"
           fi
           gh release view "$TAG" --json url -q .url
+
+
+  publish_production_release:
+    name: Publish production APK
+    needs: [build_and_test, build_release, verify_release_minification]
+    if: github.event_name == 'workflow_dispatch' && inputs.build_release == true && inputs.publish_release == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: neo-player-production-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTED_SHA: ${{ needs.build_and_test.outputs.tested_sha }}
+    steps:
+      - name: Download signed release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: neo-player-release-artifacts
+          path: release-input
+
+      - name: Download test evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: test-and-lint-reports
+          path: test-input
+
+      - name: Validate production identity and exact-source test evidence
+        id: release
+        run: |
+          python3 - <<'PY_PUBLISH'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          def single(root, pattern):
+              paths = list(Path(root).rglob(pattern))
+              assert len(paths) == 1, f'Missing or ambiguous {pattern}'
+              return paths[0]
+          identity_path = single('release-input', 'release-identity.json')
+          identity = json.loads(identity_path.read_text())
+          tests = json.loads(single('test-input', 'test-results.json').read_text())
+          checkout = json.loads(single('release-input', 'checkout.json').read_text())
+          sha = os.environ['TESTED_SHA']
+          assert sha == os.environ['GITHUB_SHA'] == identity['commit'] == tests['commit'] == checkout['commit']
+          assert checkout['verified'] is True and tests['passed'] is True
+          assert tests['totals']['tests'] > 0
+          assert all(tests['totals'][key] == 0 for key in ('failures', 'errors', 'skipped'))
+          assert identity['package'] == 'com.neoplayer.app'
+          assert identity['certificate_sha256'] == '958827157d1246defe191911a3240854f203f99f6ec5e9cc4435cb251ff9a5c7'
+          assert identity['version_code'] == 1_000_000 + int(os.environ['GITHUB_RUN_NUMBER'])
+          apk = single('release-input', '*.apk')
+          assert hashlib.sha256(apk.read_bytes()).hexdigest() == identity['apk_sha256']
+          with zipfile.ZipFile(apk) as archive:
+              assert archive.testzip() is None, 'APK ZIP integrity failed'
+          output = Path('publish'); output.mkdir()
+          name = f"neo-player-{identity['version_name']}.apk"
+          target = output / name; target.write_bytes(apk.read_bytes())
+          (output / (name + '.sha256')).write_text(identity['apk_sha256'] + '  ' + name + '\n')
+          (output / 'release-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
+          (output / 'test-results.json').write_text(json.dumps(tests, indent=2) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+              stream.write(f"tag=v{identity['version_name']}\nversion={identity['version_name']}\n")
+          (output / 'notes.md').write_text(
+              '# Neo Player — Replay audio continuity\n\n'
+              '- Stateful hook playback across slides sharing the same track.\n'
+              '- Dual-player equal-power crossfades and storyboard audio variety.\n'
+              '- Pager, hold/mute/lifecycle controls and guarded main-session handoff.\n\n'
+              f"Source: `{sha}`\n\n"
+              f"Verified: {tests['totals']['tests']} tests; no failures, errors or skips; lint, Room schema, APK signature and R8 gates passed.\n\n"
+              '## Installation\n'
+              'Download the `.apk` directly; do not install the AAB or test-only Actions debug artifact.\n'
+              'Production package: `com.neoplayer.app`. Android 8.0 or newer.\n'
+              'Signed with the existing permanent release certificate. Compatible production installs can update in place subject to Android package/version/signature checks.\n'
+              'The debug package `com.neoplayer.app.debug` is separate: this is not a debug-app update and it does not automatically transfer debug-app data. Keep the existing app and its data; do not uninstall or clear data as a workaround.\n\n'
+              'Physical-device audible transitions, codec-specific loop boundaries and tablet installation still require device acceptance.\n')
+          PY_PUBLISH
+
+      - name: Publish verified production release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          # No clobber: an existing version must never silently acquire different binaries.
+          gh release create "$TAG" publish/*.apk publish/*.sha256 publish/release-identity.json publish/test-results.json \
+            --target "$TESTED_SHA" --title "Neo Player $VERSION — Replay Audio Continuity" \
+            --notes-file publish/notes.md --latest
