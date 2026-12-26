@@ -398,7 +398,7 @@ class PlaybackController(
             val item = controller.currentMediaItem?.mediaId
             val index = controller.currentMediaItemIndex
             val position = controller.currentPosition
-            val resume = controller.playWhenReady && _state.value.sleepTimerOption == SleepTimerOption.OFF
+            val resume = controller.isPlaying && _state.value.sleepTimerOption == SleepTimerOption.OFF
             var unchanged = true
             var closed = false
             controller.pause()

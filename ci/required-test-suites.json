@@ -80,5 +80,7 @@
   "com.neoplayer.app.data.media.ExternalAudioTest": 10,
   "com.neoplayer.app.playback.PlayerExtensionsTest": 10,
   "com.neoplayer.app.playback.HookDetectorTest": 13,
-  "com.neoplayer.app.playback.ReplaySyncedLyricsTest": 5
+  "com.neoplayer.app.playback.ReplaySyncedLyricsTest": 5,
+  "com.neoplayer.app.playback.CrossfadeStoryAudioControllerTest": 15,
+  "com.neoplayer.app.ui.components.ReplayStoryboardTest": 7
 }

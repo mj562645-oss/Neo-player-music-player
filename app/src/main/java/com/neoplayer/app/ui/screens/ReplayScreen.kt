@@ -133,7 +133,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             } }
         }
     }
-    reel?.let { ReplayReel(it, allTracks, onPauseLibrary, onDismiss = { reel = null }) }
+    reel?.let { HighlightReelScreen(it, allTracks, onPauseLibrary, onDismiss = { reel = null }) }
 }
 
 @Composable internal fun ReplayPill(label: String, selected: Boolean, onClick: () -> Unit) {

@@ -459,6 +459,27 @@ jobs:
           # Minification must actually have run: the mapping file is only written when R8 runs.
           test -s app/build/outputs/mapping/release/mapping.txt \
             || { echo "::error::R8 did not run: no mapping.txt for the release build"; exit 1; }
+          aapt=$(find "$sdk_dir/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)
+          test -n "$aapt"
+          "$aapt" dump badging "$apk" > /tmp/release-badging.txt
+          export RELEASE_APK="$apk"
+          python3 - <<'PY_RELEASE'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          from ci.verify_apk_identity import parse_badging, parse_certificate, debug_version
+          package, code, name = parse_badging(Path('/tmp/release-badging.txt').read_text())
+          cert = parse_certificate(Path('/tmp/apksigner.txt').read_text())
+          expected_cert = '958827157d1246defe191911a3240854f203f99f6ec5e9cc4435cb251ff9a5c7'
+          assert package == 'com.neoplayer.app', 'Unexpected production package'
+          assert cert == expected_cert, 'Release signing certificate changed; refusing publication candidate'
+          assert code == debug_version(os.environ['GITHUB_RUN_NUMBER']), 'Release version code mismatch'
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          apk = Path(os.environ['RELEASE_APK'])
+          identity = dict(commit=commit, package=package, version_code=code, version_name=name,
+                          certificate_sha256=cert, apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
+          Path('ci-evidence/release-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
+          print(f'::notice title=Verified production APK::{json.dumps(identity)}')
+          PY_RELEASE
           ls -lh "$apk" app/build/outputs/mapping/release/mapping.txt
 
       - name: Upload Release Artifacts
@@ -469,6 +490,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             ci-evidence/checkout.json
+            ci-evidence/release-identity.json
           if-no-files-found: error
 
   # Proves that R8 minification and the keep rules actually work, without needing the private

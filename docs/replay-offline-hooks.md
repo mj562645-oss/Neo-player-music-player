@@ -17,7 +17,7 @@ Room v7 has a non-destructive 6→7 migration adding nullable `catchyStartMs`. T
 
 ## Playback
 
-The active slide awaits its offline estimate without advancing its progress, then prepares a pre-clipped local MediaItem (up to 15 seconds) at that offset. The next slide's hook is precomputed in the background. Decoder preparation remains asynchronous. Two existing preview decks use a 500ms incoming/outgoing ramp, with a final 500ms tail envelope bounded by both excerpt position and slide progress. Slides now last 15 seconds; an actual file shorter than that naturally ends sooner. Holding, mute, sharing, foreground and interruption rules remain in force, and closing releases preview decks before any permitted library restoration.
+The active slide awaits its offline estimate without advancing its progress, then prepares a pre-clipped local MediaItem (up to 15 seconds) at that offset. The next slide's hook is precomputed in the background. Decoder preparation remains asynchronous. The stateful controller now loops clipped hooks on two preview decks. Matching track IDs retain their position without reloads or visual-boundary tails; actual track changes use a 500ms equal-power crossfade. See `replay-audio-continuity.md`. Slides now last 15 seconds; an actual file shorter than that naturally ends sooner. Holding, mute, sharing, foreground and interruption rules remain in force, and closing releases preview decks before any permitted library restoration.
 
 ## Limits and verification
 
