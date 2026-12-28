@@ -95,7 +95,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                     Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
                     Box {
-                        ReplayPill("${period.label} ⌄", false) { yearMenu = true }
+                        ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "${period.label} ⌄", false) { yearMenu = true }
                         DropdownMenu(yearMenu, { yearMenu = false }) {
                             years.forEach { item -> DropdownMenuItem(text = { Text("$item") }, onClick = { year = item; range = ReplayRange.YEAR; yearMenu = false }) }
                             DropdownMenuItem(text = { Text("All Time") }, onClick = { range = ReplayRange.ALL_TIME; yearMenu = false })

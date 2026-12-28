@@ -34,7 +34,7 @@ import kotlin.math.*
 internal fun replayAngle(degrees: Float): Float = ((degrees + 180f) % 360f + 360f) % 360f - 180f
 
 /** Seamless, local equirectangular mood texture. No remote image/privacy dependency. */
-internal fun replayPanorama(width: Int, room: Boolean, light: Boolean): Bitmap {
+internal fun replayPanorama(width: Int, room: Boolean, light: Boolean, rainy: Boolean = true): Bitmap {
     val bitmap = Bitmap.createBitmap(width, width / 2, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -61,7 +61,7 @@ internal fun replayPanorama(width: Int, room: Boolean, light: Boolean): Bitmap {
         }
         canvas.drawPath(path, paint)
         paint.color = if (light) 0x33718191 else 0x447C8FA8
-        repeat(64) { index ->
+        repeat(if (rainy) 64 else 0) { index ->
             val x = index * width / 64f
             val y = h * (.18f + (index * 17 % 37) / 100f)
             canvas.drawLine(x, y, x - width / 700f, y + h / 45f, paint)
@@ -82,7 +82,7 @@ internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Bo
     var pitch by remember { mutableFloatStateOf(0f) }
     var texture by remember(tier, place, light) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(tier, place, light) {
-        texture = withContext(Dispatchers.Default) { replayPanorama(tier.textureLimit, place?.contains("room") == true, light) }
+        texture = withContext(Dispatchers.Default) { replayPanorama(tier.textureLimit, place?.contains("room") == true, light, place?.contains("midnight") == true) }
     }
     // Bitmaps are left to GC after their Compose image reference leaves the scene; never recycle
     // a texture while a render-thread display list may still own it.

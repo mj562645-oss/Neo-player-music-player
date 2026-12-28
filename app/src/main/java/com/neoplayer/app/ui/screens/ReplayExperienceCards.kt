@@ -44,7 +44,9 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
             }
         }
         1 -> {
-            ReplaySlide(1, report, paused)
+            Text("TOTAL MINUTES", style = MaterialTheme.typography.labelLarge)
+            Text("${report.minutes}", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+            Text("${report.plays} qualifying plays · ${report.minutes / 60} hours")
             Text("${analytics?.uniqueTracks ?: report.songs.size} unique songs · ${analytics?.uniqueArtists ?: report.artists.size} artists")
             report.peakHour?.let { Text("Your peak hour · %02d:00".format(it)) }
             // This is a static data chart, not the playback waveform.
@@ -81,7 +83,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
             if (songs.isNotEmpty()) HorizontalPager(deck, contentPadding = PaddingValues(horizontal = 28.dp), pageSpacing = 12.dp,
                 modifier = Modifier.fillMaxWidth().height(360.dp)) { index ->
                 val rank = songs[index]
-                val offset = (deck.currentPage - index + deck.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                val offset = if (LocalNeoTheme.current.reducedMotion) 0f else (deck.currentPage - index + deck.currentPageOffsetFraction).coerceIn(-1f, 1f)
                 Column(Modifier.graphicsLayer {
                     rotationY = offset * 18f; rotationZ = offset * -4f
                     scaleX = 1f - abs(offset) * .12f; scaleY = scaleX; cameraDistance = 16f * density
@@ -120,7 +122,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
         6 -> ReplaySpatialScene(report, analytics?.listeningPlace, active && !paused, audioLevel)
         7 -> {
             Text("Your Time Machine", style = MaterialTheme.typography.headlineMedium)
-            val years = remember(history) { history.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).year }.toSortedMap() }
+            val years = remember(history) { history.filter { it.timestamp <= System.currentTimeMillis() && it.durationPlayedMs > 0 }.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).year }.toSortedMap() }
             if (years.size < 2) Text("Keep listening across years to reveal how your taste evolves. No missing history is guessed.")
             years.forEach { (year, rows) -> ReplayGroup {
                 val artists = rows.groupBy { it.artist }.entries.sortedWith(compareByDescending<Map.Entry<String, List<PlayEventEntity>>> { it.value.sumOf { row -> row.durationPlayedMs } }.thenBy { it.key })

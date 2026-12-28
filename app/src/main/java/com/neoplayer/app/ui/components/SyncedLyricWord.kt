@@ -64,7 +64,7 @@ internal fun SyncedLyricWord(
     val lift by animateFloatAsState(if (singing && !reducedMotion) -6f else 0f, motion, label = "lyricWordLift")
     var width by remember(word.text) { mutableFloatStateOf(1f) }
     val brush = remember(progress, width, ink, pendingInk) { lyricWipeBrush(progress, width, ink, pendingInk) }
-    Text(word.text, style = style.copy(brush = brush,
+    Text(word.text, softWrap = false, maxLines = 1, style = style.copy(brush = brush,
         // Keep high-contrast artwork-adaptive text in light mode; white is only the soft halo.
         shadow = if (singing && !reducedMotion) Shadow(Color.White.copy(alpha = if (lightTheme) 0.18f else 0.55f),
             blurRadius = lyricGlowRadius(Build.VERSION.SDK_INT)) else null),
