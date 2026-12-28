@@ -14,7 +14,7 @@ import java.nio.ByteOrder
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[33], application=Application::class)
+@Config(sdk=[36], application=Application::class)
 class ReplayExperienceTest {
     @Test fun `panorama wraps continuously at the seam`() {
         assertEquals(-179f,replayAngle(181f),0f)

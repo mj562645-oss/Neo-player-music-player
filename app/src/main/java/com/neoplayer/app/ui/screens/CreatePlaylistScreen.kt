@@ -60,7 +60,8 @@ internal fun CreatePlaylistScreen(
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(enabled = !saving, onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cancel playlist creation") }
                     Text("New playlist", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(enabled = !saving && name.isNotBlank() && selection.isNotEmpty(), onClick = {
+                    TextButton(enabled = !saving && name.isNotBlank() && selection.isNotEmpty(), onClick = save@{
+                        if (saving) return@save
                         saving = true; error = null
                         scope.launch {
                             try {

@@ -107,7 +107,7 @@ internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Bo
                 SensorManager.remapCoordinateSystem(rotation, axes.first, axes.second, remapped)
                 SensorManager.getOrientation(remapped, orientation)
                 val yaw = Math.toDegrees(orientation[0].toDouble()).toFloat()
-                if (origin == null) origin = yaw
+                if (origin == null) origin = yaw - gyroYaw
                 gyroYaw = replayAngle(gyroYaw + replayAngle(yaw - origin!! - gyroYaw) * .16f)
                 pitch += ((orientation[1] * 16f).coerceIn(-25f, 25f) - pitch) * .12f
             }

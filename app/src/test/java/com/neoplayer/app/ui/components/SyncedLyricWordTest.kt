@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SyncedLyricWordTest {
     @get:Rule val compose = createComposeRule()
     private fun layout(): TextLayoutResult {

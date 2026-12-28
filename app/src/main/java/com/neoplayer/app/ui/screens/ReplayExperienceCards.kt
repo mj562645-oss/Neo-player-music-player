@@ -152,7 +152,13 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
                 val x = index / 11f * size.width; val y = size.height * (1f - total / max * .9f)
                 if (index == 0) path.moveTo(x, y) else if (index <= race) path.lineTo(x, y)
             }
+            val at = race.coerceIn(0f, 11f)
+            val lower = at.toInt(); val upper = (lower + 1).coerceAtMost(11)
+            val value = months[lower] + (months[upper] - months[lower]) * (at - lower)
+            val end = Offset(at / 11f * size.width, size.height * (1f - value / max * .9f))
+            path.lineTo(end.x, end.y)
             drawPath(path, ink.copy(alpha = 1f - artist * .16f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+            drawCircle(ink.copy(alpha = 1f - artist * .16f), 4f, end)
         }
     }
 }
