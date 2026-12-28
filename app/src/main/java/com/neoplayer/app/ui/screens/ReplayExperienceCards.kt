@@ -133,7 +133,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
                 Text("${rows.sumOf { it.durationPlayedMs } / 60_000} minutes")
             } }
         }
-        8 -> ReplayShareableCard("Share your Replay", active && !paused, sharingChanged) { capture ->
+        8 -> ReplayShareableCard("Share your Replay", active, sharingChanged) { capture ->
             ReplaySummaryPoster(report, capture)
         }
     }

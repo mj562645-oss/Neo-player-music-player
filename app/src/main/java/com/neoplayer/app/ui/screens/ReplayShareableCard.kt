@@ -43,7 +43,8 @@ internal fun ReplayShareableCard(label: String, enabled: Boolean, onSharing: (Bo
             drawContent()
             if (!ready) ready = true
         })
-        TextButton(enabled = enabled && ready && !busy, onClick = {
+        TextButton(enabled = enabled && ready && !busy, onClick = share@{
+            if (busy) return@share
             busy = true; error = false; currentSharing(true)
             scope.launch {
                 try {

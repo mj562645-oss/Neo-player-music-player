@@ -18,7 +18,7 @@ The initial foundation has been extended into the nine-card experience. See `rep
 - `git diff --check`: passed before the implementation commit.
 - Kotlin/Compose tests registered for analytics, migration, measured persistence, lyrics, manual song selection, PCM pass-through/reactivity and session provenance.
 - Remote Android toolchain validation is in progress. Initial verification dispatch stopped before compilation because the persistent debug update-signing secret was absent. A non-publishing dispatch using the workflow's existing test-only debug mode was then started. Production signing identity and publication gates are unchanged. No random key is being published as an update.
-- Actual compiler-generated Room v8 JSON is committed and passes the schema checkpoint. Android compilation, lint and **830 tests** pass in run 52320815669 at 0cacda1, including native glyph/capture smoke tests. Final exact-source verification adds an all-channel/right-only-stereo envelope regression for a 831-test target. No release publication was requested or enabled.
+- Actual compiler-generated Room v8 JSON is committed and passes the schema checkpoint. Exact-source run 52321887148 at 4bb50cf passed **831 tests**, native visual smoke tests, lint, debug assembly, signed production APK/AAB assembly and independent R8 verification. The last summary-sharing follow-up is separately rechecked; see `replay-playlist-completion.md`. No release publication was requested or enabled.
 
 
 ## Remaining acceptance / deliberate scope boundaries
