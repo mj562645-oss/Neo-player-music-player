@@ -8,6 +8,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -68,7 +70,7 @@ internal fun SyncedLyricWord(
         // Keep high-contrast artwork-adaptive text in light mode; white is only the soft halo.
         shadow = if (singing && !reducedMotion) Shadow(Color.White.copy(alpha = if (lightTheme) 0.18f else 0.55f),
             blurRadius = lyricGlowRadius(Build.VERSION.SDK_INT)) else null),
-        modifier = modifier.onSizeChanged { width = it.width.toFloat() }.graphicsLayer {
+        modifier = modifier.width(IntrinsicSize.Max).onSizeChanged { width = it.width.toFloat() }.graphicsLayer {
             scaleX = scale; scaleY = scale; translationY = lift
         })
 }

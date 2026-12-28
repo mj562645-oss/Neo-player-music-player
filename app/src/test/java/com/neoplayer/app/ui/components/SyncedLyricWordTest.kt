@@ -81,7 +81,7 @@ class SyncedLyricWordTest {
         } }
         val first = compose.onNodeWithText("Hello ", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val second = compose.onNodeWithText("world", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue(second.top > first.top)
+        assertTrue("Whole-word wrap: first=$first second=$second", second.top > first.top)
     }
     @Test fun `ordinary lrc does not start the high frequency reader`() {
         var reads = 0

@@ -102,7 +102,7 @@ internal fun neoReplayAnalytics(history: List<PlayEventEntity>, library: List<Tr
     return NeoReplayAnalytics(rows, ReplayItemKind.entries.associateWith(::ranks), rows.map { it.trackId }.distinct().size,
         rows.map { it.artist }.distinct().size, rows.map { it.album to it.artist }.distinct().size,
         rows.mapNotNull { it.playlistId }.distinct().size,
-        retained.filter { date(it).year == period.year }.minWithOrNull(compareBy<PlayEventEntity> { it.timestamp }.thenBy { it.id }),
+        retained.filter { period.range == ReplayRange.ALL_TIME || date(it).year == period.year }.minWithOrNull(compareBy<PlayEventEntity> { it.timestamp }.thenBy { it.id }),
         hour, peak(rows.groupBy { date(it).toLocalDate() })?.toString(),
         peak(rows.groupBy { YearMonth.from(date(it)) })?.toString(), eraStart?.let { it..it + 4 }, status, place, machine)
 }

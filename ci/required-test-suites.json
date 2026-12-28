@@ -83,7 +83,7 @@
   "com.neoplayer.app.playback.ReplaySyncedLyricsTest": 5,
   "com.neoplayer.app.playback.CrossfadeStoryAudioControllerTest": 15,
   "com.neoplayer.app.ui.components.ReplayStoryboardTest": 7,
-  "com.neoplayer.app.ui.components.NeoReplayAnalyticsTest": 14,
+  "com.neoplayer.app.ui.components.NeoReplayAnalyticsTest": 15,
   "com.neoplayer.app.data.media.EnhancedLrcParserTest": 15,
   "com.neoplayer.app.ui.components.SyncedLyricWordTest": 5,
   "com.neoplayer.app.ui.components.CreatePlaylistScreenTest": 4,

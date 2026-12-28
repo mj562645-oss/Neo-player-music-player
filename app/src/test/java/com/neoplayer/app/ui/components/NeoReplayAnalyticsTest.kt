@@ -44,6 +44,10 @@ class NeoReplayAnalyticsTest {
         assertEquals(1, report(rows, period.copy(range = ReplayRange.MONTHS), zone = ZoneId.of("Africa/Harare")).events.size)
         assertEquals(0, report(rows, period.copy(range = ReplayRange.MONTHS)).events.size)
     }
+    @Test fun `all time intro is first retained track rather than first track of the hidden year`() {
+        val result = report(listOf(row(), row(2, "2025-01-01T12:00:00Z")), period.copy(range = ReplayRange.ALL_TIME))
+        assertEquals(2L, result.intro!!.id)
+    }
     @Test fun `intro is earliest in year even when a later month is selected`() {
         val result = report(listOf(row(2, "2026-02-02T12:00:00Z"), row()), period.copy(range = ReplayRange.MONTHS, month = 2))
         assertEquals(1L, result.intro!!.id); assertEquals(1, result.events.size)
