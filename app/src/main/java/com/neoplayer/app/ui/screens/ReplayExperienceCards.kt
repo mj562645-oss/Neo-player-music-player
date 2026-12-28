@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.PlayEventEntity
@@ -89,7 +90,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
                     scaleX = 1f - abs(offset) * .12f; scaleY = scaleX; cameraDistance = 16f * density
                 }, horizontalAlignment = Alignment.CenterHorizontally) {
                     NeoAlbumArtwork(rank.artwork, rank.title, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 24.dp)
-                    Text("${index + 1}. ${rank.title}", style = MaterialTheme.typography.titleLarge)
+                    Text("${index + 1}. ${rank.title}", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(rank.subtitle, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -174,11 +175,11 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("TOP ARTISTS", style = MaterialTheme.typography.labelMedium)
-                report.artists.take(5).forEachIndexed { index, rank -> Text("${index + 1}. ${rank.title}", maxLines = 2, style = MaterialTheme.typography.bodySmall) }
+                report.artists.take(5).forEachIndexed { index, rank -> Text("${index + 1}. ${rank.title}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("TOP SONGS", style = MaterialTheme.typography.labelMedium)
-                report.songs.take(5).forEachIndexed { index, rank -> Text("${index + 1}. ${rank.title}", maxLines = 2, style = MaterialTheme.typography.bodySmall) }
+                report.songs.take(5).forEachIndexed { index, rank -> Text("${index + 1}. ${rank.title}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
             }
         }
         Text("My music. My Replay. · Neo Player", style = MaterialTheme.typography.labelSmall)

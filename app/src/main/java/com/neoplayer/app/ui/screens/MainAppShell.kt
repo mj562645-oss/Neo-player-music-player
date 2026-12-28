@@ -191,7 +191,7 @@ fun MainAppShell(
     var showRadarDialog by remember { mutableStateOf(false) }
     var showAudioOutputDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var smartPlaylistMode by remember { mutableStateOf(true) }
+    var smartPlaylistMode by remember { mutableStateOf(false) }
     // Long press on Now Playing's fix button: undo and manual search.
     var showFixOptionsSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -1812,6 +1812,7 @@ fun MainAppShell(
                             libraryViewModel.addTracksToPlaylist(playlistId, listOf(trackId))
                         },
                         onCreatePlaylistForTrack = { trackId ->
+                            smartPlaylistMode = false
                             pendingPlaylistTrackIds = listOf(trackId)
                             showCreatePlaylistDialog = true
                         },
@@ -2060,7 +2061,7 @@ fun MainAppShell(
                         playlists = playlists,
                         onDismiss = { pendingPlaylistTrackIds = null },
                         onSelectPlaylist = { pl -> libraryViewModel.addTracksToPlaylist(pl.id, plIds) },
-                        onCreateNew = { pendingPlaylistTrackIds = plIds; showCreatePlaylistDialog = true }
+                        onCreateNew = { smartPlaylistMode = false; pendingPlaylistTrackIds = plIds; showCreatePlaylistDialog = true }
                     )
                 }
 
