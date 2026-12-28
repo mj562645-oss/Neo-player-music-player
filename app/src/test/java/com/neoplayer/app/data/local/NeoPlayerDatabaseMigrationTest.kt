@@ -223,7 +223,7 @@ class NeoPlayerDatabaseMigrationTest {
         val pairs = NeoPlayerDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }.toSet()
         assertEquals(
             "every step up to the current version needs a migration",
-            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7),
+            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8),
             pairs
         )
 
@@ -477,6 +477,18 @@ class NeoPlayerDatabaseMigrationTest {
         current.trackDao().cacheHook(7, track.contentUri, track.durationMs, track.dateModifiedSeconds, track.sizeBytes, 30_000)
         current.close()
         assertEquals(30_000L, openCurrent(name).trackDao().getTrackById(7)!!.catchyStartMs)
+    }
+
+    @Test fun `durable replay migration preserves retained events without inventing release years`() = runBlocking {
+        val name = "migration-replay-ledger.db"
+        val file = createLegacyDatabase(name, 1, v1Schema)
+        seedV1Rows(file, includeV2Columns = false)
+        val current = openCurrent(name)
+        val event = current.playEventDao().introTrack(0, Long.MAX_VALUE)!!
+        assertEquals(9L, event.id); assertEquals("City Boys", event.title)
+        assertNull(event.releaseYear); assertNull(event.playlistId)
+        assertEquals(174000L, event.durationPlayedMs)
+        assertEquals(1, current.listeningHistoryDao().getAllHistoryOnce().size)
     }
 
 }

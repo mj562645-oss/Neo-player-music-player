@@ -305,9 +305,15 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
+                        Text("Visual Quality · ${com.neoplayer.app.ui.theme.NeoVisualTier.current(preferences.reducedMotion).label}",
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("Full Liquid Glass & spatial effects unlock on Android 13+.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                         ToggleRow(
-                            title = "Reduced Motion",
-                            subtitle = "Minimize player transitions and artwork animations",
+                            title = "Reduce Effects",
+                            subtitle = "Save battery; minimize blur, transitions and artwork motion",
                             checked = preferences.reducedMotion,
                             onCheckedChange = onSetReducedMotion
                         )

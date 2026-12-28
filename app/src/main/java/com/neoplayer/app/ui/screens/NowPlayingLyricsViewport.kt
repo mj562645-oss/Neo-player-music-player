@@ -34,7 +34,7 @@ internal fun NowPlayingLyricsViewport(
     trackId: Long?, lyrics: LyricsEntity?, positionMs: Long,
     playing: Boolean, fetching: Boolean, reducedMotion: Boolean, resyncRequest: Int,
     onSeek: (Long) -> Unit, onFetch: () -> Unit, onTools: () -> Unit, modifier: Modifier = Modifier,
-    wide: Boolean = false
+    wide: Boolean = false, durationMs: Long = 0L
 ) {
     // The track may change one frame before the Room lyrics/parsed flow catches up. Never offer
     // stale timestamps or another song's plain words in that window.
@@ -45,7 +45,7 @@ internal fun NowPlayingLyricsViewport(
             current != null && lines.isNotEmpty() -> SyncedLyricsList(
                 trackId, lines, LrcParser.findActiveIndex(lines, positionMs), playing, reducedMotion,
                 (if (LocalScreenMetrics.current.compactWidth) 25 else 30).sp, 18.dp, MaterialTheme.colorScheme.onSurface,
-                onSeek, resyncRequest, Modifier.fillMaxSize(), softenInactive = true, centerActive = wide, positionMs = positionMs)
+                onSeek, resyncRequest, Modifier.fillMaxSize(), softenInactive = true, centerActive = wide, positionMs = positionMs, durationMs = durationMs)
             !current?.plainLyrics.isNullOrBlank() -> LazyColumn(Modifier.fillMaxSize().testTag("now_playing_plain_lyrics")) {
                 item { Text(current?.plainLyrics.orEmpty(), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                     fontSize = 25.sp, lineHeight = 34.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) }

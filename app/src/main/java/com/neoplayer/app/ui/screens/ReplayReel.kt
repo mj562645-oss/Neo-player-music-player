@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +30,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.neoplayer.app.playback.CrossfadeStoryAudioController
 import com.neoplayer.app.playback.ReplaySessionHandoff
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.pager.rememberPagerState
 import com.neoplayer.app.ui.stats.ReplaySlide as ReplayAudioSlide
 import com.neoplayer.app.ui.stats.ReplayReport
@@ -40,22 +44,31 @@ import com.neoplayer.app.ui.theme.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplayer.app.data.local.TrackEntity>, pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit) {
+internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplayer.app.data.local.TrackEntity>, pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit,
+    analytics: com.neoplayer.app.ui.stats.NeoReplayAnalytics? = null,
+    history: List<com.neoplayer.app.data.local.PlayEventEntity> = emptyList()) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val audio = remember { CrossfadeStoryAudioController(context, scope) }
     val handoff = remember { ReplaySessionHandoff() }
-    val storyboard = remember { com.neoplayer.app.ui.stats.buildReplayStoryboard(report, library) }
+    val storyboard = remember { com.neoplayer.app.ui.stats.buildNeoReplayStoryboard(report, library) }
     val detector = remember { com.neoplayer.app.playback.HookDetector(context,
         com.neoplayer.app.data.local.NeoPlayerDatabase.getInstance(context)) }
     var audioLoading by remember { mutableStateOf(false) }
     val hookStarts = remember { mutableMapOf<Long, Long>() }
+    val interactiveTracks = remember { mutableStateMapOf<Int, com.neoplayer.app.data.local.TrackEntity>() }
 
     val currentPause by rememberUpdatedState(pauseLibrary)
     var ready by remember { mutableStateOf(false) }
-    val pagerState = rememberPagerState(pageCount = { 6 })
+    val pagerState = rememberPagerState(pageCount = { REPLAY_STORY_PAGES })
     val slide = pagerState.currentPage
+    val haptics = LocalHapticFeedback.current
+    var lastSettled by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != lastSettled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        lastSettled = pagerState.settledPage
+    }
     var progress by remember { mutableFloatStateOf(0f) }
     var navigationRevision by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
@@ -72,11 +85,11 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
     val latestMuted by rememberUpdatedState(muted)
     fun dismiss(normal: Boolean) { if (!closing) { closing = true; allowRestore = normal; onDismiss() } }
     fun go(next: Int) {
-        if (next > 5) { finished = true; progress = 1f }
+        if (next >= REPLAY_STORY_PAGES) { finished = true; progress = 1f }
         else {
             progress = 0f; finished = false; navigationRevision++
-            scope.launch { if (reduced) pagerState.scrollToPage(next.coerceIn(0, 5))
-                else pagerState.animateScrollToPage(next.coerceIn(0, 5)) }
+            scope.launch { if (reduced) pagerState.scrollToPage(next.coerceIn(0, REPLAY_STORY_PAGES - 1))
+                else pagerState.animateScrollToPage(next.coerceIn(0, REPLAY_STORY_PAGES - 1), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)) }
         }
     }
     DisposableEffect(audio, lifecycle, handoff) {
@@ -123,12 +136,12 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
             if (!paused) progress = (progress + ((now - previous).coerceIn(0, 100_000_000) / 15_000_000_000f)).coerceAtMost(1f)
             previous = now
         }
-        if (slide < 5) go(slide + 1) else finished = true
+        if (slide < REPLAY_STORY_PAGES - 1) go(slide + 1) else finished = true
     }
-    LaunchedEffect(pagerState.currentPage, ready, previewAllowed) {
+    LaunchedEffect(pagerState.currentPage, interactiveTracks[pagerState.currentPage]?.id, ready, previewAllowed) {
         if (ready && previewAllowed) {
             val page = pagerState.currentPage
-            val track = storyboard.getOrNull(page)
+            val track = interactiveTracks[page] ?: storyboard.getOrNull(page)
             audioLoading = true
             try {
                 val start = track?.let { hookStarts[it.id] ?: detector.detect(it).also { start -> hookStarts[it.id] = start } } ?: 0L
@@ -154,16 +167,12 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
                         onTap = { if (it.x < size.width * 0.3f) go(pagerState.currentPage - 1) else go(pagerState.currentPage + 1) })
-                }.pointerInput(Unit) {
-                    var drag = 0f
-                    detectVerticalDragGestures(onDragStart = { drag = 0f }, onVerticalDrag = { change, amount -> change.consume(); drag += amount },
-                        onDragEnd = { if (drag > 90.dp.toPx()) dismiss(true) })
                 }) {
-                val artwork = when (slide) { 3 -> report.artists.firstOrNull()?.artwork; 4 -> report.albums.firstOrNull()?.artwork; else -> report.songs.firstOrNull()?.artwork }
+                val artwork = report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork
                 ReplayAmbient(artwork, Modifier.matchParentSize(), paused = paused)
                 Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(6) { index -> LinearProgressIndicator(progress = { when { index < slide -> 1f; index == slide -> progress; else -> 0f } },
+                        repeat(REPLAY_STORY_PAGES) { index -> LinearProgressIndicator(progress = { when { index < slide -> 1f; index == slide -> progress; else -> 0f } },
                             modifier = Modifier.weight(1f).height(3.dp), color = ReplayCoral, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)) }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -172,30 +181,21 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                         IconButton(onClick = { muted = !muted }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f)) { Icon(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Unmute preview" else "Mute preview") }
                         IconButton(onClick = { dismiss(true) }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f).testTag("replay_close")) { Icon(Icons.Filled.Close, "Close reel") }
                     }
-                    HorizontalPager(state = pagerState, key = { "replay-$it" },
+                    VerticalPager(state = pagerState,
+                        flingBehavior = PagerDefaults.flingBehavior(state = pagerState,
+                            snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)), key = { "replay-$it" },
                         modifier = Modifier.weight(1f).fillMaxWidth().testTag("replay_pager")) { page ->
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            ReplaySlide(page, report, paused || page != slide)
+                            ReplayExperienceCard(page, report, analytics, history,
+                                active = page == slide, paused = paused || page != slide,
+                                preview = { track -> if (page == slide) interactiveTracks[page] = track }, audioLevel = audio::audioLevel,
+                                sharingChanged = { sharing = it })
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                Button(enabled = !sharing, colors = ButtonDefaults.buttonColors(containerColor = ReplayCoral), onClick = {
-                                    sharing = true
-                                    scope.launch {
-                                        try {
-                                            val uri = exportReplayPoster(context, report)
-                                            val intent = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            intent.clipData = ClipData.newUri(context.contentResolver, "Neo Replay", uri)
-                                            context.startActivity(Intent.createChooser(intent, "Share your Replay"))
-                                        } catch (_: Exception) { error = "Could not share the poster. Please try again." }
-                                        finally { sharing = false }
-                                    }
-                                }, modifier = Modifier.testTag("replay_share")) { Icon(Icons.Filled.Share, null); Text(if (sharing) "Creating poster…" else "Share Story") }
-                    }
+                    if (slide != REPLAY_STORY_PAGES - 1) TextButton(onClick = { go(REPLAY_STORY_PAGES - 1) }) { Text("Summary & share") }
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Text("${slide + 1} / 6 · Hold to pause · Swipe down to close", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    storyboard.getOrNull(slide)?.let { track -> Text("Preview · ${track.title} — ${track.artist}", fontSize = 10.sp, maxLines = 1) }
+                    Text("${slide + 1} / $REPLAY_STORY_PAGES · Hold to pause · Swipe up or down · Close with ×", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    (interactiveTracks[slide] ?: storyboard.getOrNull(slide))?.let { track -> Text("Preview · ${track.title} — ${track.artist}", fontSize = 10.sp, maxLines = 1) }
                     Text(if (audioLoading) "Finding an offline hook…" else "Local excerpts · Offline hook estimate", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -17,7 +17,8 @@ internal class QueueOwnershipStore(context: Context) {
             array.put(JSONObject().put("id", item.mediaId)
                 .put("token", extras?.getString(QUEUE_TOKEN) ?: "restored:$index:${item.mediaId}")
                 .put("manual", extras?.getBoolean(QUEUE_MANUAL) == true)
-                .put("source", extras?.getString(QUEUE_SOURCE) ?: "Restored queue"))
+                .put("source", extras?.getString(QUEUE_SOURCE) ?: "Restored queue")
+                .put("playlistId", extras?.getLong(QUEUE_PLAYLIST, 0L) ?: 0L))
         }
         preferences.edit().putString("snapshot", array.toString()).apply()
     }
@@ -37,6 +38,8 @@ internal fun restoreOwnership(items: List<MediaItem>, snapshot: String?): List<M
             putString(QUEUE_TOKEN, row.optString("token").ifBlank { "restored:$index:${item.mediaId}" })
             putBoolean(QUEUE_MANUAL, row.optBoolean("manual"))
             putString(QUEUE_SOURCE, row.optString("source", "Restored queue"))
+            remove(QUEUE_PLAYLIST)
+            row.optLong("playlistId").takeIf { it > 0 }?.let { putLong(QUEUE_PLAYLIST, it) }
         }
         item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }

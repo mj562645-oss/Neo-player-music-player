@@ -246,7 +246,8 @@ data class MeasuredSessionEntity(
     @PrimaryKey val token: String, val trackId: Long, val epoch: Long,
     val startedAt: Long, val updatedAt: Long, val listenedMs: Long, val coveredMs: Long,
     val qualified: Boolean, val completed: Boolean, val skipped: Boolean, val replay: Boolean,
-    val finished: Boolean, val endReason: String, val historyId: Long = 0
+    val finished: Boolean, val endReason: String, val historyId: Long = 0,
+    @ColumnInfo(defaultValue = "NULL") val playlistId: Long? = null
 )
 
 @Entity(tableName = "track_features")

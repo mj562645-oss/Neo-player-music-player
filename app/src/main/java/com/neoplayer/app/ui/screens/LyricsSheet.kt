@@ -520,6 +520,7 @@ fun LyricsSheet(
                                 fontSize = activeLyricSp.sp, lineGap = lyricGap,
                                 ink = MaterialTheme.colorScheme.autoInk,
                                 resyncRequest = lyricSeekVersion,
+                                positionMs = positionMs, durationMs = playbackState.durationMs,
                                 onSeekTo = { time ->
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSeekTo(time)

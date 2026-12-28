@@ -29,6 +29,24 @@ class NeoIntelligenceRepositoryTest {
     @After fun close() { db.close() }
     private fun snapshot(qualified: Boolean=true, finished: Boolean=false, epoch: Long=0, listened: Long=30000) =
         MeasuredSessionEntity("session",id,epoch,100000,100000+listened,listened,listened,qualified,false,false,false,finished,if(finished) "MANUAL" else "")
+    @Test fun `replay ledger is idempotent and duration is monotonic`() = runBlocking {
+        repo.record(snapshot()); repo.record(snapshot()); repo.record(snapshot(listened=45000)); repo.record(snapshot())
+        val totals = db.playEventDao().totals(0, Long.MAX_VALUE)
+        assertEquals(1, totals.plays); assertEquals(45000L, totals.millis)
+        val intro = db.playEventDao().introTrack(0, Long.MAX_VALUE)!!
+        assertEquals("Local", intro.title); assertNull(intro.releaseYear); assertNull(intro.playlistId)
+    }
+    @Test fun `unqualified sessions never enter replay ledger`() = runBlocking {
+        repo.record(snapshot(qualified=false, listened=29000, finished=true))
+        assertEquals(0, db.playEventDao().totals(0, Long.MAX_VALUE).plays)
+    }
+    @Test fun `history pruning retains replay but explicit reset clears it`() = runBlocking {
+        repo.record(snapshot())
+        db.listeningHistoryDao().clearHistory()
+        assertEquals(1, db.playEventDao().totals(0, Long.MAX_VALUE).plays)
+        repo.clearLearning()
+        assertEquals(0, db.playEventDao().totals(0, Long.MAX_VALUE).plays)
+    }
     @Test fun `cumulative checkpoint is idempotent for counters history and measured duration`() = runBlocking {
         repo.record(snapshot());repo.record(snapshot());repo.record(snapshot(listened=40000))
         assertEquals(1,db.trackDao().getTrackById(id)!!.playCount)

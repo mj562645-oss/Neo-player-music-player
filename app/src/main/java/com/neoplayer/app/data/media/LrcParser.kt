@@ -6,11 +6,15 @@ data class LrcWord(val timeMs: Long, val start: Int, val end: Int)
 data class LrcLine(
     val timeMs: Long,
     val text: String,
-    val words: List<LrcWord> = emptyList()
+    val words: List<LrcWord> = emptyList(),
+    val endTimeMs: Long? = null,
+    val isSecondaryVocal: Boolean = false
 )
 
 object LrcParser {
     private val lineRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?](.*)""")
+
+    private val vocalRegex = Regex("^(?:\\[v([12])]\\s*|v([12]):\\s*)", RegexOption.IGNORE_CASE)
 
     private val wordRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
 
@@ -30,8 +34,10 @@ object LrcParser {
             if (part.isBlank()) null else LrcWord(timestamp(mark), start, text.length)
         }
         val valid = marks.all { it.groupValues[2].toInt() < 60 } &&
-            words.all { it.timeMs >= timeMs } && words.zipWithNext().all { (a, b) -> a.timeMs <= b.timeMs }
-        return LrcLine(timeMs, text.toString(), if (valid) words else emptyList())
+            words.all { it.timeMs >= timeMs } && marks.zipWithNext().all { (a, b) -> timestamp(a) <= timestamp(b) } && words.zipWithNext().all { (a, b) -> a.timeMs <= b.timeMs }
+        val terminal = marks.lastOrNull()?.takeIf { raw.substring(it.range.last + 1).isBlank() }
+            ?.let(::timestamp)?.takeIf { end -> words.lastOrNull()?.timeMs?.let { end > it } == true }
+        return LrcLine(timeMs, text.toString(), if (valid) words else emptyList(), if (valid) terminal else null)
     }
 
     fun parse(lrcContent: String): List<LrcLine> {
@@ -49,16 +55,22 @@ object LrcParser {
                     2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
                     else -> fracRaw.take(3).toLongOrNull() ?: 0L
                 }
-                val text = match.groupValues[4].trim()
-                if (text.isNotEmpty()) {
-                    lines.add(timedLine(min * 60_000L + sec * 1_000L + ms, text))
+                val rawText = match.groupValues[4].trim()
+                // Enhanced LRC has no universal duet tag. Accept explicit v1:/v2: or [v1]/[v2].
+                val vocal = vocalRegex.find(rawText)
+                val secondary = vocal?.let { it.groupValues[1] == "2" || it.groupValues[2] == "2" } == true
+                val text = if (vocal == null) rawText else rawText.removeRange(vocal.range)
+                if (text.isNotEmpty() && sec < 60) {
+                    lines.add(timedLine(min * 60_000L + sec * 1_000L + ms, text).copy(isSecondaryVocal = secondary))
                 }
             }
         }
         val sorted = lines.sortedBy { it.timeMs }
-        return sorted.mapIndexed { index, line ->
-            val next = sorted.getOrNull(index + 1)?.timeMs ?: Long.MAX_VALUE
-            if (line.words.any { it.timeMs >= next }) line.copy(words = emptyList()) else line
+        val nextTimes = sorted.map { it.timeMs }.distinct().zipWithNext().toMap()
+        return sorted.map { line ->
+            val next = nextTimes[line.timeMs] ?: Long.MAX_VALUE
+            if (line.words.any { it.timeMs >= next } || (line.endTimeMs ?: 0L) > next)
+                line.copy(words = emptyList(), endTimeMs = null) else line
         }
     }
 

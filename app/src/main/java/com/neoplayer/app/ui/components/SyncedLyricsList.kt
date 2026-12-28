@@ -45,6 +45,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.neoplayer.app.data.media.EnhancedLrcParser
+import com.neoplayer.app.data.media.LrcParser
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -73,8 +76,19 @@ internal fun SyncedLyricsList(
     modifier: Modifier = Modifier,
     softenInactive: Boolean = false,
     centerActive: Boolean = false,
-    positionMs: Long = 0L
+    positionMs: Long = 0L,
+    durationMs: Long = 0L
 ) {
+    val timedLines = remember(lines, durationMs) { EnhancedLrcParser.fromLines(lines, durationMs) }
+    val hasEnhancedWords = remember(timedLines) { timedLines.any { it.words.isNotEmpty() } }
+    // Standard-only files keep their existing coarse line clock and avoid unnecessary 16ms polling.
+    val reader = LocalLyricPlaybackReader.current
+    val position = if (hasEnhancedWords) rememberLyricPlaybackPosition(trackId, positionMs, isPlaying)
+        else androidx.compose.runtime.rememberUpdatedState(positionMs)
+    val readPosition = remember(position) { { position.value } }
+    val effectiveActiveIndex by remember(lines, position, activeIndex, reader) {
+        derivedStateOf { if (hasEnhancedWords && reader != null) LrcParser.findActiveIndex(lines, position.value) else activeIndex }
+    }
     val foreground = LocalPlaybackForeground.current
     val light = foreground?.deepInk == true
     val list = key(trackId, lines) { rememberLazyListState() }
@@ -86,7 +100,7 @@ internal fun SyncedLyricsList(
     LaunchedEffect(tappedIndex) {
         if (tappedIndex != null) { delay(1_500); tappedIndex = null }
     }
-    LaunchedEffect(activeIndex) { if (tappedIndex == activeIndex) tappedIndex = null }
+    LaunchedEffect(effectiveActiveIndex) { if (tappedIndex == effectiveActiveIndex) tappedIndex = null }
 
     LaunchedEffect(list.interactionSource, trackId) {
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
@@ -107,8 +121,8 @@ internal fun SyncedLyricsList(
             following = true
         }
     }
-    LaunchedEffect(trackId, lines, activeIndex, tappedIndex, following, dragging, reducedMotion, centerActive, viewportHeight) {
-        val target = tappedIndex ?: activeIndex
+    LaunchedEffect(trackId, lines, effectiveActiveIndex, tappedIndex, following, dragging, reducedMotion, centerActive, viewportHeight) {
+        val target = tappedIndex ?: effectiveActiveIndex
         if (!following || dragging || target !in lines.indices) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == lines.size }
         var targetInfo = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
@@ -135,12 +149,13 @@ internal fun SyncedLyricsList(
             verticalArrangement = Arrangement.spacedBy(lineGap),
             modifier = Modifier.fillMaxSize().testTag("synced_lyrics_list")) {
             itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
-                val active = index == activeIndex
-                val distance = if (activeIndex < 0) 2 else abs(index - activeIndex)
+                val active = index == effectiveActiveIndex || (effectiveActiveIndex in lines.indices &&
+                    line.timeMs == lines[effectiveActiveIndex].timeMs)
+                val distance = if (effectiveActiveIndex < 0) 2 else abs(index - effectiveActiveIndex)
                 val alpha by animateFloatAsState(when {
                     active -> 1f
                     light -> {
-                        val target = if (index < activeIndex) foreground!!.sungLyric else foreground!!.inactiveLyric
+                        val target = if (index < effectiveActiveIndex) foreground!!.sungLyric else foreground!!.inactiveLyric
                         // WCAG large text threshold is 24sp; smaller accessibility layouts need 4.5:1.
                         com.neoplayer.app.ui.theme.LightPlaybackStyle.readable(ink, target.alpha, if (fontSize.value >= 24f) 3.0 else 4.5).alpha
                     }
@@ -150,18 +165,28 @@ internal fun SyncedLyricsList(
                     tween(if (reducedMotion) 0 else 240), label = "lyricScale")
                 val lightBlur by animateFloatAsState(if (light && !active && !reducedMotion) 0.35f else 0f,
                     tween(if (reducedMotion) 0 else 240), label = "lightLyricFocus")
-                Text(if (centerActive) timedLyricText(line, active, positionMs, ink, foreground?.inactiveLyric ?: ink.copy(alpha = 0.35f), light) else AnnotatedString(line.text.ifBlank { "♪" }), style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = fontSize, lineHeight = fontSize * 1.3f,
-                    fontWeight = if (light) { if (active) FontWeight.ExtraBold else FontWeight.SemiBold } else FontWeight.Bold,
-                    shadow = if (light && active) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else null),
-                    color = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink,
-                    modifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
+                val rowModifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
                         .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
                             else if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
                             Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
-                        .clickable(role = Role.Button) { tappedIndex = index.takeUnless { it == activeIndex }; following = true; onSeekTo(line.timeMs) }
+                        .clickable(role = Role.Button) { tappedIndex = index.takeUnless { it == effectiveActiveIndex }; following = true; onSeekTo(line.timeMs) }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
-                        .semantics { selected = active }.testTag("lyrics_line_$index"))
+                        .semantics { selected = active }.testTag("lyrics_line_$index")
+                val style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = fontSize, lineHeight = fontSize * 1.3f,
+                    fontWeight = if (light) { if (active) FontWeight.ExtraBold else FontWeight.SemiBold } else FontWeight.Bold,
+                    shadow = if (light && active) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else null)
+                val rowInk = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink
+                val timed = timedLines[index]
+                if (timed.words.isNotEmpty()) {
+                    SyncedLyricWords(timed, readPosition, active, style, rowInk,
+                        foreground?.inactiveLyric ?: ink.copy(alpha = 0.35f), reducedMotion, light,
+                        modifier = rowModifier)
+                } else {
+                    Text(line.text.ifBlank { "♪" }, style = style,
+                        color = rowInk, textAlign = if (line.isSecondaryVocal) TextAlign.Right else TextAlign.Start,
+                        modifier = rowModifier)
+                }
             }
         }
         if (!following) TextButton(onClick = { following = true },

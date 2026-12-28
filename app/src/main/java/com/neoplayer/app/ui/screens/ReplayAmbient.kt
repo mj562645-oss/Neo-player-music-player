@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.neoplayer.app.ui.theme.DominantColorExtractor
 import com.neoplayer.app.ui.theme.LocalNeoTheme
+import com.neoplayer.app.ui.theme.replayGlassEffect
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -42,10 +43,13 @@ import kotlin.math.sin
     LaunchedEffect(artwork) {
         swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Replay")
     }
-    val phase = replayMotion(paused) * 2f * PI.toFloat()
+    val tier = com.neoplayer.app.ui.theme.NeoVisualTier.current(LocalNeoTheme.current.reducedMotion)
+    val phase = replayMotion(paused || tier == com.neoplayer.app.ui.theme.NeoVisualTier.STANDARD) * 2f * PI.toFloat()
     val colors = listOf(Color(swatches.primaryArgb), Color(swatches.secondaryArgb), Color(swatches.vibrantAccentArgb))
     Box(modifier.background(if (dark) Color(0xFF0A0A0C) else Color(0xFFF7F7FA))) {
-        Canvas(Modifier.matchParentSize().blur(64.dp)) {
+        Canvas(Modifier.matchParentSize().then(
+            if (tier == com.neoplayer.app.ui.theme.NeoVisualTier.LIQUID_GLASS) Modifier.replayGlassEffect(true)
+            else Modifier.blur(tier.meshBlurDp.dp))) {
             colors.forEachIndexed { index, color ->
                 val angle = phase + index * 2.1f
                 val centre = Offset(size.width * (0.5f + 0.3f * cos(angle)), size.height * (0.5f + 0.3f * sin(angle)))

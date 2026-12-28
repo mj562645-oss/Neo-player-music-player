@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
-        TrackEntity::class,
+        TrackEntity::class, PlayEventEntity::class,
         AlbumEntity::class,
         ArtistEntity::class,
         PlaylistEntity::class,
@@ -24,10 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListeningStatsEntity::class, MeasuredSessionEntity::class, TrackFeatureEntity::class,
         GenerationRunEntity::class, RadioSessionEntity::class, IntelligenceStateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class NeoPlayerDatabase : RoomDatabase() {
+    abstract fun playEventDao(): PlayEventDao
     abstract fun trackDao(): TrackDao
     abstract fun albumDao(): AlbumDao
     abstract fun artistDao(): ArtistDao
@@ -151,7 +152,19 @@ abstract class NeoPlayerDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        /** Additive durable Replay ledger. Legacy metadata years/provenance were not captured. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE measured_sessions ADD COLUMN playlistId INTEGER DEFAULT NULL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS play_events (id INTEGER NOT NULL PRIMARY KEY, trackId INTEGER NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, genre TEXT NOT NULL, releaseYear INTEGER, playlistId INTEGER, source TEXT NOT NULL, timestamp INTEGER NOT NULL, durationPlayedMs INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_play_events_timestamp ON play_events (timestamp)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_play_events_trackId ON play_events (trackId)")
+                // Preserve retained history only; never fabricate missing historical events or years.
+                db.execSQL("INSERT INTO play_events SELECT id, trackId, trackTitle, artistName, albumName, genre, NULL, NULL, 'LOCAL', playedAt, durationListenedMs FROM listening_history")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         fun getInstance(context: Context): NeoPlayerDatabase {
             return INSTANCE ?: synchronized(this) {

@@ -23,6 +23,7 @@ internal data class ReplayReport(val period: ReplayPeriod, val plays: Int, val m
     val artists: List<ReplayRank>, val songs: List<ReplayRank>, val albums: List<ReplayRank>,
     val genres: List<ReplayGenre>, val streak: Int, val peakMonth: String?, val peakHour: Int?) {
     val minutes: Long get() = millis / 60_000
+    val playlistTitle: String get() = "Top Songs of ${if (period.range == ReplayRange.ALL_TIME) "All Time" else period.label}"
     val unlocked: Boolean get() = plays >= 15 && millis >= 30 * 60_000L
     val unlockProgress: Float get() = minOf(plays / 15f, millis / 1_800_000f).coerceIn(0f, 1f)
     val playlist: List<TrackEntity> get() = songs.mapNotNull { it.tracks.firstOrNull() }.distinctBy { it.id }.take(100)
@@ -32,14 +33,14 @@ internal data class ReplayReport(val period: ReplayPeriod, val plays: Int, val m
 }
 
 internal fun replayReport(history: List<ListeningHistoryEntity>, tracks: List<TrackEntity>, period: ReplayPeriod,
-    nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): ReplayReport {
+    nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(), qualifiedHistory: Boolean = false): ReplayReport {
     val byId = tracks.associateBy { it.id }
     val available = tracks.filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }.associateBy { it.id }
     fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone)
     val rows = history.filter { row ->
-        val duration = byId[row.trackId]?.durationMs?.takeIf { it > 0 } ?: 30_000L
+        val duration = byId[row.trackId]?.durationMs?.takeIf { it > 0 }
         val d = date(row.playedAt)
-        row.playedAt <= nowMillis && row.durationListenedMs >= minOf(30_000L, duration) && when (period.range) {
+        row.playedAt <= nowMillis && (qualifiedHistory || com.neoplayer.app.data.local.qualifiesReplayPlay(row.durationListenedMs, duration)) && when (period.range) {
             ReplayRange.ALL_TIME -> true
             ReplayRange.YEAR -> d.year == period.year
             ReplayRange.MONTHS -> d.year == period.year && d.monthValue == period.month

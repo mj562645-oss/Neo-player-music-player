@@ -887,7 +887,9 @@ class PlaybackService : MediaSessionService() {
         // Metadata loads asynchronously: never attribute a new item to the old row.
         if(track.id != id) return
         listeningTracker.sample(id,track.durationMs,position,playing,SystemClock.elapsedRealtime(),
-            System.currentTimeMillis(),learningEpoch,player.playbackParameters.speed,discontinuity)
+            System.currentTimeMillis(),learningEpoch,player.playbackParameters.speed,discontinuity,
+                playlistId = player.currentMediaItem?.takeIf { it.mediaId == id.toString() }?.mediaMetadata?.extras?.getLong(QUEUE_PLAYLIST, 0L)?.takeIf { it > 0 },
+                originKey = player.currentMediaItem?.takeIf { it.mediaId == id.toString() }?.mediaMetadata?.extras?.getString(QUEUE_TOKEN))
             .filter { measuredCheckpointGate.shouldPersist(it,force=!playing || discontinuity) }
             .forEach { measuredWrites.trySend(it) }
     }

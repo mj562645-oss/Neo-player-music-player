@@ -391,7 +391,7 @@ fun NowPlayingScreen(
                                     onSeekTo, onFetchLyrics, onManageLyrics,
                                     Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }
                                         .recordWideGlassBackdrop(lyricBackdrop, underlay = artworkBackdrop).testTag("now_playing_lyrics_viewport"),
-                                    wide = wideLyrics)
+                                    wide = wideLyrics, durationMs = playbackState.durationMs)
                             }
                         },
                         controls = {

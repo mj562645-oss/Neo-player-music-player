@@ -24,6 +24,7 @@ import kotlin.math.sin
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class CrossfadeStoryAudioController internal constructor(
     parentScope: CoroutineScope,
+    private val amplitude: ReplayAmplitude? = null,
     playerFactory: () -> Player
 ) : AutoCloseable {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -46,12 +47,12 @@ internal class CrossfadeStoryAudioController internal constructor(
         return !interrupted && focus?.allowsCrossfade != false
     }
 
-    constructor(context: Context, scope: CoroutineScope) : this(scope, {
-        ExoPlayer.Builder(context.applicationContext).build().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
-        }
-    }) {
+    fun audioLevel(): Float = if (closed || muted || paused) 0f else decks.indices.sumOf { index ->
+        if (decks[index].isPlaying) ((amplitude?.meters?.getOrNull(index)?.level() ?: 0f) * decks[index].volume).toDouble() else 0.0
+    }.toFloat().coerceIn(0f, 1f)
+
+    constructor(context: Context, scope: CoroutineScope, meter: ReplayAmplitude = ReplayAmplitude()) :
+        this(scope, meter, meter.playerFactory(context)) {
         // A single call-aware focus owner controls both decks and preserves ducking multipliers.
         val group = object : ForwardingPlayer(decks[0]) {
             override fun getPlayWhenReady() = decks.any { it.playWhenReady }

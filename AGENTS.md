@@ -9,3 +9,7 @@ Use Home's shared artwork-tinted ambient background on non-playback screens. Kee
 # Installable update builds
 
 Never publish a newly generated/random signing identity as a Neo Player update. Trusted update builds require the persistent debug keystore and pinned certificate configured as Actions secrets; missing secrets must fail closed. PR/push keys are test-only and must never be published to the update channel. Preserve package/signature/version verification and the public update-channel checkpoint. Do not advise uninstalling or clearing app data to work around a signing mismatch without an explicit backup/migration plan. See docs/android-update-signing.md.
+
+# Neo Replay and synced-lyrics acceptance
+
+Use `docs/neo-replay-acceptance-plan.md` as the expanded Neo Replay checklist, including all nine story cards, the named Top Songs playlist shortcut, tiered spatial visuals and lifecycle/release gates. Keep its requirements alongside the word-by-word lyrics request; neither replaces the other. `docs/neo-replay-implementation-status.md` and `docs/lyrics-wipe-glow.md` distinguish implemented source from unverified/pending work. Do not describe a visual capability enum, ordinary uniform blur or a time-driven pulse as completed spatial rendering, progressive refraction or measured audio reactivity. Preserve real metadata/provenance and explicit fallback behavior instead of inventing history, word timings, playlist origins or demographic facts.

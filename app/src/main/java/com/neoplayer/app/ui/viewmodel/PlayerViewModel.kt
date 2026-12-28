@@ -69,6 +69,8 @@ class PlayerViewModel(
         } catch (_: Exception) { externalAudio.reject() }
     }
 
+    fun readLyricPlayback(trackId: Long?) = playbackController.readLyricPlayback(trackId)
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
     val queue: StateFlow<List<QueueTrackRow>> = container.queueManager.queueFlow
@@ -161,6 +163,9 @@ class PlayerViewModel(
 
     fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0) =
         playbackController.playTracks(tracks, startIndex)
+
+    fun playPlaylist(tracks: List<TrackEntity>, startIndex: Int, playlistId: Long, name: String) =
+        playbackController.playTracks(tracks, startIndex, "Playlist · $name", playlistId)
 
     fun playSource(tracks: List<TrackEntity>, startIndex: Int, source: String) =
         playbackController.playTracks(tracks, startIndex, source)

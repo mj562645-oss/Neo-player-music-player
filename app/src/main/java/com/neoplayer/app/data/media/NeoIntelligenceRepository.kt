@@ -50,6 +50,15 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
                     artistName=track.artist,albumName=track.album,genre=track.genre,artworkUri=track.artworkUri,
                     durationListenedMs=snapshot.listenedMs,playedAt=snapshot.startedAt))
             } else if(historyId>0) db.listeningHistoryDao().updateMeasuredDuration(historyId,snapshot.listenedMs)
+            // The measured-session transaction is the sole writer: previews never enter this path.
+            if (snapshot.qualified && historyId > 0) {
+                db.playEventDao().insert(com.neoplayer.app.data.local.PlayEventEntity(
+                    id = historyId, trackId = track.id, title = track.title, artist = track.artist,
+                    album = track.album, genre = track.genre, releaseYear = track.year.takeIf { it > 0 },
+                    playlistId = snapshot.playlistId, source = "LOCAL", timestamp = snapshot.startedAt,
+                    durationPlayedMs = snapshot.listenedMs))
+                db.playEventDao().updateDuration(historyId, snapshot.listenedMs)
+            }
             dao.saveSession(snapshot.copy(historyId=historyId))
             if(snapshot.finished) dao.pruneSessions(snapshot.updatedAt-90L*86_400_000)
         }
@@ -59,7 +68,7 @@ class NeoIntelligenceRepository(private val db: NeoPlayerDatabase, private val c
         db.withTransaction {
             dao.saveState(IntelligenceStateEntity(epoch=epoch()+1))
             dao.clearStats(); dao.clearSessions(); dao.clearRuns(); dao.clearRadios()
-            db.listeningHistoryDao().clearHistory(); db.trackDao().resetPlayCounters()
+            db.playEventDao().clear(); db.listeningHistoryDao().clearHistory(); db.trackDao().resetPlayCounters()
         }
     } } }
 

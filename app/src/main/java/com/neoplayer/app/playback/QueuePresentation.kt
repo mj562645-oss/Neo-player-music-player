@@ -8,14 +8,17 @@ import java.util.UUID
 
 internal const val QUEUE_TOKEN = "neo_queue_occurrence"
 internal const val QUEUE_MANUAL = "neo_queue_manual"
+internal const val QUEUE_PLAYLIST = "neo_queue_playlist_id"
 internal const val QUEUE_SOURCE = "neo_queue_source"
 
 data class UpcomingQueueEntry(val token: String, val timelineIndex: Int, val track: TrackEntity, val manual: Boolean)
 data class QueuePresentation(val current: UpcomingQueueEntry? = null, val manual: List<UpcomingQueueEntry> = emptyList(),
     val context: List<UpcomingQueueEntry> = emptyList(), val source: String = "Restored queue")
 
-internal fun MediaItem.ownedQueueItem(manual: Boolean, source: String): MediaItem {
+internal fun MediaItem.ownedQueueItem(manual: Boolean, source: String, playlistId: Long? = null): MediaItem {
     val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
+        remove(QUEUE_PLAYLIST)
+        playlistId?.takeIf { it > 0 }?.let { putLong(QUEUE_PLAYLIST, it) }
         putString(QUEUE_TOKEN, UUID.randomUUID().toString()); putBoolean(QUEUE_MANUAL, manual); putString(QUEUE_SOURCE, source)
     }
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()

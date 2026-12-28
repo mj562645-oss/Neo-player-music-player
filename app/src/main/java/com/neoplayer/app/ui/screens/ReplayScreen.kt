@@ -41,6 +41,7 @@ import com.neoplayer.app.ui.components.LocalSongActions
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.stats.*
 import com.neoplayer.app.ui.theme.*
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
@@ -52,28 +53,40 @@ internal val ReplayCoral = Color(0xFFFA2D48)
 @Composable
 internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List<TrackEntity>,
     onBack: () -> Unit, onClearHistory: () -> Unit, onPlayTracks: (List<TrackEntity>, Int) -> Unit,
-    onPauseLibrary: suspend () -> ((Boolean) -> Unit), artistArtwork: Map<String, String?> = emptyMap()) {
+    onPauseLibrary: suspend () -> ((Boolean) -> Unit), artistArtwork: Map<String, String?> = emptyMap(),
+    playEvents: List<com.neoplayer.app.data.local.PlayEventEntity>? = null,
+    onSaveReplayPlaylist: (suspend (String, List<Long>) -> Boolean)? = null) {
     val today = LocalDate.now()
     var range by rememberSaveable { mutableStateOf(ReplayRange.YEAR) }
     var year by rememberSaveable { mutableIntStateOf(today.year) }
     var month by rememberSaveable { mutableIntStateOf(today.monthValue) }
     val period = ReplayPeriod(range, year, month)
-    val report = remember(history, allTracks, period, artistArtwork) {
-        replayReport(history, allTracks, period).let { raw ->
+    val presentation by produceState<ReplayPresentation?>(null, playEvents, allTracks, period, artistArtwork) {
+        value = playEvents?.let { rows -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            replayPresentation(rows, allTracks, period, artistArtwork, today.year)
+        } }
+    }
+    val currentPresentation = presentation?.takeIf { it.period == period }
+    val analytics = currentPresentation?.analytics
+    val fallbackReport = remember(history, allTracks, period, artistArtwork, playEvents == null) {
+        replayReport(if (playEvents == null) history else emptyList(), allTracks, period).let { raw ->
             raw.copy(artists = raw.artists.map { it.copy(artwork = artistArtwork[it.title] ?: it.artwork) })
         }
     }
+    val report = currentPresentation?.report ?: fallbackReport
     var reel by remember { mutableStateOf<ReplayReport?>(null) }
     var reset by remember { mutableStateOf(false) }
     var yearMenu by remember { mutableStateOf(false) }
-    val years = remember(history, today.year) { (history.map { java.time.Instant.ofEpochMilli(it.playedAt).atZone(java.time.ZoneId.systemDefault()).year } + today.year).distinct().sortedDescending() }
+    val years = currentPresentation?.years ?: remember(history, today.year) { (history.map {
+        java.time.Instant.ofEpochMilli(it.playedAt).atZone(java.time.ZoneId.systemDefault()).year
+    } + today.year).distinct().sortedDescending() }
     val clearance = LocalScreenMetrics.current.bottomContentPadding().coerceAtLeast(120.dp)
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset listening history?") },
         text = { Text("Clears history, play counters and Neo learning. Audio, favourites and playlists stay unchanged.") },
         confirmButton = { TextButton(onClick = { reset = false; onClearHistory() }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
     BoxWithConstraints(Modifier.fillMaxSize().testTag("replay_dashboard")) {
-        ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize())
+        ReplayAmbient(report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork, Modifier.matchParentSize())
         val twoColumns = maxWidth >= 900.dp && LocalDensity.current.fontScale < 1.5f
         @Composable fun header() {
             Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(0.dp), style = GlassStyle.FROSTED)
@@ -82,7 +95,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                     Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
                     Box {
-                        ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "$year ⌄", false) { yearMenu = true }
+                        ReplayPill("${period.label} ⌄", false) { yearMenu = true }
                         DropdownMenu(yearMenu, { yearMenu = false }) {
                             years.forEach { item -> DropdownMenuItem(text = { Text("$item") }, onClick = { year = item; range = ReplayRange.YEAR; yearMenu = false }) }
                             DropdownMenuItem(text = { Text("All Time") }, onClick = { range = ReplayRange.ALL_TIME; yearMenu = false })
@@ -90,6 +103,10 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                             DropdownMenuItem(text = { Text("Reset listening history") }, onClick = { reset = true; yearMenu = false })
                         }
                     }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ReplayPill("Dashboard", reel == null) { reel = null }
+                    TextButton(enabled = report.unlocked, onClick = { reel = report }) { Text("Highlight Reel") }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("replay_months"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     @Composable fun tab(label: String, active: Boolean, click: () -> Unit) {
@@ -103,23 +120,30 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             }
         }
         @Composable fun intro() {
+            val tier = NeoVisualTier.current(LocalNeoTheme.current.reducedMotion)
+            if (android.os.Build.VERSION.SDK_INT < 33 || LocalNeoTheme.current.reducedMotion) {
+                Text("${tier.label} visuals · Full Liquid Glass & spatial effects unlock on Android 13+. Reduce Effects: Appearance.",
+                    modifier = Modifier.liquidGlass(RoundedCornerShape(20.dp), style = GlassStyle.FROSTED, borderWidth = 0.5.dp).padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall)
+
+            }
             if (report.unlocked) ReplayHero(report) { reel = report }
             else ReplayGroup {
                 Text("Keep listening to unlock your ${period.label} Highlight Reel", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("${report.plays} / 15 qualifying plays • ${report.minutes} / 30 minutes", style = tabularNumericStyle(14f), modifier = Modifier.testTag("replay_unlock_progress"))
                 LinearProgressIndicator(progress = { report.unlockProgress }, color = ReplayCoral, modifier = Modifier.fillMaxWidth())
-                Text("At least 30 seconds per play, or a complete shorter track. Both milestones unlock your reel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("At least 30 seconds per play, or half of a shorter track. Both milestones unlock your reel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         @Composable fun footer() {
-            Text("Private, on-device Replay · Based on retained history (up to 5,000 events). Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
+            Text("Private, on-device Neo Replay · Durable history since this upgrade, plus retained legacy events. Missing older history cannot be recovered. Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (twoColumns) Column(Modifier.fillMaxSize()) {
             header()
             Row(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    intro(); ReplayMetrics(report); ReplayPlaylist(report, onPlayTracks)
+                    intro(); ReplayMetrics(report); analytics?.let { NeoReplayDetails(it) }; ReplayPlaylist(report, onPlayTracks, onSaveReplayPlaylist)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks); ReplayAlbums(report, onPlayTracks); ReplayGenres(report); footer()
@@ -128,12 +152,13 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             stickyHeader { header() }
             item { Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                intro(); ReplayMetrics(report); ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks)
-                ReplayAlbums(report, onPlayTracks); ReplayGenres(report); ReplayPlaylist(report, onPlayTracks); footer()
+                intro(); ReplayMetrics(report); analytics?.let { NeoReplayDetails(it) }; ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks)
+                ReplayAlbums(report, onPlayTracks); ReplayGenres(report); ReplayPlaylist(report, onPlayTracks, onSaveReplayPlaylist); footer()
             } }
         }
     }
-    reel?.let { HighlightReelScreen(it, allTracks, onPauseLibrary, onDismiss = { reel = null }) }
+    reel?.let { HighlightReelScreen(it, allTracks, onPauseLibrary, onDismiss = { reel = null },
+        analytics = analytics, history = playEvents.orEmpty()) }
 }
 
 @Composable internal fun ReplayPill(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -145,8 +170,9 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
 
 @Composable internal fun ReplayGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val dark = LocalNeoTheme.current.isDark
-    Column(modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(24.dp), style = GlassStyle.FROSTED)
-        .background(if (dark) Color(0xFF16161A).copy(alpha = 0.5f) else Color.White.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
+    val standard = NeoVisualTier.current(LocalNeoTheme.current.reducedMotion) == NeoVisualTier.STANDARD
+    Column(modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(24.dp), style = GlassStyle.FROSTED, borderWidth = 0.5.dp)
+        .background(if (dark) Color(0xFF16161A).copy(alpha = if (standard) 0.85f else 0.5f) else Color.White.copy(alpha = if (standard) 0.85f else 0.72f), RoundedCornerShape(24.dp))
         .padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
@@ -242,7 +268,11 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     }
 }
 
-@Composable private fun ReplayPlaylist(report: ReplayReport, play: (List<TrackEntity>, Int) -> Unit) {
+@Composable private fun ReplayPlaylist(report: ReplayReport, play: (List<TrackEntity>, Int) -> Unit,
+    save: (suspend (String, List<Long>) -> Boolean)? = null) {
+    val scope = rememberCoroutineScope()
+    var saving by remember(report.period) { mutableStateOf(false) }
+    var saved by remember(report.period) { mutableStateOf(false) }
     var expanded by remember(report.period) { mutableStateOf(false) }
     val host = LocalSongActions.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,11 +280,21 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize(), saturated = true)
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (report.period.range == ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}", style = tabularNumericStyle(96f, Color.White), fontWeight = FontWeight.ExtraBold, letterSpacing = (-4).sp)
-                Text("Replay ${report.period.label} — Your Top 100", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(report.playlistTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("${report.playlist.size} available tracks", style = tabularNumericStyle(12f, Color.White.copy(alpha = 0.8f)))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { play(report.playlist, 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B))) { Icon(Icons.Filled.PlayArrow, null); Text("Play") }
                     OutlinedButton(onClick = { play(report.playlist.shuffled(), 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Icon(Icons.Filled.Shuffle, null); Text("Shuffle") }
+                }
+                if (save != null) TextButton(enabled = !saving && !saved && report.playlist.isNotEmpty(),
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            try { saved = save(report.playlistTitle, report.playlist.map { it.id }) }
+                            finally { saving = false }
+                        }
+                    }, modifier = Modifier.testTag("replay_save_playlist")) {
+                    Text(if (saved) "Saved to Playlists" else if (saving) "Saving…" else "Save to Playlists", color = Color.White)
                 }
             }
         }

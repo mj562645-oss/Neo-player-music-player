@@ -169,6 +169,9 @@ class LibraryViewModel(
     val heavyRotationTracks: StateFlow<List<TrackEntity>> = trackDao.observeHeavyRotation(25)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val replayEvents = db.playEventDao().observeWindow(0, Long.MAX_VALUE)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val listeningHistory: StateFlow<List<ListeningHistoryEntity>> = historyDao.observeHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -511,6 +514,23 @@ class LibraryViewModel(
         }
     }
 
+    suspend fun createPlaylistWithSongs(name: String, description: String, selectedIds: List<Long>): Boolean = withContext(Dispatchers.IO) {
+        if (name.isBlank() || selectedIds.isEmpty()) return@withContext false
+        try {
+            db.withTransaction {
+                val valid = selectedIds.distinct().mapNotNull { trackDao.getTrackById(it) }
+                    .filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }
+                check(valid.isNotEmpty()) { "Selected songs are no longer available" }
+                val id = playlistDao.insertPlaylist(PlaylistEntity(name = name.trim().take(200),
+                    description = description.trim().take(2000), artworkUri = valid.first().artworkUri))
+                playlistDao.appendUnique(id, valid.map { it.id })
+            }
+            _events.emit(LibraryUiEvent.Message("Playlist created with your selected songs"))
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
+    }
+
     fun createPlaylist(name: String, description: String = "", mood: String = "", initialTrackIds: List<Long> = emptyList()) {
         if (name.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -519,6 +539,27 @@ class LibraryViewModel(
             )
             playlistDao.appendUnique(id, initialTrackIds)
             _events.emit(LibraryUiEvent.Message("Playlist \"$name\" created"))
+        }
+    }
+
+    /** Save a ranked, user-owned snapshot; never overwrite a playlist based on its title. */
+    suspend fun saveReplayPlaylist(name: String, rankedTrackIds: List<Long>): Boolean = withContext(Dispatchers.IO) {
+        try {
+            db.withTransaction {
+                val tracks = rankedTrackIds.distinct().take(100).mapNotNull { trackDao.getTrackById(it) }
+                    .filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }
+                check(tracks.isNotEmpty()) { "No available Replay tracks" }
+                val pid = playlistDao.insertPlaylist(PlaylistEntity(name = name,
+                    description = "A snapshot of your Neo Replay rankings. Private, on-device listening history.",
+                    artworkUri = tracks.first().artworkUri))
+                playlistDao.appendUnique(pid, tracks.map { it.id })
+            }
+            _events.emit(LibraryUiEvent.Message("Saved \"$name\" to Playlists"))
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            _events.emit(LibraryUiEvent.Message("Could not save Replay. Please try again."))
+            false
         }
     }
 

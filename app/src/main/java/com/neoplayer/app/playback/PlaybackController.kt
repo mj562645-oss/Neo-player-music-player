@@ -89,6 +89,14 @@ class PlaybackController(
     private val _state = MutableStateFlow(PlaybackUiState(mediaVolumeRatio = readSystemMediaVolumeRatio()))
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
+    /** Main-thread, read-only Media3 sample scoped to the requested lyric identity. */
+    @androidx.annotation.MainThread
+    fun readLyricPlayback(trackId: Long?): LyricPlaybackSample? {
+        val controller = mediaController ?: return null
+        if (trackId == null || !controller.isConnected || controller.currentMediaItem?.mediaId != trackId.toString()) return null
+        return LyricPlaybackSample(controller.currentPosition.coerceAtLeast(0L), controller.isPlaying)
+    }
+
     fun connect() {
         if(!needsControllerConnection(mediaController?.isConnected==true,controllerFuture?.isDone==false)) return
         mediaController?.removeListener(controllerListener)
@@ -287,11 +295,11 @@ class PlaybackController(
         }
     }
 
-    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0, source: String = "Selected tracks") = replacePlayback(tracks,startIndex,sourceLabel = source)
+    fun playTracks(tracks: List<TrackEntity>, startIndex: Int = 0, source: String = "Selected tracks", playlistId: Long? = null) = replacePlayback(tracks,startIndex,sourceLabel = source, playlistId = playlistId)
 
     fun startRadio(kind: String, seed: String) = replacePlayback(emptyList(),0,kind,seed)
 
-    private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "", sourceLabel: String = "Neo Radio") {
+    private fun replacePlayback(initialTracks: List<TrackEntity>, startIndex: Int, radioKind: String? = null, seed: String = "", sourceLabel: String = "Neo Radio", playlistId: Long? = null) {
         scope.launch { try { queueMutationMutex.withLock {
         // Empty play requests are no-ops, including radio ownership.
         if(radioKind == null && initialTracks.isEmpty()) return@launch
@@ -346,7 +354,7 @@ class PlaybackController(
                 return@launch
             }
             autoplayExhausted = false
-            val items = playable.map { it.toMediaItem(radioMix?.radioSessionId).ownedQueueItem(false, sourceLabel) }
+            val items = playable.map { it.toMediaItem(radioMix?.radioSessionId).ownedQueueItem(false, sourceLabel, playlistId) }
             if (items.none { it.localConfiguration != null }) {
                 _state.update {
                     it.copy(

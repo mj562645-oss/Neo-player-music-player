@@ -14,6 +14,12 @@ class ReplayReportTest {
     private val year = ReplayPeriod(ReplayRange.YEAR, 2026, 1)
     private fun track(id: Long) = TrackEntity(id, title = "Song$id", artist = "Artist$id", album = "Album$id", contentUri = "content://audio/$id", durationMs = 120000)
     private fun row(id: Long, date: String = "2026-01-02T12:00:00Z", millis: Long = 60000) = ListeningHistoryEntity(trackId = id, trackTitle = "Song$id", artistName = "Artist$id", albumName = "Album$id", genre = "Pop", durationListenedMs = millis, playedAt = Instant.parse(date).toEpochMilli())
+    @Test fun `saved playlist names distinguish year month and all time`() {
+        val report = replayReport(emptyList(), emptyList(), year, now, utc)
+        assertEquals("Top Songs of 2026", report.playlistTitle)
+        assertEquals("Top Songs of January 2026", report.copy(period = year.copy(range = ReplayRange.MONTHS)).playlistTitle)
+        assertEquals("Top Songs of All Time", report.copy(period = year.copy(range = ReplayRange.ALL_TIME)).playlistTitle)
+    }
     @Test fun `periods use calendar boundaries and exclude future events`() {
         val history = listOf(row(1), row(2, "2025-12-31T23:59:59Z"), row(3, "2026-02-01T00:00:00Z"), row(4, "2027-01-01T00:00:00Z"))
         assertEquals(2, replayReport(history, emptyList(), year, now, utc).plays)
@@ -30,8 +36,8 @@ class ReplayReportTest {
         assertEquals(1f, unlocked.unlockProgress, 0.0001f)
         assertEquals(0.5f, replayReport(List(15) { row(1) }, emptyList(), year, now, utc).unlockProgress, 0.0001f)
     }
-    @Test fun `complete short files qualify but incomplete short files do not`() {
-        val report = replayReport(listOf(row(1, millis = 5000), row(1, millis = 4999)), listOf(track(1).copy(durationMs = 5000)), year, now, utc)
+    @Test fun `half of short files qualifies but less than half does not`() {
+        val report = replayReport(listOf(row(1, millis = 2500), row(1, millis = 2499)), listOf(track(1).copy(durationMs = 5000)), year, now, utc)
         assertEquals(1, report.plays)
     }
     @Test fun `removed tracks retain historical rankings but never enter playable queue`() {

@@ -145,6 +145,7 @@ fun MainAppShell(
     val recentTracks by libraryViewModel.recentTracks.collectAsStateWithLifecycle()
     val heavyRotation by libraryViewModel.heavyRotationTracks.collectAsStateWithLifecycle()
     val history by libraryViewModel.listeningHistory.collectAsStateWithLifecycle()
+    val replayEvents by libraryViewModel.replayEvents.collectAsStateWithLifecycle()
 
     val madeForYouMixes by libraryViewModel.madeForYouMixes.collectAsStateWithLifecycle()
     val radarItems by libraryViewModel.radarItems.collectAsStateWithLifecycle()
@@ -813,7 +814,8 @@ fun MainAppShell(
         CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides true,
             LocalWideGlassBackdrop provides glassBackdrop,
             com.neoplayer.app.ui.theme.LocalBrowseArtwork provides visualSeedTrack?.artworkUri,
-            LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost) {
+            LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost,
+            com.neoplayer.app.ui.components.LocalLyricPlaybackReader provides remember(playerViewModel) { playerViewModel::readLyricPlayback }) {
         ModalNavigationDrawer(
             scrimColor = Color.Black.copy(alpha = 0.48f),
             drawerState = drawerState,
@@ -1278,8 +1280,8 @@ fun MainAppShell(
                                     currentTrackId = currentTrack?.id,
                                     playlist = pl,
                                     onBack = { navController.popBackStack() },
-                                    onPlayAll = { list, idx -> playerViewModel.playSource(list, idx, "Playlist · ${pl?.name ?: "Playlist"}") },
-                                    onShuffleAll = { list -> playerViewModel.playSource(list, 0, "Playlist · ${pl?.name ?: "Playlist"}") },
+                                    onPlayAll = { list, idx -> playerViewModel.playPlaylist(list, idx, route.playlistId, pl?.name ?: "Playlist") },
+                                    onShuffleAll = { list -> playerViewModel.playPlaylist(list, 0, route.playlistId, pl?.name ?: "Playlist") },
                                     onRenamePlaylist = { name, art ->
                                         pl?.let { libraryViewModel.renamePlaylist(it, name, art) }
                                     },
@@ -1417,6 +1419,8 @@ fun MainAppShell(
                             composable<NeoRoute.StatsRoute> {
                                 ReplayScreen(
                                     history = history,
+                                    playEvents = replayEvents,
+                                    onSaveReplayPlaylist = libraryViewModel::saveReplayPlaylist,
                                     allTracks = tracks,
                                     onPauseLibrary = playerViewModel::pauseForReplay,
                                     artistArtwork = remember(artists) { artists.associate { it.name to it.artworkUri } },
@@ -2029,8 +2033,12 @@ fun MainAppShell(
                 if (showCreatePlaylistDialog) {
                     val neoPreview by libraryViewModel.playlistPreviewState.collectAsStateWithLifecycle()
                     val neoHistory by libraryViewModel.generationHistory.collectAsStateWithLifecycle()
-                    CreatePlaylistDialog(
-                        smartMode = smartPlaylistMode,
+                    if (!smartPlaylistMode) CreatePlaylistScreen(
+                        tracks = tracks, initialTrackIds = pendingPlaylistTrackIds.orEmpty(),
+                        onDismiss = { showCreatePlaylistDialog = false; pendingPlaylistTrackIds = null },
+                        onCreate = libraryViewModel::createPlaylistWithSongs
+                    ) else CreatePlaylistDialog(
+                        smartMode = true,
                         onDismiss = { showCreatePlaylistDialog = false; libraryViewModel.clearPlaylistPreview() },
                         preview = neoPreview.mix,
                         previewLoading = neoPreview.loading,

@@ -47,3 +47,15 @@ internal fun buildReplayStoryboard(report: ReplayReport, library: List<TrackEnti
         index == 3 && (candidate.id == top?.id || candidate.contentUri == top?.contentUri)
     }
 }
+
+/** Nine-card experience; the legacy six-card proposal remains compatible with existing consumers. */
+internal fun buildNeoReplayStoryboard(report: ReplayReport, library: List<TrackEntity>): List<TrackEntity?> {
+    val songs = report.songs.flatMap { it.tracks }
+    val top = songs.firstOrNull()
+    val proposed = listOf(top, top,
+        songs.firstOrNull { it.genre.equals(report.genres.firstOrNull()?.name, true) },
+        top, report.artists.firstOrNull()?.tracks?.firstOrNull(),
+        report.albums.firstOrNull()?.tracks?.firstOrNull(), top,
+        report.artists.getOrNull(1)?.tracks?.firstOrNull(), top)
+    return deduplicateReplayTracks(proposed, songs + library.sortedByDescending { it.playCount })
+}
