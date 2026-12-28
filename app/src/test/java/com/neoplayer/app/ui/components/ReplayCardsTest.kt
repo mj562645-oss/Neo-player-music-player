@@ -1,6 +1,11 @@
 package com.neoplayer.app.ui.components
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -24,11 +29,15 @@ import org.robolectric.annotation.Config
 @Config(sdk=[36],application=Application::class)
 class ReplayCardsTest {
     @get:Rule val compose=createComposeRule()
+    private var root: View? = null
     private val track=TrackEntity(id=1,title="Rain",artist="Artist",album="Album",genre="Ambient",contentUri="content://fixture/1",durationMs=120000)
     private val report=replayReport(listOf(ListeningHistoryEntity(trackId=1,trackTitle="Rain",artistName="Artist",albumName="Album",genre="Ambient",durationListenedMs=60000)),
         listOf(track),ReplayPeriod(ReplayRange.ALL_TIME,2026,1))
     private fun show(page: Int, preview: (TrackEntity)->Unit={}) {
-        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
+        compose.setContent {
+            val view = LocalView.current
+            SideEffect { root = view }
+            NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
             Column(Modifier.width(360.dp).height(800.dp)) {
                 ReplayExperienceCard(page,report,null,emptyList(),true,true,preview,{0f},{})
             }
@@ -36,6 +45,13 @@ class ReplayCardsTest {
     }
     @Test fun `summary graphics layer draws both ranking columns without sharing controls in image`() {
         show(8)
+        // Compose semantics/layout idleness alone does not execute graphics-layer draws in Robolectric.
+        // The share action deliberately stays disabled until the first real card recording exists.
+        compose.runOnIdle {
+            val view = requireNotNull(root)
+            val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            try { view.draw(Canvas(bitmap)) } finally { bitmap.recycle() }
+        }
         compose.onNodeWithText("TOP ARTISTS").assertExists()
         compose.onNodeWithText("TOP SONGS").assertExists()
         compose.onNodeWithText("Share your Replay").assertIsEnabled()
