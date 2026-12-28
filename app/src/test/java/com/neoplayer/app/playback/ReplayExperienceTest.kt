@@ -31,6 +31,14 @@ class ReplayExperienceTest {
         assertEquals(64,output.remaining()); while(output.hasRemaining()) assertEquals(0,output.get().toInt())
         assertEquals(0f,processor.level(),0f)
     }
+    @Test fun `right only stereo signal still produces a measured envelope`() {
+        val processor=ReplayAmplitudeProcessor()
+        processor.configure(AudioFormat(48000,2,C.ENCODING_PCM_16BIT)); processor.flush()
+        val buffer=ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(16) { buffer.putShort(0); buffer.putShort(10000) }; buffer.flip()
+        processor.queueInput(buffer)
+        assertTrue(processor.level()>0f)
+    }
     @Test fun `measured amplitude reacts to PCM and resets without fabricating pulses`() {
         val processor=ReplayAmplitudeProcessor()
         processor.configure(AudioFormat(48000,2,C.ENCODING_PCM_16BIT)); processor.flush()

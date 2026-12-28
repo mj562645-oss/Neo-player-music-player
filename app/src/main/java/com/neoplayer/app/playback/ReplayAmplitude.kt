@@ -26,11 +26,11 @@ internal class ReplayAmplitudeProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val copy = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         var sum = 0.0; var count = 0
-        // Subsample for a cheap envelope; output remains byte-for-byte unchanged.
+        // Include every channel (a fixed sample stride can miss a right-only stereo signal).
+        // This is a cheap RMS envelope, not an FFT; output remains byte-for-byte unchanged.
         while (copy.remaining() >= 2) {
             val value = copy.short / 32768.0
             sum += value * value; count++
-            copy.position((copy.position() + 14).coerceAtMost(copy.limit()))
         }
         rms = if (count == 0) 0f else (sqrt(sum / count) * 3).toFloat().coerceIn(0f, 1f)
         measuredAt = SystemClock.elapsedRealtime()
