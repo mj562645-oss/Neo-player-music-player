@@ -44,3 +44,10 @@ The Now Playing composable, layout, controls, artwork treatment, lyrics and stat
 Run 52625175736 at eff2380 compiled the foundation/integration and passed **834 tests**, lint and the Room schema checkpoint. Four editorial/Stage smoke/preset tests are now registered (835-test target), including room selection/lock, local preview callback, poster return and DSP-detach callback. The final stop-state + image-texture follow-up is being rechecked at its own exact SHA. Now Playing and waveform sources remain byte-identical to 78c1c30. No release publication is enabled.
 
 Initial R8 run encountered Maven HTTP 429 dependency rate limiting; its signed build was superseded by the next exact-source run. This is not a passing release-build result. Final verification retains all build/signature/R8 gates without bypasses. Poster energy sampling is lifecycle-RESUMED only and uses real PCM amplitude; reduced effects disables it. Stage controls scroll on short screens.
+
+
+### Final Android evidence
+
+Exact code SHA `90b6609b44a369a3a7425665b1e85ce0e4fbe6e7`: [Actions 52627806246](https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52627806246) **SUCCESS**. All **835 tests** passed, including four editorial/Stage tests; Android lint, Room schema checkpoint, debug APK/signature boundary, independent R8 verification, and production-signed release APK/AAB assembly passed. Publication jobs were disabled/skipped. This supersedes the intermediate fixture compile failure and dependency-rate-limit result; no gates were weakened.
+
+Local CI-tool suite: **84 passing**. Diff against released `78c1c30` confirms no changes to NowPlayingScreen, NowPlayingLyricsViewport, LyricsSheet or WaveformScrubber. Physical-device audio effect support, acoustic quality, focus interruptions, panorama framing/seams, large-text layouts and frame/battery performance still need acceptance. Production remains v1.0.1000457 until separately authorized for publication.
