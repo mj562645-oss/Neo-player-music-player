@@ -52,9 +52,9 @@ class EditorialStageTest {
         compose.runOnIdle { assertEquals(1,selected) }
     }
     @Test fun `gallery opens Stage previews and returns to the poster without a main player`() {
-        val track = com.neoplayer.app.data.local.TrackEntity(id=77,title="Local song",artist="Local artist",contentUri="content://fixture/77",durationMs=120000)
+        val track = com.neoplayer.app.data.local.TrackEntity(id=77,title="Local song",artist="Local artist",album="Local album",contentUri="content://fixture/77",durationMs=120000)
         val report = com.neoplayer.app.ui.stats.replayReport(
-            listOf(com.neoplayer.app.data.local.ListeningHistoryEntity(trackId=77,trackTitle="Local song",artistName="Local artist",durationListenedMs=60000)),
+            listOf(com.neoplayer.app.data.local.ListeningHistoryEntity(trackId=77,trackTitle="Local song",artistName="Local artist",albumName="Local album",genre="Ambient",durationListenedMs=60000)),
             listOf(track),com.neoplayer.app.ui.stats.ReplayPeriod(com.neoplayer.app.ui.stats.ReplayRange.ALL_TIME,2026,1))
         var selected: NeoStagePreset? = null
         var played: Long? = null
