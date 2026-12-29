@@ -88,5 +88,6 @@
   "com.neoplayer.app.ui.components.SyncedLyricWordTest": 5,
   "com.neoplayer.app.ui.components.CreatePlaylistScreenTest": 4,
   "com.neoplayer.app.playback.ReplayExperienceTest": 5,
-  "com.neoplayer.app.ui.components.ReplayCardsTest": 3
+  "com.neoplayer.app.ui.components.ReplayCardsTest": 3,
+  "com.neoplayer.app.ui.components.EditorialStageTest": 3
 }

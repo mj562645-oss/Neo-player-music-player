@@ -69,6 +69,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
         if (pagerState.settledPage != lastSettled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         lastSettled = pagerState.settledPage
     }
+    var editorial by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var navigationRevision by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
@@ -123,7 +124,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
             error = "Library playback could not be paused. Audio previews are disabled."
         }
     }
-    LaunchedEffect(muted, held, foreground, sharing, ready, finished, previewAllowed) {
+    LaunchedEffect(muted, held, foreground, sharing, ready, finished, previewAllowed, editorial) {
         audio.setPaused(held || !foreground || sharing || finished || !ready || !previewAllowed)
         audio.setMuted(muted)
     }
@@ -133,7 +134,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
         var previous = withFrameNanos { it }
         while (progress < 1f) {
             val now = withFrameNanos { it }
-            if (!paused) progress = (progress + ((now - previous).coerceIn(0, 100_000_000) / 15_000_000_000f)).coerceAtMost(1f)
+            if (!paused && !editorial) progress = (progress + ((now - previous).coerceIn(0, 100_000_000) / 15_000_000_000f)).coerceAtMost(1f)
             previous = now
         }
         if (slide < REPLAY_STORY_PAGES - 1) go(slide + 1) else finished = true
@@ -164,8 +165,8 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
             val floating = maxWidth > maxHeight || maxWidth >= 600.dp
             val frame = if (floating) Modifier.width(minOf(420.dp, maxWidth, maxHeight * 9f / 16f)).aspectRatio(9f / 16f) else Modifier.fillMaxSize()
             Box(frame.clip(RoundedCornerShape(if (floating) 28.dp else 0.dp)).testTag("replay_reel")
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
+                .pointerInput(editorial) {
+                    if (!editorial) detectTapGestures(onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
                         onTap = { if (it.x < size.width * 0.3f) go(pagerState.currentPage - 1) else go(pagerState.currentPage + 1) })
                 }) {
                 val artwork = report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork
@@ -181,7 +182,23 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                         IconButton(onClick = { muted = !muted }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f)) { Icon(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Unmute preview" else "Mute preview") }
                         IconButton(onClick = { dismiss(true) }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f).testTag("replay_close")) { Icon(Icons.Filled.Close, "Close reel") }
                     }
-                    VerticalPager(state = pagerState,
+                    Row {
+                        TextButton(onClick = {
+                            editorial = !editorial
+                            finished = false
+                            audio.setPaused(paused || !previewAllowed)
+                        }) { Text(if (editorial) "Back to story" else "Editorial gallery") }
+                    }
+                    if (editorial) Box(Modifier.weight(1f).fillMaxWidth()) {
+                        ReplayEditorialGallery(report, analytics,
+                            preview = { track ->
+                                if (ready && foreground && previewAllowed && !sharing) {
+                                    interactiveTracks[slide] = track
+                                    audio.setPaused(false)
+                                }
+                            }, stop = { audio.setPaused(true) }, audioLevel = audio::audioLevel,
+                            stagePreset = audio::setStagePreset)
+                    } else VerticalPager(state = pagerState,
                         flingBehavior = PagerDefaults.flingBehavior(state = pagerState,
                             snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)), key = { "replay-$it" },
                         modifier = Modifier.weight(1f).fillMaxWidth().testTag("replay_pager")) { page ->

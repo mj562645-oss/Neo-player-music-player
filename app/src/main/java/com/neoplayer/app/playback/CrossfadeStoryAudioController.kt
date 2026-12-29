@@ -29,6 +29,18 @@ internal class CrossfadeStoryAudioController internal constructor(
 ) : AutoCloseable {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val decks = List(2) { playerFactory().apply { repeatMode = Player.REPEAT_MODE_ONE; volume = 0f } }
+    private var stageEffects: List<com.neoplayer.app.ui.stage.StageAudioEffectController> = emptyList()
+    /** Stage is opt-in and only owns these dedicated Replay decks, never the library session. */
+    fun setStagePreset(preset: com.neoplayer.app.ui.stage.NeoStagePreset?) {
+        if (closed) return
+        if (preset == null) {
+            stageEffects.forEach { it.close() }; stageEffects = emptyList(); return
+        }
+        if (stageEffects.isEmpty()) stageEffects = decks.mapNotNull { deck ->
+            (deck as? ExoPlayer)?.let { com.neoplayer.app.ui.stage.StageAudioEffectController(it) }
+        }
+        stageEffects.forEach { it.select(preset) }
+    }
     private val gains = floatArrayOf(0f, 0f)
     private var active = 0
     internal val activePlayer: Player get() = decks[active]
@@ -173,6 +185,7 @@ internal class CrossfadeStoryAudioController internal constructor(
         if (closed) return
         closed = true; cancelFade(); scope.cancel()
         focus?.close()
+        stageEffects.forEach { it.close() }; stageEffects = emptyList()
         decks.forEach { it.removeListener(listener); it.release() }
     }
 }
