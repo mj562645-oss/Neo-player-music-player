@@ -16,7 +16,11 @@ class ReplayStoryNavigationTest {
     @get:Rule val compose=createComposeRule()
     @Test fun `start next and previous use the same ViewModel state`() {
         val vm=ReplayStoryViewModel(SampleReplayRepository())
-        compose.setContent { ReplayStoryCanvas(vm,false,{},{},{},blocked=true) }
+        compose.setContent {
+            com.neoplayer.app.ui.theme.NeoPlayerTheme(com.neoplayer.app.ui.theme.NeoThemeConfig(reducedMotion=true)) {
+                ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
+            }
+        }
         compose.onNodeWithText("Start").performClick()
         compose.runOnIdle { assertEquals(ReplaySlide.TOTAL,vm.uiState.value.slide) }
         compose.onNodeWithText("Next").performClick()

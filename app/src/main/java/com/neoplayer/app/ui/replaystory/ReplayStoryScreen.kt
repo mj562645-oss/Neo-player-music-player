@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
@@ -136,13 +137,23 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
     var held by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
-    val latestBlocked by rememberUpdatedState(blocked || held || exporting || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-    LaunchedEffect(vm) {
-        var previous=withFrameNanos { it }
-        while(isActive) {
-            val now=withFrameNanos { it }
-            vm.tick((now-previous)/1000000,latestBlocked)
-            previous=now
+    val accessibility=remember { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager }
+    var screenReader by remember { mutableStateOf(accessibility.isTouchExplorationEnabled) }
+    DisposableEffect(accessibility) {
+        val listener=android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener { screenReader=it }
+        accessibility.addTouchExplorationStateChangeListener(listener)
+        onDispose { accessibility.removeTouchExplorationStateChangeListener(listener) }
+    }
+    LaunchedEffect(vm,state.slide,state.started,state.previewing,blocked,held,exporting,screenReader) {
+        if(blocked || held || exporting || screenReader || !state.started || state.previewing ||
+            state.slide==ReplaySlide.INTRO || state.slide==ReplaySlide.FINALE) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var previous=withFrameNanos { it }
+            while(isActive) {
+                val now=withFrameNanos { it }
+                vm.tick((now-previous)/1000000,false)
+                previous=now
+            }
         }
     }
     LaunchedEffect(state.index) { onStop();view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
@@ -201,10 +212,10 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
 
 @Composable private fun StoryHeading(label: String,title: String) {
     Text(label.uppercase(java.util.Locale.getDefault()),fontSize=12.sp,letterSpacing=2.sp,color=Color.White.copy(alpha=.8f))
-    Text(title,fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Color.White)
+    Text(title,modifier=Modifier.semantics { heading() },fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Color.White)
 }
 @Composable private fun Cover(uri: String?,label: String?,modifier: Modifier) {
-    Box(modifier.background(Brush.linearGradient(ReplayTokens.accents[1]),RoundedCornerShape(24.dp))) {
+    Box(modifier.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(ReplayTokens.accents[1]),RoundedCornerShape(24.dp))) {
         AsyncImage(uri,label,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     }
 }
