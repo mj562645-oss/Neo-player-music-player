@@ -100,7 +100,12 @@ internal fun ReplayEditorialGallery(report: ReplayReport, analytics: NeoReplayAn
                     NeoStagePreset.all.forEach { preset -> androidx.compose.material3.DropdownMenuItem(text={androidx.compose.material3.Text(preset.title)},onClick={room=preset;locked=true;menu=false}) }
                 }
             }
-            ReplaySpatialScene(report, if(room == NeoStagePreset.Penthouse) "Rain-slicked midnight balcony" else "${room.title} listening room", true, audioLevel)
+            ReplaySpatialScene(report, if(room == NeoStagePreset.Penthouse) "Rain-slicked midnight balcony" else "${room.title} listening room", true, audioLevel,
+                textureResource = when(room) {
+                    NeoStagePreset.Penthouse -> com.neoplayer.app.R.drawable.stage_midnight_balcony
+                    NeoStagePreset.Garage -> com.neoplayer.app.R.drawable.stage_concrete_room
+                    else -> null
+                })
             androidx.compose.material3.Text("Shared panorama · room-specific audio tuning where supported", style=androidx.compose.material3.MaterialTheme.typography.bodySmall)
         } else androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
     EditorialReplayPoster(if(report.period.range == ReplayRange.ALL_TIME) "Your All-Time Neo" else "Your Neo Replay",

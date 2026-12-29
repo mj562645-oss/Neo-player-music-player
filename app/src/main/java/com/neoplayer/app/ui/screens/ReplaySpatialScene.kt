@@ -71,7 +71,7 @@ internal fun replayPanorama(width: Int, room: Boolean, light: Boolean, rainy: Bo
 }
 
 @Composable
-internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Boolean, audioLevel: () -> Float) {
+internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Boolean, audioLevel: () -> Float, textureResource: Int? = null) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reduce = LocalNeoTheme.current.reducedMotion
@@ -80,9 +80,19 @@ internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Bo
     var touchYaw by remember { mutableFloatStateOf(0f) }
     var gyroYaw by remember { mutableFloatStateOf(0f) }
     var pitch by remember { mutableFloatStateOf(0f) }
-    var texture by remember(tier, place, light) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(tier, place, light) {
-        texture = withContext(Dispatchers.Default) { replayPanorama(tier.textureLimit, place?.contains("room") == true, light, place?.contains("midnight") == true) }
+    var texture by remember(tier, place, light, textureResource) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(tier, place, light, textureResource) {
+        texture = withContext(Dispatchers.Default) {
+            val photo = textureResource?.let { resource ->
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeResource(context.resources, resource, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > tier.textureLimit) sample *= 2
+                android.graphics.BitmapFactory.decodeResource(context.resources, resource,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample; inScaled = false })
+            }
+            photo ?: replayPanorama(tier.textureLimit, place?.contains("room") == true, light, place?.contains("midnight") == true)
+        }
     }
     // Bitmaps are left to GC after their Compose image reference leaves the scene; never recycle
     // a texture while a render-thread display list may still own it.
@@ -157,5 +167,5 @@ internal fun ReplaySpatialScene(report: ReplayReport, place: String?, active: Bo
         TextButton(onClick = { touchYaw = replayAngle(touchYaw - 30f) }) { Text("Pan left") }
         TextButton(onClick = { touchYaw = replayAngle(touchYaw + 30f) }) { Text("Pan right") }
     }
-    Text("Drag to explore 360° · Tilt to look around · Locally rendered mood scene", style = MaterialTheme.typography.bodySmall)
+    Text(if(textureResource == null) "Drag to explore 360° · Tilt to look around · Locally rendered mood scene" else "Drag or tilt to explore · Panoramic illustration, not a spherical room", style = MaterialTheme.typography.bodySmall)
 }

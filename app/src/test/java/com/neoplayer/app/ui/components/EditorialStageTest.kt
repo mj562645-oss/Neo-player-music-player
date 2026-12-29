@@ -51,6 +51,29 @@ class EditorialStageTest {
         compose.onNodeWithText("2026-01").performClick()
         compose.runOnIdle { assertEquals(1,selected) }
     }
+    @Test fun `gallery opens Stage previews and returns to the poster without a main player`() {
+        val track = com.neoplayer.app.data.local.TrackEntity(id=77,title="Local song",artist="Local artist",contentUri="content://fixture/77",durationMs=120000)
+        val report = com.neoplayer.app.ui.stats.replayReport(
+            listOf(com.neoplayer.app.data.local.ListeningHistoryEntity(trackId=77,trackTitle="Local song",artistName="Local artist",durationListenedMs=60000)),
+            listOf(track),com.neoplayer.app.ui.stats.ReplayPeriod(com.neoplayer.app.ui.stats.ReplayRange.ALL_TIME,2026,1))
+        var selected: NeoStagePreset? = null
+        var played: Long? = null
+        compose.setContent { com.neoplayer.app.ui.theme.NeoPlayerTheme(com.neoplayer.app.ui.theme.NeoThemeConfig(reducedMotion=true)) {
+            Box(Modifier.width(390.dp).height(844.dp)) {
+                com.neoplayer.app.ui.screens.ReplayEditorialGallery(report,null,{played=it.id},{},{0f},{selected=it})
+            }
+        } }
+        compose.onNodeWithText("Neo Stage").performClick()
+        compose.onNodeWithText("Preview top song in this room").performClick()
+        compose.runOnIdle { assertEquals(77L,played) }
+        compose.onNodeWithText("Vinyl Lounge").performClick()
+        compose.onNodeWithText("Rain Penthouse").performClick()
+        compose.onNodeWithText("Stage locked").assertExists()
+        compose.runOnIdle { assertEquals(NeoStagePreset.Penthouse,selected) }
+        compose.onNodeWithText("Back to poster").performClick()
+        compose.onNodeWithText("Flip to liner notes").assertExists()
+        compose.runOnIdle { assertNull(selected) }
+    }
     @Test fun `room suggestions cover seven conservative presets`() {
         assertEquals(7,NeoStagePreset.all.distinct().size)
         assertEquals(NeoStagePreset.Underpass,NeoStagePreset.suggest("UK DRILL"))

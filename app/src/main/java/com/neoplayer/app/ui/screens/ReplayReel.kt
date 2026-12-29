@@ -70,6 +70,8 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
         lastSettled = pagerState.settledPage
     }
     var editorial by remember { mutableStateOf(false) }
+    var editorialPaused by remember { mutableStateOf(true) }
+    var previewRevision by remember { mutableIntStateOf(0) }
     var progress by remember { mutableFloatStateOf(0f) }
     var navigationRevision by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
@@ -82,7 +84,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
     var error by remember { mutableStateOf<String?>(null) }
     var previewAllowed by remember { mutableStateOf(true) }
     val reduced = LocalNeoTheme.current.reducedMotion
-    val paused by rememberUpdatedState(held || !foreground || sharing || finished || !ready || audioLoading)
+    val paused by rememberUpdatedState(held || !foreground || sharing || finished || !ready || audioLoading || (editorial && editorialPaused))
     val latestMuted by rememberUpdatedState(muted)
     fun dismiss(normal: Boolean) { if (!closing) { closing = true; allowRestore = normal; onDismiss() } }
     fun go(next: Int) {
@@ -124,8 +126,8 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
             error = "Library playback could not be paused. Audio previews are disabled."
         }
     }
-    LaunchedEffect(muted, held, foreground, sharing, ready, finished, previewAllowed, editorial) {
-        audio.setPaused(held || !foreground || sharing || finished || !ready || !previewAllowed)
+    LaunchedEffect(muted, held, foreground, sharing, ready, finished, previewAllowed, editorial, editorialPaused) {
+        audio.setPaused(held || !foreground || sharing || finished || !ready || !previewAllowed || (editorial && editorialPaused))
         audio.setMuted(muted)
     }
     LaunchedEffect(slide, navigationRevision) {
@@ -139,7 +141,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
         }
         if (slide < REPLAY_STORY_PAGES - 1) go(slide + 1) else finished = true
     }
-    LaunchedEffect(pagerState.currentPage, interactiveTracks[pagerState.currentPage]?.id, ready, previewAllowed) {
+    LaunchedEffect(pagerState.currentPage, interactiveTracks[pagerState.currentPage]?.id, ready, previewAllowed, previewRevision) {
         if (ready && previewAllowed) {
             val page = pagerState.currentPage
             val track = interactiveTracks[page] ?: storyboard.getOrNull(page)
@@ -186,7 +188,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                         TextButton(onClick = {
                             editorial = !editorial
                             finished = false
-                            audio.setPaused(paused || !previewAllowed)
+                            editorialPaused = true
                         }) { Text(if (editorial) "Back to story" else "Editorial gallery") }
                     }
                     if (editorial) Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -194,9 +196,10 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                             preview = { track ->
                                 if (ready && foreground && previewAllowed && !sharing) {
                                     interactiveTracks[slide] = track
-                                    audio.setPaused(false)
+                                    previewRevision++
+                                    editorialPaused = false
                                 }
-                            }, stop = { audio.setPaused(true) }, audioLevel = audio::audioLevel,
+                            }, stop = { editorialPaused = true; audio.setPaused(true) }, audioLevel = audio::audioLevel,
                             stagePreset = audio::setStagePreset)
                     } else VerticalPager(state = pagerState,
                         flingBehavior = PagerDefaults.flingBehavior(state = pagerState,
@@ -209,9 +212,9 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                                 sharingChanged = { sharing = it })
                         }
                     }
-                    if (slide != REPLAY_STORY_PAGES - 1) TextButton(onClick = { go(REPLAY_STORY_PAGES - 1) }) { Text("Summary & share") }
+                    if (slide != REPLAY_STORY_PAGES - 1) TextButton(onClick = { editorial = false; go(REPLAY_STORY_PAGES - 1) }) { Text("Summary & share") }
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Text("${slide + 1} / $REPLAY_STORY_PAGES · Hold to pause · Swipe up or down · Close with ×", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if(editorial) "Editorial gallery · Close with ×" else "${slide + 1} / $REPLAY_STORY_PAGES · Hold to pause · Swipe up or down · Close with ×", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     (interactiveTracks[slide] ?: storyboard.getOrNull(slide))?.let { track -> Text("Preview · ${track.title} — ${track.artist}", fontSize = 10.sp, maxLines = 1) }
                     Text(if (audioLoading) "Finding an offline hook…" else "Local excerpts · Offline hook estimate", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

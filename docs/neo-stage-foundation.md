@@ -26,7 +26,7 @@ Contrast is deliberately conservative: opaque-enough white/black backing with ma
 
 Still needed: actual shell entrypoint and Stage lock UI/persistence, cover/disc and genre monolith interactions, sensor display remapping for specular tilt, truthful ledger-to-poster mapping, continuous beat/onset extraction, preview focus adapter, smooth contrast/hue transitions, full-room effects handoff, API 29/31/33 device and shader tests, accessible month selector for dense 12-month layouts, very large fonts, screenshot tests and frame/battery measurements. No fixed 60–120fps claim. No Visualizer permission or waveform animation added.
 
-Generated room images remain design assets under `design/listening-place/`; they are not packaged automatically or asserted seamless panoramas.
+Original generated room images remain under `design/listening-place/`; lightweight cropped WebP derivatives are packaged in `drawable-nodpi` for the two illustrated Stage rooms. They are not asserted seamless panoramas.
 
 ## Replay integration (Now Playing unchanged)
 
@@ -34,6 +34,11 @@ Entry: **Stats → Highlight Reel → Editorial gallery → Neo Stage**. Back to
 
 `ReplayEditorialGallery` loads the report's leading artwork with Coil, uses qualified `analytics.events` for chronological monthly intensity and first retained play date, and maps month selections only to available ranked local tracks. Actual year-month labels are used, including multi-year reports. Unknown session/BPM/repeat facts remain unavailable. A month audition stops after 15 seconds, scrub release, backgrounding or disposal. The existing focus-aware dual-deck controller still handles local hook detection, mute, calls and library-session restoration. The injected visual energy is measured PCM amplitude, **not beat/onset detection**.
 
-Neo Stage room selection applies the seven presets to those same two dedicated Replay decks through opt-in DSP owners; owners are released on backgrounding, leaving Stage/gallery, or deck disposal. Main playback's AudioEffectsManager is untouched. Auto-suggest uses the dominant report genre; choosing a room locks automatic suggestions until toggled off. Lock is session-local, not persisted. Rooms currently reuse the existing lightweight procedural panorama: labels and DSP differ but there are **not seven new photographic room environments**. The selected design images are not yet packaged.
+Neo Stage room selection applies the seven presets to those same two dedicated Replay decks through opt-in DSP owners; owners are released on backgrounding, leaving Stage/gallery, or deck disposal. Main playback's AudioEffectsManager is untouched. Auto-suggest uses the dominant report genre; choosing a room locks automatic suggestions until toggled off. Lock is session-local, not persisted. Rooms currently reuse the existing lightweight procedural panorama: labels and DSP differ but there are **not seven new photographic room environments**. Two selected illustrations are now packaged as ~150 KB total WebP textures: the Rain Penthouse balcony and a concrete-room visual for Garage Loft. Other rooms retain procedural environments. They are cylindrical illustrations, not seamless spherical captures.
 
 The Now Playing composable, layout, controls, artwork treatment, lyrics and static waveform were not edited. No new Now Playing button or motion was added. Source integration is not yet Android-build/device verified; the 84 Python CI-tool checks do not validate Kotlin compilation. The workspace contains a pre-existing broad package migration relative to its Git base; it was preserved rather than staged or reset.
+
+
+## Verification follow-up
+
+Run 52625175736 at eff2380 compiled the foundation/integration and passed **834 tests**, lint and the Room schema checkpoint. Four editorial/Stage smoke/preset tests are now registered (835-test target), including room selection/lock, local preview callback, poster return and DSP-detach callback. The final stop-state + image-texture follow-up is being rechecked at its own exact SHA. Now Playing and waveform sources remain byte-identical to 78c1c30. No release publication is enabled.
