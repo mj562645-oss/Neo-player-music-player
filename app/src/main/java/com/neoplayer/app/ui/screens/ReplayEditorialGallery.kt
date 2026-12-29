@@ -3,6 +3,8 @@ package com.neoplayer.app.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.neoplayer.app.data.local.TrackEntity
@@ -82,7 +84,7 @@ internal fun ReplayEditorialGallery(report: ReplayReport, analytics: NeoReplayAn
             androidx.compose.material3.TextButton(onClick={stage=!stage}) { androidx.compose.material3.Text(if(stage) "Back to poster" else "Neo Stage") }
             if(stage) androidx.compose.material3.TextButton(onClick={locked=!locked}) { androidx.compose.material3.Text(if(locked) "Stage locked" else "Auto-suggest") }
         }
-        if(stage) {
+        if(stage) androidx.compose.foundation.layout.Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             androidx.compose.material3.TextButton(onClick={
                 val track = report.songs.firstOrNull()?.tracks?.firstOrNull()
                 previewExpiry?.cancel()

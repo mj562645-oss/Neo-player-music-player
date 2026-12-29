@@ -20,11 +20,11 @@ Create StageAudioEffectController only on Main for a **dedicated ExoPlayer not o
 
 ## Capability limits / acceptance still required
 
-This is source foundation, **not an Android-compiled or performance-verified feature**. No Java/Android SDK is installed in the workspace. No release requested or published for these components. Existing release evidence does not cover them.
+This is an opt-in foundation and integrated Replay path. Initial Android compilation, 834 tests, lint and schema checks passed remotely; final exact-source verification is recorded below. No Java/Android SDK is installed locally. No release requested or published for these components. Previous production release evidence does not cover them; device performance remains unverified.
 
 Contrast is deliberately conservative: opaque-enough white/black backing with matching black/white ink guarantees nominal AA floors for text; it is not yet continuously smoothed hue-aware contrast adaptation. Low-API blur runs on a worker only when backdrop/clarity changes; shader grain/dispersion and global sibling-layer scheduling remain pending. Composition depth bounds nested layers, not total sibling surfaces. API 33 uses the existing mesh effect, not arbitrary window backdrop refraction.
 
-Still needed: actual shell entrypoint and Stage lock UI/persistence, cover/disc and genre monolith interactions, sensor display remapping for specular tilt, truthful ledger-to-poster mapping, continuous beat/onset extraction, preview focus adapter, smooth contrast/hue transitions, full-room effects handoff, API 29/31/33 device and shader tests, accessible month selector for dense 12-month layouts, very large fonts, screenshot tests and frame/battery measurements. No fixed 60–120fps claim. No Visualizer permission or waveform animation added.
+Still needed: Stage lock persistence, cover/disc and genre monolith interactions, sensor display remapping for specular tilt, truthful ledger-to-poster mapping, continuous beat/onset extraction, additional focus/gesture device acceptance, smooth contrast/hue transitions, full-room effects handoff, API 29/31/33 device and shader tests, accessible month selector for dense 12-month layouts, very large fonts, screenshot tests and frame/battery measurements. No fixed 60–120fps claim. No Visualizer permission or waveform animation added.
 
 Original generated room images remain under `design/listening-place/`; lightweight cropped WebP derivatives are packaged in `drawable-nodpi` for the two illustrated Stage rooms. They are not asserted seamless panoramas.
 
@@ -36,9 +36,11 @@ Entry: **Stats → Highlight Reel → Editorial gallery → Neo Stage**. Back to
 
 Neo Stage room selection applies the seven presets to those same two dedicated Replay decks through opt-in DSP owners; owners are released on backgrounding, leaving Stage/gallery, or deck disposal. Main playback's AudioEffectsManager is untouched. Auto-suggest uses the dominant report genre; choosing a room locks automatic suggestions until toggled off. Lock is session-local, not persisted. Rooms currently reuse the existing lightweight procedural panorama: labels and DSP differ but there are **not seven new photographic room environments**. Two selected illustrations are now packaged as ~150 KB total WebP textures: the Rain Penthouse balcony and a concrete-room visual for Garage Loft. Other rooms retain procedural environments. They are cylindrical illustrations, not seamless spherical captures.
 
-The Now Playing composable, layout, controls, artwork treatment, lyrics and static waveform were not edited. No new Now Playing button or motion was added. Source integration is not yet Android-build/device verified; the 84 Python CI-tool checks do not validate Kotlin compilation. The workspace contains a pre-existing broad package migration relative to its Git base; it was preserved rather than staged or reset.
+The Now Playing composable, layout, controls, artwork treatment, lyrics and static waveform were not edited. No new Now Playing button or motion was added. The initial source integration compiles and passes remote Android tests; latest exact-source verification is tracked below. Device performance is unverified; the 84 Python CI-tool checks alone do not validate Kotlin compilation. The workspace contains a pre-existing broad package migration relative to its Git base; it was preserved rather than staged or reset.
 
 
 ## Verification follow-up
 
 Run 52625175736 at eff2380 compiled the foundation/integration and passed **834 tests**, lint and the Room schema checkpoint. Four editorial/Stage smoke/preset tests are now registered (835-test target), including room selection/lock, local preview callback, poster return and DSP-detach callback. The final stop-state + image-texture follow-up is being rechecked at its own exact SHA. Now Playing and waveform sources remain byte-identical to 78c1c30. No release publication is enabled.
+
+Initial R8 run encountered Maven HTTP 429 dependency rate limiting; its signed build was superseded by the next exact-source run. This is not a passing release-build result. Final verification retains all build/signature/R8 gates without bypasses. Poster energy sampling is lifecycle-RESUMED only and uses real PCM amplitude; reduced effects disables it. Stage controls scroll on short screens.

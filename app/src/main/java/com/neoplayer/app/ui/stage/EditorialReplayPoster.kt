@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
 import kotlin.math.sin
 
 /** Supply measured facts only. Null facts display as unavailable, never synthesized. */
@@ -61,6 +63,17 @@ fun EditorialReplayPoster(
     val tilt by rememberGyroSpecularTilt(!reduceEffects)
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestEnergy by rememberUpdatedState(beatEnergy)
+    var measuredEnergy by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(lifecycle, reduceEffects) {
+        measuredEnergy = 0f
+        if (!reduceEffects) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                withFrameNanos { }
+                measuredEnergy = latestEnergy().takeIf { it.isFinite() }?.coerceIn(0f,1f) ?: 0f
+            }
+        }
+    }
     DisposableEffect(preview,lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) preview.stop() }
         lifecycle.addObserver(observer)
@@ -80,7 +93,7 @@ fun EditorialReplayPoster(
                 Image(backdrop.bitmap.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.25f),Color.Black.copy(alpha=.90f)))))
                 Canvas(Modifier.matchParentSize()) {
-                    val energy=if (reduceEffects) 0f else beatEnergy().takeIf { it.isFinite() }?.coerceIn(0f,1f) ?: 0f
+                    val energy=measuredEnergy
                     repeat(18) { row ->
                         val path=Path()
                         for (x in 0..100) {
