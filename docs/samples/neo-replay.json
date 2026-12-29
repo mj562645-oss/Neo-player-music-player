@@ -1,0 +1,32 @@
+{
+  "year": 2026,
+  "totalMinutes": 48213,
+  "totalSongs": 846,
+  "totalArtists": 124,
+  "topArtist": { "name": "The Night Assembly", "imageUrl": null, "plays": 384, "percentile": null },
+  "topSongs": [
+    { "title": "After Hours 1", "artist": "The Night Assembly", "coverUrl": null, "plays": 111, "previewUrl": null },
+    { "title": "After Hours 2", "artist": "The Night Assembly", "coverUrl": null, "plays": 102, "previewUrl": null },
+    { "title": "After Hours 3", "artist": "The Night Assembly", "coverUrl": null, "plays": 93, "previewUrl": null },
+    { "title": "After Hours 4", "artist": "The Night Assembly", "coverUrl": null, "plays": 84, "previewUrl": null },
+    { "title": "After Hours 5", "artist": "The Night Assembly", "coverUrl": null, "plays": 75, "previewUrl": null }
+  ],
+  "topAlbums": [
+    { "title": "City Lights 1", "artist": "The Night Assembly", "coverUrl": null, "plays": 89 },
+    { "title": "City Lights 2", "artist": "The Night Assembly", "coverUrl": null, "plays": 88 },
+    { "title": "City Lights 3", "artist": "The Night Assembly", "coverUrl": null, "plays": 87 }
+  ],
+  "topGenres": [ { "name": "Alternative", "percent": 45 }, { "name": "Soul", "percent": 35 }, { "name": "Electronic", "percent": 20 } ],
+  "monthly": [
+    { "month": 1, "minutes": 2410 }, { "month": 2, "minutes": 3100 }, { "month": 3, "minutes": 3900 },
+    { "month": 4, "minutes": 4180 }, { "month": 5, "minutes": 4520 }, { "month": 6, "minutes": 3600 },
+    { "month": 7, "minutes": 4980 }, { "month": 8, "minutes": 4210 }, { "month": 9, "minutes": 3700 },
+    { "month": 10, "minutes": 4900 }, { "month": 11, "minutes": 4200 }, { "month": 12, "minutes": 4513 }
+  ],
+  "milestones": [
+    { "label": "First song this year", "value": "After Hours", "detail": "The Night Assembly" },
+    { "label": "Longest streak", "value": "12 days", "detail": "Consecutive listening days" }
+  ],
+  "personality": { "title": "Midnight Melody Hunter", "reason": "Your busiest listening hour was after dark." },
+  "firstSong": { "title": "After Hours", "artist": "The Night Assembly" }
+}

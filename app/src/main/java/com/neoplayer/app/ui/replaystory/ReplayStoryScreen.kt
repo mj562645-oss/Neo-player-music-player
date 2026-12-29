@@ -49,8 +49,16 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
     pauseLibrary: suspend () -> ((Boolean) -> Unit),onDismiss: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
+    val snapshot by produceState<ReplayData?>(null,report,analytics) {
+        value=withContext(Dispatchers.Default) { replayStoryData(report,analytics) }
+    }
+    val data=snapshot
+    if(data==null) {
+        Dialog(onDismissRequest=onDismiss) { CircularProgressIndicator() }
+        return
+    }
     val owner=remember { object : ViewModelStoreOwner { override val viewModelStore=ViewModelStore() } }
-    val repository=remember { LocalReplayRepository(replayStoryData(report,analytics)) }
+    val repository=remember { LocalReplayRepository(data) }
     val vm: ReplayStoryViewModel=viewModel(viewModelStoreOwner=owner,factory=object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
@@ -207,9 +215,12 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
     when(slide) {
         ReplaySlide.INTRO -> {
             StoryHeading("NEO",if(state.empty) "Your music story starts here" else "Your year in music is ready")
-            Canvas(Modifier.fillMaxWidth().height(180.dp)) {
+            val vinylMotion=rememberInfiniteTransition(label="introVinyl")
+            val rotation=if(reduced) 0f else vinylMotion.animateFloat(0f,360f,infiniteRepeatable(tween(12000,easing=LinearEasing)),label="vinylRotation").value
+            Canvas(Modifier.fillMaxWidth().height(180.dp).graphicsLayer { rotationZ=rotation }) {
                 val center=Offset(size.width/2,size.height/2)
                 repeat(6) { drawCircle(accent[0].copy(alpha=.5f),size.minDimension*(.12f+it*.055f),center,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+                drawCircle(Color.White,5.dp.toPx(),center+Offset(0f,-size.minDimension*.25f))
             }
             Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=Color.White)
             Button(onClick=onStart,modifier=Modifier.heightIn(min=48.dp)) { Text("Start",color=Color.Black) }
@@ -258,9 +269,12 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
         }
         ReplaySlide.GENRES -> {
             StoryHeading("YOUR MUSICAL PALETTE","Five shades of you")
+            var entered by remember { mutableStateOf(reduced) }
+            LaunchedEffect(Unit) { entered=true }
+            val growth by animateFloatAsState(if(entered) 1f else 0f,tween(if(reduced) 0 else 800,easing=LinearOutSlowInEasing),label="genreReveal")
             d.topGenres.forEach {
                 Text("${it.name} · ${it.percent}%",fontSize=20.sp,color=Color.White)
-                LinearProgressIndicator(progress={it.percent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth().height(12.dp),color=accent[0],trackColor=Color.White.copy(alpha=.12f))
+                LinearProgressIndicator(progress={it.percent.coerceIn(0,100)/100f*growth},modifier=Modifier.fillMaxWidth().height(12.dp),color=accent[0],trackColor=Color.White.copy(alpha=.12f))
             }
         }
         ReplaySlide.MONTHS -> {

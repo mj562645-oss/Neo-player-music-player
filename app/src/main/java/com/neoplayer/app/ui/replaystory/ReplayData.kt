@@ -32,7 +32,7 @@ internal class SampleReplayRepository : ReplayRepository {
         (1..5).map { ReplaySong("After Hours $it","The Night Assembly",null,120-it*9) },
         (1..3).map { ReplayAlbum("City Lights $it","The Night Assembly",null,90-it) },
         listOf(ReplayGenre("Alternative",45),ReplayGenre("Soul",35),ReplayGenre("Electronic",20)),
-        (1..12).map { ReplayMonth(it,(it*170).toLong()) },
+        listOf(2410L,3100L,3900L,4180L,4520L,3600L,4980L,4210L,3700L,4900L,4200L,4513L).mapIndexed { index, minutes -> ReplayMonth(index+1,minutes) },
         listOf(ReplayMilestone("First song this year","After Hours","The Night Assembly"),ReplayMilestone("Longest streak","12 days","Consecutive listening days")),
         ReplayPersonality("Midnight Melody Hunter","Your busiest listening hour was after dark."),
         ReplayFirstSong("After Hours","The Night Assembly"))
