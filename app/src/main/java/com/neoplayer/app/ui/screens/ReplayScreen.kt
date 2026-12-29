@@ -106,7 +106,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ReplayPill("Dashboard", reel == null) { reel = null }
-                    TextButton(enabled = report.unlocked, onClick = { reel = report }) { Text("Highlight Reel") }
+                    TextButton(onClick = { reel = report }) { Text("Highlight Reel") }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("replay_months"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     @Composable fun tab(label: String, active: Boolean, click: () -> Unit) {
@@ -157,8 +157,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             } }
         }
     }
-    reel?.let { HighlightReelScreen(it, allTracks, onPauseLibrary, onDismiss = { reel = null },
-        analytics = analytics, history = playEvents.orEmpty()) }
+    reel?.let { com.neoplayer.app.ui.replaystory.MinimalReplayScreen(it, analytics, onPauseLibrary, onDismiss = { reel = null }) }
 }
 
 @Composable internal fun ReplayPill(label: String, selected: Boolean, onClick: () -> Unit) {

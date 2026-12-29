@@ -15,7 +15,7 @@ android {
 
   defaultConfig {
     applicationId = "com.neoplayer.app"
-    minSdk = 26
+    minSdk = 29
     targetSdk = 36
     // CI passes both values from the workflow (-Pneo.versionCode / -Pneo.versionName). The
     // fallbacks let a local `assembleDebug` run with no extra setup. versionCode must keep
