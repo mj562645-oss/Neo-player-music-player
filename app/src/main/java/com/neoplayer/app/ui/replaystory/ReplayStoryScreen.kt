@@ -327,7 +327,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
         }
         drawContent();if(!ready) ready=true
     }.background(ReplayTokens.base).padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
-        Text("NEO REPLAY",fontSize=12.sp,letterSpacing=3.sp,color=Color.White)
+        Text("NEO REPLAY · ${data.year}",fontSize=12.sp,letterSpacing=3.sp,color=Color.White)
         Text(data.periodLabel,fontSize=56.sp,fontWeight=FontWeight.Bold,color=Color.White)
         Cover(data.topArtist?.imageUrl ?: data.topSongs.firstOrNull()?.coverUrl,null,Modifier.fillMaxWidth().aspectRatio(1f))
         StoryHeading("TOTAL MINUTES",java.text.NumberFormat.getIntegerInstance().format(data.totalMinutes))
@@ -363,4 +363,13 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             drawCircle(ReplayTokens.accents[i%4][0].copy(alpha=1-progress.value),3.dp.toPx(),Offset(x,y))
         }
     }
+}
+
+
+/** Fictional offline design harness; production always supplies its own history repository. */
+@androidx.compose.ui.tooling.preview.Preview(showBackground=true,widthDp=390,heightDp=844)
+@Composable
+internal fun SampleReplayStoryPreview() {
+    val vm=remember { ReplayStoryViewModel(SampleReplayRepository()) }
+    ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
 }

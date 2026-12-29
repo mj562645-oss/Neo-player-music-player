@@ -53,7 +53,7 @@ internal fun replayStoryData(report: ReplayReport, analytics: NeoReplayAnalytics
     val personality=if(report.plays<3) null else when {
         hour!=null && (hour>=22 || hour<5) -> ReplayPersonality("Midnight Melody Hunter","Your peak listening hour was %02d:00.".format(hour))
         (analytics?.uniqueArtists ?: report.artists.size)>20 -> ReplayPersonality("Open-Ear Explorer","You listened to more than 20 different artists.")
-        else -> ReplayPersonality("On-Repeat Curator","Your favourites shaped this listening period.")
+        else -> ReplayPersonality("Soundtrack Curator","You listened to ${analytics?.uniqueTracks ?: report.songs.size} songs across ${analytics?.uniqueArtists ?: report.artists.size} artists.")
     }
     return ReplayData(report.period.year,report.minutes,analytics?.uniqueTracks ?: report.songs.size,
         analytics?.uniqueArtists ?: report.artists.size,

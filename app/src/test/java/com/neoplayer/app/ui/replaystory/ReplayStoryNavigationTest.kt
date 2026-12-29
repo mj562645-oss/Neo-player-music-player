@@ -21,7 +21,7 @@ class ReplayStoryNavigationTest {
                 ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
             }
         }
-        compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithText("Start").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(ReplaySlide.TOTAL,vm.uiState.value.slide) }
         compose.onNodeWithText("Next").performClick()
         compose.runOnIdle { assertEquals(ReplaySlide.ARTIST,vm.uiState.value.slide) }
