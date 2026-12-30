@@ -40,7 +40,7 @@ internal fun albumOrbitMotion(dominant: Int): AlbumOrbitMotion {
 /** Bounded ambient INPUT luminance, before the contrast shade. Not HSV brightness. */
 internal fun albumAmbientColor(argb: Int): Int {
     val hsl=FloatArray(3).also { ColorUtils.colorToHSL(argb,it) }
-    val target=ColorUtils.calculateLuminance(argb).coerceIn(.26,.36)
+    val target=ColorUtils.calculateLuminance(argb).coerceIn(.26,.38)
     var low=0f;var high=1f
     repeat(18) {
         hsl[2]=(low+high)/2
@@ -98,7 +98,7 @@ internal suspend fun albumGlimpseBitmap(input: Bitmap,viewportDp: Float): Bitmap
     }
     val pixels=IntArray(n*n)
     tiny.getPixels(pixels,0,n,0,0,n,n)
-    val sigma=48f*n/viewportDp.coerceAtLeast(120f)
+    val sigma=22f*n/viewportDp.coerceAtLeast(120f)
     val channels=(0..2).map { channel ->
         gaussianPlane(FloatArray(n*n) { ((pixels[it] ushr (16-channel*8)) and 255).toFloat() },sigma,sigma)
     }
@@ -109,7 +109,7 @@ internal suspend fun albumGlimpseBitmap(input: Bitmap,viewportDp: Float): Bitmap
 }
 
 private class AlbumGlimpseBlur(private val viewportDp: Float): Transformation {
-    override val cacheKey="neo-glimpse-120-gaussian48-luma26-36-v2:$viewportDp"
+    override val cacheKey="neo-glimpse-120-gaussian22-luma26-38-v1:$viewportDp"
     override suspend fun transform(input: Bitmap,size: Size): Bitmap=albumGlimpseBitmap(input,viewportDp)
 }
 
@@ -148,7 +148,7 @@ internal fun AlbumOrbitBackdrop(artworkUri: String?,modifier: Modifier=Modifier)
         val width=maxWidth.value;val height=maxHeight.value
         val viewport=maxOf(width,height)
         var previousKey by remember { mutableStateOf<String?>(null) }
-        val key="$artworkUri:glimpse120-blur48-v2:$viewport"
+        val key="$artworkUri:glimpse120:$viewport"
         val request=remember(artworkUri,viewport,reduced) {
             ImageRequest.Builder(context).data(artworkUri).allowHardware(false).size(120,120)
                 .transformations(AlbumGlimpseBlur(viewport)).memoryCacheKey(key)
@@ -156,7 +156,7 @@ internal fun AlbumOrbitBackdrop(artworkUri: String?,modifier: Modifier=Modifier)
         }
         SideEffect { previousKey=key }
         if(!artworkUri.isNullOrBlank()) AsyncImage(request,null,Modifier.fillMaxSize()
-            .testTag("now_playing_ambient_artwork").graphicsLayer {scaleX=1.20f;scaleY=1.20f},contentScale=ContentScale.Crop)
+            .testTag("now_playing_ambient_artwork"),contentScale=ContentScale.Crop)
         val masks by produceState<List<ImageBitmap>>(emptyList(),width,height) {value=orbitMasks(width,height)}
         for(index in 0..3) {
             val angle=phase+index*(PI.toFloat()/2)
