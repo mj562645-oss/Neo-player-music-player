@@ -6,6 +6,7 @@ import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 import com.neoplayer.app.ui.theme.editorialDissolve
+import com.neoplayer.app.ui.theme.LightPlaybackStyle
 import com.neoplayer.app.ui.components.GlassMenuAction
 import com.neoplayer.app.ui.components.LiquidGlassPopover
 import com.neoplayer.app.ui.components.NeoActionIcons
@@ -271,6 +272,10 @@ fun NowPlayingScreen(
                     LocalArtworkColors.current?.canvas ?: MaterialTheme.colorScheme.background))))
                 if(!lyricsMode) NeoAlbumArtwork(track?.artworkUri,"${track?.album}-${track?.artist}",
                     Modifier.fillMaxWidth().fillMaxHeight(.60f).editorialDissolve(50.dp),cornerRadius=0.dp)
+                if(!lyricsMode) Box(Modifier.fillMaxSize().background(
+                    if(!neo.isDark) Brush.verticalGradient(*LightPlaybackStyle.shadeStops(false))
+                    else Brush.verticalGradient(listOf(Color.Black.copy(alpha=.10f),Color.Transparent)))
+                    .testTag(if(!neo.isDark) "light_playback_artwork_shade" else "now_playing_artwork_shade"))
                 if(!lyricsMode && needsEditorialScrim(lowerLuminance) && neo.isDark) Box(Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.60f)),startY=with(LocalDensity.current) { artworkScrimStart.toPx() })))
             }

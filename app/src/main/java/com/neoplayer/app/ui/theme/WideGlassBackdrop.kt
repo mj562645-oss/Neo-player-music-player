@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -33,6 +34,7 @@ internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, unde
     if (backdrop == null) this else this
         .onGloballyPositioned { backdrop.origin = it.positionInRoot(); backdrop.screenOrigin = it.localToScreen(Offset.Zero) }
         .drawWithContent {
+            if(!drawContext.canvas.nativeCanvas.isHardwareAccelerated) { drawContent(); return@drawWithContent }
             backdrop.layer.record {
                 // Lyric blur needs an opaque snapshot of art + text. Blurring transparent text
                 // alone would leave the original sharp glyphs visible through its empty pixels.
@@ -61,6 +63,7 @@ internal fun Modifier.sampleWideGlassBackdrop(radius: Float = 32f, saturation: F
             }
         }) }
         this.onGloballyPositioned { origin = it.positionInRoot() }.drawWithContent {
+            if(!drawContext.canvas.nativeCanvas.isHardwareAccelerated) { drawContent(); return@drawWithContent }
             sample.record {
                 translate(backdrop.origin.x - origin.x, backdrop.origin.y - origin.y) { drawLayer(backdrop.layer) }
             }

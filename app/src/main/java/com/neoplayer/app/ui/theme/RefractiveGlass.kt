@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -33,6 +34,7 @@ private fun Modifier.refractiveApi33(source: WideGlassBackdrop, radius: Float, s
     val shader = remember { RuntimeShader(REFRACTION_SHADER) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     return onGloballyPositioned { origin = it.localToScreen(Offset.Zero) }.drawWithContent {
+        if(!drawContext.canvas.nativeCanvas.isHardwareAccelerated) { drawContent(); return@drawWithContent }
         shader.setFloatUniform("extent", size.width, size.height)
         shader.setFloatUniform("corner", radius.dp.toPx().coerceAtMost(size.minDimension/2))
         shader.setFloatUniform("bend", strength.dp.toPx())

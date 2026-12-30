@@ -31,14 +31,14 @@ class WideLyricsLayoutTest {
     @Composable private fun player(width: Dp = 960.dp, height: Dp = 600.dp, mode: Boolean = true,
         onLyrics: () -> Unit = {}, onPlay: () -> Unit = {}, onSeek: (Long) -> Unit = {},
         position: Long = 20_000L, playing: Boolean = false, reduced: Boolean = true,
-        onEq: () -> Unit = {}, onQueue: () -> Unit = {}, onOptions: () -> Unit = {},
+        onEq: () -> Unit = {}, onQueue: () -> Unit = {}, onOptions: () -> Unit = {}, onOutput: () -> Unit = {},
         onLike: () -> Unit = {}, onFix: () -> Unit = {}) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = reduced)) {
             Box(Modifier.size(width, height).testTag("frame")) {
                 NowPlayingScreen(PlaybackUiState(currentTrack = track, isPlaying = playing, durationMs = 80_000, positionMs = position),
                     true, ArtworkMode.ALBUM_COVER, {}, {}, onPlay, {}, {}, onSeek, {}, {}, onLike, {},
                     onLyrics, onEq, onQueue, onOptions, onAutoFix = onFix,
-                    onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode, lyrics = lyrics)
+                    onOpenEditMetadata = {}, onOpenAudioOutput = onOutput, lyricsMode = mode, lyrics = lyrics)
             }
         }
     }
@@ -113,7 +113,7 @@ class WideLyricsLayoutTest {
     @Test fun `same control callbacks work in split mode`() {
         val calls = IntArray(6)
         compose.setContent { player(onPlay = { calls[0]++ }, onEq = { calls[1]++ }, onQueue = { calls[2]++ },
-            onOptions = { calls[3]++ }, onLike = { calls[4]++ }, onFix = { calls[5]++ }) }
+            onOutput = { calls[3]++ }, onLike = { calls[4]++ }, onFix = { calls[5]++ }) }
         listOf("play_pause_button", "eq_btn", "queue_btn", "options_btn", "like_button", "autofix_button").forEach {
             compose.onNodeWithTag("now_playing_$it").performClick()
         }
