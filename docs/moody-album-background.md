@@ -1,0 +1,21 @@
+# Moody, below-status Now Playing mesh
+
+## Confirmed contract
+
+Dark Mode is permanent; Settings, portrait drawer and tablet sidebar have no Light/Auto selectors. Existing saved Light/Auto values resolve Dark without clearing data. The prior publication of the 48dp background experiment was cancelled and that design was reverted. This new implementation follows the later 32px / 80dp moody specification, with explicit authorization to publish after verification.
+
+**Background and foreground remain strictly below the solid status-bar boundary.** No transparent status window or drawing behind it is introduced. Existing root statusBarsPadding and safe insets remain unchanged.
+
+## Renderer
+
+- A separate Coil transformation crops a cover copy to 32×32 and applies separable 80dp-equivalent Gaussian diffusion on Dispatchers.Default. Bilinear filtering and 1.20x presentation produce a soft color cloud, not a sharp background cover. The foreground cover uses its unchanged sharp request. Coil cache identity includes the renderer version and viewport; 450ms crossfade uses the prior cached image when available. Missing artwork falls back to the dark base and mesh.
+- Explicit Vibrant, DarkVibrant, Muted and Dominant Palette swatches drive four colors; monochrome covers receive deterministic complementary HSL hues. Tint transitions use 600ms FastOutSlowInEasing. Four large radial alpha masks are blurred off-thread at 32×32 once per viewport size. Tints and GPU-layer transforms change per frame; no bitmap readbacks, random noise, grain or time-driven waveform heights.
+- Warm/high-saturation covers use a 10-second orbit, 1.12–1.24 scale and ±16dp pan. Cool/muted covers use 18 seconds, 1.10–1.16 and ±8dp. Reduced motion fixes all transforms and disables fades/tint transitions. No physical 60fps guarantee is claimed.
+- ColorUtils.calculateLuminance bounds ambient swatches and preblurred cover pixels to 16–22% relative luminance before a #111010 contrast vignette. The vignette intentionally darkens the title/control/footer area further. This is not a per-frame framebuffer clamp: overlaps, missing-art fallback and the final vignette can be below the nominal input range. The upper-bound and actual white-contrast policy are tested.
+- The crisp card keeps its position and 16dp clip. Its old black shadow is replaced by a dark dominant-cover tint, 28dp native ambient/spot elevation at 65% alpha, a subtle additional Gaussian glow on Android 12+, and a 1px-equivalent white/14% hairline. API29/30 retain the native tinted shadow without claiming unsupported RenderEffect blur.
+
+## Scope and acceptance
+
+No foreground layout measurements, spacing, icon geometry or playback callbacks are intentionally changed. Three-button transport, removed Shuffle/Repeat UI, capsule volume, stored scrubber choice and white-glow lyrics remain. Lyrics background retains its prior separate renderer. Existing signing identity, library, playback and preferences are preserved.
+
+Tests cover dark-only preference restoration, absence of theme controls, palette bounds and complementary hues, motion parameters, bounded 32px native-Canvas output without mutating the sharp source, unchanged foreground bounds across palette changes, and backdrop containment inside the status-padded surface. Physical Android 10–15+ frame profiling, thermals, optics, large-text/foldables and rapid-skip crossfade behavior remain pending. Publishing is authorized; merging is not.

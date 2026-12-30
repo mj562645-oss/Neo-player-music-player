@@ -130,4 +130,35 @@ class AdaptiveColorSystemTest {
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(),color.toArgb())>=4.5)
         }
     }
+    @Test fun `moody orbit palette stays bounded with complementary monochrome hues`() {
+        val mono=ChameleonSwatches(0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt())
+        val palette=albumOrbitPalette(mono)
+        assertEquals(4,palette.size);assertEquals(4,palette.distinct().size)
+        for(c in palette) {
+            assertTrue(ColorUtils.calculateLuminance(c) in .155.. .225)
+            for((_,shade) in moodyAlbumShadeStops()) {
+                val behind=ColorUtils.compositeColors(shade.toArgb(),c)
+                assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE,behind)>=4.5)
+            }
+        }
+    }
+    @Test fun `moody orbit uses prescribed warm and calm motion ranges`() {
+        assertEquals(AlbumOrbitMotion(10_000,1.12f,1.24f,16f,4f),albumOrbitMotion(0xFFFF2200.toInt()))
+        assertEquals(AlbumOrbitMotion(18_000,1.10f,1.16f,8f,0f),albumOrbitMotion(0xFF2244FF.toInt()))
+        assertEquals(18_000,albumOrbitMotion(0xFF777777.toInt()).periodMs)
+    }
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun `ultra diffused artwork is 32 pixels and leaves the sharp source untouched`() = kotlinx.coroutines.runBlocking {
+        val original=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
+        original.eraseColor(android.graphics.Color.RED)
+        for(y in 0 until 64) for(x in 32 until 64) original.setPixel(x,y,android.graphics.Color.BLUE)
+        val result=albumGlimpseBitmap(original,800f)
+        try {
+            assertFalse(original.isRecycled);assertEquals(android.graphics.Color.RED,original.getPixel(0,0))
+            assertEquals(32,result.width);assertEquals(32,result.height)
+            assertTrue(android.graphics.Color.red(result.getPixel(4,16))>android.graphics.Color.blue(result.getPixel(4,16)))
+            assertTrue(android.graphics.Color.blue(result.getPixel(27,16))>android.graphics.Color.red(result.getPixel(27,16)))
+            for(x in 0 until 32) assertTrue(ColorUtils.calculateLuminance(result.getPixel(x,16)) in .155.. .225)
+        } finally {result.recycle();original.recycle()}
+    }
 }

@@ -119,7 +119,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         chameleonAccent = lightInk?.primary ?: parent.chameleonAccent)
     val layer = if (followAppearance) rememberGraphicsLayer() else null
     val ownBackdrop = remember(layer) { layer?.let { if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(it) else null } }
-    CompositionLocalProvider(LocalPlaybackShellLight provides (followAppearance && !parent.isDark), LocalWideGlass provides (followAppearance || LocalWideGlass.current),
+    CompositionLocalProvider(LocalPlaybackAlbumSwatches provides swatches, LocalPlaybackShellLight provides (followAppearance && !parent.isDark), LocalWideGlass provides (followAppearance || LocalWideGlass.current),
         LocalWideGlassBackdrop provides (if (followAppearance) ownBackdrop else LocalWideGlassBackdrop.current), LocalArtworkColors provides colors, LocalPlaybackForeground provides colors.foreground, LocalNeoTheme provides config, LocalContentColor provides colors.ink) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) { content() }
     }
@@ -129,6 +129,10 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readingSurface: Boolean = false) {
     val colors = LocalArtworkColors.current ?: return
     val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
+    if(colors.playbackSurface && !readingSurface) {
+        AlbumOrbitBackdrop(artworkUri,modifier.recordWideGlassBackdrop(backdrop))
+        return
+    }
     val context = LocalContext.current
     val modernBlur = android.os.Build.VERSION.SDK_INT >= 31
     val reducedMotion = LocalNeoTheme.current.reducedMotion
