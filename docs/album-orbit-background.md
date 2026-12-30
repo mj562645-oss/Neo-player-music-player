@@ -21,7 +21,3 @@ Regression coverage includes complementary/ambient palette bounds, motion range 
 ## Card integration and status-bar correction
 
 The later request to draw behind a transparent status bar was explicitly reversed. Both background and foreground stay strictly below the existing solid adaptive status boundary. No MainActivity, shell, window transparency or foreground padding changes are made. The foreground card keeps the same measured bounds and crisp 16dp clip. Its former black shadow is replaced with cover-derived dark dominant tint at 65% opacity / 28dp elevation, plus an additional 28dp Gaussian ambient glow on Android 12+ and a 1px-equivalent 14%-white inner hairline. The outer card slot no longer clips off its own ambient shadow; the cover itself remains clipped. Android 10/11 retains the tinted native ambient/spot shadow without claiming RenderEffect Gaussian support.
-
-## Exact-source acceptance
-
-Implementation `bb50650d32b4df927b74ba9aa7252f3abf9e49cc` passed https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52833092651 : 894 Android tests, zero failures/errors/skips, lint, Room schema, debug signing, signed release APK/AAB and R8. New regression asserts exact foreground bounds across palette/motion changes and that the orbit backdrop matches the status-padded player surface. Local CI tooling: 84 tests passed; whitespace checks clean. Production publication and merging were skipped. This later documentation-only commit does not change verified runtime source. Physical rendering/performance acceptance remains pending.
