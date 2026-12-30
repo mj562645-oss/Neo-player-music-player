@@ -40,4 +40,27 @@ class ReplayArtworkUiTest {
         compose.onNodeWithText("Your most-played soundtrack").assertExists()
         compose.onNodeWithText("Close").assertExists()
     }
+    @Test fun `local artwork is decoded and really determines the backdrop hue`() {
+        val context=androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val file=java.io.File(context.cacheDir,"replay-artwork-fixture.png")
+        val bitmap=android.graphics.Bitmap.createBitmap(16,16,android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.rgb(200,70,30))
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+        bitmap.recycle()
+        val result=java.util.concurrent.atomic.AtomicReference<ReplayBackdrop>()
+        try {
+            compose.setContent {
+                val backdrop=rememberReplayBackdrop(file.toURI().toString())
+                androidx.compose.runtime.SideEffect { result.set(backdrop) }
+            }
+            compose.waitUntil(15000) { result.get()?.bitmap!=null }
+            compose.runOnIdle {
+                val backdrop=result.get()
+                org.junit.Assert.assertNotNull(backdrop.blurred)
+                val color=backdrop.colors.first()
+                org.junit.Assert.assertTrue("Warm local artwork must not use the blue placeholder",color.red>color.blue)
+            }
+        } finally { file.delete() }
+    }
+
 }

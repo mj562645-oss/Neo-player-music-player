@@ -269,7 +269,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             var begun by remember { mutableStateOf(reduced) }
             LaunchedEffect(Unit) { begun=true }
             val count by animateIntAsState(if(begun) target else 0,tween(if(reduced) 0 else 1000),label="minutesCount")
-            ReplayHeroNumber(java.text.NumberFormat.getIntegerInstance().format(count),"${d.totalMinutes} minutes")
+            ReplayHeroNumber(java.text.NumberFormat.getIntegerInstance().format(count),"${d.totalMinutes} minutes",java.text.NumberFormat.getIntegerInstance().format(d.totalMinutes))
             Text("MINUTES",fontSize=12.sp,color=ink)
             Text("${d.totalSongs} songs\n${d.totalArtists} artists",fontSize=28.sp,color=ink)
         }
@@ -391,17 +391,17 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
     message?.let { Text(it,color=ink,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
 }
 @Composable
-private fun ReplayHeroNumber(value: String,announcement: String=value) {
+private fun ReplayHeroNumber(value: String,announcement: String=value,fitValue: String=value) {
     val measurer=androidx.compose.ui.text.rememberTextMeasurer()
     val density=LocalDensity.current
     val ink=LocalReplayBackdrop.current.ink
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val px=with(density) { maxWidth.toPx() }
-        val font=remember(value,px,density.fontScale) {
+        val font=remember(fitValue,px,density.fontScale) {
             var low=16f;var high=180f
             repeat(9) {
                 val mid=(low+high)/2
-                val measured=measurer.measure(androidx.compose.ui.text.AnnotatedString(value),
+                val measured=measurer.measure(androidx.compose.ui.text.AnnotatedString(fitValue),
                     style=androidx.compose.ui.text.TextStyle(fontSize=mid.sp,fontWeight=FontWeight.ExtraBold,fontFeatureSettings="tnum",letterSpacing=(-.045).em),softWrap=false,maxLines=1)
                 if(measured.size.width<=px) low=mid else high=mid
             }

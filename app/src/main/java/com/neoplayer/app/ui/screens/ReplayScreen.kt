@@ -102,7 +102,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     ReplayBackdropProvider(backdrop,solid) {
-    MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(onSurface=backdrop.ink,onBackground=backdrop.ink,onSurfaceVariant=backdrop.ink.copy(alpha=.85f))) {
+    MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(primary=if(backdrop.light) Color(0xFF9E3D00) else Color.White,onSurface=backdrop.ink,onBackground=backdrop.ink,onSurfaceVariant=backdrop.ink.copy(alpha=.85f))) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("replay_dashboard")) {
         ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion || reel!=null,allTime=range==ReplayRange.ALL_TIME)
         @Composable fun header() {
@@ -243,7 +243,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         ReplayHeading("Top Songs", if (expanded) "Top 5" else "Top 10") { expanded = !expanded }
         report.songs.take(if (expanded) 10 else 5).forEachIndexed { index, song ->
             Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = song.tracks.isNotEmpty()) { play(song.tracks.take(1), 0) }, verticalAlignment = Alignment.CenterVertically) {
-                Text("${index + 1}", Modifier.width(28.dp), style = tabularNumericStyle(22f, ReplayCoral), fontWeight = FontWeight.Bold)
+                Text("${index + 1}", Modifier.width(28.dp), style = tabularNumericStyle(22f, MaterialTheme.colorScheme.onSurface), fontWeight = FontWeight.Bold)
                 NeoAlbumArtwork(song.artwork, song.title, Modifier.size(48.dp), cornerRadius = 8.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -317,20 +317,20 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         }
         report.playlist.take(if (expanded) 100 else 5).forEachIndexed { index, track ->
             Row(Modifier.fillMaxWidth().clickable { play(report.playlist, index) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${index + 1}", Modifier.width(32.dp), style = tabularNumericStyle(17f, ReplayCoral))
+                Text("${index + 1}", Modifier.width(32.dp), style = tabularNumericStyle(17f, MaterialTheme.colorScheme.onSurface))
                 NeoAlbumArtwork(track.artworkUri, track.album, Modifier.size(48.dp), cornerRadius = 8.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 IconButton(onClick = { host.open(track.id, report.playlist.map { it.id }, null, "replay:top100") }) { Icon(Icons.Filled.MoreHoriz, "Replay actions for ${track.title}") }
             }
             if (index < minOf(report.playlist.size, if (expanded) 100 else 5) - 1) HorizontalDivider(Modifier.padding(start = 92.dp), thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
         }
-        if (report.playlist.size > 5) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show ranked tracklist", color = ReplayCoral) }
+        if (report.playlist.size > 5) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show ranked tracklist", color = MaterialTheme.colorScheme.onSurface) }
     }
 }
 
 @Composable private fun ReplayHeading(title: String, action: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        TextButton(onClick = onClick) { Text(action, color = ReplayCoral) }
+        TextButton(onClick = onClick) { Text(action, color = MaterialTheme.colorScheme.onSurface) }
     }
 }

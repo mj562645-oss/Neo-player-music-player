@@ -80,10 +80,10 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
                 .allowHardware(false).networkCachePolicy(CachePolicy.DISABLED).build())
             val bitmap=result.drawable?.toBitmap()
             if(bitmap!=null) value=artwork to withContext(Dispatchers.Default) {
-                val palette=Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(4096).generate()
+                val palette=Palette.from(bitmap).clearFilters().maximumColorCount(8).resizeBitmapArea(4096).generate()
                 val hsl=FloatArray(3)
                 ColorUtils.colorToHSL(palette.dominantSwatch?.rgb ?: 0xFF3E6B9E.toInt(),hsl)
-                hsl[1]=hsl[1].coerceIn(.28f,.65f)
+                hsl[1]=hsl[1].coerceIn(.05f,.65f)
                 val colors=listOf(if(light) .75f else .32f,if(light) .88f else .16f,if(light) .80f else .24f).map {
                     hsl[2]=it;Color(ColorUtils.HSLToColor(hsl))
                 }
