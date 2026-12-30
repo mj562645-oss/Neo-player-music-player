@@ -54,9 +54,9 @@ class LightLyricsUiTest {
                 androidx.compose.material3.Text("Palette")
             }
         } }
-        compose.runOnIdle { assertTrue(observed!!.bright); assertTrue(observed!!.foreground!!.deepInk); dark = true }
+        compose.runOnIdle { assertFalse(observed!!.bright); assertFalse(observed!!.foreground!!.deepInk); dark = true }
         compose.runOnIdle { assertEquals(PlaybackForeground.reference(), observed!!.foreground); dark = false }
-        compose.runOnIdle { assertTrue(observed!!.bright); assertTrue(observed!!.foreground!!.deepInk) }
+        compose.runOnIdle { assertFalse(observed!!.bright); assertFalse(observed!!.foreground!!.deepInk) }
     }
 
     @Test fun `active lyric is heavy and upcoming is semibold with shared ink and seek intact`() {
@@ -107,13 +107,13 @@ class LightLyricsUiTest {
                 onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode,
                 lyrics = com.neoplayer.app.data.local.LyricsEntity(1, syncedLrc = "[00:01.00]Active line"))
         } }
-        compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
+        compose.onNodeWithTag("now_playing_artwork_shade").assertExists()
         val active = textStyle("lyrics_line_0").color
-        assertTrue(LightPlaybackStyle.contrast(active) >= 7)
-        assertEquals(active.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
+        assertEquals(Color.White,active)
+        assertEquals(active.copy(alpha=.72f), textStyle("now_playing_seek_slider_elapsed").color)
         compose.runOnIdle { mode = false }
-        compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
-        assertEquals(active.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
+        compose.onNodeWithTag("now_playing_artwork_shade").assertExists()
+        assertEquals(active.copy(alpha=.72f), textStyle("now_playing_seek_slider_elapsed").color)
         val tags = listOf("now_playing_artwork", "now_playing_track_header", "now_playing_controls", "now_playing_seek_slider")
         val lightBounds = tags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         compose.runOnIdle { dark = true }

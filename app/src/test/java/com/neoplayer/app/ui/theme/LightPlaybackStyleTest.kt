@@ -99,7 +99,7 @@ class LightPlaybackStyleTest {
     }
     @Test fun `every light shade endpoint retains seven to one contrast on any cover`() {
         for (source in listOf(0xFFE32971, 0xFF156ADE, 0xFFEECC11, 0xFF55AA66, 0xFF888888)) {
-            val colors = ArtworkColors.playback(swatches(source.toInt()), false)
+            val colors = LightPlaybackStyle.colors(swatches(source.toInt()))
             for (reading in listOf(false, true)) for ((_, shade) in LightPlaybackStyle.shadeStops(reading)) {
                 for (art in listOf(Color.Black, Color.White, Color.Red, Color.Green, Color.Blue)) {
                     assertTrue(LightPlaybackStyle.contrast(colors.ink, shade.compositeOver(art)) >= 7)

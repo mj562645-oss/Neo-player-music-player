@@ -82,16 +82,18 @@ class WaveformScrubberTest {
     @Test fun `playback follows light and dark appearance without resetting content`() {
         var dark by mutableStateOf(false); var ink = Color.Unspecified; var canvas = Color.Unspecified
         var foreground: PlaybackForeground? = null
+        var shellLight=false
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(darkTheme = dark, reducedMotion = true)) {
             AdaptiveArtworkTheme(null, "cover", followAppearance = true) {
                 val scheme = MaterialTheme.colorScheme
                 val tokens = LocalPlaybackForeground.current
-                SideEffect { ink = scheme.onSurface; canvas = scheme.background; foreground = tokens }
+                val shell=LocalPlaybackShellLight.current
+                SideEffect { ink = scheme.onSurface; canvas = scheme.background; foreground = tokens;shellLight=shell }
                 Text("Playback")
             }
         } }
-        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertTrue(foreground!!.deepInk); dark = true }
-        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk); assertEquals(PlaybackReferenceStyle.canvas, canvas) }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk);assertTrue(shellLight); dark = true }
+        compose.runOnIdle { assertEquals(foreground!!.primary, ink); assertFalse(foreground!!.deepInk);assertFalse(shellLight); assertEquals(PlaybackReferenceStyle.canvas, canvas) }
     }
     @Test fun `playback foreground stays local and nested collection restores parent tokens on exit`() {
         var showDetail by mutableStateOf(false)

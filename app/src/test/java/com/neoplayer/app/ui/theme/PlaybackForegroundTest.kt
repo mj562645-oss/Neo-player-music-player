@@ -19,14 +19,14 @@ class PlaybackForegroundTest {
     private fun swatches(source: Int) = ChameleonSwatches(source, source, source, source)
     @Test fun `reference foreground is neutral bright ink with a pale primary disc and dark glyph`() {
         val tokens = PlaybackForeground.reference()
-        assertEquals(Color(0xFFFFFAFD), tokens.primary)
+        assertEquals(Color.White, tokens.primary)
         assertEquals(Color(0xFF16131A), tokens.onPlay)
         assertFalse(tokens.deepInk)
         assertTrue(ColorUtils.calculateContrast(tokens.onPlay.toArgb(), tokens.primary.toArgb()) > 15)
     }
     @Test fun `secondary lyrics are legible instead of the rejected faint 26 percent ink`() {
         val tokens = PlaybackForeground.reference()
-        assertEquals(Color.White.copy(alpha = 0.64f), tokens.inactiveLyric)
+        assertEquals(Color.White.copy(alpha = 0.34f), tokens.inactiveLyric)
         assertEquals(Color.White.copy(alpha = 0.72f), tokens.metadata)
         assertEquals(Color.White.copy(alpha = 0.72f), tokens.inactiveIcon)
     }
@@ -45,9 +45,9 @@ class PlaybackForegroundTest {
             assertFalse(dark.bright)
             assertEquals(PlaybackReferenceStyle.canvas, dark.canvas)
             assertEquals(PlaybackForeground.reference(), dark.foreground)
-            assertTrue(light.bright)
-            assertTrue(light.foreground!!.deepInk)
-            assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
+            assertFalse(light.bright)
+            assertFalse(light.foreground!!.deepInk)
+            assertTrue(ColorUtils.calculateContrast(light.ink.toArgb(),light.canvas.toArgb()) >= 7)
         }
     }
     @Test fun `white cover worst case retains normal text contrast at every shade stop`() {
@@ -75,7 +75,7 @@ class PlaybackForegroundTest {
         for (dark in listOf(true, false)) for (source in listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFFF00, 0xFF1F4FAA, 0xFFFF0044)) {
             val colors = ArtworkColors.playback(swatches(source.toInt()), dark)
             for (endpoint in listOf(colors.primary, colors.secondary, colors.canvas)) {
-                val background = if (dark) endpoint else LightPlaybackStyle.frost.copy(alpha = LightPlaybackStyle.minimumShadeAlpha).compositeOver(endpoint)
+                val background = endpoint
                 assertTrue(ColorUtils.calculateContrast(colors.ink.toArgb(), background.toArgb()) >= 4.5)
             }
         }

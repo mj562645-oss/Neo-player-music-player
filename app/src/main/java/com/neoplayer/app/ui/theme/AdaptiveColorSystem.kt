@@ -189,7 +189,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
         }
         if(lightMesh && android.os.Build.VERSION.SDK_INT<31) {
             LegacyPastelMesh(listOf(colors.primary,colors.secondary)+colors.meshExtras,drift,
-                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha=.45f })
+                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha=.45f },base=colors.canvas)
         }
         if (colors.foreground?.deepInk == true) {
             Box(Modifier.fillMaxSize().testTag("light_playback_artwork_shade"))

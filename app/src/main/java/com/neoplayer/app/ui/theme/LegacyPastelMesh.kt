@@ -24,11 +24,11 @@ import kotlin.math.roundToInt
 /** Android 10/11: one tiny worker-thread raster per palette/size, never a per-frame readback.
  * Separable Gaussian; 65dp is mapped independently onto each axis of the 120px texture.
  */
-internal fun pastelMeshBitmap(colors: List<Int>,widthDp: Float,heightDp: Float): Bitmap {
+internal fun pastelMeshBitmap(colors: List<Int>,widthDp: Float,heightDp: Float,baseArgb: Int=android.graphics.Color.WHITE): Bitmap {
     val n=120
     val bitmap=Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888)
     val canvas=Canvas(bitmap)
-    canvas.drawColor(android.graphics.Color.WHITE)
+    canvas.drawColor(baseArgb)
     val positions=listOf(.1f to .18f,.95f to .48f,.2f to .65f,.8f to .8f,.5f to .35f,.4f to .9f)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     colors.take(6).forEachIndexed { index,color ->
@@ -61,12 +61,12 @@ internal fun pastelMeshBitmap(colors: List<Int>,widthDp: Float,heightDp: Float):
 }
 
 @Composable
-internal fun LegacyPastelMesh(colors: List<Color>,drift: Float,modifier: Modifier=Modifier) {
+internal fun LegacyPastelMesh(colors: List<Color>,drift: Float,modifier: Modifier=Modifier,base: Color=Color.White) {
     BoxWithConstraints(modifier) {
         val width=maxWidth.value;val height=maxHeight.value
         val palette=remember(colors) { colors.map { it.toArgb() } }
-        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,palette,width,height) {
-            value=withContext(Dispatchers.Default) { pastelMeshBitmap(palette,width,height).asImageBitmap() }
+        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,palette,width,height,base) {
+            value=withContext(Dispatchers.Default) { pastelMeshBitmap(palette,width,height,base.toArgb()).asImageBitmap() }
         }
         image?.let { Image(it,null,Modifier.fillMaxSize().graphicsLayer {
             scaleX=1.12f;scaleY=1.12f
