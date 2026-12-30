@@ -18,10 +18,10 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
     var selected by remember(analytics) { mutableStateOf<ReplayItem?>(null) }
     var kind by remember { mutableStateOf(ReplayItemKind.SONG) }
     var menu by remember { mutableStateOf(false) }
-    ReplayGroup {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your listening signature", style = MaterialTheme.typography.titleLarge)
         Text("${analytics.uniqueTracks} tracks · ${analytics.uniqueArtists} artists · ${analytics.uniqueAlbums} albums · ${analytics.uniquePlaylists} playlists")
-        analytics.intro?.let { Text("Year's opening track · ${it.title} — ${it.artist}") }
+        analytics.intro?.let { Text("Year's opening track · ${replayLabel(it.title)} — ${replayLabel(it.artist)}") }
         analytics.soundStatus?.let { Text(it, fontWeight = FontWeight.Bold) }
         analytics.releaseEra?.let { Text("Most-played release era · ${it.first}–${it.last}") }
         analytics.listeningPlace?.let { Text("Your mood environment · $it", style = MaterialTheme.typography.bodyMedium) }
@@ -33,11 +33,11 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
             HorizontalDivider()
             Text("Time Machine", style = MaterialTheme.typography.titleMedium)
             Text("Previous period: ${machine.previousMinutes} minutes · Change: ${if (machine.minutesDelta >= 0) "+" else ""}${machine.minutesDelta} minutes")
-            machine.previousTopArtist?.let { Text("Previous #1 · $it") }
-            if (machine.newTopArtists.isNotEmpty()) Text("New to your top five · ${machine.newTopArtists.joinToString()}")
+            machine.previousTopArtist?.let { Text("Previous #1 · ${replayLabel(it)}") }
+            if (machine.newTopArtists.isNotEmpty()) Text("New to your top five · ${machine.newTopArtists.joinToString { replayLabel(it) }}")
         }
     }
-    ReplayGroup {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Listening Receipts", style = MaterialTheme.typography.titleLarge)
         Text("Tap a ranked item for exact plays, listening time and monthly receipts.", style = MaterialTheme.typography.bodySmall)
         Box {
@@ -53,8 +53,8 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
             Row(Modifier.fillMaxWidth().clickable { selected = item }.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${index + 1}")
                 Column(Modifier.weight(1f)) {
-                    Text(item.title, fontWeight = FontWeight.SemiBold)
-                    if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodySmall)
+                    Text(replayLabel(item.title), fontWeight = FontWeight.SemiBold)
+                    if (item.subtitle.isNotBlank()) Text(replayLabel(item.subtitle), style = MaterialTheme.typography.bodySmall)
                 }
                 Text("${item.millis / 60_000} min")
             }
@@ -63,7 +63,7 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
     selected?.let { item ->
         ModalBottomSheet(onDismissRequest = { selected = null }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(item.title, style = MaterialTheme.typography.headlineSmall)
+                Text(replayLabel(item.title), style = MaterialTheme.typography.headlineSmall)
                 Text("${item.plays} plays · ${item.millis / 60_000}m ${(item.millis / 1000) % 60}s")
                 analytics.receipts(item).forEach { receipt ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

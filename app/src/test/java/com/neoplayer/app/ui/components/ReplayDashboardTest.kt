@@ -55,7 +55,7 @@ class ReplayDashboardTest {
     @Test fun `month controls and all time period remain usable in empty state`() {
         show(0)
         compose.onNodeWithText("Jan").performClick().assertIsSelected()
-        compose.onNodeWithText("January ${java.time.LocalDate.now().year} ⌄").performClick()
+        compose.onNodeWithText("${java.time.LocalDate.now().year} ⌄").performClick()
         compose.onNodeWithText("All Time").performClick()
         compose.onNodeWithText("All Time ⌄").assertIsDisplayed()
         compose.onNodeWithText("0 / 15 qualifying plays • 0 / 30 minutes").performScrollTo().assertIsDisplayed()

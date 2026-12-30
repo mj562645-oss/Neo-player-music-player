@@ -2,6 +2,9 @@ package com.neoplayer.app.ui.replaystory
 
 import com.neoplayer.app.ui.stats.NeoReplayAnalytics
 import com.neoplayer.app.ui.stats.ReplayReport
+import com.neoplayer.app.ui.stats.replayCounts
+import com.neoplayer.app.ui.stats.replayLabel
+import com.neoplayer.app.ui.stats.cleanReplayDisplay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -37,7 +40,9 @@ internal class SampleReplayRepository : ReplayRepository {
         ReplayPersonality("Midnight Melody Hunter","Your busiest listening hour was after dark."),
         ReplayFirstSong("After Hours","The Night Assembly"))
 }
-internal fun replayStoryData(report: ReplayReport, analytics: NeoReplayAnalytics?): ReplayData {
+internal fun replayStoryData(source: ReplayReport, analytics: NeoReplayAnalytics?): ReplayData {
+    val report = source.cleanReplayDisplay()
+    val counts = replayCounts(report, analytics)
     val events=analytics?.events.orEmpty()
     val zone=ZoneId.systemDefault()
     val first=events.minByOrNull { it.timestamp }
@@ -45,7 +50,7 @@ internal fun replayStoryData(report: ReplayReport, analytics: NeoReplayAnalytics
         Instant.ofEpochMilli(it.timestamp).atZone(zone).monthValue==month
     }.sumOf { it.durationPlayedMs }/60000) }
     val milestones=buildList {
-        first?.let { add(ReplayMilestone("First retained song",it.title,it.artist)) }
+        first?.let { add(ReplayMilestone("First retained song",replayLabel(it.title),replayLabel(it.artist))) }
         if(report.streak>0) add(ReplayMilestone("Longest streak","${report.streak} days","Consecutive listening days"))
         analytics?.busiestDay?.let { add(ReplayMilestone("Most played day",it,"By measured listening time")) }
     }
@@ -55,14 +60,13 @@ internal fun replayStoryData(report: ReplayReport, analytics: NeoReplayAnalytics
         (analytics?.uniqueArtists ?: report.artists.size)>20 -> ReplayPersonality("Open-Ear Explorer","You listened to more than 20 different artists.")
         else -> ReplayPersonality("Soundtrack Curator","You listened to ${analytics?.uniqueTracks ?: report.songs.size} songs across ${analytics?.uniqueArtists ?: report.artists.size} artists.")
     }
-    return ReplayData(report.period.year,report.minutes,analytics?.uniqueTracks ?: report.songs.size,
-        analytics?.uniqueArtists ?: report.artists.size,
+    return ReplayData(report.period.year,counts.minutes,counts.songs,counts.artists,
         report.artists.firstOrNull()?.let { ReplayArtist(it.title,it.artwork,it.plays) },
         report.songs.take(5).map { rank -> val track=rank.tracks.firstOrNull()
             ReplaySong(rank.title,rank.subtitle,rank.artwork,rank.plays,track?.contentUri,track?.durationMs ?: 0) },
         report.albums.take(5).map { ReplayAlbum(it.title,it.subtitle,it.artwork,it.plays) },
         report.genres.take(5).map { ReplayGenre(it.name,it.percent) },months.takeIf { events.isNotEmpty() }.orEmpty(),
-        milestones,personality,first?.let { ReplayFirstSong(it.title,it.artist) },report.period.label)
+        milestones,personality,first?.let { ReplayFirstSong(replayLabel(it.title),replayLabel(it.artist)) },report.period.label)
 }
 
 /** Audio identity is independent of the recap card/page identity. Null audio means intentional silence. */

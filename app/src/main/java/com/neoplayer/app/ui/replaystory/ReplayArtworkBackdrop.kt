@@ -49,7 +49,7 @@ internal class ReplayBackdropBounds { var bounds by mutableStateOf(Rect.Zero) }
 private val LocalReplayBounds=staticCompositionLocalOf { ReplayBackdropBounds() }
 
 /** Tiny box-blurred copy, computed only when art changes. Never blur a live frame or foreground. */
-private fun replayBlur(source: Bitmap): Bitmap {
+private fun replayBlur(source: Bitmap, radius: Int = 6): Bitmap {
     val w=96
     val h=(source.height.toLong()*w/source.width).toInt().coerceIn(1,192)
     val tiny=Bitmap.createScaledBitmap(source,w,h,true)
@@ -58,11 +58,11 @@ private fun replayBlur(source: Bitmap): Bitmap {
     fun pass(input: IntArray,out: IntArray,vertical: Boolean) {
         for(y in 0 until h) for(x in 0 until w) {
             var r=0;var g=0;var b=0
-            for(d in -6..6) {
+            for(d in -radius..radius) {
                 val c=input[(if(vertical) (y+d).coerceIn(0,h-1) else y)*w+(if(vertical) x else (x+d).coerceIn(0,w-1))]
                 r+=android.graphics.Color.red(c);g+=android.graphics.Color.green(c);b+=android.graphics.Color.blue(c)
             }
-            out[y*w+x]=android.graphics.Color.rgb(r/13,g/13,b/13)
+            out[y*w+x]=android.graphics.Color.rgb(r/(radius*2+1),g/(radius*2+1),b/(radius*2+1))
         }
     }
     pass(pixels,horizontal,false);pass(horizontal,output,true)
@@ -163,4 +163,39 @@ internal fun Modifier.liquidGlass(shape: Shape=RoundedCornerShape(999.dp),tint: 
 internal fun ReplayBackdropProvider(backdrop: ReplayBackdrop,solid: Boolean,content: @Composable ()->Unit) {
     val frame=remember { ReplayBackdropBounds() }
     CompositionLocalProvider(LocalReplayBackdrop provides backdrop,LocalReplaySolid provides solid,LocalReplayBounds provides frame,content=content)
+}
+
+/** Per-slide procedural color field, box-blurred once at an effective 70dp radius, including API29. */
+@Composable
+internal fun rememberReplayMeshBackdrop(source: ReplayBackdrop, slide: Int): ReplayBackdrop {
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val widthDp = configuration.screenWidthDp.coerceAtLeast(1)
+    val heightDp = configuration.screenHeightDp.coerceAtLeast(1)
+    val colors = remember(source.colors, slide) {
+        val rotated = source.colors.drop(slide % source.colors.size) + source.colors.take(slide % source.colors.size)
+        listOf(androidx.compose.ui.graphics.lerp(rotated.first(), Color(0xFFFA2D48), .3f)) + rotated
+    }
+    val mesh by produceState<Bitmap?>(null, colors, widthDp, heightDp) {
+        value = withContext(Dispatchers.Default) {
+            val width = 96
+            val height = (heightDp.toFloat() / widthDp * width).roundToInt().coerceIn(1, 192)
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(image)
+            canvas.drawColor(colors.last().toArgb())
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            colors.forEachIndexed { index, color ->
+                paint.shader = android.graphics.RadialGradient(
+                    width * ((index * 37 + slide * 11) % 100) / 100f,
+                    height * ((index * 61 + slide * 17) % 100) / 100f,
+                    max(width, height) * .85f,
+                    intArrayOf(color.toArgb(), color.copy(alpha = 0f).toArgb()), null,
+                    android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            }
+            val result = replayBlur(image, (70f * width / widthDp).roundToInt().coerceIn(1, 32))
+            image.recycle()
+            result
+        }
+    }
+    return source.copy(bitmap = mesh, blurred = mesh, colors = colors)
 }

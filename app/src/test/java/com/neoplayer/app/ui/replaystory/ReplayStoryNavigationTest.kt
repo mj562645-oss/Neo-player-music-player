@@ -23,9 +23,9 @@ class ReplayStoryNavigationTest {
         }
         compose.onNodeWithText("Start").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(ReplaySlide.TOTAL,vm.uiState.value.slide) }
-        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithTag("replayStoryPager").performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(ReplaySlide.ARTIST,vm.uiState.value.slide) }
-        compose.onNodeWithText("Previous").performClick()
+        compose.onNodeWithTag("replayStoryPager").performTouchInput { swipeRight() }
         compose.runOnIdle { assertEquals(ReplaySlide.TOTAL,vm.uiState.value.slide) }
     }
     @Test fun `pager swipes update story state and mute control exposes its action`() {

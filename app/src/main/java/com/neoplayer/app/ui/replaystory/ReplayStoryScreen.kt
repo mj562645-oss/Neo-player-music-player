@@ -12,6 +12,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -20,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
@@ -75,7 +83,8 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
     val story by vm.uiState.collectAsStateWithLifecycle()
     val muted by audio.isMuted.collectAsStateWithLifecycle()
     var overrideSong by remember { mutableStateOf<ReplaySong?>(null) }
-    LaunchedEffect(story.index) { overrideSong=null;vm.previewing(false) }
+    var previewPaused by remember { mutableStateOf(false) }
+    LaunchedEffect(story.index) { overrideSong=null;previewPaused=false;vm.previewing(false) }
     LaunchedEffect(story.slide,overrideSong) {
         audio.onCardChanged(overrideSong?.soundtrackCard() ?: replaySoundtrack(data,story.slide))
     }
@@ -95,7 +104,7 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foreground=true }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { foreground=false;audio.setPaused(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { foreground=false;audio.setPaused(true) }
-    LaunchedEffect(ready,foreground) { audio.setPaused(!ready || !foreground) }
+    LaunchedEffect(ready,foreground,previewPaused) { audio.setPaused(!ready || !foreground || previewPaused) }
     DisposableEffect(audio) {
         onDispose {
             val restore=foreground && audio.canRestoreLibrary
@@ -104,9 +113,9 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
     }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         BackHandler(onBack=onDismiss)
-        ReplayStoryCanvas(vm,ready && foreground,{ overrideSong=it;vm.previewing(true) },
-            { overrideSong=null;vm.previewing(false) },onDismiss,
-            blocked=!foreground,audioError=audioError,isMuted=muted,onToggleMute=audio::toggleMute)
+        ReplayStoryCanvas(vm,ready && foreground,{ overrideSong=it;previewPaused=false;vm.previewing(true) },
+            { previewPaused=true;vm.previewing(false) },onDismiss,
+            blocked=!foreground,audioError=audioError,isMuted=muted,onToggleMute=audio::toggleMute,previewUri=overrideSong?.previewUrl)
     }
 }
 
@@ -131,7 +140,7 @@ private fun rememberOnline(): Boolean {
 @Composable
 internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,onPreview: (ReplaySong)->Unit,
     onStop: ()->Unit,onClose: ()->Unit,blocked: Boolean=false,audioError: String?=null,
-    isMuted: Boolean=false,onToggleMute: ()->Unit={}) {
+    isMuted: Boolean=false,onToggleMute: ()->Unit={},previewUri: String?=null) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context=LocalContext.current
     val view=LocalView.current
@@ -149,6 +158,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
     var held by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var shareRequest by remember { mutableIntStateOf(0) }
     val accessibility=remember { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager }
     var screenReader by remember { mutableStateOf(accessibility.isTouchExplorationEnabled) }
     DisposableEffect(accessibility) {
@@ -172,7 +182,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     fun next() { vm.next() }
     fun previous() { vm.previous() }
     val artwork=replayArtwork(state.data,state.slide)
-    val backdrop=rememberReplayBackdrop(artwork,light=!LocalNeoTheme.current.isDark)
+    val backdrop=rememberReplayMeshBackdrop(rememberReplayBackdrop(artwork,light=!LocalNeoTheme.current.isDark),state.slide.ordinal)
     val ink=backdrop.ink
     val accent=backdrop.colors
     val preferences=remember { context.getSharedPreferences("replay_appearance",Context.MODE_PRIVATE) }
@@ -218,7 +228,11 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 HorizontalPager(state=pagerState,userScrollEnabled=state.started,
-                    modifier=Modifier.fillMaxSize().testTag("replayStoryPager"),key={state.slides[it].name}) { page ->
+                    modifier=Modifier.fillMaxSize().testTag("replayStoryPager").semantics {
+                        customActions=listOf(
+                            CustomAccessibilityAction("Previous recap card") { previous();true },
+                            CustomAccessibilityAction("Next recap card") { if(state.slide==ReplaySlide.INTRO) vm.start() else next();true })
+                    },key={state.slides[it].name}) { page ->
                     val slide=state.slides[page]
                     Column(Modifier.widthIn(max=680.dp).fillMaxSize()
                         .pointerInput(page,rtl) {
@@ -230,16 +244,18 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                         }.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         ReplaySlideContent(slide,state,reduced,accent,
                             canPreview={ previewEnabled && (it.previewUrl?.let { uri -> uri.startsWith("content://") || uri.startsWith("file://") || (online && uri.startsWith("https://")) }==true) },
-                            onPreview=onPreview,onStart=vm::start,onExporting={exporting=it})
+                            onPreview={ song -> if(state.previewing && song.previewUrl==previewUri) { onStop();vm.previewing(false) } else onPreview(song) },onStart=vm::start,onExporting={exporting=it},
+                            shareRequest=if(page==state.index) shareRequest else 0,onShareConsumed={shareRequest=0},previewUri=previewUri)
                     }
                 }
                 if(state.slide==ReplaySlide.FINALE && !reduced) FinaleConfetti(Modifier.matchParentSize())
             }
-            if(state.previewing) TextButton(onClick={onStop();vm.previewing(false)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).liquidGlass()) { Text("Stop preview",color=ink) }
             audioError?.let { Text(it,Modifier.padding(horizontal=24.dp),fontSize=12.sp) }
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                TextButton(onClick=::previous,enabled=state.index>0,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Previous",color=ink) }
-                TextButton(onClick=if(state.slide==ReplaySlide.INTRO) vm::start else ::next,enabled=state.slide!=ReplaySlide.FINALE,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Next",color=ink) }
+            Box(Modifier.fillMaxWidth().padding(12.dp),contentAlignment=Alignment.Center) {
+                TextButton(onClick={ vm.goTo(state.slides.lastIndex);shareRequest++ },
+                    modifier=Modifier.heightIn(min=48.dp).liquidGlass().padding(horizontal=20.dp)) {
+                    Text("Share",color=ink)
+                }
             }
         }
         },supporting={ ReplaySupportingList(state.data) })
@@ -263,13 +279,14 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
 }
 @Composable
 private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: Boolean,accent: List<Color>,
-    canPreview: (ReplaySong)->Boolean,onPreview: (ReplaySong)->Unit,onStart: ()->Unit,onExporting: (Boolean)->Unit) {
+    canPreview: (ReplaySong)->Boolean,onPreview: (ReplaySong)->Unit,onStart: ()->Unit,onExporting: (Boolean)->Unit,
+    shareRequest: Int=0,onShareConsumed: ()->Unit={},previewUri: String?=null) {
     val d=state.data
     val ink=LocalReplayBackdrop.current.ink
     when(slide) {
         ReplaySlide.INTRO -> {
             StoryHeading("NEO",if(state.empty) "Your music story starts here" else "Your year in music is ready")
-            if(!state.empty) ReplayIntroArtwork(d)
+            if(!state.empty) ReplayIntroArtwork(d,reduced)
             else Canvas(Modifier.fillMaxWidth().height(180.dp)) {
                 val center=Offset(size.width/2,size.height/2)
                 repeat(6) { drawCircle(accent[0].copy(alpha=.5f),size.minDimension*(.12f+it*.055f),center,
@@ -277,7 +294,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
                 drawCircle(ink,5.dp.toPx(),center)
             }
             Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=ink)
-            Button(onClick=onStart,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFF8A3D),contentColor=Color.Black),modifier=Modifier.heightIn(min=56.dp)) { Text("Start",color=Color.Black) }
+            Button(onClick=onStart,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFA2D48),contentColor=Color(0xFF0B0B0F)),modifier=Modifier.heightIn(min=56.dp)) { Text("Start",color=Color(0xFF0B0B0F)) }
         }
         ReplaySlide.TOTAL -> {
             StoryHeading("TIME WELL SPENT","Your listening, in numbers")
@@ -287,7 +304,15 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             val count by animateIntAsState(if(begun) target else 0,tween(if(reduced) 0 else 1000),label="minutesCount")
             ReplayHeroNumber(java.text.NumberFormat.getIntegerInstance().format(count),"${d.totalMinutes} minutes",java.text.NumberFormat.getIntegerInstance().format(d.totalMinutes))
             Text("MINUTES",fontSize=12.sp,color=ink)
-            Text("${d.totalSongs} songs\n${d.totalArtists} artists",fontSize=28.sp,color=ink)
+            Text(buildAnnotatedString {
+                append("You found ");appendInlineContent("song")
+                append(" ${d.totalSongs} songs and ");appendInlineContent("artist")
+                append(" ${d.totalArtists} artists.")
+            },fontSize=ReplayTokens.title,lineHeight=38.sp,color=ink,inlineContent=mapOf(
+                "song" to InlineTextContent(Placeholder(28.sp,28.sp,PlaceholderVerticalAlign.Center)) {
+                    Cover(d.topSongs.firstOrNull()?.coverUrl,null,Modifier.fillMaxSize()) },
+                "artist" to InlineTextContent(Placeholder(28.sp,28.sp,PlaceholderVerticalAlign.Center)) {
+                    Cover(d.topArtist?.imageUrl,null,Modifier.fillMaxSize()) }))
         }
         ReplaySlide.ARTIST -> d.topArtist?.let {
             StoryHeading("YOUR TOP ARTIST",it.name)
@@ -300,7 +325,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
         }
         ReplaySlide.SONGS -> {
             StoryHeading("ON REPEAT","Your top five songs")
-            Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(32.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             d.topSongs.take(5).forEachIndexed { index,song ->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Text("${index+1}",Modifier.width(24.dp),color=ink.copy(alpha=.7f))
@@ -309,7 +334,10 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
                         Text(song.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold,color=ink)
                         Text("${song.artist} · ${song.plays} plays",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp,color=ink.copy(alpha=.8f))
                     }
-                    if(canPreview(song)) TextButton(onClick={onPreview(song)},modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).semantics { contentDescription="Preview ${song.title}" }) { Text("Play",color=ink) }
+                    if(canPreview(song)) IconButton(onClick={onPreview(song)},modifier=Modifier.size(48.dp).liquidGlass()) {
+                        Icon(if(state.previewing && song.previewUrl==previewUri) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription=if(state.previewing && song.previewUrl==previewUri) "Pause preview ${song.title}" else "Preview ${song.title}",tint=ink)
+                    }
                 }
             }
             }
@@ -352,11 +380,11 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             d.milestones.forEach { StoryHeading(it.label,it.value);Text(it.detail,color=ink) }
         }
         ReplaySlide.PERSONALITY -> d.personality?.let { StoryHeading("YOUR LISTENING PERSONALITY",it.title);Text(it.reason,color=ink,fontSize=20.sp) }
-        ReplaySlide.FINALE -> FinaleCard(d,onExporting)
+        ReplaySlide.FINALE -> FinaleCard(d,onExporting,shareRequest,onShareConsumed)
     }
 }
 
-@Composable private fun FinaleCard(data: ReplayData,onExporting: (Boolean)->Unit) {
+@Composable private fun FinaleCard(data: ReplayData,onExporting: (Boolean)->Unit,shareRequest: Int,onShareConsumed: ()->Unit) {
     val backdrop=LocalReplayBackdrop.current
     val ink=backdrop.ink
     val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
@@ -383,6 +411,10 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
         androidx.compose.ui.graphics.lerp(backdrop.canvas,color,if(backdrop.light) .18f else .35f)
     })).padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
         Text("NEO REPLAY · ${data.year}",fontSize=12.sp,letterSpacing=3.sp,color=ink)
+        Column(Modifier.fillMaxWidth().height(104.dp).clipToBounds().clearAndSetSemantics {}) {
+            repeat(3) { index -> Text(data.periodLabel,fontSize=ReplayTokens.title,lineHeight=32.sp,
+                fontWeight=FontWeight.ExtraBold,color=ink.copy(alpha=.18f/(index+1)),maxLines=1) }
+        }
         Text(data.periodLabel,fontSize=ReplayTokens.title,fontWeight=FontWeight.Bold,color=ink)
         Text("TOTAL MINUTES",fontSize=ReplayTokens.label,letterSpacing=2.sp,color=ink)
         ReplayHeroNumber(java.text.NumberFormat.getIntegerInstance().format(data.totalMinutes),"${data.totalMinutes} minutes")
@@ -406,7 +438,9 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             finally { busy=false;latestExporting(false) }
         }
     }
-    Button(onClick={export(false)},enabled=ready && !busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Share") }
+    LaunchedEffect(shareRequest,ready,busy) {
+        if(shareRequest>0 && ready && !busy) { onShareConsumed();export(false) }
+    }
     OutlinedButton(onClick={export(true)},enabled=ready && !busy,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Save to gallery",color=ink) }
     message?.let { Text(it,color=ink,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
 }
@@ -427,34 +461,47 @@ private fun ReplayHeroNumber(value: String,announcement: String=value,fitValue: 
             }
             low
         }
-        Text(value,fontSize=font.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-.045).em,maxLines=1,softWrap=false,color=ink,
+        Text(value,fontSize=font.sp,lineHeight=(font*1.2f).sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-.045).em,maxLines=1,softWrap=false,color=ink,
             style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"),modifier=Modifier.clearAndSetSemantics { contentDescription=announcement })
     }
 }
-/** A ranked, bounded shelf: horizontal overflow never squeezes artwork or long titles. */
+/** The terminal gutter remains scrollable so the last cover and its rim never clip at the edge. */
 @Composable private fun ReplayAlbumShelf(albums: List<ReplayAlbum>) {
     val ink=LocalReplayBackdrop.current.ink
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(ReplayTokens.spacing)) {
-        albums.take(5).forEachIndexed { index,album ->
-            Column(Modifier.width(208.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Cover(album.coverUrl,null,Modifier.fillMaxWidth().aspectRatio(1f))
-                Text("#${index+1} · ${album.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=ink,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                Text(album.artist,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink)
-                Text("${album.plays} plays",fontSize=ReplayTokens.label,color=ink)
+    val decorativeScale=LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cardWidth=(maxWidth-24.dp).coerceIn(144.dp,240.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end=24.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            albums.take(5).forEachIndexed { index,album ->
+                Column(Modifier.width(cardWidth),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Text("${index+1}",modifier=Modifier.clearAndSetSemantics {},fontSize=(196f/decorativeScale).sp,lineHeight=(216f/decorativeScale).sp,fontWeight=FontWeight.ExtraBold,color=ink.copy(alpha=.24f))
+                        Cover(album.coverUrl,null,Modifier.fillMaxWidth().padding(start=24.dp,top=32.dp,end=8.dp).aspectRatio(1f))
+                    }
+                    Text("#${index+1} · ${album.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=ink,fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold)
+                    Text(album.artist,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink)
+                    Text("${album.plays} plays",fontSize=ReplayTokens.label,color=ink)
+                }
             }
         }
     }
 }
 
-/** Real ranked images only; missing art keeps the deterministic gradient placeholder. */
-@Composable private fun ReplayIntroArtwork(data: ReplayData) {
+/** Transform-only filmstrip. Samples and empty states never manufacture artist photographs. */
+@Composable private fun ReplayIntroArtwork(data: ReplayData,reduced: Boolean) {
     val images=remember(data) {
         (listOfNotNull(data.topArtist?.imageUrl)+data.topAlbums.mapNotNull { it.coverUrl }+
             data.topSongs.mapNotNull { it.coverUrl }).distinct().take(3)
     }
-    Row(Modifier.fillMaxWidth().height(220.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-        repeat(3) { index ->
-            Cover(images.getOrNull(index),null,Modifier.weight(1f).height(if(index==1) 220.dp else 180.dp))
+    val motion=rememberInfiniteTransition(label="introFilmstrip")
+    val drift=if(reduced) 0f else motion.animateFloat(0f,1f,infiniteRepeatable(tween(20000,easing=LinearEasing),RepeatMode.Reverse),label="filmstripDrift").value
+    Box(Modifier.fillMaxWidth().height(260.dp).clipToBounds()) {
+        Row(Modifier.wrapContentWidth(unbounded=true).graphicsLayer { translationX=-drift*120.dp.toPx() },horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            repeat(6) { index -> Cover(images.getOrNull(index%3),null,Modifier.width(144.dp).height(260.dp)) }
+        }
+        Column(Modifier.align(Alignment.CenterEnd).clearAndSetSemantics {}) {
+            repeat(3) { Text(data.periodLabel,fontSize=56.sp,lineHeight=58.sp,fontWeight=FontWeight.ExtraBold,
+                color=LocalReplayBackdrop.current.ink.copy(alpha=.55f),maxLines=1) }
         }
     }
 }
