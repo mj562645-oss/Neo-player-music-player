@@ -79,11 +79,11 @@ class WideAlbumLayoutTest {
         assertEquals(stage.bottom, pills.bottom, 1f)
     }
 
-    @Test fun `wide standard mode uses Now Playing title without raw codec badge`() {
+    @Test fun `wide standard mode retains centered source label and floating chrome`() {
         compose.setContent { player() }
-        compose.onNodeWithText("Now Playing").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithText("Test song").assertIsDisplayed()
-        compose.onNodeWithText("MP3").assertDoesNotExist()
+        compose.onNodeWithText("MP3").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_collapse_button").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_top_options_button").assertIsDisplayed()
@@ -164,11 +164,11 @@ class WideAlbumLayoutTest {
         var height by mutableStateOf(600.dp)
         compose.setContent { player(width, height) }
         compose.runOnIdle { width = 380.dp; height = 640.dp }
-        compose.onNodeWithText("Now Playing").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         assertEquals(bounds("frame").center.x, bounds("now_playing_artwork").center.x, 1f)
         assertTrue(bounds("now_playing_artwork").bottom < bounds("now_playing_track_header").top)
         compose.runOnIdle { width = 960.dp; height = 600.dp }
-        compose.onNodeWithText("Now Playing").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         assertTrue(bounds("now_playing_artwork").right < bounds("now_playing_track_header").left)
     }
 

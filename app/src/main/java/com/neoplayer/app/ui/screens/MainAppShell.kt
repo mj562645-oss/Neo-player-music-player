@@ -1745,18 +1745,6 @@ fun MainAppShell(
                         onOpenLyrics = { lyricsViewMode = !lyricsViewMode },
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = { showQueueSheet = true },
-                        glassQuickActions = currentTrack?.takeIf { it.id>0 }?.let { song -> listOf(
-                            com.neoplayer.app.ui.components.GlassMenuAction("Add",com.neoplayer.app.ui.components.NeoActionIcons.Playlist) { pendingPlaylistTrackIds=listOf(song.id) },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Favorite",if(song.isFavourite) com.neoplayer.app.ui.components.NeoActionIcons.StarFilled else com.neoplayer.app.ui.components.NeoActionIcons.Star) { playerViewModel.toggleCurrentFavourite() },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Share",com.neoplayer.app.ui.components.NeoActionIcons.Share) { libraryViewModel.shareSongs(listOf(song.id)) }
-                        ) }.orEmpty(),
-                        glassMenuActions = currentTrack?.takeIf { it.id>0 }?.let { song -> listOf(
-                            com.neoplayer.app.ui.components.GlassMenuAction("Add to Playlist",com.neoplayer.app.ui.components.NeoActionIcons.Playlist) { pendingPlaylistTrackIds=listOf(song.id) },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Play Next",com.neoplayer.app.ui.components.NeoActionIcons.PlayNext) { playerViewModel.enqueueNext(song) },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Play After",com.neoplayer.app.ui.components.NeoActionIcons.Queue) { playerViewModel.enqueueEnd(song) },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Edit Tags",com.neoplayer.app.ui.components.NeoActionIcons.Edit) { editingTrack=song },
-                            com.neoplayer.app.ui.components.GlassMenuAction("Delete",com.neoplayer.app.ui.components.NeoActionIcons.Trash,true) { pendingSongFileIds=listOf(song.id) }
-                        ) }.orEmpty(),
                         onOpenTrackOptions = {
                             val active = currentTrack
                             if (active != null && active.id > 0) songContext = SongActionContext(active.id, tracks.map { it.id }, sourceKey = "now_playing")

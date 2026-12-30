@@ -40,3 +40,7 @@ More uses a sanitized single-track/stacked multi-track summary and essential gro
 # Editorial headers and actual refraction
 
 Follow `docs/editorial-refraction-spec.md` alongside the standing briefs. The latest user explicitly requires **real spatial backdrop refraction**, not just blur/tint/specular rims: 24dp anchored popover, 28dp blur, 58dp raised pressed lens. Use a separate source layer (never recursive self-capture), keep menu text sharp and document unsupported-platform fallbacks. Playlist/album art covers the upper 52% with 65dp dissolve; Now Playing uses a 50dp feather, borderless transport and icon-only lyrics/EQ/queue/output. Preserve static waveform, real action capabilities and destructive confirmations.
+
+# Latest Replay and Now Playing decision
+
+The user withdrew the merge request: do not merge PR #2 without renewed approval. Follow `docs/replay-26-editorial-update.md` for the new complete Replay editorial/control-free/artwork/metadata contract. Restore v1.0.1000489's Now Playing layout/artwork/transport, **retaining the redesign's original rounded Neo star/sparkles and icon-only lyrics/EQ/queue/audio-output idea**. Playlist/Album editorial popovers remain. The new Replay contract is pending implementation, not a claim that existing Replay satisfies it.

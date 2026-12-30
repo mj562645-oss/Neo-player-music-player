@@ -59,7 +59,7 @@ class NowPlayingPanelTest {
     @Test fun `portrait panel is full bleed without changing to a wide presentation`() {
         compose.setContent { frame(380.dp, 800.dp) { player(false) } }
         assertInsets()
-        compose.onNodeWithText("Now Playing").assertIsDisplayed()
+        compose.onNodeWithText("Album").assertIsDisplayed()
         val art = bounds("now_playing_artwork")
         assertTrue(bounds("now_playing_drag_handle").top >= bounds("panel_frame").top + 36f)
         assertTrue(art.top >= bounds("now_playing_collapse_button").bottom)
