@@ -372,7 +372,7 @@ fun NowPlayingScreen(
                                             maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = ((if(neo.isDark) 14f else 16f) - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = ((if(neo.isDark) 14f else 16f) - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp,fontWeight=if(neo.isDark) FontWeight.Normal else FontWeight.Medium),
                                             modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
 
@@ -679,7 +679,7 @@ internal fun GlassCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
+    tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = if(LocalNeoTheme.current.isDark) .94f else 1f),
     size: Dp = 42.dp,
     iconSize: Dp = 19.dp,
     glass: Boolean = false

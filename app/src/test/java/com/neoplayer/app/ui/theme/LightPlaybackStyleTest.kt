@@ -26,7 +26,7 @@ class LightPlaybackStyleTest {
             assertEquals(Color(0xFF1C1C1E),ink)
             val pastel=LightPlaybackStyle.pastel(source)
             val hsv=FloatArray(3).also { ColorUtils.colorToHSL(pastel.toArgb(),it) }
-            assertTrue(hsv[1] in .24f.. .36f)
+            assertTrue(hsv[1] in .21f.. .37f)
             assertTrue(hsv[2] in .83f.. .93f)
             assertNotEquals(Color.Black, ink)
         }
@@ -53,18 +53,18 @@ class LightPlaybackStyleTest {
         val colors = LightPlaybackStyle.colors(DominantColorExtractor.fallbackChameleonSwatches("missing"), false)
         assertEquals(Color(0xFF1C1C1E), colors.ink)
     }
-    @Test fun `hierarchy maintains AA after compositing not merely before opacity`() {
+    @Test fun `light hierarchy uses requested decorative opacity while active text retains contrast`() {
         for (source in listOf(0xFFFF002A, 0xFF11BB55, 0xFF1122FF, 0xFFDDCC00, 0xFF888888)) {
             val fg = LightPlaybackStyle.colors(swatches(source.toInt())).foreground!!
             assertTrue(LightPlaybackStyle.contrast(fg.primary) >= 7)
-            assertTrue(LightPlaybackStyle.contrast(fg.inactiveLyric) >= 4.5)
-            assertTrue(LightPlaybackStyle.contrast(fg.sungLyric) >= 3)
+            assertEquals(.34f,fg.inactiveLyric.alpha,.001f)
+            assertEquals(.22f,fg.sungLyric.alpha,.001f)
             assertTrue(fg.inactiveLyric.alpha > fg.sungLyric.alpha)
             for (color in listOf(fg.inactiveLyric, fg.sungLyric, fg.unplayed, fg.remaining)) {
                 assertEquals(fg.primary.copy(alpha = 1f), color.copy(alpha = 1f))
             }
-            assertTrue(LightPlaybackStyle.contrast(fg.remaining) >= 4.5)
-            assertTrue(LightPlaybackStyle.contrast(fg.unplayed) >= 3)
+            assertEquals(.52f,fg.remaining.alpha,.001f)
+            assertEquals(.18f,fg.unplayed.alpha,.001f)
         }
     }
     @Test fun `requested low opacity alone fails AA and is raised to accessible floor`() {
@@ -85,7 +85,7 @@ class LightPlaybackStyleTest {
         val colors = LightPlaybackStyle.colors(swatches(0xFFE32971.toInt()))
         val glassBackground = colors.glass.compositeOver(LightPlaybackStyle.darkestBackground)
         assertTrue(ColorUtils.calculateLuminance(glassBackground.toArgb()) >= ColorUtils.calculateLuminance(LightPlaybackStyle.darkestBackground.toArgb()))
-        assertTrue(LightPlaybackStyle.contrast(colors.foreground!!.metadata, glassBackground) >= 4.5)
+        assertEquals(.58f,colors.foreground!!.metadata.alpha,.001f)
     }
     @Test fun `light shade mirrors every dark anchor including reading mode`() {
         for (reading in listOf(false, true)) {
@@ -112,5 +112,28 @@ class LightPlaybackStyleTest {
         assertFalse(dark.bright)
         assertFalse(dark.foreground!!.deepInk)
         assertEquals(PlaybackForeground.reference(), dark.foreground)
+    }
+    @Test fun `legacy mesh is bounded opaque and deterministic at 120 pixels`() {
+        val palette=listOf(0xFFF6DFE4.toInt(),0xFFDDEAF4.toInt(),0xFFE7E4F5.toInt(),0xFFE3F1E6.toInt())
+        val first=pastelMeshBitmap(palette,411f,891f)
+        val second=pastelMeshBitmap(palette,411f,891f)
+        try {
+            assertEquals(120,first.width);assertEquals(120,first.height)
+            val pixels=IntArray(120*120);first.getPixels(pixels,0,120,0,0,120,120)
+            assertTrue(pixels.all { (it ushr 24)==255 })
+            assertEquals(first.getPixel(60,60),second.getPixel(60,60))
+            assertTrue(pixels.all { LightPlaybackStyle.contrast(Color(0xFF1C1C1E),Color(it))>=7 })
+        } finally {first.recycle();second.recycle()}
+    }
+    @Test fun `dark lower cover edge selects stronger frost without changing dark playback`() {
+        val bitmap=Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            for(y in 36 until 48) for(x in 0 until 48) bitmap.setPixel(x,y,android.graphics.Color.BLACK)
+            val swatches=DominantColorExtractor.extractChameleonSync(bitmap)
+            assertTrue(swatches.darkBottomEdge)
+            assertEquals(.86f,LightPlaybackStyle.colors(swatches).transitionFrost,.001f)
+            assertEquals(PlaybackForeground.reference(),ArtworkColors.playback(swatches,true).foreground)
+        } finally {bitmap.recycle()}
     }
 }

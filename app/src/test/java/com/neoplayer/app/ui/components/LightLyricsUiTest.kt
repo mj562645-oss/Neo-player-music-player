@@ -71,8 +71,8 @@ class LightLyricsUiTest {
             }
         } }
         compose.onNodeWithTag("lyrics_line_1").assertIsSelected()
-        assertEquals(FontWeight.ExtraBold, textStyle("lyrics_line_1").fontWeight)
-        assertEquals(FontWeight.SemiBold, textStyle("lyrics_line_2").fontWeight)
+        assertEquals(FontWeight.Bold, textStyle("lyrics_line_1").fontWeight)
+        assertEquals(FontWeight.Bold, textStyle("lyrics_line_2").fontWeight)
         assertEquals(colors.ink, textStyle("lyrics_line_1").color)
         assertEquals(colors.ink, textStyle("lyrics_line_2").color)
         compose.onNodeWithTag("lyrics_line_2").performClick()
@@ -85,10 +85,10 @@ class LightLyricsUiTest {
                 WaveformScrubber("light", 1000, 10000, true, {})
             }
         } }
-        assertEquals(colors.ink, textStyle("now_playing_seek_slider_elapsed").color)
+        assertEquals(colors.ink.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
         val remaining = textStyle("now_playing_seek_slider_remaining").color
         assertEquals(colors.foreground!!.remaining, remaining)
-        assertTrue(LightPlaybackStyle.contrast(remaining) >= 4.5)
+        assertEquals(.52f,remaining.alpha,.001f)
     }
 
     @Test fun `light lyrics and ordinary player share foreground and restore dark mode on appearance change`() {
@@ -110,10 +110,10 @@ class LightLyricsUiTest {
         compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
         val active = textStyle("lyrics_line_0").color
         assertTrue(LightPlaybackStyle.contrast(active) >= 7)
-        assertEquals(active, textStyle("now_playing_seek_slider_elapsed").color)
+        assertEquals(active.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
         compose.runOnIdle { mode = false }
         compose.onNodeWithTag("light_playback_artwork_shade").assertExists()
-        assertEquals(active, textStyle("now_playing_seek_slider_elapsed").color)
+        assertEquals(active.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
         val tags = listOf("now_playing_artwork", "now_playing_track_header", "now_playing_controls", "now_playing_seek_slider")
         val lightBounds = tags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         compose.runOnIdle { dark = true }

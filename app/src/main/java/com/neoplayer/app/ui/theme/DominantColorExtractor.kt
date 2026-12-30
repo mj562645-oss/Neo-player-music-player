@@ -25,7 +25,8 @@ data class ChameleonSwatches(
     val brightArtwork: Boolean = false,
     val artworkDarkestArgb: Int = artworkBackdropArgb,
     val lyricsPrimaryArgb: Int = artworkPrimaryArgb,
-    val lyricsSecondaryArgb: Int = artworkSecondaryArgb
+    val lyricsSecondaryArgb: Int = artworkSecondaryArgb,
+    val darkBottomEdge: Boolean = false
 )
 
 object DominantColorExtractor {
@@ -57,11 +58,13 @@ object DominantColorExtractor {
         var darkest = dominant; var darkestLuminance = Double.POSITIVE_INFINITY
         var luminance = 0.0; var bright = 0; var saturation = 0f; var count = 0
         var red = 0L; var green = 0L; var blue = 0L
+        var bottomLuminance=0.0;var bottomCount=0
         val hsl = FloatArray(3)
         for (y in 0 until sample.height) for (x in 0 until sample.width) {
             val pixel = sample.getPixel(x, y)
             if (android.graphics.Color.alpha(pixel) < 128) continue
             val l = ColorUtils.calculateLuminance(pixel)
+            if(y>=sample.height*3/4) {bottomLuminance+=l;bottomCount++}
             if (l < darkestLuminance) { darkestLuminance = l; darkest = pixel or (0xFF shl 24) }
             luminance += l; if (l >= 0.70) bright++
             val channels = listOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
@@ -74,6 +77,7 @@ object DominantColorExtractor {
         return normalizeSwatches(vibrant, secondaryRaw, tertiaryRaw).copy(
             artworkPrimaryArgb = if (highLuminance) average else vibrant, artworkSecondaryArgb = if (highLuminance) average else secondaryRaw,
             artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance, artworkDarkestArgb = darkest,
+            darkBottomEdge=bottomCount>0 && bottomLuminance/bottomCount<.08,
             lyricsPrimaryArgb = if (count > 0 && saturation / count < 0.02f) average else vibrant,
             lyricsSecondaryArgb = if (count > 0 && saturation / count < 0.02f) average else secondaryRaw)
     }

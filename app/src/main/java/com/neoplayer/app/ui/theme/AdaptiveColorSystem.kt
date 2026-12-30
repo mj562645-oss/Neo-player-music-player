@@ -59,7 +59,7 @@ internal fun neoLightColorScheme(accent: Color = NeoLightTokens.coral) = lightCo
 val LocalGroupedSurface = staticCompositionLocalOf { false }
 val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 
-data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null, val meshExtras: List<Color> = emptyList()) {
+data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null, val meshExtras: List<Color> = emptyList(), val transitionFrost: Float = .72f) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
     val glass: Color get() = if (foreground?.deepInk == true) LightPlaybackStyle.glassTop else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
@@ -172,7 +172,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
             if(colors.playbackSurface) {
                 val end=size.height*.52f
                 val start=(end-50.dp.toPx()).coerceAtLeast(0f)/size.height
-                val top=if(colors.bright) LightPlaybackStyle.frost.copy(alpha=.72f) else Color.Transparent
+                val top=if(colors.bright) LightPlaybackStyle.frost.copy(alpha=colors.transitionFrost) else Color.Transparent
                 drawRect(Brush.verticalGradient(0f to top,start to top,.52f to colors.canvas,1f to colors.canvas))
             }
         }
