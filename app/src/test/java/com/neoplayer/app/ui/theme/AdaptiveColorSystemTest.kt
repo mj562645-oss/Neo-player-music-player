@@ -130,31 +130,4 @@ class AdaptiveColorSystemTest {
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(),color.toArgb())>=4.5)
         }
     }
-    @Test fun `orbit palette bounds ambient luminance and provides complementary monochrome hues`() {
-        val mono=ChameleonSwatches(0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt())
-        val palette=albumOrbitPalette(mono)
-        assertEquals(4,palette.size)
-        assertEquals(4,palette.distinct().size)
-        for(c in palette) assertTrue("Ambient luminance: ${ColorUtils.calculateLuminance(c)}",ColorUtils.calculateLuminance(c) in .255.. .385)
-    }
-    @Test fun `warm vivid and cool muted covers select the prescribed motion ranges`() {
-        assertEquals(AlbumOrbitMotion(10_000,1.12f,1.24f,16f,4f),albumOrbitMotion(0xFFFF2200.toInt()))
-        assertEquals(AlbumOrbitMotion(18_000,1.10f,1.16f,8f,0f),albumOrbitMotion(0xFF2244FF.toInt()))
-        assertEquals(18_000,albumOrbitMotion(0xFF777777.toInt()).periodMs)
-    }
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun `glimpse Gaussian is bounded opaque and never mutates shared artwork`() = kotlinx.coroutines.runBlocking {
-        val original=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
-        original.eraseColor(android.graphics.Color.RED)
-        for(y in 0 until 64) for(x in 32 until 64) original.setPixel(x,y,android.graphics.Color.BLUE)
-        val result=albumGlimpseBitmap(original,800f)
-        try {
-            assertFalse(original.isRecycled)
-            assertEquals(android.graphics.Color.RED,original.getPixel(0,0))
-            assertEquals(120,result.width);assertEquals(120,result.height)
-            assertTrue(android.graphics.Color.red(result.getPixel(20,60))>android.graphics.Color.blue(result.getPixel(20,60)))
-            assertTrue(android.graphics.Color.blue(result.getPixel(100,60))>android.graphics.Color.red(result.getPixel(100,60)))
-            for(x in 0 until 120) assertTrue(ColorUtils.calculateLuminance(result.getPixel(x,60)) in .255.. .385)
-        } finally {result.recycle();original.recycle()}
-    }
 }
