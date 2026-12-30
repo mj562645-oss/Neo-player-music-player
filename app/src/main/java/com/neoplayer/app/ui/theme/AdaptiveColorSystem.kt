@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.theme
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -56,7 +57,7 @@ internal fun neoLightColorScheme(accent: Color = NeoLightTokens.coral) = lightCo
 val LocalGroupedSurface = staticCompositionLocalOf { false }
 val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 
-data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null) {
+data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null, val meshExtras: List<Color> = emptyList()) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
     val glass: Color get() = if (foreground?.deepInk == true) LightPlaybackStyle.glassTop else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
@@ -167,10 +168,20 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
 /** Shared layer compositor: known artwork in tests passes through the same shade as Coil art. */
 @Composable
 internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, readingSurface: Boolean = false, artwork: @Composable () -> Unit) {
+    val motion=colors.playbackSurface && !LocalNeoTheme.current.reducedMotion
+    val drift=if(motion) {
+        val transition=rememberInfiniteTransition(label="artworkMeshDrift")
+        val phase by transition.animateFloat(0f,1f,infiniteRepeatable(tween(18000,easing=LinearEasing),RepeatMode.Reverse),label="meshPhase")
+        phase
+    } else 0f
     Box(modifier.background(colors.canvas)) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
-            drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
+            drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * (0.10f+drift*.08f), size.height * 0.18f), size.maxDimension * 0.90f))
+            drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * (0.95f-drift*.08f), size.height * 0.48f), size.maxDimension * 0.80f))
+            colors.meshExtras.forEachIndexed { index,color ->
+                drawRect(Brush.radialGradient(listOf(color,Color.Transparent),
+                    Offset(size.width*(if(index%2==0) .2f+drift*.06f else .8f-drift*.06f),size.height*(.65f+index*.15f)),size.maxDimension*.65f))
+            }
         }
         artwork()
         if (colors.foreground?.deepInk == true) {

@@ -46,6 +46,7 @@ internal fun neoReplayAnalytics(history: List<PlayEventEntity>, library: List<Tr
     val rows = retained.filter { inPeriod(it) }
     fun ranks(kind: ReplayItemKind): List<ReplayItem> = rows.groupBy { replayItemKey(it, kind) }
         .filter { (key, group) -> when (kind) {
+            ReplayItemKind.ARTIST -> key.trim().lowercase(java.util.Locale.ROOT) !in setOf("", "unknown", "unknown artist", "<unknown>")
             ReplayItemKind.PLAYLIST -> key.isNotEmpty() && group.size >= 5
             ReplayItemKind.ALBUM -> {
                 val first = group.first()

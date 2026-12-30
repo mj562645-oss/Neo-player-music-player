@@ -42,7 +42,7 @@ internal fun waveformTarget(fraction: Float, durationMs: Long): Long =
 /** Waveform edges align with the timestamp row, rather than a short fixed-width island. */
 internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, count: Int = 42): Pair<Float, Float> {
     val available = width.coerceAtLeast(1f)
-    val span = if (style == ScrubberStyle.CLASSIC) (available - 13f * density).coerceAtLeast(1f)
+    val span = if (style == ScrubberStyle.CLASSIC) (available - 11f * density).coerceAtLeast(1f)
         else (available - 4f * density).coerceAtLeast(1f)
     return (available - span) / 2f to span
 }
@@ -124,7 +124,6 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
 
             }
             val (waveStart, waveWidth) = scrubberSpan(size.width, density, ScrubberStyle.WAVEFORM, bars.size)
-            val scale = waveWidth / (bars.size * 2.5f + (bars.size - 1) * 2f)
             val barWidth = 2.5.dp.toPx().coerceAtMost(waveWidth / bars.size)
             val gap = (waveWidth - bars.size * barWidth) / (bars.size - 1).coerceAtLeast(1)
             bars.forEachIndexed { index, peak ->

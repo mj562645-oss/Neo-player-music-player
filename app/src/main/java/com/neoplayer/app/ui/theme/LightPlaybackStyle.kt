@@ -81,7 +81,7 @@ internal object LightPlaybackStyle {
         return ArtworkColors(
             pastel(swatches.artworkPrimaryArgb),
             pastel(swatches.artworkSecondaryArgb),
-            Color.White, true, true, foreground
+            Color.White, true, true, foreground, listOf(pastel(swatches.artworkBackdropArgb),pastel(swatches.vibrantAccentArgb))
         )
     }
 }

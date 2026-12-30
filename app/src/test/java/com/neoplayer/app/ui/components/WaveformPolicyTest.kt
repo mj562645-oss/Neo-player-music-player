@@ -25,8 +25,8 @@ class WaveformPolicyTest {
         assertEquals(4f to 632f, scrubberSpan(640f, 2f, ScrubberStyle.WAVEFORM))
         assertEquals(2f to 96f, scrubberSpan(100f, 1f, ScrubberStyle.WAVEFORM))
     }
-    @Test fun `classic span excludes thumb radius and stays positive in tiny viewport`() {
-        assertEquals(6.5f to 307f, scrubberSpan(320f, 1f, ScrubberStyle.CLASSIC))
+    @Test fun `capsule span allows expanded rounded ends and stays positive in tiny viewport`() {
+        assertEquals(5.5f to 309f, scrubberSpan(320f, 1f, ScrubberStyle.CLASSIC))
         assertTrue(scrubberSpan(0f, 1f, ScrubberStyle.CLASSIC).second > 0f)
     }
     @Test fun `transport press tint is a soft eight percent fill not an outline`() {

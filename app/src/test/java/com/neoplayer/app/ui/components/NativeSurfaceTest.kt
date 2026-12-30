@@ -56,4 +56,27 @@ class NativeSurfaceTest {
         compose.onNodeWithText("Save").performClick()
         compose.runOnIdle {assertEquals("Edited",saved?.title);assertEquals(1L,saved?.trackId);assertEquals(true,saved?.renameFile)}
     }
+    @Test fun `output popover device and footer dispatch system settings only on tap`() {
+        var settings=0
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
+            AudioOutputPopover(listOf("Phone Speaker","Bluetooth · TWS"),{}, {settings++})
+        } }
+        compose.onNodeWithText("Audio Output Devices").assertDoesNotExist()
+        compose.runOnIdle {assertEquals(0,settings)}
+        compose.onNodeWithText("Bluetooth · TWS").performClick()
+        compose.runOnIdle {assertEquals(1,settings)}
+        compose.onNodeWithText("Bluetooth Settings…").performClick()
+        compose.runOnIdle {assertEquals(2,settings)}
+    }
+    @Test fun `scrubber segment switches modes without dismissing its parent`() {
+        val mode=androidx.compose.runtime.mutableStateOf(com.neoplayer.app.ui.theme.ScrubberStyle.CLASSIC)
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
+            ScrubberSegment(mode.value) {mode.value=it}
+        } }
+        compose.onNodeWithText("Waveform").performClick()
+        compose.runOnIdle {assertEquals(com.neoplayer.app.ui.theme.ScrubberStyle.WAVEFORM,mode.value)}
+        compose.onNodeWithTag("scrubber_style_waveform").assertIsSelected()
+        compose.onNodeWithText("Capsule").performClick()
+        compose.runOnIdle {assertEquals(com.neoplayer.app.ui.theme.ScrubberStyle.CLASSIC,mode.value)}
+    }
 }
