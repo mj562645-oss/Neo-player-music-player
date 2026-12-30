@@ -117,7 +117,15 @@ class LightLyricsUiTest {
         val tags = listOf("now_playing_artwork", "now_playing_track_header", "now_playing_controls", "now_playing_seek_slider")
         val lightBounds = tags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         compose.runOnIdle { dark = true }
-        for (tag in tags) assertEquals("Layout changed for $tag", lightBounds[tag], compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot)
+        for (tag in tags) {
+            val before=lightBounds.getValue(tag)
+            val after=compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            // The requested 22sp/16sp Light typography replaces 23sp/14sp Dark typography;
+            // allow baseline rounding, not a stage jump or changed horizontal geometry.
+            assertEquals(before.left,after.left,.01f);assertEquals(before.right,after.right,.01f)
+            assertTrue("Top moved for $tag: $before -> $after",kotlin.math.abs(before.top-after.top)<=2f)
+            assertTrue("Bottom moved for $tag: $before -> $after",kotlin.math.abs(before.bottom-after.bottom)<=2f)
+        }
         compose.onNodeWithTag("light_playback_artwork_shade").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_artwork_shade").assertExists()
     }

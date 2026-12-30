@@ -113,6 +113,7 @@ class LightPlaybackStyleTest {
         assertFalse(dark.foreground!!.deepInk)
         assertEquals(PlaybackForeground.reference(), dark.foreground)
     }
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun `legacy mesh is bounded opaque and deterministic at 120 pixels`() {
         val palette=listOf(0xFFF6DFE4.toInt(),0xFFDDEAF4.toInt(),0xFFE7E4F5.toInt(),0xFFE3F1E6.toInt())
         val first=pastelMeshBitmap(palette,411f,891f)
