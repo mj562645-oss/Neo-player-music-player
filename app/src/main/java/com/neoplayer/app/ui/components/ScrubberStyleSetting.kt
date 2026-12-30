@@ -26,3 +26,21 @@ internal fun ScrubberStyleSetting(selected: ScrubberStyle, onSelect: (ScrubberSt
         }
     }
 }
+
+/** The saved CLASSIC key remains stable for existing installations; its display name is Capsule. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScrubberSegment(selected: ScrubberStyle,onSelect: (ScrubberStyle)->Unit) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
+        horizontalArrangement=Arrangement.SpaceBetween,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text("Scrubber",Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyLarge)
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow {
+            ScrubberStyle.entries.forEachIndexed { index,style ->
+                androidx.compose.material3.SegmentedButton(selected=selected==style,onClick={onSelect(style)},
+                    shape=androidx.compose.material3.SegmentedButtonDefaults.itemShape(index,2),icon={}) {
+                    Text(style.label,style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}

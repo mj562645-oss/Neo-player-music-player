@@ -50,7 +50,7 @@ enum class FontPreset(val label: String, val subtitle: String) {
     JETBRAINS_MONO("JetBrains Mono", "Hi-Fi audiophile monospace")
 }
 
-enum class ScrubberStyle(val label: String) { CLASSIC("Classic Linear Bar"), WAVEFORM("Dynamic Waveform") }
+enum class ScrubberStyle(val label: String) { CLASSIC("Capsule"), WAVEFORM("Waveform") }
 
 enum class ArtworkMode(val label: String) {
     ALBUM_COVER("Album Cover"),

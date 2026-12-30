@@ -50,6 +50,13 @@ internal object LightPlaybackStyle {
         return ink.copy(alpha = high)
     }
 
+    internal fun pastel(argb: Int): Color {
+        val hsv=FloatArray(3).also { android.graphics.Color.colorToHSV(argb,it) }
+        hsv[1]=hsv[1].coerceIn(.25f,.35f)
+        hsv[2]=hsv[2].coerceIn(.84f,.92f)
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
+
     fun colors(swatches: ChameleonSwatches, hasArtwork: Boolean = true): ArtworkColors {
         val first = swatches.lyricsPrimaryArgb
         val second = swatches.lyricsSecondaryArgb
@@ -57,8 +64,8 @@ internal object LightPlaybackStyle {
         val neutral = !hasArtwork || (saturation(first) < 0.09f && saturation(second) < 0.09f)
         // A neutral dominant with a coloured secondary still has a real artwork hue to follow.
         val source = if (saturation(first) < 0.09f && !neutral) second else first
-        val primaryInk = ink(source, neutral)
-        val secondaryInk = ink(second, neutral || saturation(second) < 0.09f)
+        val primaryInk = charcoal
+        val secondaryInk = charcoal
         val foreground = PlaybackForeground(
             primary = primaryInk,
             metadata = readable(primaryInk, 0.65f, 4.5),
@@ -72,9 +79,9 @@ internal object LightPlaybackStyle {
             remaining = readable(primaryInk, 0.33f, 4.5)
         )
         return ArtworkColors(
-            if (hasArtwork) Color(swatches.artworkPrimaryArgb) else Color(0xFF86868B),
-            if (hasArtwork) Color(swatches.artworkSecondaryArgb) else Color(0xFFAEAEB2),
-            frost, true, true, foreground
+            pastel(swatches.artworkPrimaryArgb),
+            pastel(swatches.artworkSecondaryArgb),
+            Color.White, true, true, foreground
         )
     }
 }

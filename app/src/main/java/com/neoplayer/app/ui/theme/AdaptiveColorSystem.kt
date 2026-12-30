@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -69,7 +71,7 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
          * and foreground polarity differ. Dark reference tokens are deliberately unchanged. */
         fun playback(swatches: ChameleonSwatches, dark: Boolean, hasArtwork: Boolean = true): ArtworkColors =
             if (!dark) LightPlaybackStyle.colors(swatches, hasArtwork) else ArtworkColors(
-            richColor(swatches.artworkPrimaryArgb, 0.12), richColor(swatches.artworkSecondaryArgb, 0.12),
+            richColor(swatches.artworkPrimaryArgb, 0.16), richColor(swatches.artworkSecondaryArgb, 0.16),
             PlaybackReferenceStyle.canvas, false, true, PlaybackForeground.reference()
         )
         fun from(swatches: ChameleonSwatches): ArtworkColors = if (swatches.brightArtwork) ArtworkColors(
@@ -142,6 +144,16 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }.drawWithContent {
+                    drawContent()
+                    if(colors.playbackSurface) {
+                        val end=size.height*.52f
+                        val feather=50.dp.toPx().coerceAtMost(end)
+                        drawRect(Brush.verticalGradient(0f to Color.White,((end-feather)/size.height).coerceIn(0f,1f) to Color.White,
+                            (end/size.height) to Color.Transparent,1f to Color.Transparent),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }
+                }.graphicsLayer {
                     scaleX = if (colors.playbackSurface) PlaybackReferenceStyle.artworkScale else 1.18f
                     scaleY = scaleX
                     alpha = if (colors.playbackSurface || colors.bright) 1f else 0.38f
@@ -162,7 +174,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
         }
         artwork()
         if (colors.foreground?.deepInk == true) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*LightPlaybackStyle.shadeStops(readingSurface)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha=.45f),.52f to Color.Transparent,1f to Color.Transparent)))
                 .testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.

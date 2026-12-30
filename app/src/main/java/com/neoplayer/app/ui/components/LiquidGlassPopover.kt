@@ -31,7 +31,7 @@ data class GlassMenuAction(val label: String,val icon: ImageVector,val destructi
 
 /** Popup belongs inside the overflow anchor Box. Its content is never in the recorded scene. */
 @Composable
-internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: List<GlassMenuAction>,rows: List<GlassMenuAction>) {
+internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: List<GlassMenuAction>,rows: List<GlassMenuAction>, accessory: (@Composable () -> Unit)? = null) {
     if(!expanded) return
     Popup(alignment=Alignment.TopEnd,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
         val ink=MaterialTheme.colorScheme.onSurface
@@ -41,6 +41,7 @@ internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: L
             .background(MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .68f))
             .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.35f),shape)
             .verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
+            accessory?.invoke()
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
                 quick.take(3).forEach { action ->
                     val interactions=remember { MutableInteractionSource() }

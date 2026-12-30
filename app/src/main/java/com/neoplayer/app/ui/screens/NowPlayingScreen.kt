@@ -160,6 +160,7 @@ fun NowPlayingScreen(
     onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenTrackOptions: () -> Unit,
+    onSetScrubberStyle: ((ScrubberStyle) -> Unit)? = null,
     /** One tap: look the track up and fix it. The result is announced by the shell. */
     onAutoFix: () -> Unit = {},
     /** Long press: the undo and the manual search, without cluttering the tap. */
@@ -308,12 +309,15 @@ fun NowPlayingScreen(
                             )
                         }
 
-                        GlassCircleIconButton(
-                            icon = NeoActionIcons.More,
-                            contentDescription = "Track & Playback Options",
-                            onClick = onOpenTrackOptions,
-                            modifier = Modifier.testTag("now_playing_top_options_button")
-                        )
+                        Box {
+                            var scrubberMenu by remember { mutableStateOf(false) }
+                            GlassCircleIconButton(icon=NeoActionIcons.More,contentDescription="Track & Playback Options",
+                                onClick={ if(onSetScrubberStyle==null) onOpenTrackOptions() else scrubberMenu=true },
+                                modifier=Modifier.testTag("now_playing_top_options_button"))
+                            com.neoplayer.app.ui.components.LiquidGlassPopover(scrubberMenu,{scrubberMenu=false},emptyList(),
+                                listOf(com.neoplayer.app.ui.components.GlassMenuAction("Track & Playback Options",NeoActionIcons.More,run=onOpenTrackOptions)),
+                                accessory={ com.neoplayer.app.ui.components.ScrubberSegment(neo.scrubberStyle) { onSetScrubberStyle?.invoke(it) } })
+                        }
                     }
             }, content = {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -489,10 +493,10 @@ internal fun NowPlayingControlStack(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
+                    imageVector = NeoActionIcons.Backward,
                     contentDescription = "Previous Track",
                     tint = ink,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
@@ -534,10 +538,10 @@ internal fun NowPlayingControlStack(
                     )
                 } else {
                     Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (playbackState.isPlaying) NeoActionIcons.Pause else NeoActionIcons.Play,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
                         tint = ink,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(44.dp)
                     )
                 }
             }
@@ -551,10 +555,10 @@ internal fun NowPlayingControlStack(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipNext,
+                    imageVector = NeoActionIcons.Forward,
                     contentDescription = "Next Track",
                     tint = ink,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 

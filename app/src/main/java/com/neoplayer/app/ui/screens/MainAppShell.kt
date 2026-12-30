@@ -1718,6 +1718,7 @@ fun MainAppShell(
                 ) {
                     NowPlayingPanel {
                     NowPlayingScreen(
+                        onSetScrubberStyle=libraryViewModel::setScrubberStyle,
                         playbackState = playbackState,
                         lyricsMode = lyricsViewMode,
                         lyrics = lyrics,
@@ -2112,36 +2113,11 @@ fun MainAppShell(
 
                 if (showAudioOutputDialog) {
                     val outputs = remember(showAudioOutputDialog) { playerViewModel.getAvailableAudioOutputs() }
-                    com.neoplayer.app.ui.components.NativeAlertDialog(
-                        onDismissRequest = { showAudioOutputDialog = false },
-                        title = { Text("Audio Output Devices") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                outputs.forEach { dev ->
-                                    LiquidGlassCard(shape = RoundedCornerShape(12.dp)) {
-                                        Text(dev, style = MaterialTheme.typography.titleSmall)
-                                    }
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Audio routing is managed by Android MediaRouter. Open Bluetooth settings to switch wireless devices.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            LiquidGlassButton(isPrimary = true, onClick = {
-                                showAudioOutputDialog = false
-                                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                            }) {
-                                Text("Bluetooth Settings", color = MaterialTheme.colorScheme.autoInk)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showAudioOutputDialog = false }) { Text("Close") }
-                        }
-                    )
+                    com.neoplayer.app.ui.components.AudioOutputPopover(outputs,
+                        onDismiss={showAudioOutputDialog=false},onSettings={
+                            showAudioOutputDialog=false
+                            runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                        })
                 }
 
                 lyricShareRequest?.let { (id,line) ->

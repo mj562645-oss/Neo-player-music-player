@@ -28,9 +28,9 @@ import com.neoplayer.app.ui.theme.tabularNumericStyle
 import kotlin.math.*
 
 /** Deterministic decorative envelope, not a claim to have decoded the track's audio samples. */
-internal fun proceduralWaveform(seed: String, count: Int = 52): List<Float> {
+internal fun proceduralWaveform(seed: String, count: Int = 42): List<Float> {
     val phase = (seed.hashCode().toLong() and 0xffff) / 65535f * 6.283185f
-    return List(count.coerceIn(45, 60)) { index ->
+    return List(count.coerceIn(1, 60)) { index ->
         val x = index.toFloat()
         (0.12f + 0.44f * abs(sin(x * 0.29f + phase)) + 0.28f * abs(sin(x * 0.83f + phase * 1.7f)) +
             0.16f * abs(cos(x * 1.91f - phase))).coerceIn(0f, 1f)
@@ -40,7 +40,7 @@ internal fun waveformTarget(fraction: Float, durationMs: Long): Long =
     if (durationMs <= 0 || !fraction.isFinite()) 0L else (fraction.coerceIn(0f, 1f).toDouble() * durationMs).toLong().coerceIn(0L, durationMs)
 
 /** Waveform edges align with the timestamp row, rather than a short fixed-width island. */
-internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, count: Int = 52): Pair<Float, Float> {
+internal fun scrubberSpan(width: Float, density: Float, style: ScrubberStyle, count: Int = 42): Pair<Float, Float> {
     val available = width.coerceAtLeast(1f)
     val span = if (style == ScrubberStyle.CLASSIC) (available - 13f * density).coerceAtLeast(1f)
         else (available - 4f * density).coerceAtLeast(1f)
@@ -51,7 +51,7 @@ internal val WaveformSideInset = 16.dp
 
 /** Static envelope: playback time and play/pause state never change bar geometry. */
 internal fun waveformBarHeight(peak: Float, compact: Boolean): Float =
-    if (compact) 8f + 26f * peak.coerceIn(0f, 1f) else 10f + 34f * peak.coerceIn(0f, 1f)
+    6f + 16f * peak.coerceIn(0f, 1f)
 
 /** One seek on release (or accessibility action); ticks never send repeated player/network seeks. */
 @Composable
@@ -62,8 +62,8 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val neo = LocalNeoTheme.current
     val ink = MaterialTheme.colorScheme.onSurface
     val foreground = LocalPlaybackForeground.current
-    val played = foreground?.played ?: neo.activeAccent
-    val unplayed = foreground?.unplayed ?: ink.copy(alpha = if (neo.isDark) 0.25f else 0.20f)
+    val played = if (neo.isDark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF1C1C1E)
+    val unplayed = played.copy(alpha = if (neo.isDark) .28f else .18f)
     val metadata = foreground?.metadata ?: ink.copy(alpha = 0.65f)
     val haptics = LocalHapticFeedback.current
     val enabled = durationMs > 0L
@@ -75,6 +75,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val shownPosition = if (preview != null) waveformTarget(fraction, durationMs) else positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
     // Only the explicit Classic/Waveform style change fades; the waveform itself stays static.
     val blend by animateFloatAsState(if (style == ScrubberStyle.WAVEFORM) 1f else 0f, tween(if (neo.reducedMotion) 0 else 220), label = "scrubberStyleFade")
+    val capsuleHeight by animateFloatAsState(if(preview != null) 11f else 7f,tween(if(neo.reducedMotion) 0 else 140),label="capsuleTouchHeight")
     Column(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp).then(if (tag == "now_playing_seek_slider") Modifier.testTag("now_playing_seek_slider") else Modifier.testTag(tag)).semantics {
             contentDescription = if (style == ScrubberStyle.WAVEFORM) "Song position waveform" else "Song position"
@@ -114,20 +115,20 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             } finally { preview = null }
         }) {
             if (blend < 1f) {
-                val radius = 6.5.dp.toPx()
+                val stroke = capsuleHeight.dp.toPx()
                 val (start, width) = scrubberSpan(size.width, density, ScrubberStyle.CLASSIC)
                 val centerY = size.height / 2f
                 val x = start + width * fraction
-                drawLine(unplayed.copy(alpha = unplayed.alpha * (1f - blend)), Offset(start, centerY), Offset(start + width, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(played.copy(alpha = 1f - blend), Offset(start, centerY), Offset(x, centerY), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-                drawCircle(played.copy(alpha = 1f - blend), radius, Offset(x, centerY))
+                drawLine(unplayed.copy(alpha = unplayed.alpha * (1f - blend)), Offset(start, centerY), Offset(start + width, centerY), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(played.copy(alpha = 1f - blend), Offset(start, centerY), Offset(x, centerY), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+
             }
             val (waveStart, waveWidth) = scrubberSpan(size.width, density, ScrubberStyle.WAVEFORM, bars.size)
             val scale = waveWidth / (bars.size * 2.5f + (bars.size - 1) * 2f)
-            val barWidth = 2.5f * scale
-            val gap = 2f * scale
+            val barWidth = 2.5.dp.toPx().coerceAtMost(waveWidth / bars.size)
+            val gap = (waveWidth - bars.size * barWidth) / (bars.size - 1).coerceAtLeast(1)
             bars.forEachIndexed { index, peak ->
-                val height = waveformBarHeight(peak, compact).dp.toPx()
+                val height = (waveformBarHeight(peak, compact) * if(preview != null && abs(index - fraction * (bars.size-1)) < 2) 1.15f else 1f).dp.toPx()
                     .coerceAtMost((size.height - 4.dp.toPx()).coerceAtLeast(1f))
                 val color = if (index.toFloat() < fraction * bars.size) played else unplayed
                 drawRoundRect(color.copy(alpha = color.alpha * blend),
@@ -135,9 +136,9 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp).playbackTextBlend(foreground), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(11.5f, if (foreground?.deepInk == true) foreground.primary else metadata))
+            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(12f, if (foreground?.deepInk == true) foreground.primary else metadata))
             Text(if (showRemaining || preview != null) LrcParser.formatSignedRemaining(shownPosition, durationMs.coerceAtLeast(0))
-                else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(11.5f, foreground?.remaining ?: metadata))
+                else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(12f, foreground?.remaining ?: metadata))
         }
     }
 }
