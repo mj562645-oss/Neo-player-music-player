@@ -52,8 +52,14 @@ class ReplayArtworkUiTest {
             compose.setContent {
                 val backdrop=rememberReplayBackdrop(file.toURI().toString())
                 androidx.compose.runtime.SideEffect { result.set(backdrop) }
+                androidx.compose.material3.Text(if(backdrop.bitmap!=null) "Artwork loaded" else "Loading artwork")
             }
-            compose.waitUntil(15000) { result.get()?.let { it.bitmap!=null || it.imageError!=null } == true }
+            compose.waitUntil(15000) {
+                // Coil resumes on Android Main after IO; also drain Robolectric's paused looper,
+                // rather than advancing only Compose's virtual frame clock.
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                result.get()?.let { it.bitmap!=null || it.imageError!=null } == true
+            }
             compose.runOnIdle {
                 val backdrop=result.get()
                 org.junit.Assert.assertNull("Artwork decoder: ${backdrop.imageError}",backdrop.imageError)
