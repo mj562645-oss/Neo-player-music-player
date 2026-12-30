@@ -26,7 +26,9 @@ data class ChameleonSwatches(
     val artworkDarkestArgb: Int = artworkBackdropArgb,
     val lyricsPrimaryArgb: Int = artworkPrimaryArgb,
     val lyricsSecondaryArgb: Int = artworkSecondaryArgb,
-    val darkBottomEdge: Boolean = false
+    val darkBottomEdge: Boolean = false,
+    val playbackDominantArgb: Int = artworkBackdropArgb,
+    val playbackMeshArgb: List<Int> = listOf(artworkPrimaryArgb,artworkSecondaryArgb,vibrantAccentArgb,artworkBackdropArgb)
 )
 
 object DominantColorExtractor {
@@ -78,6 +80,8 @@ object DominantColorExtractor {
             artworkPrimaryArgb = if (highLuminance) average else vibrant, artworkSecondaryArgb = if (highLuminance) average else secondaryRaw,
             artworkBackdropArgb = if (highLuminance) average else dominant, brightArtwork = highLuminance, artworkDarkestArgb = darkest,
             darkBottomEdge=bottomCount>0 && bottomLuminance/bottomCount<.08,
+            playbackDominantArgb=dominant,
+            playbackMeshArgb=listOf(vibrant,palette.darkVibrantSwatch?.rgb ?: secondaryRaw,palette.mutedSwatch?.rgb ?: tertiaryRaw,dominant),
             lyricsPrimaryArgb = if (count > 0 && saturation / count < 0.02f) average else vibrant,
             lyricsSecondaryArgb = if (count > 0 && saturation / count < 0.02f) average else secondaryRaw)
     }

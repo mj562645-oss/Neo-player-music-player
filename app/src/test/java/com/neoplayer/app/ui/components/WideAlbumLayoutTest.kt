@@ -36,12 +36,13 @@ class WideAlbumLayoutTest {
     @Composable private fun player(
         width: Dp = 960.dp, height: Dp = 600.dp, mode: Boolean = false,
         reduced: Boolean = true, onLyrics: () -> Unit = {}, onAction: (String) -> Unit = {},
-        onSeek: (Long) -> Unit = {}, onVolume: (Float) -> Unit = {}, playing: Boolean = false
+        onSeek: (Long) -> Unit = {}, onVolume: (Float) -> Unit = {}, playing: Boolean = false,
+        current: TrackEntity = track
     ) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = reduced)) {
             Box(Modifier.size(width, height).testTag("frame")) {
                 NowPlayingScreen(
-                    playbackState = PlaybackUiState(currentTrack = track, durationMs = 100_000, positionMs = 5_000, isPlaying = playing),
+                    playbackState = PlaybackUiState(currentTrack = current, durationMs = 100_000, positionMs = 5_000, isPlaying = playing),
                     showRemainingTime = false, artworkMode = ArtworkMode.ALBUM_COVER,
                     onToggleArtworkMode = {}, onDismiss = { onAction("collapse") },
                     onTogglePlayPause = { onAction("play") }, onPrevious = { onAction("previous") },
@@ -211,5 +212,20 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_seek_slider").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
+    }
+    @Test fun `album background palette and motion never move foreground controls`() {
+        var current by mutableStateOf(track.copy(dominantColorArgb=0xFFFF2200.toInt(),secondaryColorArgb=0xFFEE5511.toInt()))
+        compose.mainClock.autoAdvance=false
+        compose.setContent {player(reduced=false,current=current)}
+        compose.mainClock.advanceTimeBy(700)
+        val tags=listOf("now_playing_artwork","now_playing_track_header","now_playing_controls","now_playing_seek_slider",
+            "now_playing_play_pause_button","now_playing_volume_slider","now_playing_pills","now_playing_collapse_button","now_playing_top_options_button")
+        val before=tags.associateWith {bounds(it)}
+        compose.runOnIdle {current=current.copy(dominantColorArgb=0xFF334466.toInt(),secondaryColorArgb=0xFF778899.toInt())}
+        compose.mainClock.advanceTimeBy(2200)
+        tags.forEach {assertEquals("Background moved $it",before[it],bounds(it))}
+        compose.onNodeWithTag("now_playing_orbit_background").assertExists()
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
     }
 }
