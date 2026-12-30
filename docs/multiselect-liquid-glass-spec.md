@@ -29,3 +29,14 @@ The earlier full-bleed Now Playing transport/icon redesign, global inline search
 The existing glass pipeline supplies ambient-backdrop sampling where supported and tinted fallback otherwise. Nominal 24/30dp parameters are set, but this is not a claim of live arbitrary-list-text refraction or identical Gaussian blur on API29. Selection is an explicit exception to the ordinary ambient browse background: the shell uses a flat black/white base while selecting. Animated checkbox insertion remains pending. Native share-sheet interoperability, media consent, audio continuity during overlays, large-font geometry, TalkBack and physical-device acceptance still require verification.
 
 No test APK publication, production publication or merge is authorized. Exact-source CI evidence will be appended after execution.
+
+## Exact-source verification — 2026-11-29
+
+Implementation revision: `e091598e81c39a5b7eb8e301c30e66ee9b779809`.
+GitHub Actions run: https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52675071096 — **success**.
+
+- 877 Android unit/Robolectric tests, zero failures, errors or skipped tests; required-suite evidence passed. Includes selection header/dock/essential-action filtering, lyric range and long-press behavior, and available-only batch favourite coverage.
+- Android lint, committed Room schema verification, debug APK/signature checks, signed release APK/AAB and release minification (R8) passed.
+- 84 local Python CI-tooling tests and `git diff --check` passed.
+- Earlier test fixture/Compose padding compilation errors and a favourite quick-toggle regression were corrected before this verified revision. No checks were disabled to obtain this result.
+- Publication and schema export were disabled/skipped. Production remains unchanged. These checks do not replace the device/accessibility/native-share/geometry acceptance listed above or complete the larger design brief.
