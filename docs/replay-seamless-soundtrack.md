@@ -19,3 +19,7 @@ The controller exposes `isMuted: StateFlow<Boolean>` and `currentlyPlayingTrackI
 ## Verification
 
 New virtual-time deck tests cover strict same-track no-op, same-track during fade, 250ms envelope, rapid changes, pause/mute position continuity, soft preview looping, cancellation during loop, decoder readiness, missing audio and idempotent release. Compose coverage exercises pager swipes and mute action semantics. Hardware audio quality, real calls/recording interruptions, codec-specific seek boundaries and low-end frame pacing remain device acceptance items. No release publication is authorized by this task.
+
+## Exact-source combined acceptance
+
+The soundtrack and editorial story/dashboard integration passed [CI 52666545676](https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52666545676) at `d886f27f631ee3c9c861ef04a244fa7f53f00004`: **864 tests, zero failures/errors/skips**, lint, schema, debug/signature, independent R8 and production-signed APK/AAB assembly. The nine controller tests and three story interaction tests are registered in the required suite manifest. Publication disabled/skipped. Audio quality and real interruption behavior still require hardware acceptance.
