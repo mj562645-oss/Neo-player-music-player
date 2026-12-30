@@ -16,6 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,35 +40,31 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
     val dark = LocalNeoTheme.current.isDark
     val ink = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     val secondary = if (dark) Color(0xFF9CA3AF) else MaterialTheme.colorScheme.onSurfaceVariant
+    val haptics=LocalHapticFeedback.current
     val open = { host.open(track.id, collectionTracks.map { it.id }, null, sourceKey) }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .background(when {
-                pressed -> Color.White.copy(alpha = 0.08f)
-                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                else -> Color.Transparent
-            })
+        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
             .combinedClickable(interactionSource = interactions, indication = null,
                 onClick = { if (selecting) host.toggle(track.id) else onClick() },
-                onLongClickLabel = "Song actions", onLongClick = { open() })
-            .padding(horizontal = 16.dp, vertical = 8.dp).testTag("track_row_${track.id}"),
+                onLongClickLabel = "Select song", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); if(selecting) host.toggle(track.id) else host.begin(track.id,collectionTracks.map { it.id },null,sourceKey) })
+            .padding(horizontal = 16.dp, vertical = 5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
             verticalAlignment = Alignment.CenterVertically) {
-            if (selecting) Checkbox(track.id in host.selection.selectedIds, { host.toggle(track.id) })
+            if (selecting) NeoSelectionCheckbox(selected) { host.toggle(track.id) }
             NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
-                Modifier.size(48.dp).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp)), cornerRadius = 8.dp)
+                Modifier.size(44.dp), cornerRadius = 8.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) LocalNeoTheme.current.activeAccent else ink,
+                Text(track.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (isActive) SelectionCoral else ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, fontSize = 14.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { open() }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = secondary)
             }
         }
-        if (showDivider) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp),
-            thickness = androidx.compose.ui.unit.Dp.Hairline,
-            color = ink.copy(alpha = 0.12f))
+        if (showDivider) HorizontalDivider(Modifier.padding(start = if(selecting) 120.dp else 72.dp, end = 16.dp),
+            thickness = .5.dp,
+            color = ink.copy(alpha = 0.10f))
     }
 }

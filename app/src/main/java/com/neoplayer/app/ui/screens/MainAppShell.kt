@@ -203,6 +203,8 @@ fun MainAppShell(
     var shellTrackPendingDelete by remember { mutableStateOf<TrackEntity?>(null) }
     var songContext by remember { mutableStateOf<SongActionContext?>(null) }
     var songSelection by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = SongSelectionSaver) { mutableStateOf(SongSelection()) }
+    var selectionMore by remember { mutableStateOf(false) }
+    var lyricShareRequest by remember { mutableStateOf<Pair<Long,Int>?>(null) }
     // Unconfirmed targets are ephemeral; approved operations are restored by their durable ledger ID.
     var pendingSongFileIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingPlaylistRemoval by remember { mutableStateOf<Pair<Long, List<Long>>?>(null) }
@@ -637,7 +639,7 @@ fun MainAppShell(
         showRadarDialog || showAudioOutputDialog || showCreatePlaylistDialog ||
         showAboutDialog || showFixOptionsSheet || editingTrack != null ||
         pendingPlaylistTrackIds != null || shellTrackPendingDelete != null || songContext != null ||
-        pendingSongFileIds != null || pendingPlaylistRemoval != null
+        pendingSongFileIds != null || pendingPlaylistRemoval != null || selectionMore || lyricShareRequest != null
     LaunchedEffect(externalAudioStatus.loading) {
         if (externalAudioStatus.loading) {
             // Dispose Replay's temporary preview/dialog before playing an external document.
@@ -649,7 +651,8 @@ fun MainAppShell(
             showNowPlaying = true
         }
     }
-    val pillIsOnScreen = showFloatingDock && !showNowPlaying && !showLyricsSheet &&
+    val selectionDockVisible = songSelection.active && !showNowPlaying && !showLyricsSheet && !imeVisibleNow && !formIsOpen
+    val pillIsOnScreen = showFloatingDock && !songSelection.active && !showNowPlaying && !showLyricsSheet &&
         !imeVisibleNow && !formIsOpen
 
     fun navigateToDockTab(tab: DockTab) {
@@ -728,7 +731,7 @@ fun MainAppShell(
 
     // The height the pill actually occupies, and only while it is on screen. Declared before the
     // theme so every screen beneath it can read it.
-    val dockSpacePx = if (pillIsOnScreen && (!wideDevice || (prefs.bottomMediaPill && currentTrack != null))) dockHeightPx else 0
+    val dockSpacePx = if (selectionDockVisible || (pillIsOnScreen && (!wideDevice || (prefs.bottomMediaPill && currentTrack != null)))) dockHeightPx else 0
 
     @Composable fun TabletNavigation() {
         val active = when {
@@ -815,6 +818,7 @@ fun MainAppShell(
             LocalWideGlassBackdrop provides glassBackdrop,
             com.neoplayer.app.ui.theme.LocalBrowseArtwork provides visualSeedTrack?.artworkUri,
             LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost,
+            com.neoplayer.app.ui.components.LocalLyricShareRequest provides { id,index -> lyricShareRequest=id to index },
             com.neoplayer.app.ui.components.LocalLyricPlaybackReader provides remember(playerViewModel) { playerViewModel::readLyricPlayback }) {
         ModalNavigationDrawer(
             scrimColor = Color.Black.copy(alpha = 0.48f),
@@ -836,6 +840,9 @@ fun MainAppShell(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
+                        if(songSelection.active) com.neoplayer.app.ui.components.SongSelectionHeader(songSelection,
+                            {songSelection=songSelection.all()},{songSelection=songSelection.none()},
+                            {songSelection=SongSelection();selectionMore=false}) else {
                         if (!currentRouteName.contains("SearchRoute") && !currentRouteName.contains("StatsRoute") && !currentRouteName.contains("LibraryOverviewRoute") && !currentRouteName.contains("DetailRoute") && !currentRouteName.contains("SettingsRoute") && !currentRouteName.contains("ProfileRoute") &&
                             !wideDevice) {
                             TopSearchHeader(
@@ -859,18 +866,8 @@ fun MainAppShell(
                             EditorialHomeCategories(wideSection, ::selectWideSection)
                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), thickness = 1.dp)
                         }
-                        SongSelectionToolbar(songSelection,
-                            onAll = { songSelection = songSelection.all() },
-                            onNone = { songSelection = songSelection.none() },
-                            onClose = { songSelection = SongSelection() },
-                            onPlaylist = { pendingPlaylistTrackIds = selectedSongRows().map { it.id } },
-                            onNext = { playerViewModel.enqueueBatch(selectedSongRows(), true); songSelection = SongSelection() },
-                            onQueue = { playerViewModel.enqueueBatch(selectedSongRows(), false); songSelection = SongSelection() },
-                            onShare = { libraryViewModel.shareSongs(selectedSongRows().map { it.id }); songSelection = SongSelection() },
-                            onRemove = { pendingSongFileIds = selectedSongRows().map { it.id } },
-                            onDelete = { pendingSongFileIds = selectedSongRows().map { it.id } },
-                            onRemoveFromPlaylist = songSelection.playlistId?.let { pid -> ({ pendingPlaylistRemoval = pid to selectedSongRows().map { it.id } }) }
-                        )
+                        }
+
                         }
                     }
                 ) { innerPadding ->
@@ -883,8 +880,8 @@ fun MainAppShell(
                         sidebar = { TabletNavigation() },
                         utilityHeader = null,
                         showCategories = false,
-                        editorialHeader = if (browseRoute && wideSection != WideLibrarySection.HOME) ({ BrowseTitle() }) else null,
-                        showCompactSourceMenu = browseRoute && wideSection != WideLibrarySection.HOME,
+                        editorialHeader = if (!songSelection.active && browseRoute && wideSection != WideLibrarySection.HOME) ({ BrowseTitle() }) else null,
+                        showCompactSourceMenu = !songSelection.active && browseRoute && wideSection != WideLibrarySection.HOME,
                         showSectionHeader = false) {
                     Box(
                         modifier = Modifier
@@ -1564,6 +1561,36 @@ fun MainAppShell(
                     }
                 }
 
+                if(selectionDockVisible) {
+                    val rows=selectedSongRows()
+                    com.neoplayer.app.ui.components.SongSelectionDock(rows.isNotEmpty(),rows.isNotEmpty() && rows.all { it.isFavourite },
+                        onNext={playerViewModel.enqueueBatch(rows,true);songSelection=SongSelection()},
+                        onPlaylist={pendingPlaylistTrackIds=rows.map { it.id }},
+                        onFavourite={libraryViewModel.setSongsFavourite(rows.map { it.id },!rows.all { it.isFavourite })},
+                        onDelete={pendingSongFileIds=rows.map { it.id }},onMore={selectionMore=true},
+                        modifier=Modifier.align(Alignment.BottomCenter).onSizeChanged { dockHeightPx=it.height })
+                }
+                if(selectionMore && songSelection.active) {
+                    val rows=selectedSongRows()
+                    val actions=buildList {
+                        add(SongSheetAction("play","Play Now") { playerViewModel.playTracks(rows,0);songSelection=SongSelection() })
+                        add(SongSheetAction("queue","Add to Queue") { playerViewModel.enqueueBatch(rows,false);songSelection=SongSelection() })
+                        add(SongSheetAction("playback","Sleep Timer & Speed…") { showTrackOptionsModal=true })
+                        if(rows.size==1) {
+                            val song=rows.single()
+                            add(SongSheetAction("artist","Go to Artist") { songSelection=SongSelection();navController.navigate(NeoRoute.ArtistDetailRoute(song.artist)) })
+                            add(SongSheetAction("album","Go to Album") { songSelection=SongSelection();navController.navigate(NeoRoute.AlbumDetailRoute(song.album,song.artist)) })
+                            add(SongSheetAction("edit","Edit Tags & Artwork…") { editingSheetInitialTab=1;libraryViewModel.clearSongCandidates();editingTrack=song })
+                            add(SongSheetAction("lyrics_share","Share Lyrics…") { lyricShareRequest=song.id to 0 })
+                            add(SongSheetAction("fix","Auto-Fix Tags") { editingSheetInitialTab=0;libraryViewModel.clearSongCandidates();editingTrack=song;libraryViewModel.requestEnrichmentDiff(song) })
+                        }
+                        add(SongSheetAction("share","Share Audio File…") { libraryViewModel.shareSongs(rows.map { it.id }) })
+                        songSelection.playlistId?.let { pid -> add(SongSheetAction("playlist_remove","Remove from this playlist") { pendingPlaylistRemoval=pid to rows.map { it.id } }) }
+                        add(SongSheetAction("remove","Remove from Neo") { pendingSongFileIds=rows.map { it.id } })
+                    }
+                    com.neoplayer.app.ui.components.EssentialSongOptionsSheet(rows,actions) { selectionMore=false }
+                }
+
                 songContext?.let { request ->
                     val song = tracks.firstOrNull { it.id == request.trackId }
                     val actions = if (song == null) emptyList() else buildList {
@@ -1599,6 +1626,7 @@ fun MainAppShell(
                         add(SongSheetAction("favourite", if (song.isFavourite) "Remove from favourites" else "Add to favourites") {
                             libraryViewModel.toggleFavourite(song.id, song.isFavourite)
                         })
+                        add(SongSheetAction("lyrics_share", "Share Lyrics…") { lyricShareRequest=song.id to 0 })
                         add(SongSheetAction("share", "Share audio file") { libraryViewModel.shareSongs(listOf(song.id)) })
                         add(SongSheetAction("select", "Select songs") {
                             showNowPlaying = false
@@ -1622,7 +1650,7 @@ fun MainAppShell(
                         }
                         add(SongSheetAction("playback", "Current playback settings & sleep timer") { showTrackOptionsModal = true })
                     }
-                    SongActionSheet(song, actions, onDismiss = { songContext = null })
+                    SongActionSheet(song, actions, onDismiss = { songContext = null },essentialOnly=true)
                 }
                 pendingSongFileIds?.let { ids ->
                     FileOperationDialog(ids.size, ids.mapNotNull { id -> tracks.firstOrNull { it.id == id }?.title },
@@ -2099,6 +2127,13 @@ fun MainAppShell(
                     )
                 }
 
+                lyricShareRequest?.let { (id,line) ->
+                    val target=tracks.firstOrNull { it.id==id }
+                    if(target==null) LaunchedEffect(id) { lyricShareRequest=null } else {
+                        val sharedLyrics by remember(id) { libraryViewModel.observeLyricsForTrack(id) }.collectAsStateWithLifecycle(initialValue=null)
+                        com.neoplayer.app.ui.components.LyricShareDialog(target,sharedLyrics,line) { lyricShareRequest=null }
+                    }
+                }
                 if (showAboutDialog) {
                     AlertDialog(
                         onDismissRequest = { showAboutDialog = false },

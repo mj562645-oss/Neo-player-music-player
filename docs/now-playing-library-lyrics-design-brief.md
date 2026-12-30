@@ -66,7 +66,7 @@ Apply to Albums, Songs, Artists and Playlists library views and the main Search 
 
 - **Remove from Neo**: original `minus.circle`-style vector, **#FA2D48** tint.
 - Automatically hide **single-track-only actions** when more than one song is selected. Retain supported bulk operations and their correct selected-ID scope. Do not redefine removal as physical file deletion; preserve destructive-action confirmations and existing data semantics.
-- The final continuation starts **“.up)”**. Its missing prefix is not recoverable from the supplied text; do not treat it as a specification of another icon/action.
+- The subsequent `neo-player-apple-multiselect-prompt.pdf` resolves **“.up)”**: **Share Audio File…** uses a share-up glyph (`square.and.arrow.up` visual direction). The full selection specification is recorded in `multiselect-liquid-glass-spec.md`.
 
 ## Acceptance
 

@@ -3,6 +3,9 @@ package com.neoplayer.app.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -61,6 +64,7 @@ import kotlin.math.abs
 /** One follow owner. A finger drag cancels following without fighting the user/fling; resume
  * explicitly, by tapping a line, or after five idle seconds while playing. Paused browsing stays put.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun SyncedLyricsList(
     trackId: Long?,
@@ -89,6 +93,8 @@ internal fun SyncedLyricsList(
     val effectiveActiveIndex by remember(lines, position, activeIndex, reader) {
         derivedStateOf { if (hasEnhancedWords && reader != null) LrcParser.findActiveIndex(lines, position.value) else activeIndex }
     }
+    val shareLyrics=LocalLyricShareRequest.current
+    val shareHaptics=LocalHapticFeedback.current
     val foreground = LocalPlaybackForeground.current
     val light = foreground?.deepInk == true
     val list = key(trackId, lines) { rememberLazyListState() }
@@ -169,7 +175,10 @@ internal fun SyncedLyricsList(
                         .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
                             else if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
                             Modifier.blur(if (distance == 2) 0.6.dp else 1.2.dp) else Modifier)
-                        .clickable(role = Role.Button) { tappedIndex = index.takeUnless { it == effectiveActiveIndex }; following = true; onSeekTo(line.timeMs) }
+                        .combinedClickable(role = Role.Button,
+                            onLongClickLabel=if(shareLyrics!=null) "Share lyrics" else null,
+                            onLongClick=if(shareLyrics!=null && trackId!=null) ({ shareHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove);shareLyrics(trackId,index) }) else null,
+                            onClick={ tappedIndex = index.takeUnless { it == effectiveActiveIndex }; following = true; onSeekTo(line.timeMs) })
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                         .semantics { selected = active }.testTag("lyrics_line_$index")
                 val style = MaterialTheme.typography.headlineSmall.copy(

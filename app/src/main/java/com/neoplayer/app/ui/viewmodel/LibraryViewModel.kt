@@ -502,6 +502,15 @@ class LibraryViewModel(
         }
     }
 
+    fun setSongsFavourite(ids: List<Long>, favourite: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                db.withTransaction { ids.filter { it>0 }.distinct().chunked(400).forEach { trackDao.setAvailableFavourites(it,favourite) } }
+            } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch(_: Exception) { _events.emit(LibraryUiEvent.Message("Could not update selected favourites. Try again.")) }
+        }
+    }
+
     fun toggleFavourite(trackId: Long, currentFav: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             trackDao.setFavourite(trackId, !currentFav)

@@ -33,6 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -65,12 +67,13 @@ fun Modifier.songActions(id: Long, sourceIds: () -> List<Long>, playlistId: Long
     val selecting = host.selection.active && host.selection.contains(id)
     val isChosen = selecting && id in host.selection.selectedIds
     val reduced = com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion
+    val haptics = LocalHapticFeedback.current
     val tint by animateColorAsState(if (isChosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
         animationSpec = tween(if (reduced) 0 else 180), label = "songSelection")
     background(tint).semantics { this.selected = isChosen }.combinedClickable(
         onClick = { if (selecting) host.toggle(id) else onClick() },
-        onLongClickLabel = if (selecting) "Toggle song selection" else "Song actions",
-        onLongClick = { if (selecting) host.toggle(id) else host.open(id, sourceIds(), playlistId, sourceKey) }
+        onLongClickLabel = if (selecting) "Toggle song selection" else "Select song",
+        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); if (selecting) host.toggle(id) else host.begin(id, sourceIds(), playlistId, sourceKey) }
     )
 }
 
@@ -133,7 +136,8 @@ private fun songActionLabel(action: SongSheetAction): String = when (action.key)
  * scrollable, grouped icon tiles. Action ownership/confirmation still belongs to the shared host.
  */
 @Composable
-fun SongActionSheet(track: TrackEntity?, actions: List<SongSheetAction>, onDismiss: () -> Unit) {
+fun SongActionSheet(track: TrackEntity?, actions: List<SongSheetAction>, onDismiss: () -> Unit, essentialOnly: Boolean = false) {
+    if(essentialOnly) { EssentialSongOptionsSheet(listOfNotNull(track),actions,onDismiss);return }
     val sections = remember(actions) { groupedSongActions(actions) }
     val fontScale = LocalDensity.current.fontScale
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

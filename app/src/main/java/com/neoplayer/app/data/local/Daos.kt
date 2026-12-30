@@ -113,6 +113,9 @@ interface TrackDao {
     @Query("UPDATE tracks SET isFavourite = :isFav WHERE id = :trackId")
     suspend fun setFavourite(trackId: Long, isFav: Boolean)
 
+    @Query("UPDATE tracks SET isFavourite = :isFav WHERE id IN (:trackIds) AND availability = 'AVAILABLE' AND isExcluded = 0")
+    suspend fun setAvailableFavourites(trackIds: List<Long>, isFav: Boolean): Int
+
     @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :playedAt WHERE id = :trackId")
     suspend fun recordPlay(trackId: Long, playedAt: Long = System.currentTimeMillis())
 

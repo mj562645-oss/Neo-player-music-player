@@ -210,9 +210,8 @@ fun TrackListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 58.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(rowBg)
             .songActions(track.id, { collectionTracks.map { it.id } }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
@@ -221,8 +220,9 @@ fun TrackListRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selecting || isSelectionMode) {
-            Checkbox(checked = if (selecting) track.id in songHost.selection.selectedIds else isSelected,
-                onCheckedChange = { if (selecting) songHost.toggle(track.id) else onToggleSelect() })
+            NeoSelectionCheckbox(if (selecting) track.id in songHost.selection.selectedIds else isSelected) {
+                if (selecting) songHost.toggle(track.id) else onToggleSelect()
+            }
         } else if (indexNumber != null) {
             Text(indexNumber.toString(), modifier = Modifier.width(24.dp), textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -238,7 +238,7 @@ fun TrackListRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(track.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+            Text(track.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${track.artist} · ${track.album}", fontSize = 13.sp, lineHeight = 17.sp,
@@ -249,12 +249,12 @@ fun TrackListRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 6.dp).width(42.dp).semantics { contentDescription = trackSourceBadge(track) }, overflow = TextOverflow.Ellipsis)
         IconButton(onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
-            modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            modifier = Modifier.size(48.dp)) {
+            Icon(NeoActionIcons.More, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
-        thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.outline)
+        thickness = .5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha=.1f))
     }
 }
 

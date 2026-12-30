@@ -35,12 +35,13 @@ class SongActionsUiTest {
             }
         }
     }
-    private fun host(selection: SongSelection = SongSelection(),open: (Long,List<Long>,Long?,String)->Unit = {_,_,_,_->},toggle:(Long)->Unit={}) =
-        SongActionHost(selection,open,toggle,{_,_,_,_->},{_,_->},{})
+    private fun host(selection: SongSelection = SongSelection(),open: (Long,List<Long>,Long?,String)->Unit = {_,_,_,_->},toggle:(Long)->Unit={},
+        begin:(Long,List<Long>,Long?,String)->Unit={_,_,_,_->}) =
+        SongActionHost(selection,open,toggle,begin,{_,_->},{})
 
-    @Test fun `row long press opens shared actions with collection and never plays`() {
+    @Test fun `row long press selects immediately with collection and never plays`() {
         var opened=0L;var ids=emptyList<Long>();var played=false
-        row(host(open={id,source,_,_->opened=id;ids=source}),play={played=true})
+        row(host(begin={id,source,_,_->opened=id;ids=source}),play={played=true})
         compose.onNodeWithTag("track_row_1").performTouchInput { longClick() }
         compose.runOnIdle { assertEquals(1L,opened);assertEquals(listOf(1L,2L),ids);assertFalse(played) }
     }
@@ -138,7 +139,7 @@ class SongActionsUiTest {
 
     @Test fun `row source IDs materialize only when opening actions not on composition or play`() {
         var reads=0;var played=0;var opened=emptyList<Long>()
-        val actions=SongActionHost(SongSelection(),{_,ids,_,_->opened=ids},{},{_,_,_,_->},{_,_->},{})
+        val actions=SongActionHost(SongSelection(),{_,_,_,_->},{},{_,ids,_,_->opened=ids},{_,_->},{})
         compose.setContent { MaterialTheme { CompositionLocalProvider(LocalSongActions provides actions) {
             androidx.compose.material3.Text("Deferred source",modifier=Modifier.testTag("deferred")
                 .songActions(1,{ reads++;listOf(3,1,2) }) { played++ })
