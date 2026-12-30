@@ -60,6 +60,11 @@ internal object NeoActionIcons {
     } }
     val Person by lazy { glyph("NeoPerson") { ring();moveTo(15f,8f);arcTo(3f,3f,0f,true,true,9f,8f);arcTo(3f,3f,0f,true,true,15f,8f);moveTo(6f,18f);curveTo(6f,12f,18f,12f,18f,18f) } }
     val Album by lazy { glyph("NeoAlbum") { moveTo(7f,3f);lineTo(21f,3f);lineTo(21f,17f);moveTo(3f,7f);lineTo(17f,7f);lineTo(17f,21f);lineTo(3f,21f);close() } }
+    val AudioOutput by lazy { glyph("NeoAudioOutput") {
+        moveTo(7f,21f);lineTo(12f,14f);lineTo(17f,21f);close()
+        moveTo(5f,17f);curveTo(-3f,6f,9f,-2f,17f,3f);curveTo(24f,7f,24f,12f,19f,17f)
+        moveTo(8f,14f);curveTo(3f,7f,12f,2f,17f,7f);curveTo(19f,9f,19f,12f,16f,14f)
+    } }
     val Lyrics by lazy { glyph("NeoLyrics") {
         moveTo(5f,3f);lineTo(19f,3f);quadTo(21f,3f,21f,5f);lineTo(21f,15f);quadTo(21f,17f,19f,17f);lineTo(10f,17f);lineTo(5f,21f);lineTo(5f,17f);quadTo(3f,17f,3f,15f);lineTo(3f,5f);quadTo(3f,3f,5f,3f)
         moveTo(8f,8f);lineTo(8f,12f);lineTo(10f,10f);moveTo(14f,8f);lineTo(14f,12f);lineTo(16f,10f)

@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
@@ -187,6 +189,7 @@ fun NowPlayingScreen(
     AdaptiveArtworkTheme(playbackState.currentTrack?.artworkUri, "${playbackState.currentTrack?.album}-${playbackState.currentTrack?.artist}", playbackState.currentTrack?.dominantColorArgb, playbackState.currentTrack?.secondaryColorArgb, followAppearance = true) {
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val artworkScrimStart=maxHeight*.36f
         val widePlayer = useWidePlayerLayout(maxWidth, maxHeight)
         val wideLyrics = lyricsMode && widePlayer
         val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
@@ -266,7 +269,7 @@ fun NowPlayingScreen(
                 if(!lyricsMode) NeoAlbumArtwork(track?.artworkUri,"${track?.album}-${track?.artist}",
                     Modifier.fillMaxWidth().fillMaxHeight(.60f).editorialDissolve(50.dp),cornerRadius=0.dp)
                 if(!lyricsMode && needsEditorialScrim(lowerLuminance) && neo.isDark) Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.60f)),startY=with(LocalDensity.current) { (maxHeight*.36f).toPx() })))
+                    Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.60f)),startY=with(LocalDensity.current) { artworkScrimStart.toPx() })))
             }
 
 
@@ -437,7 +440,7 @@ fun NowPlayingScreen(
                                     Modifier.weight(1f).testTag("now_playing_eq_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                                 UtilityPill(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onOpenQueue,
                                     Modifier.weight(1f).testTag("now_playing_queue_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
-                                UtilityPill(Icons.Filled.SpeakerGroup, "Audio output", onOpenAudioOutput, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
+                                UtilityPill(NeoActionIcons.AudioOutput, "Audio output", onOpenAudioOutput, Modifier.weight(1f).testTag("now_playing_options_btn"), compact = widePlayer, enabled = !lyricsMode || controlsVisible)
                             }
                             }
                         })
