@@ -470,25 +470,6 @@ internal fun NowPlayingControlStack(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    // Glassmorphic disc; the active state is a tinted wash inside it, not
-                    // a flat accent fill.
-
-
-                    .clickable(onClick = onToggleShuffle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Shuffle,
-                    contentDescription = "Toggle Shuffle",
-                    tint = if (playbackState.shuffleEnabled) Color(0xFFFA2D48)
-                    else if(!neo.isDark) ink.copy(alpha=.55f) else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Box(
                 modifier = Modifier.size(48.dp)
 
                     .playbackTransportClick(onClick = onPrevious),
@@ -564,22 +545,7 @@ internal fun NowPlayingControlStack(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
 
-
-                    .clickable(onClick = onCycleRepeat),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    contentDescription = "Cycle Repeat",
-                    tint = if (playbackState.repeatMode > 0) Color(0xFFFA2D48)
-                    else if(!neo.isDark) ink.copy(alpha=.55f) else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
 
         // On a very short window (landscape) the volume row is the one control that can

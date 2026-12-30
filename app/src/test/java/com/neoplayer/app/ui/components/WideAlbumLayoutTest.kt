@@ -98,7 +98,9 @@ class WideAlbumLayoutTest {
         listOf("seek_slider", "play_pause_button", "volume_slider", "lyrics_btn", "eq_btn", "queue_btn", "options_btn").forEach {
             compose.onNodeWithTag("now_playing_$it").assertIsDisplayed()
         }
-        listOf("Toggle Shuffle", "Previous Track", "Next Track", "Cycle Repeat").forEach {
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
+        listOf("Previous Track", "Next Track").forEach {
             compose.onNodeWithContentDescription(it).assertIsDisplayed()
         }
         assertTrue(bounds("now_playing_volume_slider").bottom <= bounds("now_playing_pills").top)
@@ -113,7 +115,9 @@ class WideAlbumLayoutTest {
         listOf("play_pause_button", "like_button", "autofix_button", "eq_btn", "queue_btn", "options_btn").forEach {
             compose.onNodeWithTag("now_playing_$it").performClick()
         }
-        listOf("Toggle Shuffle", "Previous Track", "Next Track", "Cycle Repeat").forEach {
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
+        listOf("Previous Track", "Next Track").forEach {
             compose.onNodeWithContentDescription(it).performClick()
         }
         compose.onNodeWithTag("now_playing_top_options_button").performClick()
