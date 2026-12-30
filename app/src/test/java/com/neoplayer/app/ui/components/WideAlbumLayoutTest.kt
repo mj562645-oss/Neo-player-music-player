@@ -125,7 +125,7 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_seek_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.onNodeWithTag("now_playing_volume_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
         compose.runOnIdle {
-            assertEquals(listOf("play", "like", "fix", "eq", "queue", "output", "shuffle", "previous", "next", "repeat", "options", "collapse"), actions)
+            assertEquals(listOf("play", "like", "fix", "eq", "queue", "output", "previous", "next", "options", "collapse"), actions)
             assertEquals(50_000L, sought)
             assertEquals(0.25f, volume, 0.001f)
         }
