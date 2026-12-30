@@ -73,3 +73,14 @@ internal fun BrowseBottomSheet(
         }
     }
 }
+
+/** Fixed physical feather rather than a percentage of the artwork height. */
+internal fun Modifier.editorialDissolve(feather: androidx.compose.ui.unit.Dp): Modifier = drawWithContent {
+    val canvas=drawContext.canvas
+    canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero,size),Paint())
+    try {
+        drawContent()
+        drawRect(Brush.verticalGradient(listOf(Color.White,Color.Transparent),
+            startY=(size.height-feather.toPx()).coerceAtLeast(0f),endY=size.height),blendMode=BlendMode.DstIn)
+    } finally { canvas.restore() }
+}

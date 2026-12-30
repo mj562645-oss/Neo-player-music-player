@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.positionInRoot
  */
 internal class WideGlassBackdrop(val layer: GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
+    var screenOrigin by mutableStateOf(Offset.Zero)
 }
 internal fun supportsWideGlassSampling(sdk: Int): Boolean = sdk >= Build.VERSION_CODES.S
 
@@ -30,7 +31,7 @@ internal val LocalWideGlassBackdrop = staticCompositionLocalOf<WideGlassBackdrop
 
 internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, underlay: WideGlassBackdrop? = null): Modifier =
     if (backdrop == null) this else this
-        .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+        .onGloballyPositioned { backdrop.origin = it.positionInRoot(); backdrop.screenOrigin = it.localToScreen(Offset.Zero) }
         .drawWithContent {
             backdrop.layer.record {
                 // Lyric blur needs an opaque snapshot of art + text. Blurring transparent text

@@ -33,7 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.data.media.ArtistDiscographyRelease
 import com.neoplayer.app.data.media.ArtistProfileDetails
-import com.neoplayer.app.ui.components.NeoAlbumArtwork
+import com.neoplayer.app.ui.components.*
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.neoplayer.app.ui.theme.*
 
 @Composable
@@ -42,8 +43,10 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     onPlay: () -> Unit, onShuffle: () -> Unit, onFollow: (() -> Unit)?, onRefresh: (() -> Unit)?,
     onAdd: (List<Long>) -> Unit, onRelease: (ArtistDiscographyRelease) -> Unit,
     onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onCover: (() -> Unit)?,
-    onSearch: (() -> Unit)?, onFix: (suspend (List<Long>, (Int, Int) -> Unit) -> String)? = null, extra: @Composable () -> Unit = {}, row: @Composable (Int, TrackEntity) -> Unit) {
+    onSearch: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onNext: (() -> Unit)? = null, onAppend: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onFix: (suspend (List<Long>, (Int, Int) -> Unit) -> String)? = null, extra: @Composable () -> Unit = {}, row: @Composable (Int, TrackEntity) -> Unit) {
 
+    val sceneLayer=rememberGraphicsLayer()
+    val scene=remember(sceneLayer) { WideGlassBackdrop(sceneLayer) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fixing by remember(title) { mutableStateOf(false) }
@@ -61,28 +64,31 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
     val latest = releases.maxByOrNull { it.releaseDate }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("adaptive_collection")) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
-        val artHeight = if (wide) maxHeight * 0.46f else maxHeight * 0.46f
+        val artHeight = if (wide) maxHeight * 0.52f else maxHeight * 0.52f
         val bottom = com.neoplayer.app.ui.theme.dockContentClearance(with(androidx.compose.ui.platform.LocalDensity.current) { LocalBottomBarHeight.current.toDp() }, 28.dp)
         @Composable fun hero() {
-            Box(Modifier.fillMaxWidth().height(artHeight + 146.dp).testTag("collection_hero")) {
-                NeoAlbumArtwork(artwork, title, Modifier.fillMaxWidth().height(artHeight).browseHeroFade(), cornerRadius = 0.dp)
+            Box(Modifier.fillMaxWidth().height(artHeight + 158.dp).testTag("collection_hero")) {
+                NeoAlbumArtwork(artwork, title, Modifier.fillMaxWidth().height(artHeight).editorialDissolve(65.dp), cornerRadius = 0.dp)
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title, fontSize = 32.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp,
+                    Text(title, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp,
                         textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     val caption = if (artist) listOfNotNull(profile?.fanCount?.takeIf { it > 0 }?.let { "${java.text.NumberFormat.getIntegerInstance().format(it)} fans" }, "${tracks.size} in library").joinToString(" · ")
                         else subtitle
-                    Text(caption, Modifier.padding(top = 5.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), textAlign = TextAlign.Center, maxLines = 2)
-                    if (!artist) Text(listOfNotNull(tracks.firstOrNull()?.genre?.takeIf { it.isNotBlank() }, tracks.maxOfOrNull { it.year }?.takeIf { it > 0 }?.toString()).joinToString(" · "),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+                    Text(caption, Modifier.padding(top = 5.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), textAlign = TextAlign.Center, maxLines = 2)
+                    if (!artist) Text(listOfNotNull(tracks.maxOfOrNull { it.year }?.takeIf { it > 0 }?.toString(),
+                        "${tracks.size} Songs", "${tracks.sumOf { it.durationMs } / 60000} min").joinToString(" · "),
+                        fontSize=13.sp,color=MaterialTheme.colorScheme.onSurface.copy(alpha=.75f))
                     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DetailCircle(if (artist) Icons.Filled.Info else Icons.Filled.Shuffle, if (artist) "Artist biography" else "Shuffle", 44.dp,
+                        DetailCircle(if (artist) Icons.Filled.Info else Icons.Filled.Shuffle, if (artist) "Artist biography" else "Shuffle", 48.dp,
                             onClick = { if (artist) bio = true else onShuffle() })
-                        Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape).clickable(onClick = onPlay).testTag("collection_play"), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.PlayArrow, "Play", Modifier.size(32.dp), tint = MaterialTheme.colorScheme.surface)
+                        Row(Modifier.widthIn(min=150.dp).heightIn(min=48.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape).clickable(onClick=onPlay).testTag("collection_play").padding(horizontal=32.dp,vertical=10.dp),
+                            horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                            Icon(NeoActionIcons.Play,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.surface)
+                            Spacer(Modifier.width(8.dp)); Text("Play",color=MaterialTheme.colorScheme.surface,fontWeight=FontWeight.SemiBold)
                         }
                         DetailCircle(if (artist) { if (followed == true) Icons.Filled.Star else Icons.Filled.StarBorder } else Icons.Filled.Add,
-                            if (artist) "Follow artist" else "Add songs to playlist", 44.dp, onClick = {
+                            if (artist) "Follow artist" else "Add songs to playlist", 48.dp, onClick = {
                                 if (artist) onFollow?.invoke() else onAdd(tracks.filter { it.id > 0 }.map { it.id })
                             })
                     }
@@ -134,10 +140,10 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                 item { extra() }
             }
         }
-        if (wide) Row(Modifier.fillMaxSize()) {
+        if (wide) Row(Modifier.fillMaxSize().recordWideGlassBackdrop(scene)) {
             Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState())) { hero() }
             songs(Modifier.weight(0.58f).fillMaxHeight().statusBarsPadding().padding(top = 54.dp), false)
-        } else songs(Modifier.fillMaxSize(), true)
+        } else songs(Modifier.fillMaxSize().recordWideGlassBackdrop(scene), true)
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DetailCircle(Icons.AutoMirrored.Filled.ArrowBack, "Back", 36.dp, navigation = true, onClick = onBack)
             Spacer(Modifier.weight(1f))
@@ -163,13 +169,20 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
             if (artist && onRefresh != null) DetailCircle(Icons.Filled.Refresh, "Refresh artist", 36.dp, navigation = true, onClick = onRefresh)
             Box {
                 DetailCircle(Icons.Filled.MoreHoriz, "Collection options", 36.dp, navigation = true, onClick = { more = true })
-                DropdownMenu(more, { more = false }) {
-                    DropdownMenuItem(text = { Text("Shuffle collection") }, onClick = { more = false; onShuffle() })
-                    DropdownMenuItem(text = { Text("Add songs to playlist") }, onClick = { more = false; onAdd(tracks.filter { it.id > 0 }.map { it.id }) })
-                    if (onRename != null) DropdownMenuItem(text = { Text("Rename Playlist") }, onClick = { more = false; onRename() })
-                    if (onCover != null) DropdownMenuItem(text = { Text("Change cover art") }, onClick = { more = false; onCover() })
-                    if (onDelete != null) DropdownMenuItem(text = { Text("Delete Playlist") }, onClick = { more = false; onDelete() })
-                    if (onSearch != null) DropdownMenuItem(text = { Text("Search streaming catalog") }, onClick = { more = false; onSearch() })
+                CompositionLocalProvider(LocalWideGlassBackdrop provides scene) {
+                    val add=GlassMenuAction("Add",NeoActionIcons.Playlist) { onAdd(tracks.filter { it.id>0 }.map { it.id }) }
+                    val share=GlassMenuAction("Share",NeoActionIcons.Share) {
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"$title\n$subtitle"),"Share collection"))
+                    }
+                    LiquidGlassPopover(more,{more=false},listOfNotNull(add,
+                        onFavourite?.let { GlassMenuAction("Favorite",if(tracks.isNotEmpty() && tracks.all { it.isFavourite }) NeoActionIcons.StarFilled else NeoActionIcons.Star,run=it) },share),
+                        listOfNotNull(add.copy(label="Add to Playlist"),
+                            onNext?.let { GlassMenuAction("Play Next",NeoActionIcons.PlayNext,run=it) },
+                            onAppend?.let { GlassMenuAction("Play After",NeoActionIcons.Queue,run=it) },
+                            onEdit?.let { GlassMenuAction("Edit Tags",NeoActionIcons.Edit,run=it) },
+                            onRename?.let { GlassMenuAction("Rename Playlist",NeoActionIcons.Edit,run=it) },
+                            onCover?.let { GlassMenuAction("Change cover art",NeoActionIcons.Album,run=it) },
+                            onDelete?.let { GlassMenuAction("Delete",NeoActionIcons.Trash,true,it) }))
                 }
             }
         }

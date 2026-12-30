@@ -151,7 +151,8 @@ fun CollectionDetailScreen(
     onAddToPlaylist: (List<Long>) -> Unit,
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
-    onDeleteTrack: (Long) -> Unit
+    onDeleteTrack: (Long) -> Unit,
+    onAppendTracks: ((List<TrackEntity>) -> Unit)? = null
 ) {
     val neo = LocalNeoTheme.current
     val wideLibrary = LocalWideLibrary.current
@@ -228,6 +229,10 @@ fun CollectionDetailScreen(
         onDelete = onDeletePlaylist,
         onCover = if (playlist != null) ({ coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) else null,
         onSearch = if (isCircularArtwork && allowRemoteArtistContent) ({ onSearchArtistOnline(title) }) else null,
+        onFavourite = { val target=!tracks.all { it.isFavourite }; tracks.filter { it.id>0 && it.isFavourite!=target }.forEach { onToggleFavourite(it.id,it.isFavourite) } },
+        onNext = { tracks.asReversed().forEach(onPlayNext) },
+        onAppend = onAppendTracks?.let { append -> { append(tracks) } },
+        onEdit = tracks.singleOrNull()?.let { song -> { onEditMetadata(song) } },
         onFix = onFixCollection,
         extra = {
             if (playbackError != null) {
