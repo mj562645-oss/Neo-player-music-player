@@ -60,7 +60,7 @@ internal fun libraryFolders(tracks: List<TrackEntity>): List<WideLibraryCollecti
         val path = location.substringAfter(':')
         WideLibraryCollection("folder:$location", path.substringAfterLast('/').ifBlank { "Imported / other files" },
             if (path.isBlank()) "Folder location unavailable" else location, songs)
-    }.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }.sortedWith(displayComparator { it.title })
 
 internal fun libraryPlaylists(playlists: List<PlaylistEntity>, members: List<PlaylistMemberRow>,
     tracks: List<TrackEntity>, source: LibrarySource): List<WideLibraryCollection> {

@@ -107,12 +107,15 @@ fun NeoPlayerTheme(
     )
 
     val barPolarity = remember { SystemBarPolarity() }
-    val brightBars = barPolarity.lightIconsBackground ?: !animatedConfig.isDark
+    val brightBars = !animatedConfig.isDark
     val view = LocalView.current
     if (!view.isInEditMode) {
         val window = (view.context as? Activity)?.window
         DisposableEffect(window, view, brightBars) {
             if (window != null) {
+                @Suppress("DEPRECATION")
+                window.statusBarColor = if(brightBars) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                window.decorView.setBackgroundColor(if(brightBars) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = brightBars
                 controller.isAppearanceLightNavigationBars = brightBars

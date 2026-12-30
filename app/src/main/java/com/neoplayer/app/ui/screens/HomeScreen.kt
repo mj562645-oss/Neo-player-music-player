@@ -785,7 +785,7 @@ private fun HomeLiveHeroStageCard(
         Box {
             NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
                 Modifier.fillMaxWidth().aspectRatio(0.75f).testTag("home_live_artwork"), cornerRadius = 12.dp)
-            DropdownMenu(actionsOpen, { actionsOpen = false }) {
+            com.neoplayer.app.ui.components.NativeMenu(actionsOpen, { actionsOpen = false }) {
                 DropdownMenuItem(text = { Text(if (isPlaying) "Pause" else "Play") },
                     onClick = { actionsOpen = false; onTogglePlayPause() })
                 DropdownMenuItem(text = { Text("Like") }, onClick = { actionsOpen = false; onToggleLike() })

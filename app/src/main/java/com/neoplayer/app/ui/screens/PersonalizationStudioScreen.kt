@@ -554,7 +554,7 @@ fun PersonalizationStudioScreen(
                                             Text(preferences.artworkMode.label, fontSize = 12.5.sp)
                                             Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(16.dp))
                                         }
-                                        DropdownMenu(
+                                        com.neoplayer.app.ui.components.NativeMenu(
                                             expanded = showArtworkMenu,
                                             onDismissRequest = { showArtworkMenu = false }
                                         ) {
@@ -787,7 +787,7 @@ private fun CustomPaletteDialog(
     var accent by remember { mutableLongStateOf(initialAccent) }
     var secondary by remember { mutableLongStateOf(initialSecondary) }
 
-    AlertDialog(
+    com.neoplayer.app.ui.components.NativeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create Custom Palette") },
         text = {

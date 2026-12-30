@@ -100,7 +100,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         java.time.Instant.ofEpochMilli(it.playedAt).atZone(java.time.ZoneId.systemDefault()).year
     } + today.year).distinct().sortedDescending() }
     val clearance = LocalScreenMetrics.current.bottomContentPadding().coerceAtLeast(120.dp)
-    if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset listening history?") },
+    if (reset) com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset listening history?") },
         text = { Text("Clears history, play counters and Neo learning. Audio, favourites and playlists stay unchanged.") },
         confirmButton = { TextButton(onClick = { reset = false; onClearHistory() }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
@@ -127,7 +127,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                     Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
                     Box {
                         ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "$year ⌄", false) { yearMenu = true }
-                        DropdownMenu(yearMenu, { yearMenu = false }) {
+                        com.neoplayer.app.ui.components.NativeMenu(yearMenu, { yearMenu = false }) {
                             years.forEach { item -> DropdownMenuItem(text = { Text("$item") }, onClick = { year = item; range = ReplayRange.YEAR; yearMenu = false }) }
                             DropdownMenuItem(text = { Text("All Time") }, onClick = { range = ReplayRange.ALL_TIME; yearMenu = false })
                             HorizontalDivider()

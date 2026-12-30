@@ -24,7 +24,8 @@ fun FileOperationDialog(
     onTrash: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    com.neoplayer.app.ui.components.NativeAlertDialog(
+        stackedActions = true,
         modifier = Modifier.testTag("file_operation_confirmation"),
         onDismissRequest = onDismiss,
         title = { Text("Manage $count song(s)") },

@@ -344,7 +344,7 @@ fun NowPlayingScreen(
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
                                 } else {
-                                    val corner = 24.dp
+                                    val corner = 16.dp
                                     NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
                                         Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
                                             ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -369,9 +369,7 @@ fun NowPlayingScreen(
                                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
                                             modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
-                                        if (track != null) Text(codecLabel,
-                                            modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f - morph).sp, lineHeight = (14f - 3f * morph).sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) NeoActionIcons.StarFilled else NeoActionIcons.Star,
@@ -467,14 +465,11 @@ internal fun NowPlayingControlStack(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     // Glassmorphic disc; the active state is a tinted wash inside it, not
                     // a flat accent fill.
-                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                    .background(
-                        if (playbackState.shuffleEnabled) neo.activeAccent.copy(alpha = 0.22f)
-                        else Color.Transparent
-                    )
+
+
                     .clickable(onClick = onToggleShuffle),
                 contentAlignment = Alignment.Center
             ) {
@@ -489,7 +484,7 @@ internal fun NowPlayingControlStack(
 
             Box(
                 modifier = Modifier.size(48.dp)
-                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+
                     .playbackTransportClick(onClick = onPrevious),
                 contentAlignment = Alignment.Center
             ) {
@@ -519,12 +514,12 @@ internal fun NowPlayingControlStack(
             Box(
                 modifier = Modifier
                     .size((66 * playScale).dp)
-                    .shadow(if (LocalPlaybackForeground.current?.deepInk == true) 2.dp else 16.dp, CircleShape)
-                    .clip(CircleShape)
+
+
                     // Solid ink disc with a glass rim over it: the primary control stays
                     // unmistakable while reading as part of the glass family.
-                    .liquidGlass(shape = CircleShape, borderWidth = 0.dp, elevated = false)
-                    .background(playDiscColor)
+
+
                     .playbackTransportClick(onLightSurface = playDiscColor.luminance() > 0.5f, onClick = onTogglePlayPause)
                     .testTag("now_playing_play_pause_button"),
                 contentAlignment = Alignment.Center
@@ -533,7 +528,7 @@ internal fun NowPlayingControlStack(
                 // play icon that looks like nothing is happening.
                 if (playbackState.isBuffering && !playbackState.isPlaying) {
                     CircularProgressIndicator(
-                        color = playGlyphColor,
+                        color = ink,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(26.dp)
                     )
@@ -541,7 +536,7 @@ internal fun NowPlayingControlStack(
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        tint = playGlyphColor,
+                        tint = ink,
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -551,7 +546,7 @@ internal fun NowPlayingControlStack(
 
             Box(
                 modifier = Modifier.size(48.dp)
-                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
+
                     .playbackTransportClick(onClick = onNext),
                 contentAlignment = Alignment.Center
             ) {
@@ -565,12 +560,9 @@ internal fun NowPlayingControlStack(
 
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .liquidGlass(shape = CircleShape, borderWidth = 1.dp, elevated = true)
-                    .background(
-                        if (playbackState.repeatMode > 0) neo.activeAccent.copy(alpha = 0.24f)
-                        else Color.Transparent
-                    )
+                    .size(48.dp)
+
+
                     .clickable(onClick = onCycleRepeat),
                 contentAlignment = Alignment.Center
             ) {
@@ -639,8 +631,7 @@ internal fun AutoFixGlassButton(
     val neo = LocalNeoTheme.current
     Box(
         modifier = modifier
-            .size(38.dp)
-            .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
+            .size(48.dp)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -688,8 +679,7 @@ internal fun GlassCircleIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(size)
-            .liquidGlass(shape = CircleShape, borderWidth = 1.15.dp, elevated = true)
+            .size(size.coerceAtLeast(48.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -716,8 +706,7 @@ private fun UtilityPill(
 ) {
     Row(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(50), borderWidth = 1.1.dp, elevated = true, highlightBorder = active)
-            .then(if (active) Modifier.border(1.dp, MaterialTheme.colorScheme.autoInk.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
+
             .semantics { selected = active }
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Lyrics tools: search, import or edit" else null)
             .heightIn(min=48.dp).padding(vertical=8.dp),
@@ -727,8 +716,8 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.92f),
-            modifier = Modifier.size(23.dp)
+            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = if(active) 1f else .70f),
+            modifier = Modifier.size(22.dp)
         )
     }
 }

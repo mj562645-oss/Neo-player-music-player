@@ -101,5 +101,6 @@
   "com.neoplayer.app.ui.components.LyricShareLogicTest": 5,
   "com.neoplayer.app.ui.components.LyricShareUiTest": 2,
   "com.neoplayer.app.data.local.BatchFavouritesTest": 1,
-  "com.neoplayer.app.ui.components.LiquidGlassPopoverTest": 3
+  "com.neoplayer.app.ui.components.LiquidGlassPopoverTest": 3,
+  "com.neoplayer.app.ui.components.NativeSurfaceTest": 5
 }

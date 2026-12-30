@@ -42,7 +42,7 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
         Text("Tap a ranked item for exact plays, listening time and monthly receipts.", style = MaterialTheme.typography.bodySmall)
         Box {
             TextButton(onClick = { menu = true }) { Text("Top 20 · ${kind.name.lowercase().replaceFirstChar { it.uppercase() }} ⌄") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            com.neoplayer.app.ui.components.NativeMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 ReplayItemKind.entries.forEach { item -> DropdownMenuItem(text = { Text(item.name.lowercase().replaceFirstChar { it.uppercase() }) },
                     onClick = { kind = item; menu = false }) }
             }
@@ -61,7 +61,7 @@ internal fun NeoReplayDetails(analytics: NeoReplayAnalytics) {
         }
     }
     selected?.let { item ->
-        ModalBottomSheet(onDismissRequest = { selected = null }) {
+        com.neoplayer.app.ui.theme.BrowseBottomSheet(onDismissRequest = { selected = null },sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(replayLabel(item.title), style = MaterialTheme.typography.headlineSmall)
                 Text("${item.plays} plays · ${item.millis / 60_000}m ${(item.millis / 1000) % 60}s")

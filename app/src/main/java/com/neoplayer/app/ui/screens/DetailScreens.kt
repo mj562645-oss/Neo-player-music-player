@@ -450,7 +450,7 @@ fun CollectionDetailScreen(
 
     if (showRenameDialog && playlist != null && onRenamePlaylist != null) {
         var newName by remember { mutableStateOf(playlist.name) }
-        AlertDialog(
+        com.neoplayer.app.ui.components.NativeAlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text("Rename Playlist") },
             text = {

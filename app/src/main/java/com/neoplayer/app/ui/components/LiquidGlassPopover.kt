@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.components
 
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,16 +38,17 @@ internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: L
         val shape=RoundedCornerShape(24.dp)
         Column(Modifier.widthIn(min=240.dp,max=300.dp).width(280.dp).heightIn(max=560.dp)
             .shadow(20.dp,shape).clip(shape).refractiveBackdrop(24f,12f)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha=.68f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .68f))
             .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.35f),shape)
             .verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
                 quick.take(3).forEach { action ->
                     val interactions=remember { MutableInteractionSource() }
                     val pressed by interactions.collectIsPressedAsState()
-                    Column(Modifier.weight(1f).heightIn(min=76.dp).clickable(interactionSource=interactions,indication=null,role=Role.Button) { onDismiss();action.run() },
+                    val hovered by interactions.collectIsHoveredAsState()
+                    Column(Modifier.weight(1f).heightIn(min=76.dp).hoverable(interactions).clickable(interactionSource=interactions,indication=null,role=Role.Button) { onDismiss();action.run() },
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                        Column(Modifier.size(58.dp).then(if(pressed) Modifier.shadow(8.dp,CircleShape).clip(CircleShape)
+                        Column(Modifier.size(58.dp).then(if(pressed || hovered) Modifier.shadow(8.dp,CircleShape).clip(CircleShape)
                             .refractiveBackdrop(29f,18f).background(Color.White.copy(alpha=.18f))
                             .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.65f),CircleShape) else Modifier),
                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
@@ -56,14 +59,15 @@ internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: L
                 }
             }
             HorizontalDivider(thickness=.5.dp,color=ink.copy(alpha=.14f))
-            rows.forEach { action ->
+            rows.sortedBy { it.destructive }.forEachIndexed { index,action ->
                 Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button) { onDismiss();action.run() }
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
                     val tint=if(action.destructive) Color(0xFFFA2D48) else ink
-                    Icon(action.icon,null,Modifier.size(20.dp),tint=tint)
+                    Text(action.label,Modifier.weight(1f),fontSize=16.sp,color=tint)
                     Spacer(Modifier.width(12.dp))
-                    Text(action.label,fontSize=16.sp,color=tint)
+                    Icon(action.icon,null,Modifier.size(20.dp),tint=tint)
                 }
+                if(index<rows.lastIndex) HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=ink.copy(alpha=.12f))
             }
         }
     }

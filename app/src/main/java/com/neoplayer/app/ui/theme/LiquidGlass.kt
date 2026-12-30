@@ -376,10 +376,8 @@ fun LiquidGlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val neo = LocalNeoTheme.current
-    val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
-    val baseModifier = if (!neo.isDark && !neo.artworkSurface) {
-        if (LocalGroupedSurface.current) modifier.background(Color.White, resolvedShape) else modifier
-    } else modifier.liquidGlass(shape = resolvedShape, style = style, highlightBorder = highlightBorder)
+    val resolvedShape = shape ?: RoundedCornerShape(14.dp)
+    val baseModifier = modifier.clip(resolvedShape).background(if(neo.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
     val clickableModifier = if (onClick != null) {
         baseModifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -408,14 +406,7 @@ fun LiquidGlassButton(
     val neo = LocalNeoTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val primaryColor = neo.activeAccent
-    val bgModifier = if (isPrimary) {
-        Modifier.liquidGlassLensBubble(
-            shape = shape,
-            tint = lerp(primaryColor, neo.activeAccent, 0.28f)
-        )
-    } else {
-        Modifier.liquidGlass(shape = shape)
-    }
+    val bgModifier = Modifier.clip(shape).background(if(isPrimary) Color(0xFFFA2D48) else if(neo.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
 
     CompositionLocalProvider(
         LocalContentColor provides if (isPrimary) Color.White else MaterialTheme.colorScheme.onSurface
@@ -450,31 +441,9 @@ fun LiquidGlassChip(
     val interactionSource = remember { MutableInteractionSource() }
     val selectedContent = if (useWhiteSelectedStyle) Color(0xFF0B0D12) else Color.White
 
-    val mod = when {
-        selected && useWhiteSelectedStyle -> {
-            modifier
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFEAECEF))
-                    ),
-                    shape
-                )
-                .border(1.dp, Color.White, shape)
-        }
-        selected -> {
-            modifier.liquidGlassLensBubble(
-                shape = shape,
-                tint = neo.activeAccent
-            )
-        }
-        insideCapsuleTrack -> {
-            modifier.clip(shape)
-        }
-        else -> {
-            modifier.liquidGlass(shape = shape)
-        }
-    }
+    val mod = modifier.clip(RoundedCornerShape(10.dp)).background(
+        if(selected) { if(useWhiteSelectedStyle) Color.White else Color(0xFFFA2D48) }
+        else if(neo.isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
 
     CompositionLocalProvider(
         LocalContentColor provides if (selected) selectedContent else MaterialTheme.colorScheme.onSurface

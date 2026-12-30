@@ -47,7 +47,7 @@ internal fun NeoMixMediaCard(mix: NeoGeneratedMix, modifier: Modifier = Modifier
             MixCollageArtwork(mix.tracks.take(4).map { it.artworkUri }, mix.title,
                 Modifier.fillMaxWidth().aspectRatio(if (featured) 0.75f else 1f)
                     .then(if (featured) Modifier.testTag("featured_artwork_${mix.id}") else Modifier), cornerRadius = 12.dp)
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            com.neoplayer.app.ui.components.NativeMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Play mix") }, onClick = { menu = false; onPlay() })
                 if (onSave != null) DropdownMenuItem(text = { Text("Save Mix to Playlists") },
                     onClick = { menu = false; onSave() })
@@ -58,7 +58,7 @@ internal fun NeoMixMediaCard(mix: NeoGeneratedMix, modifier: Modifier = Modifier
         }
         MediaCardCaption(mix.title, mix.description)
     }
-    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text(mix.title) },
+    if (about) com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { about = false }, title = { Text(mix.title) },
         text = { Text(buildString {
             append("BY NEO · ${mix.tracks.size} songs · ${mix.moodCategory}\n\n${mix.description}")
             mix.tracks.firstOrNull()?.let { track ->

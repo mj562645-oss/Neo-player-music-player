@@ -251,7 +251,7 @@ fun CreatePlaylistDialog(
     var description by rememberSaveable { mutableStateOf("") }
     var mood by rememberSaveable { mutableStateOf("") }
 
-    AlertDialog(
+    com.neoplayer.app.ui.components.NativeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create Playlist") },
         text = {
@@ -310,6 +310,7 @@ fun CreatePlaylistDialog(
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AddToPlaylistDialog(
     playlists: List<PlaylistEntity>,
@@ -317,34 +318,22 @@ fun AddToPlaylistDialog(
     onSelectPlaylist: (PlaylistEntity) -> Unit,
     onCreateNew: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add to Playlist") },
-        text = {
-            if (playlists.isEmpty()) {
-                Text("No playlists created yet. Create one first!")
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(playlists, key = { it.id }) { pl ->
-                        LiquidGlassCard(onClick = {
-                            onSelectPlaylist(pl)
-                            onDismiss()
-                        }) {
-                            Text(pl.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                        }
+    com.neoplayer.app.ui.theme.BrowseBottomSheet(onDismiss,
+        androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+        Column(Modifier.fillMaxWidth().heightIn(max=520.dp).padding(horizontal=16.dp)) {
+            Text("Add to Playlist",fontSize=20.sp,fontWeight=FontWeight.SemiBold)
+            if(playlists.isEmpty()) Text("No playlists created yet. Create one first!",Modifier.padding(vertical=16.dp))
+            else LazyColumn(Modifier.weight(1f,fill=false)) {
+                items(playlists,key={it.id}) { pl ->
+                    LiquidGlassCard(modifier=Modifier.fillMaxWidth(),onClick={onSelectPlaylist(pl);onDismiss()}) {
+                        Text(com.neoplayer.app.ui.stats.replayLabel(pl.name),fontSize=16.sp)
                     }
+                    androidx.compose.material3.HorizontalDivider(thickness=.5.dp)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onDismiss(); onCreateNew() }) {
-                Text("New Playlist")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton({onDismiss();onCreateNew()}) { Text("New Playlist",color=Color(0xFFFA2D48)) }
         }
-    )
+    }
 }
 
 @Composable
@@ -355,7 +344,7 @@ internal fun PlaylistActionsMenu(onCreatePlaylist: () -> Unit, onCreateSmartPlay
                         IconButton(onClick = { menu = true }, modifier = Modifier.testTag("playlist_add_menu")) {
                             Icon(Icons.Filled.Add, "Playlist actions", Modifier.size(24.dp))
                         }
-                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                        com.neoplayer.app.ui.components.NativeMenu(expanded = menu, onDismissRequest = { menu = false },
                             shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                             modifier = Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))) {
                             listOf("New Playlist" to onCreatePlaylist, "Smart Mood/Vibe Playlist" to onCreateSmartPlaylist,

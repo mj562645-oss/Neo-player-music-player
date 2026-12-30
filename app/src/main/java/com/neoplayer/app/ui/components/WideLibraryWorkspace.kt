@@ -109,7 +109,7 @@ internal fun WideLibraryWorkspace(
                             IconButton(onClick = { sourceMenu = true }, modifier = Modifier.size(38.dp).testTag("wide_library_source_menu")) {
                                 Icon(Icons.Filled.MoreHoriz, "Library source filter")
                             }
-                            DropdownMenu(sourceMenu, { sourceMenu = false }) {
+                            com.neoplayer.app.ui.components.NativeMenu(sourceMenu, { sourceMenu = false }) {
                                 LibrarySource.entries.forEach { item -> DropdownMenuItem(text = { Text(item.label) },
                                     modifier = Modifier.semantics { selected = source == item }.testTag("wide_library_source_${item.name}"),
                                     onClick = { sourceMenu = false; onSource(item) }) }
@@ -310,7 +310,7 @@ internal fun LibraryCollectionCard(item: WideLibraryCollection, onOpen: (WideLib
         if (tall) NeoAttribution()
         Box {
             NeoAlbumArtwork(item.artwork, item.title, Modifier.fillMaxWidth().aspectRatio(if (tall) 0.75f else 1f), cornerRadius = 12.dp)
-            DropdownMenu(menu, { menu = false }) {
+            com.neoplayer.app.ui.components.NativeMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = { Text("Open collection") }, onClick = { menu = false; onOpen(item) })
                 if (onPin != null) DropdownMenuItem(text = { Text(if (pinned) "Unpin ${item.title}" else "Pin ${item.title}") },
                     modifier = Modifier.testTag("wide_library_pin_${item.key}"), onClick = { menu = false; onPin() })

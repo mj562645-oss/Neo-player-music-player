@@ -205,7 +205,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Box {
                     TextButton(onClick={appearance=true},modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Appearance",color=ink) }
-                    DropdownMenu(appearance,{appearance=false}) {
+                    com.neoplayer.app.ui.components.NativeMenu(appearance,{appearance=false}) {
                         DropdownMenuItem(text={Text(if(solid) "Enable transparency" else "Reduce transparency")},onClick={
                             solid=!solid;preferences.edit().putBoolean("reduce_transparency",solid).apply();appearance=false
                         })

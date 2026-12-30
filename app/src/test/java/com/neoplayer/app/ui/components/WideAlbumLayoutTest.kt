@@ -83,7 +83,7 @@ class WideAlbumLayoutTest {
         compose.setContent { player() }
         compose.onNodeWithText("Album").assertIsDisplayed()
         compose.onNodeWithText("Test song").assertIsDisplayed()
-        compose.onNodeWithText("MP3").assertIsDisplayed()
+        compose.onNodeWithText("MP3").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_collapse_button").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_top_options_button").assertIsDisplayed()

@@ -48,7 +48,7 @@ internal fun EssentialSongOptionsSheet(tracks: List<TrackEntity>,actions: List<S
     val accent=if(dark) SelectionCoral else Color(0xFFB51E35)
     BrowseBottomSheet(onDismiss,rememberModalBottomSheetState(skipPartiallyExpanded=true),dragHandle=null) {
         Column(Modifier.fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.88f).dp)
-            .liquidGlass(RoundedCornerShape(topStart=28.dp,topEnd=28.dp),backdropBlur=30f,smokeAlpha=.78f,rimTopAlpha=.16f)
+
             .padding(16.dp).testTag("essential_song_options")) {
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                 Box(Modifier.width(34.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha=.25f)))
@@ -77,7 +77,7 @@ internal fun EssentialSongOptionsSheet(tracks: List<TrackEntity>,actions: List<S
                     essentialSongGroups.forEachIndexed { group,keys ->
                         val rows=keys.mapNotNull { key->visible.firstOrNull { it.key==key } }
                         if(rows.isNotEmpty()) item(key="essential_group_$group") {
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha=.055f))) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(nativeGroupColor())) {
                                 rows.forEachIndexed { index,action ->
                                     val tint=if(action.key in setOf("remove","playlist_remove")) accent else ink
                                     Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button) { onDismiss();action.run() }

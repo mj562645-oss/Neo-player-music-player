@@ -141,7 +141,7 @@ fun DiscoverScreen(
                                     color = neo.activeAccent, fontSize = 12.sp, maxLines = 1, softWrap = false)
                                 Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp), tint = neo.activeAccent)
                             }
-                            DropdownMenu(showRegionMenu, { showRegionMenu = false }) {
+                            com.neoplayer.app.ui.components.NativeMenu(showRegionMenu, { showRegionMenu = false }) {
                                 RadarRegions.forEach { (code, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { onSelectRegion(code); showRegionMenu = false }) }
                             }
                         }
@@ -519,7 +519,7 @@ private fun RadarRowCard(item: ArtistRadarEntity, onTuneIn: () -> Unit) {
             }
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreHoriz, "Release options") }
-                DropdownMenu(options, { options = false }) {
+                com.neoplayer.app.ui.components.NativeMenu(options, { options = false }) {
                     DropdownMenuItem(text = { Text("Play matching library songs") }, onClick = { options = false; onTuneIn() })
                 }
             }

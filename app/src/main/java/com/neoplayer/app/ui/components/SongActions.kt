@@ -145,7 +145,7 @@ fun SongActionSheet(track: TrackEntity?, actions: List<SongSheetAction>, onDismi
             .padding(horizontal = 18.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
             val columns = if (fontScale > 1.3f || minOf(maxWidth, 470.dp) < 300.dp) 1 else 2
             Column(Modifier.widthIn(max = 470.dp).fillMaxWidth().heightIn(max = minOf(maxHeight, 760.dp))
-                .liquidGlass(RoundedCornerShape(26.dp)).padding(16.dp).testTag("song_action_sheet")) {
+                .clip(RoundedCornerShape(24.dp)).background(nativeSheetColor()).padding(16.dp).testTag("song_action_sheet")) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Song options", style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -180,7 +180,7 @@ fun SongActionSheet(track: TrackEntity?, actions: List<SongSheetAction>, onDismi
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
                             }
                             // File operations and playback keep their explanation/full-width affordance.
-                            val rowSize = if (section.title == "Manage files" || section.title == "Playback") 1 else columns
+                            val rowSize = 1
                             items(section.actions.chunked(rowSize), key = { row -> row.first().key }) { row ->
                                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     row.forEach { action ->
@@ -213,7 +213,7 @@ private fun SongActionTile(action: SongSheetAction, modifier: Modifier, onClick:
     }
     Row(modifier.clip(RoundedCornerShape(12.dp))
         .background(ink.copy(alpha = if (action.destructive) 0.07f else 0.05f))
-        .border(1.dp, ink.copy(alpha = if (action.destructive) 0.24f else 0.10f), RoundedCornerShape(12.dp))
+
         .clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
         .padding(horizontal = 12.dp, vertical = 11.dp).testTag("song_action_${action.key}"),
         verticalAlignment = Alignment.CenterVertically) {

@@ -823,6 +823,7 @@ fun MainAppShell(
             com.neoplayer.app.ui.components.LocalLyricShareRequest provides { id,index -> lyricShareRequest=id to index },
             com.neoplayer.app.ui.components.LocalLyricPlaybackReader provides remember(playerViewModel) { playerViewModel::readLyricPlayback }) {
         ModalNavigationDrawer(
+            modifier = Modifier.statusBarsPadding(),
             scrimColor = Color.Black.copy(alpha = 0.48f),
             drawerState = drawerState,
             gesturesEnabled = !wideDevice,
@@ -1663,7 +1664,7 @@ fun MainAppShell(
                     SongActionSheet(song, actions, onDismiss = { songContext = null },essentialOnly=true)
                 }
                 pendingLibraryRemovalIds?.let { ids ->
-                    AlertDialog(onDismissRequest={pendingLibraryRemovalIds=null},title={Text("Remove ${ids.size} song(s) from Neo?")},
+                    com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest={pendingLibraryRemovalIds=null},title={Text("Remove ${ids.size} song(s) from Neo?")},
                         text={Text("Audio files, playlist links and listening history are kept. You can restore hidden songs in Settings.")},
                         confirmButton={TextButton(onClick={libraryViewModel.deleteTracks(ids,false);pendingLibraryRemovalIds=null;songSelection=SongSelection()}) { Text("Remove from Neo") }},
                         dismissButton={TextButton(onClick={pendingLibraryRemovalIds=null}) { Text("Cancel") }})
@@ -1678,7 +1679,7 @@ fun MainAppShell(
                         onDismiss = { pendingSongFileIds = null })
                 }
                 pendingPlaylistRemoval?.let { (pid, ids) ->
-                    AlertDialog(onDismissRequest = { pendingPlaylistRemoval = null },
+                    com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { pendingPlaylistRemoval = null },
                         title = { Text("Remove ${ids.size} song(s) from this playlist?") },
                         text = { Text("Only playlist membership changes. Audio files and the Neo library are untouched.") },
                         confirmButton = { TextButton(onClick = {
@@ -1698,7 +1699,7 @@ fun MainAppShell(
                         onDismiss = { shellTrackPendingDelete = null }
                     )
                 }
-                if (showRestoreRemovedConfirmation) AlertDialog(
+                if (showRestoreRemovedConfirmation) com.neoplayer.app.ui.components.NativeAlertDialog(
                     onDismissRequest = { showRestoreRemovedConfirmation = false },
                     title = { Text("Restore ${excludedSongs.size} removed song(s)?") },
                     text = { Text("Unhide songs removed from Neo. This does not recover deleted files or empty the device trash. Only accessible files will be playable.") },
@@ -1955,7 +1956,7 @@ fun MainAppShell(
                 }
 
                 externalAudioStatus.error?.let { message ->
-                    AlertDialog(onDismissRequest = {
+                    com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = {
                         playerViewModel.clearExternalAudioError()
                         if (playbackState.currentTrack == null) showNowPlaying = false
                     }, title = { Text("Unable to open audio") }, text = { Text(message) },
@@ -2111,7 +2112,7 @@ fun MainAppShell(
 
                 if (showAudioOutputDialog) {
                     val outputs = remember(showAudioOutputDialog) { playerViewModel.getAvailableAudioOutputs() }
-                    AlertDialog(
+                    com.neoplayer.app.ui.components.NativeAlertDialog(
                         onDismissRequest = { showAudioOutputDialog = false },
                         title = { Text("Audio Output Devices") },
                         text = {
@@ -2151,7 +2152,7 @@ fun MainAppShell(
                     }
                 }
                 if (showAboutDialog) {
-                    AlertDialog(
+                    com.neoplayer.app.ui.components.NativeAlertDialog(
                         onDismissRequest = { showAboutDialog = false },
                         title = { Text("Neo Player") },
                         text = {
