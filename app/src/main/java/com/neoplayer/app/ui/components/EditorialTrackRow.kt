@@ -48,7 +48,7 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
                 onLongClickLabel = "Select song", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); if(selecting) host.toggle(track.id) else host.begin(track.id,collectionTracks.map { it.id },null,sourceKey) })
             .padding(start = if(selecting) 3.dp else 16.dp,end=16.dp,top=5.dp,bottom=5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
             verticalAlignment = Alignment.CenterVertically) {
-            if (selecting) NeoSelectionCheckbox(selected) { host.toggle(track.id) }
+            if (selecting) NeoSelectionCheckbox(selected,"Select ${track.title}") { host.toggle(track.id) }
             NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
                 Modifier.size(44.dp), cornerRadius = 8.dp)
             Spacer(Modifier.width(12.dp))
@@ -62,7 +62,7 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
                 Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = secondary)
             }
         }
-        if (showDivider) HorizontalDivider(Modifier.padding(start = if(selecting) 120.dp else 72.dp, end = 16.dp),
+        if (showDivider) HorizontalDivider(Modifier.padding(start = if(selecting) 107.dp else 72.dp, end = 16.dp),
             thickness = .5.dp,
             color = ink.copy(alpha = 0.10f))
     }

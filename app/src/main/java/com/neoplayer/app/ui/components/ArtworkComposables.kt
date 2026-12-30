@@ -209,12 +209,12 @@ fun TrackListRow(
             .songActions(track.id, { collectionTracks.map { it.id } }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
-            .padding(start=if(selecting) 3.dp else 16.dp,end=10.dp,top=5.dp,bottom=5.dp)
+            .padding(start=if(selecting || isSelectionMode) 3.dp else 16.dp,end=10.dp,top=5.dp,bottom=5.dp)
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selecting || isSelectionMode) {
-            NeoSelectionCheckbox(if (selecting) track.id in songHost.selection.selectedIds else isSelected) {
+            NeoSelectionCheckbox(if (selecting) track.id in songHost.selection.selectedIds else isSelected,"Select ${track.title}") {
                 if (selecting) songHost.toggle(track.id) else onToggleSelect()
             }
         } else if (indexNumber != null) {
@@ -222,15 +222,13 @@ fun TrackListRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.width(4.dp))
         }
-        if (indexNumber == null) {
-            Box(Modifier.width(12.dp).height(32.dp).then(if (track.isFavourite && !selecting)
-                Modifier.clickable(onClick = onToggleFavourite).semantics { contentDescription = "Liked" } else Modifier),
-                contentAlignment = Alignment.CenterStart) {
-                if (track.isFavourite) Box(Modifier.size(4.dp).clip(CircleShape).background(neo.activeAccent))
+        if (!selecting && !isSelectionMode && indexNumber==null) {
+            Box(Modifier.width(12.dp),contentAlignment=Alignment.CenterStart) {
+                if(track.isFavourite) Icon(NeoActionIcons.StarFilled,null,Modifier.size(10.dp),tint=SelectionCoral)
             }
-            NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}", Modifier.size(44.dp), cornerRadius = 8.dp)
-            Spacer(Modifier.width(12.dp))
         }
+        NeoAlbumArtwork(track.artworkUri,"${track.album}-${track.artist}",Modifier.size(44.dp),cornerRadius=8.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 color = if (isActive) neo.activeAccent else MaterialTheme.colorScheme.onSurface,
@@ -247,7 +245,7 @@ fun TrackListRow(
             Icon(NeoActionIcons.More, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    HorizontalDivider(Modifier.padding(start = if (indexNumber == null) 78.dp else 38.dp, end = 16.dp),
+    HorizontalDivider(Modifier.padding(start = if(selecting || isSelectionMode) 107.dp else if(indexNumber!=null) 100.dp else 84.dp, end = 16.dp),
         thickness = .5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha=.1f))
     }
 }

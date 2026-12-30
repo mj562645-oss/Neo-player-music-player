@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -30,9 +33,9 @@ internal val SelectionCoral = Color(0xFFFA2D48)
 
 /** 22dp drawing within a 48dp accessible target; the parent row exposes the same selected state. */
 @Composable
-internal fun NeoSelectionCheckbox(checked: Boolean,onClick: () -> Unit) {
+internal fun NeoSelectionCheckbox(checked: Boolean,label: String="Select song",onClick: () -> Unit) {
     val dark=LocalNeoTheme.current.isDark
-    Box(Modifier.size(48.dp).semantics { selected=checked }.clickable(role=Role.Checkbox,onClick=onClick),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(48.dp).semantics { selected=checked;contentDescription=label;toggleableState=if(checked) ToggleableState.On else ToggleableState.Off }.clickable(role=Role.Checkbox,onClick=onClick),contentAlignment=Alignment.Center) {
         Canvas(Modifier.size(22.dp)) {
             drawCircle(if(checked) SelectionCoral else if(dark) Color(0xFF48484A) else Color(0xFFC7C7CC),
                 style=if(checked) androidx.compose.ui.graphics.drawscope.Fill else Stroke(1.5.dp.toPx()))
@@ -74,7 +77,7 @@ internal fun SongSelectionDock(enabled: Boolean,allFavourites: Boolean,onNext: (
                     .padding(horizontal=2.dp,vertical=4.dp).semantics { if(label=="Favorite") selected=allFavourites },
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Icon(icon,contentDescription=if(label=="Favorite") { if(allFavourites) "Remove selected favourites" else "Favourite selected songs" } else label,
-                        modifier=Modifier.size(22.dp),tint=ink.copy(alpha=if(enabled) 1f else .38f))
+                        modifier=Modifier.size(22.dp),tint=(if(accent) SelectionCoral else ink).copy(alpha=if(enabled) 1f else .38f))
                     Text(label,fontSize=10.sp,lineHeight=13.sp,fontWeight=FontWeight.Medium,color=ink.copy(alpha=if(enabled) 1f else .38f),
                         textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 }

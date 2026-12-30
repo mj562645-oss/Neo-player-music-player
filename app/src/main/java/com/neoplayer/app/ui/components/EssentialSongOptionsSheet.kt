@@ -86,7 +86,7 @@ internal fun EssentialSongOptionsSheet(tracks: List<TrackEntity>,actions: List<S
                                             Text(when(action.key) {"playback"->"Sleep Timer & Speed…";"lyrics_share"->"Share Lyrics…";"share"->"Share Audio File…";"remove"->"Remove from Neo";else->action.label},fontSize=16.sp,color=tint)
                                             if(action.key=="remove") Text("Keep the audio file on your device",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Spacer(Modifier.width(12.dp));Icon(essentialIcon(action.key),null,Modifier.size(20.dp),tint=tint)
+                                        Spacer(Modifier.width(12.dp));Icon(essentialIcon(action.key),null,Modifier.size(20.dp),tint=if(action.key in setOf("remove","playlist_remove")) SelectionCoral else ink)
                                     }
                                     if(index<rows.lastIndex) HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=ink.copy(alpha=.1f))
                                 }
