@@ -232,7 +232,7 @@ fun EqualizerSheet(
                             Text(preferences.equalizerPreset, color = accent)
                             Icon(Icons.Filled.ExpandMore, "Choose preset", tint = accent)
                         }
-                        DropdownMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
+                        com.neoplayer.app.ui.components.NativeMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
                             EqPresets.all.forEach { preset ->
                                 val selected = preferences.equalizerPreset.equals(preset.name, ignoreCase = true)
                                 DropdownMenuItem(

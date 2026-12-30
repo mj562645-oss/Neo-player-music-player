@@ -192,7 +192,7 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         }
     }
-    if (bio) AlertDialog(onDismissRequest = { bio = false }, title = { Text(title) }, text = { Text(profile?.bioSummary?.takeIf { it.isNotBlank() } ?: "No biography is cached for this artist. Refresh to check available metadata.") },
+    if (bio) com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { bio = false }, title = { Text(title) }, text = { Text(profile?.bioSummary?.takeIf { it.isNotBlank() } ?: "No biography is cached for this artist. Refresh to check available metadata.") },
         confirmButton = { TextButton(onClick = { bio = false }) { Text("Done") } })
 }
 

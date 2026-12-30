@@ -646,7 +646,7 @@ fun SettingsScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(15.dp))
                                 }
-                                DropdownMenu(expanded = showRegionMenu, onDismissRequest = { showRegionMenu = false }) {
+                                com.neoplayer.app.ui.components.NativeMenu(expanded = showRegionMenu, onDismissRequest = { showRegionMenu = false }) {
                                     RadarRegions.forEach { (code, label) ->
                                         DropdownMenuItem(
                                             text = { Text(label) },

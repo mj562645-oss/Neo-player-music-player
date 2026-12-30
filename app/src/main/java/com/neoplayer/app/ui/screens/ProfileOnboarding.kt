@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -192,7 +194,7 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
         try { bitmap = withContext(Dispatchers.IO) { ImageLoader(context).execute(ImageRequest.Builder(context).data(uri).size(1024).allowHardware(false).build()).drawable?.toBitmap() }; if (bitmap == null) error = "Could not open this photo. Choose another image." }
         catch (_: Exception) { error = "Could not open this photo. Choose another image." }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Crop your photo") }, text = {
+    com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = onDismiss, title = { Text("Crop your photo") }, text = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (error != null) Text(error!!)
             Box(Modifier.size(260.dp).clip(CircleShape).background(Color.Black).pointerInput(Unit) {
@@ -225,7 +227,7 @@ private fun AvatarCropDialog(uri: String, onDismiss: () -> Unit, onSaved: (Strin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack: () -> Unit = {}, topArtist: String? = null) {
-    SurfaceSystemBars(false)
+    SurfaceSystemBars(!LocalNeoTheme.current.isDark)
     val profile = LocalListenerProfile.current ?: LocalProfile("Neo Listener", "neo.listener")
     val neo = LocalNeoTheme.current
     val context = LocalContext.current
@@ -247,38 +249,38 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
             .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,
                 "${profile.name} · @${profile.handle}\n$libraryCount in library · $playlistCount playlists\nShared from Neo Player"), "Share profile"))
     }
-    val photoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.38f).dp.coerceIn(240.dp, 460.dp)
+    val photoHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.38f).dp.coerceIn(120.dp, 220.dp)
     Column(Modifier.fillMaxWidth().testTag("settings_profile")) {
-        Box(Modifier.fillMaxWidth().height(photoHeight + 172.dp)) {
+        Box(Modifier.fillMaxWidth().height(photoHeight + 300.dp)) {
             Box(Modifier.fillMaxWidth().height(photoHeight).browseHeroFade().background(tone)) {
                 if (profile.avatarUri != null) AsyncImage(profile.avatarUri, "Profile banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent,
                     0.55f to Color.Transparent, 0.72f to tone.copy(alpha = 0.28f), 0.86f to tone.copy(alpha = 0.82f), 1f to tone)))
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(96.dp).clip(CircleShape).background(Color(0xFFFA2D48).copy(alpha=.15f))
+                    .semantics { contentDescription="Change profile photo" }.clickable(onClickLabel="Change profile photo") { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },contentAlignment=Alignment.Center) {
+                    if(profile.avatarUri!=null) AsyncImage(profile.avatarUri,"Profile photo",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                    else Text(profile.name.trim().firstOrNull()?.uppercase() ?: "N",fontSize=36.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFA2D48))
+                }
+                Spacer(Modifier.height(12.dp))
                 Text(profile.name, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black,
                     letterSpacing = (-0.5).sp, color = ink, textAlign = TextAlign.Center, maxLines = 2)
                 Text("@${profile.handle}", fontSize = 15.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
-                Text("$libraryCount in library · $playlistCount playlists" + (topArtist?.let { " · Top: $it" } ?: ""), Modifier.padding(top = 4.dp),
+                Text("$libraryCount in library · $playlistCount playlists" + (topArtist?.let { com.neoplayer.app.ui.stats.replayLabel(it, "") }?.takeUnless { it.isBlank() || it.equals("Unknown Artist",true) || it.equals("download",true) }?.let { " · Top: $it" } ?: ""), Modifier.padding(top = 4.dp),
                     fontSize = 12.sp, color = ink.copy(alpha = 0.70f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ProfileHeroButton(Icons.Filled.Share, "Share profile", 44, ink, share)
-                    Button(onClick = { edit = true }, shape = RoundedCornerShape(22.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = if (bright) Color.White else Color(0xFF0E0E12)),
-                        contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.widthIn(min = 144.dp).height(44.dp).testTag("profile_edit")) {
-                        Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Edit Profile", fontWeight = FontWeight.Bold, maxLines = 1)
+                TextButton(onClick={edit=true},modifier=Modifier.heightIn(min=48.dp).testTag("profile_edit")) {
+                    Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFA2D48)).padding(horizontal=16.dp),contentAlignment=Alignment.Center) {
+                        Text("EDIT",fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     }
-                    ProfileHeroButton(Icons.Filled.AddAPhoto, "Quick photo swap", 44, ink) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 }
                 photoError?.let { Text(it, color = ink, fontSize = 12.sp) }
             }
-            // Top controls always sit over a protective dark scrim, independently of the lower fade.
-            Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.38f), Color.Transparent))))
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProfileHeroButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", 36, Color.White, onBack)
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProfileHeroButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", 34, ink, onBack)
                 Spacer(Modifier.weight(1f))
-                ProfileHeroButton(Icons.Filled.Share, "Share profile", 36, Color.White, share)
-                ProfileHeroButton(Icons.Filled.Edit, "Edit profile", 36, Color.White) { edit = true }
+                ProfileHeroButton(Icons.Filled.Share, "Share profile", 34, ink, share)
+                ProfileHeroButton(Icons.Filled.Edit, "Edit profile", 34, ink) { edit = true }
             }
         }
     }
@@ -299,8 +301,9 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
 @Composable
 private fun ProfileHeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Int,
     ink: Color, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(size.dp).liquidGlass(CircleShape, borderWidth = androidx.compose.ui.unit.Dp.Hairline,
-        backdropBlur = 28f, backdropSaturation = 1.8f).background(ink.copy(alpha = 0.12f), CircleShape)) {
-        Icon(icon, label, Modifier.size(19.dp), tint = ink)
+    IconButton(onClick, Modifier.size(48.dp)) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(if(LocalNeoTheme.current.isDark) Color(0xFF1C1C1E) else Color(0xFF787880).copy(alpha=.12f)),contentAlignment=Alignment.Center) {
+            Icon(icon,label,Modifier.size(19.dp),tint=ink)
+        }
     }
 }

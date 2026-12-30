@@ -165,18 +165,20 @@ fun LibraryScreen(
     val sortedSongs = remember(tracks, favourites, activeTab, options.sortField, options.sortDescending) {
         val base = when (activeTab) {
             LibraryTab.FAVOURITES -> favourites
-            LibraryTab.RECENT -> tracks.sortedByDescending { it.dateAdded }
+            LibraryTab.RECENT -> tracks
             else -> tracks
         }
         val comparator: Comparator<TrackEntity> = when (options.sortField) {
             SortField.DATE_ADDED -> compareBy { it.dateAdded }
-            SortField.TITLE -> compareBy { it.title.lowercase() }
-            SortField.ARTIST -> compareBy { it.artist.lowercase() }
-            SortField.ALBUM -> compareBy { it.album.lowercase() }
+            SortField.TITLE -> com.neoplayer.app.ui.components.displayComparator { it.title }
+            SortField.ARTIST -> com.neoplayer.app.ui.components.displayComparator { it.artist }
+            SortField.ALBUM -> com.neoplayer.app.ui.components.displayComparator { it.album }
             SortField.DURATION -> compareBy { it.durationMs }
             SortField.PLAY_COUNT -> compareBy { it.playCount }
         }
-        if (options.sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
+        if(activeTab==LibraryTab.RECENT) base.sortedByDescending { it.dateAdded }
+        else if(options.sortField in setOf(SortField.TITLE,SortField.ARTIST,SortField.ALBUM)) base.sortedWith(comparator)
+        else if (options.sortDescending) base.sortedWith(comparator.reversed()) else base.sortedWith(comparator)
     }
     androidx.compose.runtime.LaunchedEffect(sortedSongs, activeTab) {
         songHost.refreshSource("library:$activeTab", sortedSongs.map { it.id })
@@ -327,14 +329,15 @@ fun LibraryScreen(
                         // Unified Chameleon Glass Song Table Card (matching Screenshot 8)
                         val songsListState = rememberLazyListState()
                         // letter -> index of its first song, for the fast-scroll rail
-                        val letterAnchors = remember(sortedSongs) {
-                            buildLetterAnchors(sortedSongs)
+                        val alphabetName: (TrackEntity)->String = { when(options.sortField) {SortField.ARTIST->it.artist;SortField.ALBUM->it.album;else->it.title} }
+                        val letterAnchors = remember(sortedSongs,options.sortField) {
+                            buildLetterAnchors(sortedSongs,alphabetName)
                         }
                         // Letter of the first visible row, so the rail can highlight where you are.
-                        val currentLetter by remember(songsListState, sortedSongs) {
+                        val currentLetter by remember(songsListState, sortedSongs,options.sortField) {
                             derivedStateOf {
                                 val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
-                                sortedSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
+                                sortedSongs.getOrNull(first)?.let { com.neoplayer.app.ui.components.displayLetter(alphabetName(it)) } ?: ""
                             }
                         }
                         Box(
@@ -361,7 +364,7 @@ fun LibraryScreen(
                             }
 
 
-                            if (letterAnchors.size >= 4) {
+                            if (options.sortField in setOf(SortField.TITLE,SortField.ARTIST,SortField.ALBUM) && activeTab != LibraryTab.RECENT && letterAnchors.isNotEmpty()) {
                                 AlphabetIndexRail(
                                     anchors = letterAnchors,
                                     modifier = Modifier
@@ -384,7 +387,7 @@ fun LibraryScreen(
                         albums.map { album -> WideLibraryCollection("album:${album.title}\u0000${album.artist}", album.title, album.artist, grouped[album.title to album.artist].orEmpty(), album.artworkUri) }
                     }
                     var newest by remember { mutableStateOf(true) }
-                    val ordered = remember(collections, newest) { if (newest) collections.sortedByDescending { it.tracks.maxOfOrNull { t -> t.dateAdded } ?: 0 } else collections.sortedBy { it.title.lowercase() } }
+                    val ordered = remember(collections, newest) { if (newest) collections.sortedByDescending { it.tracks.maxOfOrNull { t -> t.dateAdded } ?: 0 } else collections.sortedWith(com.neoplayer.app.ui.components.displayComparator { it.title }) }
                     val open: (WideLibraryCollection) -> Unit = { selected -> albums.firstOrNull { it.title == selected.title && it.artist == selected.subtitle }?.let(onOpenAlbum) }
                     LazyVerticalGrid(columns = GridCells.Fixed(mediaColumns),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockClearance),
@@ -467,14 +470,13 @@ fun LibraryScreen(
  */
 /** First letter of a song title, `#` for digits/symbols — the rail's unit of navigation. */
 internal fun letterOf(track: TrackEntity): String {
-    val sortKey = track.title.trim().firstOrNull()?.uppercaseChar()
-    return if (sortKey != null && sortKey in 'A'..'Z') sortKey.toString() else "#"
+    return com.neoplayer.app.ui.components.displayLetter(track.title)
 }
 
-internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String, Int> {
+internal fun buildLetterAnchors(tracks: List<TrackEntity>,name: (TrackEntity)->String = { it.title }): LinkedHashMap<String, Int> {
     val anchors = LinkedHashMap<String, Int>()
     tracks.forEachIndexed { index, track ->
-        anchors.putIfAbsent(letterOf(track), index)
+        anchors.putIfAbsent(com.neoplayer.app.ui.components.displayLetter(name(track)), index)
     }
     // Always present the rail in A→Z order with "#" last, regardless of the list's current sort
     // direction — the anchors still point at each letter's first row in the list as sorted.

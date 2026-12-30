@@ -68,7 +68,7 @@ fun TopSearchHeader(
             if (showMenu) Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .liquidGlass(shape = CircleShape, elevated = true)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
                     .clickable(onClick = onOpenDrawer)
                     .testTag("open_drawer_button"),
                 contentAlignment = Alignment.Center
@@ -88,8 +88,8 @@ fun TopSearchHeader(
                     .weight(1f)
                     // Grows with the system font size: a fixed 44dp bar clipped the placeholder
                     // and the typed query as soon as the user raised their text size.
-                    .height(LocalScreenMetrics.current.rowHeight(44.dp))
-                    .liquidGlass(shape = RoundedCornerShape(50), elevated = true)
+                    .height(LocalScreenMetrics.current.rowHeight(36.dp))
+                    .clip(RoundedCornerShape(10.dp)).background(if(neo.isDark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color(0xFFEEEEF0))
                     .clickable(onClick = onOpenSearch)
                     .padding(horizontal = 16.dp)
                     .testTag("top_search_bar"),
@@ -135,11 +135,7 @@ fun TopSearchHeader(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .liquidGlass(
-                        shape = CircleShape,
-                        highlightBorder = isMusicPlaying,
-                        elevated = true
-                    )
+.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
                     .clickable(onClick = onOpenRadarAlerts)
                     .testTag("radar_bell_button"),
                 contentAlignment = Alignment.Center

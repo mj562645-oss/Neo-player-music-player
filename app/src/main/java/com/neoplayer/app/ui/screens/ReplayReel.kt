@@ -163,7 +163,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
         }
     }
     Dialog(onDismissRequest = { dismiss(true) }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().background(Color.Black.copy(alpha = 0.85f)).navigationBarsPadding(), contentAlignment = Alignment.Center) {
             val floating = maxWidth > maxHeight || maxWidth >= 600.dp
             val frame = if (floating) Modifier.width(minOf(420.dp, maxWidth, maxHeight * 9f / 16f)).aspectRatio(9f / 16f) else Modifier.fillMaxSize()
             Box(frame.clip(RoundedCornerShape(if (floating) 28.dp else 0.dp)).testTag("replay_reel")

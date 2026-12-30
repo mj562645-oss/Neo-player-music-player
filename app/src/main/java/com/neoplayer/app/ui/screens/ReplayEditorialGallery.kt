@@ -98,7 +98,7 @@ internal fun ReplayEditorialGallery(report: ReplayReport, analytics: NeoReplayAn
             var menu by remember { mutableStateOf(false) }
             androidx.compose.foundation.layout.Box {
                 androidx.compose.material3.TextButton(onClick={menu=true}) { androidx.compose.material3.Text(room.title) }
-                androidx.compose.material3.DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                com.neoplayer.app.ui.components.NativeMenu(expanded=menu,onDismissRequest={menu=false}) {
                     NeoStagePreset.all.forEach { preset -> androidx.compose.material3.DropdownMenuItem(text={androidx.compose.material3.Text(preset.title)},onClick={room=preset;locked=true;menu=false}) }
                 }
             }

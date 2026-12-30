@@ -2,6 +2,9 @@ package com.neoplayer.app.ui.stats
 
 /** Presentation only: never use this text as an identity, database value or grouping key. */
 internal fun replayLabel(raw: String, fallback: String = "Unknown"): String = raw
+    .replace('_', ' ')
+    .replace(Regex("(?i)\\s*[-–|]?\\s*(?:www\\.)?[a-z0-9.-]+\\.(?:com|net|org|co|io)(?:/\\S*)?"), " ")
+    .replace(Regex("(?i)[\\[(]\\s*(?:\\d{2,4}\\s*k(?:bps)?|lyrics?|official(?:\\s+(?:music|audio|video))*)\\s*[\\])]"), " ")
     .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
     .replace(Regex("<[^>]*>"), " ")
     .replace(Regex("(?i)(?:https?://|www\\.)\\S+"), " ")

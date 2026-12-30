@@ -1,6 +1,12 @@
 package com.neoplayer.app.ui.theme
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.neoplayer.app.ui.components.NativeSheetChrome
+import com.neoplayer.app.ui.components.nativeSheetColor
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -12,14 +18,7 @@ internal val LocalBrowseArtwork = staticCompositionLocalOf<String?> { null }
 
 @Composable
 internal fun BrowseBackground(modifier: Modifier = Modifier) {
-    // Collection art must never change the browse canvas or its foreground polarity.
-    CompositionLocalProvider(LocalArtworkColors provides null) {
-        AmbientChromaticCanvas(
-            modifier = modifier,
-            artworkUri = LocalBrowseArtwork.current,
-            baseColorOverride = MaterialTheme.colorScheme.background
-        )
-    }
+    Box(modifier.background(if(LocalNeoTheme.current.isDark) Color.Black else Color.White))
 }
 
 /** Fade the image itself away, rather than painting an opaque canvas over the Home backdrop. */
@@ -51,25 +50,24 @@ internal fun BrowseBottomSheet(
     sheetState: SheetState,
     modifier: Modifier = Modifier,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
+    dragHandle: @Composable (() -> Unit)? = { NativeSheetChrome(onDismissRequest) },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
     content: @Composable ColumnScope.() -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        modifier = modifier,
-        containerColor = Color.Transparent,
+        modifier = modifier.statusBarsPadding(),
+        shape = RoundedCornerShape(topStart=24.dp,topEnd=24.dp),
+        scrimColor = Color.Black.copy(alpha=.45f),
+        containerColor = nativeSheetColor(),
         contentColor = contentColor,
         dragHandle = null,
         contentWindowInsets = contentWindowInsets
     ) {
-        Box {
-            BrowseBackground(Modifier.matchParentSize())
-            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                dragHandle?.invoke()
-                content()
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            dragHandle?.invoke()
+            content()
         }
     }
 }

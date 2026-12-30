@@ -73,7 +73,7 @@ fun StatsScreen(history: List<ListeningHistoryEntity>, allTracks: List<TrackEnti
     var allArtists by remember { mutableStateOf(false) }
     var allSongs by remember { mutableStateOf(false) }
     var allAlbums by remember { mutableStateOf(false) }
-    if (showReset) AlertDialog(onDismissRequest = { showReset = false }, title = { Text("Reset listening history?") },
+    if (showReset) com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { showReset = false }, title = { Text("Reset listening history?") },
         text = { Text("This clears listening history, play counters and Neo learning. Favourites, playlists and audio files stay unchanged.") },
         confirmButton = { TextButton(onClick = { showReset = false; onClearHistory() }, modifier = Modifier.testTag("stats_confirm_reset")) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } })
@@ -93,7 +93,7 @@ fun StatsScreen(history: List<ListeningHistoryEntity>, allTracks: List<TrackEnti
                             Text("Listening Stats", fontSize = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.ExtraBold)
                             Box {
                                 TextButton(onClick = { periodMenu = true }, modifier = Modifier.liquidGlass(RoundedCornerShape(50)).testTag("stats_period_menu")) { Text("${range.label} ⌄") }
-                                DropdownMenu(periodMenu, onDismissRequest = { periodMenu = false }) {
+                                com.neoplayer.app.ui.components.NativeMenu(periodMenu, onDismissRequest = { periodMenu = false }) {
                                     StatsRange.entries.forEach { period -> DropdownMenuItem(text = { Text(period.label) }, onClick = { range = period; periodMenu = false }) }
                                 }
                             }

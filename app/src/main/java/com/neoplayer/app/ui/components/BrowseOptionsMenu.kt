@@ -34,7 +34,7 @@ internal fun BrowseOptionsMenu(state: BrowseOptionsState, onScan: () -> Unit, on
             .liquidGlass(CircleShape).testTag("library_more_button")) {
             Icon(Icons.Filled.MoreHoriz, "Library options", Modifier.size(18.dp))
         }
-        DropdownMenu(expanded = state.expanded, onDismissRequest = { state.expanded = false }) {
+        com.neoplayer.app.ui.components.NativeMenu(expanded = state.expanded, onDismissRequest = { state.expanded = false }) {
             DropdownMenuItem(text = { Text("Rescan Music Library") }, modifier = Modifier.testTag("library_scan_button"),
                 onClick = { state.expanded = false; onScan() })
             DropdownMenuItem(text = { Text("Fix All Songs") }, modifier = Modifier.testTag("library_autofix_all_button"),
@@ -46,6 +46,7 @@ internal fun BrowseOptionsMenu(state: BrowseOptionsState, onScan: () -> Unit, on
                     onClick = { state.expanded = false; state.selectSongs?.invoke() })
                 SortField.entries.forEach { field ->
                     DropdownMenuItem(text = { Text("Sort: ${field.label}") },
+                        trailingIcon = { if(state.sortField==field) Icon(NeoActionIcons.Check,"Selected",tint=NativeCoral) },
                         onClick = { state.sortField = field; state.expanded = false })
                 }
                 DropdownMenuItem(text = { Text(if (state.sortDescending) "Oldest first" else "Newest first") },

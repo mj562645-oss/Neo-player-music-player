@@ -56,8 +56,8 @@ internal fun ListenerProfileScreen(
                 ProfileSectionTitle("Your soundtrack")
                 ProfileSpotlight(
                     eyebrow = if (current == null) "MAKE IT YOURS" else if (playback.isPlaying) "LISTENING NOW" else "PAUSED",
-                    title = current?.title ?: "Your next favourite moment",
-                    subtitle = current?.artist ?: "Choose a song from your library to start listening.",
+                    title = current?.title?.let { com.neoplayer.app.ui.stats.replayLabel(it) } ?: "Your next favourite moment",
+                    subtitle = current?.artist?.let { com.neoplayer.app.ui.stats.replayLabel(it, "") } ?: "Choose a song from your library to start listening.",
                     artwork = current?.artworkUri, enabled = current != null,
                     tag = "profile_now_playing", onClick = onOpenPlayer
                 )

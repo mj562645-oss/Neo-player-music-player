@@ -40,7 +40,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
     val recent = remember(collections) { collections.filterNot { it.key.startsWith("artist:") || it.key.startsWith("folder:") }
         .sortedByDescending { it.tracks.maxOfOrNull { row -> row.dateAdded } ?: 0L }.take(30) }
     val clearance = com.neoplayer.app.ui.theme.dockContentClearance(with(LocalDensity.current) { LocalBottomBarHeight.current.toDp() }, 28.dp)
-    if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("Pinned collections") },
+    if (editing) com.neoplayer.app.ui.components.NativeAlertDialog(onDismissRequest = { editing = false }, title = { Text("Pinned collections") },
         text = { LazyColumn(Modifier.heightIn(max = 420.dp)) {
             if (collections.isEmpty()) item { Text("Your albums, artists and playlists appear here after import.") }
             items(collections, key = { it.key }) { item ->
@@ -57,7 +57,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
             IconButton(onClick = { editing = true }, modifier = Modifier.testTag("library_edit_pins")) { Icon(Icons.Filled.GridView, "Edit pinned collections") }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreHoriz, "Library tools") }
-                DropdownMenu(more, { more = false }) {
+                com.neoplayer.app.ui.components.NativeMenu(more, { more = false }) {
                     DropdownMenuItem(text = { Text("Rescan Music Library") }, onClick = { more = false; onScan() })
                     DropdownMenuItem(text = { Text("Import Music") }, onClick = { more = false; onImport() })
                     DropdownMenuItem(text = { Text("Edit pinned collections") }, onClick = { more = false; editing = true })

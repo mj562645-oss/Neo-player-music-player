@@ -44,3 +44,7 @@ Follow `docs/editorial-refraction-spec.md` alongside the standing briefs. The la
 # Latest Replay and Now Playing decision
 
 The user withdrew the merge request: do not merge PR #2 without renewed approval. Follow `docs/replay-26-editorial-update.md` for the new complete Replay editorial/control-free/artwork/metadata contract. Restore v1.0.1000489's Now Playing layout/artwork/transport, **retaining the redesign's original rounded Neo star/sparkles and icon-only lyrics/EQ/queue/audio-output idea**. Playlist/Album editorial popovers remain. The new Replay contract is pending implementation, not a claim that existing Replay satisfies it.
+
+# Latest matte surface / overlay master
+
+Follow `docs/native-surface-overlay-design.md` as the latest additive design contract. It explicitly replaces ambient-photo browse roots with matte black/white content canvases **while retaining album-art glimpses in artwork-led/editorial areas**, replaces Now Playing discs/pills with borderless glyphs, and requests three native overlay families and grouped Tag Studio forms. Respect status-bar exclusion,48dp targets,200% text, exact sanitized A–Z# sorting without article stripping, confirmation/consent and unchanged file/playback ownership. The doc marks remaining universal adoption and device checks; do not imply full completion from shared-scaffold changes. No new publication/merge authorization.
