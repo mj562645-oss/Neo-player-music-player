@@ -174,7 +174,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
         }
         artwork()
         if (colors.foreground?.deepInk == true) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha=.45f),.52f to Color.Transparent,1f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha=.45f),.52f to Color.Transparent,1f to Color.Transparent))
                 .testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.

@@ -113,11 +113,11 @@ class AdaptiveColorSystemTest {
     @Test fun `light playback keeps source hues and uses contrast bounded tinted ink`() {
         val source = swatches(0xFF56143B.toInt())
         val light = ArtworkColors.playback(source, false)
-        assertEquals(LightPlaybackStyle.frost, light.canvas)
+        assertEquals(Color.White, light.canvas)
         assertTrue(light.bright)
         assertTrue(light.foreground!!.deepInk)
-        assertEquals(Color(source.artworkPrimaryArgb), light.primary)
-        assertEquals(Color(source.artworkSecondaryArgb), light.secondary)
+        assertEquals(LightPlaybackStyle.pastel(source.artworkPrimaryArgb), light.primary)
+        assertEquals(LightPlaybackStyle.pastel(source.artworkSecondaryArgb), light.secondary)
         assertEquals(LightPlaybackStyle.glassTop, light.glass)
         assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
     }

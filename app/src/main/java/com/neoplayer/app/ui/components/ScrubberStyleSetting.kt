@@ -8,6 +8,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -28,17 +33,29 @@ internal fun ScrubberStyleSetting(selected: ScrubberStyle, onSelect: (ScrubberSt
 }
 
 /** The saved CLASSIC key remains stable for existing installations; its display name is Capsule. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScrubberSegment(selected: ScrubberStyle,onSelect: (ScrubberStyle)->Unit) {
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
-        horizontalArrangement=Arrangement.SpaceBetween,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text("Scrubber",Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyLarge)
-        androidx.compose.material3.SingleChoiceSegmentedButtonRow {
-            ScrubberStyle.entries.forEachIndexed { index,style ->
-                androidx.compose.material3.SegmentedButton(selected=selected==style,onClick={onSelect(style)},
-                    shape=androidx.compose.material3.SegmentedButtonDefaults.itemShape(index,2),icon={}) {
-                    Text(style.label,style=MaterialTheme.typography.labelSmall)
+    val ink=MaterialTheme.colorScheme.onSurface
+    val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val duration=if(com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion) 0 else 180
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Text("Scrubber",style=MaterialTheme.typography.bodyLarge)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
+            val cell=maxWidth/2
+            val offset by androidx.compose.animation.core.animateDpAsState(if(selected==ScrubberStyle.CLASSIC) 0.dp else cell,
+                androidx.compose.animation.core.tween(duration),label="scrubberSegmentThumb")
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height((28f*scale.coerceAtLeast(1f)).dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(ink.copy(alpha=.1f))) {
+                androidx.compose.foundation.layout.Box(Modifier.offset(x=offset).width(cell).fillMaxHeight().padding(2.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(ink.copy(alpha=.18f)))
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+                    ScrubberStyle.entries.forEach { style ->
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxHeight()
+                            .selectable(selected==style,onClick={onSelect(style)},role=androidx.compose.ui.semantics.Role.RadioButton)
+                            .testTag("scrubber_style_${style.name.lowercase()}"),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                            Text(style.label,style=MaterialTheme.typography.labelMedium,color=ink)
+                        }
+                    }
                 }
             }
         }

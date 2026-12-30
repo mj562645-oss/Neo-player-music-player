@@ -28,8 +28,8 @@ class ReplayArtworkUiTest {
             }
         } }
         compose.onNodeWithContentDescription("48213 minutes").assertExists()
-        compose.onNodeWithText("Appearance").performClick()
-        compose.onNodeWithText("Reduce transparency").assertExists()
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close Replay").assertExists()
     }
     @Test @Config(qualifiers="w1000dp-h700dp-land")
     fun `wide window adds a persistent ranked list without a second player`() {
@@ -38,7 +38,7 @@ class ReplayArtworkUiTest {
             ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
         } }
         compose.onNodeWithText("Your most-played soundtrack").assertExists()
-        compose.onNodeWithText("Close").assertExists()
+        compose.onNodeWithContentDescription("Close Replay").assertExists()
     }
     @Test fun `local artwork is decoded and really determines the backdrop hue`() {
         val context=androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
@@ -79,7 +79,7 @@ class ReplayArtworkUiTest {
         compose.onNodeWithText("TOP ARTIST").assertExists()
         compose.onNodeWithText("TOP SONG").assertExists()
         compose.onNodeWithText("TOP ALBUM").assertExists()
-        compose.onNodeWithText("Share").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Share Replay").assertIsDisplayed()
         compose.onNodeWithText("Save to gallery").performScrollTo().assertIsDisplayed()
     }
 

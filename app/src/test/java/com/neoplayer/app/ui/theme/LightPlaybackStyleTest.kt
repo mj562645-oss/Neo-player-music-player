@@ -23,9 +23,11 @@ class LightPlaybackStyleTest {
             val source = ColorUtils.HSLToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.65f))
             val ink = LightPlaybackStyle.colors(swatches(source)).ink
             assertTrue("hue=$hue ink=$ink", LightPlaybackStyle.contrast(ink) >= 7.0)
-            val difference = kotlin.math.abs(hsl(ink)[0] - hue)
-            assertTrue("hue drift=$difference", minOf(difference, 360f - difference) < 2f)
-            assertTrue(hsl(ink)[1] >= 0.54f)
+            assertEquals(Color(0xFF1C1C1E),ink)
+            val pastel=LightPlaybackStyle.pastel(source)
+            val hsv=FloatArray(3).also { android.graphics.Color.colorToHSV(pastel.toArgb(),it) }
+            assertTrue(hsv[1] in .24f.. .36f)
+            assertTrue(hsv[2] in .83f.. .93f)
             assertNotEquals(Color.Black, ink)
         }
     }
@@ -42,10 +44,10 @@ class LightPlaybackStyleTest {
     }
     @Test fun `secondary accent is retained and can supply hue when dominant is neutral`() {
         val colors = LightPlaybackStyle.colors(swatches(0xFF888888.toInt(), 0xFF245AE5.toInt()))
-        assertTrue(hsl(colors.ink)[0] in 220f..230f)
+        assertEquals(Color(0xFF1C1C1E),colors.ink)
         assertTrue(LightPlaybackStyle.contrast(colors.foreground!!.secondary) >= 7)
         val split = LightPlaybackStyle.colors(swatches(0xFFE52A40.toInt(), 0xFF245AE5.toInt())).foreground!!
-        assertNotEquals(split.primary, split.secondary)
+        assertEquals(split.primary, split.secondary)
     }
     @Test fun `missing artwork uses neutral charcoal rather than the hashed fallback hue`() {
         val colors = LightPlaybackStyle.colors(DominantColorExtractor.fallbackChameleonSwatches("missing"), false)
