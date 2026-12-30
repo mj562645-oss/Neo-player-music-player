@@ -51,10 +51,10 @@ internal object LightPlaybackStyle {
     }
 
     internal fun pastel(argb: Int): Color {
-        val hsv=FloatArray(3).also { android.graphics.Color.colorToHSV(argb,it) }
+        val hsv=FloatArray(3).also { ColorUtils.colorToHSL(argb,it) }
         hsv[1]=hsv[1].coerceIn(.25f,.35f)
         hsv[2]=hsv[2].coerceIn(.84f,.92f)
-        return Color(android.graphics.Color.HSVToColor(hsv))
+        return Color(ColorUtils.HSLToColor(hsv))
     }
 
     fun colors(swatches: ChameleonSwatches, hasArtwork: Boolean = true): ArtworkColors {

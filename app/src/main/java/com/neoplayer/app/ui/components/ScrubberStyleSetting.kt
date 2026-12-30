@@ -33,14 +33,15 @@ internal fun ScrubberStyleSetting(selected: ScrubberStyle, onSelect: (ScrubberSt
 }
 
 /** The saved CLASSIC key remains stable for existing installations; its display name is Capsule. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ScrubberSegment(selected: ScrubberStyle,onSelect: (ScrubberStyle)->Unit) {
     val ink=MaterialTheme.colorScheme.onSurface
     val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
     val duration=if(com.neoplayer.app.ui.theme.LocalNeoTheme.current.reducedMotion) 0 else 180
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(12.dp)) {
-        Text("Scrubber",style=MaterialTheme.typography.bodyLarge)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text("Scrubber",Modifier.padding(vertical=14.dp),style=MaterialTheme.typography.bodyLarge)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max=(164f*scale).dp).fillMaxWidth().heightIn(min=48.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
             val cell=maxWidth/2
             val offset by androidx.compose.animation.core.animateDpAsState(if(selected==ScrubberStyle.CLASSIC) 0.dp else cell,
                 androidx.compose.animation.core.tween(duration),label="scrubberSegmentThumb")

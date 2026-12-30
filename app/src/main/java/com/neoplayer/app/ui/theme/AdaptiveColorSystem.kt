@@ -145,16 +145,6 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                }.drawWithContent {
-                    drawContent()
-                    if(colors.playbackSurface) {
-                        val end=size.height*.52f
-                        val feather=50.dp.toPx().coerceAtMost(end)
-                        drawRect(Brush.verticalGradient(0f to Color.White,((end-feather)/size.height).coerceIn(0f,1f) to Color.White,
-                            (end/size.height) to Color.Transparent,1f to Color.Transparent),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)
-                    }
-                }.graphicsLayer {
                     scaleX = if (colors.playbackSurface) PlaybackReferenceStyle.artworkScale else 1.18f
                     scaleY = scaleX
                     alpha = if (colors.playbackSurface || colors.bright) 1f else 0.38f
@@ -183,10 +173,20 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
                     Offset(size.width*(if(index%2==0) .2f+drift*.06f else .8f-drift*.06f),size.height*(.65f+index*.15f)),size.maxDimension*.65f))
             }
         }
-        artwork()
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            compositingStrategy=androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        }.drawWithContent {
+            drawContent()
+            if(colors.foreground?.deepInk==true) drawRect(LightPlaybackStyle.frost.copy(alpha=.72f))
+            if(colors.playbackSurface) {
+                val end=size.height*.52f
+                val feather=50.dp.toPx().coerceAtMost(end)
+                drawRect(Brush.verticalGradient(0f to Color.White,((end-feather)/size.height).coerceIn(0f,1f) to Color.White,
+                    (end/size.height) to Color.Transparent,1f to Color.Transparent),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)
+            }
+        }) { artwork() }
         if (colors.foreground?.deepInk == true) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha=.45f),.52f to Color.Transparent,1f to Color.Transparent))
-                .testTag("light_playback_artwork_shade"))
+            Box(Modifier.fillMaxSize().testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.
             // It is continuous: no rectangular opaque plate underneath the bottom controls.

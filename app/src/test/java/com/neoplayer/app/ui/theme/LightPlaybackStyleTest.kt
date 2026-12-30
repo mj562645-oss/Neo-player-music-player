@@ -25,7 +25,7 @@ class LightPlaybackStyleTest {
             assertTrue("hue=$hue ink=$ink", LightPlaybackStyle.contrast(ink) >= 7.0)
             assertEquals(Color(0xFF1C1C1E),ink)
             val pastel=LightPlaybackStyle.pastel(source)
-            val hsv=FloatArray(3).also { android.graphics.Color.colorToHSV(pastel.toArgb(),it) }
+            val hsv=FloatArray(3).also { ColorUtils.colorToHSL(pastel.toArgb(),it) }
             assertTrue(hsv[1] in .24f.. .36f)
             assertTrue(hsv[2] in .83f.. .93f)
             assertNotEquals(Color.Black, ink)
