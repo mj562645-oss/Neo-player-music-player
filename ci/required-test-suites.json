@@ -98,5 +98,7 @@
   "com.neoplayer.app.ui.replaystory.ReplayEditorialTest": 3,
   "com.neoplayer.app.ui.replaystory.ReplayRhythmUiTest": 1,
   "com.neoplayer.app.ui.components.SelectionSpecUiTest": 5,
-  "com.neoplayer.app.ui.components.LyricShareLogicTest": 5
+  "com.neoplayer.app.ui.components.LyricShareLogicTest": 5,
+  "com.neoplayer.app.ui.components.LyricShareUiTest": 2,
+  "com.neoplayer.app.data.local.BatchFavouritesTest": 1
 }

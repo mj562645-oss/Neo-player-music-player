@@ -188,12 +188,6 @@ fun TrackListRow(
     val songHost = LocalSongActions.current
     val selecting = songHost.selection.active && songHost.selection.contains(track.id)
 
-    val rowBg = when {
-        isSelected -> neo.activeAccent.copy(alpha = 0.18f)
-        isActive -> neo.activeAccent.copy(alpha = 0.14f)
-        else -> Color.Transparent
-    }
-
     val wideLibrary = LocalWideLibrary.current
     val codec = remember(track.mimeType) {
         when {
@@ -215,7 +209,7 @@ fun TrackListRow(
             .songActions(track.id, { collectionTracks.map { it.id } }, sourcePlaylistId, sourceKey) {
                 if (isSelectionMode) onToggleSelect() else onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(start=if(selecting) 3.dp else 16.dp,end=10.dp,top=5.dp,bottom=5.dp)
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -248,7 +242,7 @@ fun TrackListRow(
         Text(if (trackOrigin(track) == TrackOrigin.STREAMING) "Online" else codec, fontSize = 9.sp, maxLines = 1,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 6.dp).width(42.dp).semantics { contentDescription = trackSourceBadge(track) }, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
+        if(!selecting && !isSelectionMode) IconButton(onClick = { songHost.open(track.id, collectionTracks.map { it.id }, sourcePlaylistId, sourceKey) },
             modifier = Modifier.size(48.dp)) {
             Icon(NeoActionIcons.More, "Song actions for ${track.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

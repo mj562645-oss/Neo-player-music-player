@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 @Config(sdk=[36],application=Application::class)
 class SelectionSpecUiTest {
     @get:Rule val compose=createComposeRule()
-    private val song=TrackEntity(1,title="<b>Song</b>",artist="Artist",contentUri="content://media/1")
+    private val song=TrackEntity(1,title="<b>Song</b>",artist="Artist",album="Album",contentUri="content://media/1")
     @Test fun `selection header toggles all none and done without dispatching playback`() {
         var selection by mutableStateOf(SongSelection().begin(listOf(1,2),1))
         var done=false

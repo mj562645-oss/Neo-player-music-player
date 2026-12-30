@@ -34,7 +34,6 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
     showDivider: Boolean, isActive: Boolean = false, onClick: () -> Unit) {
     val host = LocalSongActions.current
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
     val selecting = host.selection.active && host.selection.contains(track.id)
     val selected = selecting && track.id in host.selection.selectedIds
     val dark = LocalNeoTheme.current.isDark
@@ -47,7 +46,7 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
             .combinedClickable(interactionSource = interactions, indication = null,
                 onClick = { if (selecting) host.toggle(track.id) else onClick() },
                 onLongClickLabel = "Select song", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); if(selecting) host.toggle(track.id) else host.begin(track.id,collectionTracks.map { it.id },null,sourceKey) })
-            .padding(horizontal = 16.dp, vertical = 5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
+            .padding(start = if(selecting) 3.dp else 16.dp,end=16.dp,vertical=5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
             verticalAlignment = Alignment.CenterVertically) {
             if (selecting) NeoSelectionCheckbox(selected) { host.toggle(track.id) }
             NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
@@ -59,7 +58,7 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { open() }, modifier = Modifier.size(48.dp)) {
+            if(!selecting) IconButton(onClick = { open() }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.MoreHoriz, "Song actions for ${track.title}", tint = secondary)
             }
         }

@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -85,7 +86,7 @@ internal fun LyricShareDialog(track: TrackEntity,lyrics: LyricsEntity?,initialLi
             // Draw behind an opaque selection pane. The card has its own exact-size graphics layer,
             // not a screenshot of controls, and remains measured even on a short landscape window.
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,1f)) {
-                LyricShareCard(track,selected,Modifier.requiredSize(360.dp,640.dp).drawWithContent {
+                LyricShareCard(track,selected,Modifier.requiredSize(360.dp,640.dp).clearAndSetSemantics {}.drawWithContent {
                     layer.record(size=IntSize(1080,1920)) {
                         scale(1080f/this@drawWithContent.size.width,1920f/this@drawWithContent.size.height,pivot=androidx.compose.ui.geometry.Offset.Zero) {
                             this@drawWithContent.drawContent()
@@ -103,7 +104,7 @@ internal fun LyricShareDialog(track: TrackEntity,lyrics: LyricsEntity?,initialLi
                         Text(line.text,fontSize=24.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,
                             color=MaterialTheme.colorScheme.onSurface.copy(alpha=if(chosen) 1f else .3f),
                             modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics { this.selected=chosen }
-                                .clickable {
+                                .clickable(enabled=!busy) {
                                     val next=selectLyricRange(selection,index,lines.size)
                                     if(next!=selection) { selection=next;haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                 }.testTag("lyric_share_line_$index"))
@@ -114,7 +115,7 @@ internal fun LyricShareDialog(track: TrackEntity,lyrics: LyricsEntity?,initialLi
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     TextButton(onDismiss,enabled=!busy) { Text("Cancel") }
                     Text("${selected.size} / 4 lines")
-                    Button(enabled=selected.isNotEmpty() && ready && fits && !busy,
+                    Button(enabled=selected.any { it.text.isNotBlank() } && ready && fits && !busy,
                         colors=ButtonDefaults.buttonColors(containerColor=SelectionCoral,contentColor=Color(0xFF0B0B0F)),onClick={
                             busy=true;error=null
                             scope.launch {

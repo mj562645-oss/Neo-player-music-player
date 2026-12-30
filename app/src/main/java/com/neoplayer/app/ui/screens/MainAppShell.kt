@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.foundation.background
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -207,9 +208,10 @@ fun MainAppShell(
     var lyricShareRequest by remember { mutableStateOf<Pair<Long,Int>?>(null) }
     // Unconfirmed targets are ephemeral; approved operations are restored by their durable ledger ID.
     var pendingSongFileIds by remember { mutableStateOf<List<Long>?>(null) }
+    var pendingLibraryRemovalIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingPlaylistRemoval by remember { mutableStateOf<Pair<Long, List<Long>>?>(null) }
     val songHost = remember(songSelection) { SongActionHost(songSelection,
-        open = { id, ids, playlistId, key -> songContext = SongActionContext(id, ids.distinct(), playlistId, key) },
+        open = { id, ids, playlistId, key -> if(songSelection.active) selectionMore=true else songContext = SongActionContext(id, ids.distinct(), playlistId, key) },
         toggle = { id -> songSelection = songSelection.toggle(id) },
         begin = { id, ids, playlistId, key -> songSelection = songSelection.begin(ids, id, playlistId, key) },
         refreshSource = { key, ids -> if (songSelection.active && songSelection.sourceKey == key) {
@@ -639,7 +641,7 @@ fun MainAppShell(
         showRadarDialog || showAudioOutputDialog || showCreatePlaylistDialog ||
         showAboutDialog || showFixOptionsSheet || editingTrack != null ||
         pendingPlaylistTrackIds != null || shellTrackPendingDelete != null || songContext != null ||
-        pendingSongFileIds != null || pendingPlaylistRemoval != null || selectionMore || lyricShareRequest != null
+        pendingSongFileIds != null || pendingLibraryRemovalIds != null || pendingPlaylistRemoval != null || selectionMore || lyricShareRequest != null
     LaunchedEffect(externalAudioStatus.loading) {
         if (externalAudioStatus.loading) {
             // Dispose Replay's temporary preview/dialog before playing an external document.
@@ -829,9 +831,9 @@ fun MainAppShell(
             }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                com.neoplayer.app.ui.theme.BrowseBackground(
-                    Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop)
-                )
+                if(songSelection.active) Box(Modifier.fillMaxSize().background(
+                    if(com.neoplayer.app.ui.theme.LocalNeoTheme.current.isDark) Color.Black else Color.White).recordWideGlassBackdrop(glassBackdrop))
+                else com.neoplayer.app.ui.theme.BrowseBackground(Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop))
 
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -1586,7 +1588,7 @@ fun MainAppShell(
                         }
                         add(SongSheetAction("share","Share Audio File…") { libraryViewModel.shareSongs(rows.map { it.id }) })
                         songSelection.playlistId?.let { pid -> add(SongSheetAction("playlist_remove","Remove from this playlist") { pendingPlaylistRemoval=pid to rows.map { it.id } }) }
-                        add(SongSheetAction("remove","Remove from Neo") { pendingSongFileIds=rows.map { it.id } })
+                        add(SongSheetAction("remove","Remove from Neo") { pendingLibraryRemovalIds=rows.map { it.id } })
                     }
                     com.neoplayer.app.ui.components.EssentialSongOptionsSheet(rows,actions) { selectionMore=false }
                 }
@@ -1639,7 +1641,7 @@ fun MainAppShell(
                         request.playlistId?.let { pid -> add(SongSheetAction("playlist_remove", "Remove from this playlist") {
                             pendingPlaylistRemoval = pid to listOf(song.id)
                         }) }
-                        add(SongSheetAction("remove", "Remove from Neo…") { pendingSongFileIds = listOf(song.id) })
+                        add(SongSheetAction("remove", "Remove from Neo…") { pendingLibraryRemovalIds = listOf(song.id) })
                         add(SongSheetAction("delete", "Delete from device…", destructive = true) { pendingSongFileIds = listOf(song.id) })
                         if (request.sourceKey == "now_playing") {
                             val waveform = prefs.scrubberStyle == com.neoplayer.app.ui.theme.ScrubberStyle.WAVEFORM
@@ -1651,6 +1653,12 @@ fun MainAppShell(
                         add(SongSheetAction("playback", "Current playback settings & sleep timer") { showTrackOptionsModal = true })
                     }
                     SongActionSheet(song, actions, onDismiss = { songContext = null },essentialOnly=true)
+                }
+                pendingLibraryRemovalIds?.let { ids ->
+                    AlertDialog(onDismissRequest={pendingLibraryRemovalIds=null},title={Text("Remove ${ids.size} song(s) from Neo?")},
+                        text={Text("Audio files, playlist links and listening history are kept. You can restore hidden songs in Settings.")},
+                        confirmButton={TextButton(onClick={libraryViewModel.deleteTracks(ids,false);pendingLibraryRemovalIds=null;songSelection=SongSelection()}) { Text("Remove from Neo") }},
+                        dismissButton={TextButton(onClick={pendingLibraryRemovalIds=null}) { Text("Cancel") }})
                 }
                 pendingSongFileIds?.let { ids ->
                     FileOperationDialog(ids.size, ids.mapNotNull { id -> tracks.firstOrNull { it.id == id }?.title },
