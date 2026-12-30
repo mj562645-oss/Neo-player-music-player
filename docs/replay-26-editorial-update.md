@@ -40,3 +40,7 @@ Restore the layout/artwork/transport design shipped in v1.0.1000489, but retain 
 ## Current status
 
 The Now Playing layout restoration and retained icons are implemented in the associated change. The new Replay requirements above remain pending implementation/verification; existing Replay work must be audited against this updated contract, not assumed complete.
+
+### Now Playing restoration verification
+
+Revision `06d3c39eaf8cc958d7a5b42236b4d54fba18c5d5` passed exact-source CI https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52722453083: Android tests/evidence, lint, committed Room schema, debug/signature checks, signed release APK/AAB and R8. Publication and schema export were disabled/skipped. Local Python CI-tooling suite:84 passed. No merge performed. This verification applies to the Now Playing restoration/icon combination, not the pending Replay redesign above. Device visual/accessibility acceptance remains pending.
