@@ -57,6 +57,7 @@ internal object NeoActionIcons {
         moveTo(10f,10f);lineTo(10f,17f);moveTo(14f,10f);lineTo(14f,17f)
     } }
     private fun PathBuilder.ring() { moveTo(21f,12f);arcTo(9f,9f,0f,true,true,3f,12f);arcTo(9f,9f,0f,true,true,21f,12f);close() }
+    val Ellipsis by lazy { glyph("NeoEllipsis") { moveTo(5f,12f);lineTo(5.1f,12f);moveTo(12f,12f);lineTo(12.1f,12f);moveTo(19f,12f);lineTo(19.1f,12f) } }
     val More by lazy { glyph("NeoMore") {
         ring();moveTo(7f,12f);lineTo(7.1f,12f);moveTo(12f,12f);lineTo(12.1f,12f);moveTo(17f,12f);lineTo(17.1f,12f)
     } }

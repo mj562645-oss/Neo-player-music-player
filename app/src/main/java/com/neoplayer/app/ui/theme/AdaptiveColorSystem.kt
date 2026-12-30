@@ -165,26 +165,22 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
         phase
     } else 0f
     Box(modifier.background(colors.canvas)) {
+        artwork()
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * (0.10f+drift*.08f), size.height * 0.18f), size.maxDimension * 0.90f))
-            drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * (0.95f-drift*.08f), size.height * 0.48f), size.maxDimension * 0.80f))
+            if(colors.playbackSurface) {
+                val end=size.height*.52f
+                val start=(end-50.dp.toPx()).coerceAtLeast(0f)/size.height
+                val top=if(colors.bright) LightPlaybackStyle.frost.copy(alpha=.72f) else Color.Transparent
+                drawRect(Brush.verticalGradient(0f to top,start to top,.52f to colors.canvas,1f to colors.canvas))
+            }
+            val meshAlpha=if(colors.playbackSurface) .45f else 1f
+            drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.10f+drift*.08f), size.height * 0.18f), size.maxDimension * 0.90f))
+            drawRect(Brush.radialGradient(listOf(colors.secondary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.95f-drift*.08f), size.height * 0.48f), size.maxDimension * 0.80f))
             colors.meshExtras.forEachIndexed { index,color ->
-                drawRect(Brush.radialGradient(listOf(color,Color.Transparent),
+                drawRect(Brush.radialGradient(listOf(color.copy(alpha=meshAlpha),Color.Transparent),
                     Offset(size.width*(if(index%2==0) .2f+drift*.06f else .8f-drift*.06f),size.height*(.65f+index*.15f)),size.maxDimension*.65f))
             }
         }
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            compositingStrategy=androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-        }.drawWithContent {
-            drawContent()
-            if(colors.foreground?.deepInk==true) drawRect(LightPlaybackStyle.frost.copy(alpha=.72f))
-            if(colors.playbackSurface) {
-                val end=size.height*.52f
-                val feather=50.dp.toPx().coerceAtMost(end)
-                drawRect(Brush.verticalGradient(0f to Color.White,((end-feather)/size.height).coerceIn(0f,1f) to Color.White,
-                    (end/size.height) to Color.Transparent,1f to Color.Transparent),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)
-            }
-        }) { artwork() }
         if (colors.foreground?.deepInk == true) {
             Box(Modifier.fillMaxSize().testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {

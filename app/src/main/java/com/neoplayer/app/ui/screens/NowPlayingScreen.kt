@@ -132,6 +132,7 @@ import com.neoplayer.app.ui.theme.AmbientChromaticCanvas
 import com.neoplayer.app.ui.theme.ArtworkMode
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.LocalScreenMetrics
+import com.neoplayer.app.ui.theme.refractiveBackdrop
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.tabularNumericStyle
 import com.neoplayer.app.ui.theme.LocalPlaybackForeground
@@ -276,6 +277,7 @@ fun NowPlayingScreen(
                     ) {
                         GlassCircleIconButton(
                             icon = Icons.Filled.KeyboardArrowDown,
+                            glass = neo.isDark,
                             contentDescription = "Collapse Now Playing",
                             onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
                             modifier = Modifier.testTag("now_playing_collapse_button")
@@ -311,7 +313,7 @@ fun NowPlayingScreen(
 
                         Box {
                             var scrubberMenu by remember { mutableStateOf(false) }
-                            GlassCircleIconButton(icon=NeoActionIcons.More,contentDescription="Track & Playback Options",
+                            GlassCircleIconButton(icon=NeoActionIcons.Ellipsis,glass=neo.isDark,contentDescription="Track & Playback Options",
                                 onClick={ if(onSetScrubberStyle==null) onOpenTrackOptions() else scrubberMenu=true },
                                 modifier=Modifier.testTag("now_playing_top_options_button"))
                             com.neoplayer.app.ui.components.LiquidGlassPopover(scrubberMenu,{scrubberMenu=false},emptyList(),
@@ -378,7 +380,7 @@ fun NowPlayingScreen(
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) NeoActionIcons.StarFilled else NeoActionIcons.Star,
                                         "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
-                                        tint = if (track?.isFavourite == true) neo.activeAccent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                        tint = if (track?.isFavourite == true) Color(0xFFFA2D48) else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Box(Modifier.testTag("now_playing_more_button")) {
                                         AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
@@ -480,7 +482,7 @@ internal fun NowPlayingControlStack(
                 Icon(
                     imageVector = Icons.Filled.Shuffle,
                     contentDescription = "Toggle Shuffle",
-                    tint = if (playbackState.shuffleEnabled) neo.activeAccent
+                    tint = if (playbackState.shuffleEnabled) Color(0xFFFA2D48)
                     else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -573,7 +575,7 @@ internal fun NowPlayingControlStack(
                 Icon(
                     imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     contentDescription = "Cycle Repeat",
-                    tint = if (playbackState.repeatMode > 0) neo.activeAccent
+                    tint = if (playbackState.repeatMode > 0) Color(0xFFFA2D48)
                     else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -679,7 +681,8 @@ internal fun GlassCircleIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
     size: Dp = 42.dp,
-    iconSize: Dp = 19.dp
+    iconSize: Dp = 19.dp,
+    glass: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -687,12 +690,10 @@ internal fun GlassCircleIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize)
-        )
+        Box(if(glass) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f).liquidGlass(shape=CircleShape)
+            else Modifier,contentAlignment=Alignment.Center) {
+            Icon(imageVector=icon,contentDescription=contentDescription,tint=tint,modifier=Modifier.size(iconSize))
+        }
     }
 }
 

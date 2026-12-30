@@ -140,9 +140,9 @@ class LightLyricsUiTest {
             root.draw(android.graphics.Canvas(bitmap))
             fun pixel(x: Int, y: Int) = Color(bitmap.getPixel(bounds.left.toInt() + x, bounds.top.toInt() + y))
             val left = pixel(99, 160); val right = pixel(100, 160)
-            assertTrue(left.red - left.blue > 0.20f)
-            assertTrue(right.blue - right.red > 0.20f)
-            assertTrue(pixel(100, 398).green > pixel(100, 160).green + 0.15f)
+            assertTrue(left.red - left.blue > 0.06f)
+            assertTrue(right.blue - right.red > 0.06f)
+            assertTrue(pixel(100, 398).green > pixel(100, 160).green)
             for (y in 1 until 400) assertTrue(kotlin.math.abs(pixel(100, y).green - pixel(100, y - 1).green) < 0.02f)
             bitmap.recycle()
         }
