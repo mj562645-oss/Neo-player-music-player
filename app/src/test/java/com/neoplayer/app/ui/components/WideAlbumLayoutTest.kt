@@ -225,6 +225,7 @@ class WideAlbumLayoutTest {
         compose.mainClock.advanceTimeBy(2200)
         tags.forEach {assertEquals("Background moved $it",before[it],bounds(it))}
         compose.onNodeWithTag("now_playing_orbit_background").assertExists()
+        assertEquals("Backdrop must stay inside the status-padded player surface",bounds("now_playing_surface"),bounds("now_playing_orbit_background"))
         compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
         compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
     }

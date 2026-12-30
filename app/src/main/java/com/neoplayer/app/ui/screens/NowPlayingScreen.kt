@@ -2,11 +2,14 @@ package com.neoplayer.app.ui.screens
 
 import com.neoplayer.app.ui.components.NeoActionIcons
 import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalPlaybackAlbumSwatches
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -341,7 +344,7 @@ fun NowPlayingScreen(
                         scrimLeftInset = leftExtension, scrimRightInset = rightExtension,
                         modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize().testTag("now_playing_stage"),
                         artwork = {
-                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).testTag("now_playing_artwork").graphicsLayer {
+                            Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
@@ -351,10 +354,18 @@ fun NowPlayingScreen(
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
                                 } else {
                                     val corner = 16.dp
+                                    val dominant=LocalPlaybackAlbumSwatches.current?.playbackDominantArgb
+                                        ?: track?.dominantColorArgb ?: 0xFF29252D.toInt()
+                                    val ambient=Color(androidx.core.graphics.ColorUtils.blendARGB(dominant,android.graphics.Color.BLACK,.65f))
+                                    // This glow is a draw-only layer: the cover's measured bounds stay fixed.
+                                    if(android.os.Build.VERSION.SDK_INT>=31) Box(Modifier.matchParentSize()
+                                        .blur(28.dp,BlurredEdgeTreatment.Unbounded)
+                                        .background(ambient.copy(alpha=.20f),RoundedCornerShape(corner)))
                                     NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                        Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
-                                            ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
-                                            .clip(RoundedCornerShape(corner)), cornerRadius = corner)
+                                        Modifier.fillMaxSize().shadow(28.dp, RoundedCornerShape(corner),clip=false,
+                                            ambientColor = ambient.copy(alpha=.65f), spotColor = ambient.copy(alpha=.65f))
+                                            .clip(RoundedCornerShape(corner))
+                                            .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.14f),RoundedCornerShape(corner)), cornerRadius = corner)
                                 }
                             }
                         },
