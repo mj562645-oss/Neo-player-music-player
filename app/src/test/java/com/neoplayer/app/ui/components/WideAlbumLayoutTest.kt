@@ -233,6 +233,22 @@ class WideAlbumLayoutTest {
         assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
     }
 
+    @Test fun `portrait reference curtain remains mounted through lyrics and queue`() {
+        var mode by mutableStateOf(false)
+        var queue by mutableStateOf(false)
+        compose.setContent { player(width=411.dp,height=650.dp,mode=mode,queueMode=queue) }
+        val curtain = compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id
+        val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
+        compose.runOnIdle { mode=true }
+        assertEquals(curtain,compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id)
+        compose.runOnIdle { queue=true }
+        compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
+        assertEquals(curtain,compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id)
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        compose.onAllNodesWithTag("now_playing_artwork_curtain").assertCountEquals(1)
+        assertEquals(bounds("now_playing_surface"),bounds("now_playing_artwork_curtain"))
+    }
+
     @Test fun `moody mesh stays below status and never moves foreground controls`() {
         var current by mutableStateOf(track.copy(dominantColorArgb=0xFFFF2200.toInt(),secondaryColorArgb=0xFFEE5511.toInt()))
         compose.mainClock.autoAdvance=false
