@@ -159,20 +159,37 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     LaunchedEffect(state.index) { onStop();view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
     fun next() { onStop();vm.next() }
     fun previous() { onStop();vm.previous() }
-    val accent=ReplayTokens.accents[state.index%ReplayTokens.accents.size]
-    val motion=rememberInfiniteTransition(label="replayBackground")
-    val phase=if(reduced) 0f else motion.animateFloat(0f,1f,infiniteRepeatable(tween(14000,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="gradientDrift").value
-    MaterialTheme(colorScheme=darkColorScheme(primary=accent[0],background=ReplayTokens.base,surface=Color(0xFF19191F),onSurface=Color.White,onBackground=Color.White)) {
-        Column(Modifier.fillMaxSize().background(ReplayTokens.base).statusBarsPadding().navigationBarsPadding()
-            .background(Brush.linearGradient(listOf(accent[0].copy(alpha=.18f),ReplayTokens.base,accent[1].copy(alpha=.12f)),
-                start=Offset(-200f+phase*200f,0f),end=Offset(900f,1800f)))) {
+    val artwork=replayArtwork(state.data,state.slide)
+    val backdrop=rememberReplayBackdrop(artwork,light=!LocalNeoTheme.current.isDark)
+    val ink=backdrop.ink
+    val accent=backdrop.colors
+    val preferences=remember { context.getSharedPreferences("replay_appearance",Context.MODE_PRIVATE) }
+    var solid by remember { mutableStateOf(preferences.getBoolean("reduce_transparency",false)) }
+    var appearance by remember { mutableStateOf(false) }
+    ReplayBackdropProvider(backdrop,solid) {
+    MaterialTheme(colorScheme=if(backdrop.light) lightColorScheme(primary=Color(0xFFAC4300),background=backdrop.canvas,onSurface=ink,onBackground=ink)
+        else darkColorScheme(primary=Color(0xFFFF8A3D),background=backdrop.canvas,onSurface=ink,onBackground=ink)) {
+        Box(Modifier.fillMaxSize()) {
+        ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || blocked || state.previewing || held,
+            allTime=state.data.periodLabel=="All-Time" || state.slide==ReplaySlide.FINALE)
+        ReplayAdaptiveFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),main={
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 state.slides.forEachIndexed { index,_ -> LinearProgressIndicator(progress={when { index<state.index->1f;index==state.index->state.progress;else->0f }},
-                    modifier=Modifier.weight(1f).height(3.dp),color=Color.White,trackColor=Color.White.copy(alpha=.18f)) }
+                    modifier=Modifier.weight(1f).height(3.dp),color=ink,trackColor=ink.copy(alpha=.18f)) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text("NEO REPLAY · ${state.data.periodLabel}",Modifier.weight(1f),fontSize=ReplayTokens.label)
-                TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp)) { Text("Close",color=Color.White) }
+                Box {
+                    TextButton(onClick={appearance=true},modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Appearance",color=ink) }
+                    DropdownMenu(appearance,{appearance=false}) {
+                        DropdownMenuItem(text={Text(if(solid) "Enable transparency" else "Reduce transparency")},onClick={
+                            solid=!solid;preferences.edit().putBoolean("reduce_transparency",solid).apply();appearance=false
+                        })
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Close",color=ink) }
             }
             Box(Modifier.weight(1f).fillMaxWidth().pointerInput(state.index) {
                 detectTapGestures(onPress={held=true;try { tryAwaitRelease() } finally { held=false }},onTap={
@@ -200,22 +217,27 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 }
                 if(state.slide==ReplaySlide.FINALE && !reduced) FinaleConfetti(Modifier.matchParentSize())
             }
-            if(state.previewing) TextButton(onClick={onStop();vm.previewing(false)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Stop preview",color=Color.White) }
+            if(state.previewing) TextButton(onClick={onStop();vm.previewing(false)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).liquidGlass()) { Text("Stop preview",color=ink) }
             audioError?.let { Text(it,Modifier.padding(horizontal=24.dp),fontSize=12.sp) }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                TextButton(onClick=::previous,enabled=state.index>0,modifier=Modifier.heightIn(min=48.dp)) { Text("Previous",color=Color.White) }
-                TextButton(onClick=if(state.slide==ReplaySlide.INTRO) vm::start else ::next,enabled=state.slide!=ReplaySlide.FINALE,modifier=Modifier.heightIn(min=48.dp)) { Text("Next",color=Color.White) }
+                TextButton(onClick=::previous,enabled=state.index>0,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Previous",color=ink) }
+                TextButton(onClick=if(state.slide==ReplaySlide.INTRO) vm::start else ::next,enabled=state.slide!=ReplaySlide.FINALE,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Next",color=ink) }
             }
         }
+        },supporting={ ReplaySupportingList(state.data) })
+        }
+    }
     }
 }
 
 @Composable private fun StoryHeading(label: String,title: String) {
-    Text(label.uppercase(java.util.Locale.getDefault()),fontSize=12.sp,letterSpacing=2.sp,color=Color.White.copy(alpha=.8f))
-    Text(title,modifier=Modifier.semantics { heading() },fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Color.White)
+    val ink=LocalReplayBackdrop.current.ink
+    Text(label.uppercase(java.util.Locale.getDefault()),fontSize=12.sp,letterSpacing=2.sp,color=ink.copy(alpha=.8f))
+    Text(title,modifier=Modifier.semantics { heading() },fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink)
 }
 @Composable private fun Cover(uri: String?,label: String?,modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(ReplayTokens.accents[1]),RoundedCornerShape(24.dp))) {
+    Box(modifier.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(LocalReplayBackdrop.current.colors),RoundedCornerShape(24.dp))
+        .border(androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=.2f)),RoundedCornerShape(24.dp))) {
         AsyncImage(uri,label,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     }
 }
@@ -223,6 +245,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
 private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: Boolean,accent: List<Color>,
     canPreview: (ReplaySong)->Boolean,onPreview: (ReplaySong)->Unit,onStart: ()->Unit,onExporting: (Boolean)->Unit) {
     val d=state.data
+    val ink=LocalReplayBackdrop.current.ink
     when(slide) {
         ReplaySlide.INTRO -> {
             StoryHeading("NEO",if(state.empty) "Your music story starts here" else "Your year in music is ready")
@@ -231,9 +254,9 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             Canvas(Modifier.fillMaxWidth().height(180.dp).graphicsLayer { rotationZ=rotation }) {
                 val center=Offset(size.width/2,size.height/2)
                 repeat(6) { drawCircle(accent[0].copy(alpha=.5f),size.minDimension*(.12f+it*.055f),center,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
-                drawCircle(Color.White,5.dp.toPx(),center+Offset(0f,-size.minDimension*.25f))
+                drawCircle(ink,5.dp.toPx(),center+Offset(0f,-size.minDimension*.25f))
             }
-            Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=Color.White)
+            Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=ink)
             Button(onClick=onStart,modifier=Modifier.heightIn(min=48.dp)) { Text("Start",color=Color.Black) }
         }
         ReplaySlide.TOTAL -> {
@@ -242,41 +265,38 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             var begun by remember { mutableStateOf(reduced) }
             LaunchedEffect(Unit) { begun=true }
             val count by animateIntAsState(if(begun) target else 0,tween(if(reduced) 0 else 1000),label="minutesCount")
-            Text(java.text.NumberFormat.getIntegerInstance().format(count),fontSize=56.sp,fontWeight=FontWeight.Bold,color=Color.White)
-            Text("MINUTES",fontSize=12.sp,color=Color.White)
-            Text("${d.totalSongs} songs\n${d.totalArtists} artists",fontSize=28.sp,color=Color.White)
+            ReplayHeroNumber(java.text.NumberFormat.getIntegerInstance().format(count),"${d.totalMinutes} minutes")
+            Text("MINUTES",fontSize=12.sp,color=ink)
+            Text("${d.totalSongs} songs\n${d.totalArtists} artists",fontSize=28.sp,color=ink)
         }
         ReplaySlide.ARTIST -> d.topArtist?.let {
             StoryHeading("YOUR TOP ARTIST",it.name)
-            Cover(it.imageUrl,null,Modifier.fillMaxWidth().aspectRatio(1f))
-            Text("${it.plays} plays",fontSize=28.sp,color=Color.White)
-            it.percentile?.takeIf { percentile -> percentile>0 && percentile<=100 }?.let { percentile -> Text("Top $percentile% of fans",color=Color.White) }
+            Box(Modifier.fillMaxWidth()) {
+                Text("1",fontSize=180.sp,fontWeight=FontWeight.ExtraBold,color=ink.copy(alpha=.18f),modifier=Modifier.align(Alignment.TopStart))
+                Cover(it.imageUrl,null,Modifier.fillMaxWidth().padding(start=28.dp,top=40.dp).aspectRatio(1f))
+            }
+            Text("${it.plays} plays",fontSize=28.sp,color=ink)
+            it.percentile?.takeIf { percentile -> percentile>0 && percentile<=100 }?.let { percentile -> Text("Top $percentile% of fans",color=ink) }
         }
         ReplaySlide.SONGS -> {
             StoryHeading("ON REPEAT","Your top five songs")
+            Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(32.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             d.topSongs.take(5).forEachIndexed { index,song ->
-                Surface(shape=RoundedCornerShape(24.dp),color=Color.White.copy(alpha=.08f)) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text("${index+1}",Modifier.width(24.dp),color=Color.White)
-                        Cover(song.coverUrl,null,Modifier.size(52.dp))
-                        Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
-                            Text(song.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold,color=Color.White)
-                            Text("${song.artist} · ${song.plays} plays",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=Color.White)
-                        }
-                        if(canPreview(song)) TextButton(onClick={onPreview(song)},modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).semantics { contentDescription="Preview ${song.title}" }) { Text("Play",color=Color.White) }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text("${index+1}",Modifier.width(24.dp),color=ink.copy(alpha=.7f))
+                    Cover(song.coverUrl,null,Modifier.size(56.dp))
+                    Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
+                        Text(song.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold,color=ink)
+                        Text("${song.artist} · ${song.plays} plays",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp,color=ink.copy(alpha=.8f))
                     }
+                    if(canPreview(song)) TextButton(onClick={onPreview(song)},modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).semantics { contentDescription="Preview ${song.title}" }) { Text("Play",color=ink) }
                 }
+            }
             }
         }
         ReplaySlide.ALBUMS -> {
             StoryHeading("THE FULL PICTURE","Your top albums")
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                d.topAlbums.take(5).forEachIndexed { index,album -> Column(Modifier.width(180.dp)) {
-                    Cover(album.coverUrl,null,Modifier.size(180.dp))
-                    Text("#${index+1} · ${album.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=Color.White,fontSize=20.sp)
-                    Text(album.artist,maxLines=2,overflow=TextOverflow.Ellipsis,color=Color.White)
-                } }
-            }
+            ReplayAlbumGrid(d.topAlbums)
         }
         ReplaySlide.GENRES -> {
             StoryHeading("YOUR MUSICAL PALETTE","Five shades of you")
@@ -284,8 +304,8 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             LaunchedEffect(Unit) { entered=true }
             val growth by animateFloatAsState(if(entered) 1f else 0f,tween(if(reduced) 0 else 800,easing=LinearOutSlowInEasing),label="genreReveal")
             d.topGenres.forEach {
-                Text("${it.name} · ${it.percent}%",fontSize=20.sp,color=Color.White)
-                LinearProgressIndicator(progress={it.percent.coerceIn(0,100)/100f*growth},modifier=Modifier.fillMaxWidth().height(12.dp),color=accent[0],trackColor=Color.White.copy(alpha=.12f))
+                Text("${it.name} · ${it.percent}%",fontSize=20.sp,color=ink)
+                LinearProgressIndicator(progress={it.percent.coerceIn(0,100)/100f*growth},modifier=Modifier.fillMaxWidth().height(12.dp),color=accent[0],trackColor=ink.copy(alpha=.12f))
             }
         }
         ReplaySlide.MONTHS -> {
@@ -294,22 +314,33 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             val max=peak?.minutes?.coerceAtLeast(1) ?: 1
             Row(Modifier.fillMaxWidth().height(180.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom) {
                 d.monthly.forEach { month ->
-                    Box(Modifier.weight(1f).height((12+150f*month.minutes/max).dp).background(if(month==peak) accent[0] else Color.White.copy(alpha=.45f),RoundedCornerShape(4.dp))
+                    Box(Modifier.weight(1f).height((12+150f*month.minutes/max).dp).background(if(month==peak) accent[0] else ink.copy(alpha=.45f),RoundedCornerShape(4.dp))
                         .semantics { contentDescription="${java.time.Month.of(month.month).name}: ${month.minutes} minutes" })
                 }
             }
-            peak?.let { Text("Peak month · ${java.time.Month.of(it.month).name.lowercase().replaceFirstChar(Char::uppercase)}\n${it.minutes} minutes",color=Color.White,fontSize=20.sp) }
+            peak?.let { Text("Peak month · ${java.time.Month.of(it.month).name.lowercase().replaceFirstChar(Char::uppercase)}\n${it.minutes} minutes",color=ink,fontSize=20.sp) }
         }
         ReplaySlide.MILESTONES -> {
             StoryHeading("LITTLE MOMENTS, BIG MEANING","Your milestones")
-            d.milestones.forEach { StoryHeading(it.label,it.value);Text(it.detail,color=Color.White) }
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(20.dp),contentAlignment=Alignment.Center) {
+                Canvas(Modifier.matchParentSize()) { drawCircle(ink.copy(alpha=.8f),size.minDimension/2-8.dp.toPx(),style=androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx())) }
+                Column(Modifier.padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    ReplayHeroNumber(d.totalMinutes.toString())
+                    Text("MINUTES",fontSize=12.sp,color=ink)
+                }
+            }
+            d.milestones.forEach { StoryHeading(it.label,it.value);Text(it.detail,color=ink) }
         }
-        ReplaySlide.PERSONALITY -> d.personality?.let { StoryHeading("YOUR LISTENING PERSONALITY",it.title);Text(it.reason,color=Color.White,fontSize=20.sp) }
+        ReplaySlide.PERSONALITY -> d.personality?.let { StoryHeading("YOUR LISTENING PERSONALITY",it.title);Text(it.reason,color=ink,fontSize=20.sp) }
         ReplaySlide.FINALE -> FinaleCard(d,onExporting)
     }
 }
 
 @Composable private fun FinaleCard(data: ReplayData,onExporting: (Boolean)->Unit) {
+    val backdrop=LocalReplayBackdrop.current
+    val ink=backdrop.ink
+    val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
+    val exportSize=if(landscape) IntSize(1920,1080) else IntSize(1080,1920)
     val layer=rememberGraphicsLayer()
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -318,23 +349,25 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
     var message by remember { mutableStateOf<String?>(null) }
     val latestExporting by rememberUpdatedState(onExporting)
     Column(Modifier.fillMaxWidth().drawWithContent {
-        layer.record(size=IntSize(1080,1920)) {
-            drawRect(ReplayTokens.base)
-            val factor=min(1080f/this@drawWithContent.size.width.coerceAtLeast(1f),1920f/this@drawWithContent.size.height.coerceAtLeast(1f))
-            translate((1080-this@drawWithContent.size.width*factor)/2,(1920-this@drawWithContent.size.height*factor)/2) {
+        layer.record(size=exportSize) {
+            drawRect(Brush.linearGradient(backdrop.colors))
+            val factor=min(exportSize.width/this@drawWithContent.size.width.coerceAtLeast(1f),exportSize.height/this@drawWithContent.size.height.coerceAtLeast(1f))
+            translate((exportSize.width-this@drawWithContent.size.width*factor)/2,(exportSize.height-this@drawWithContent.size.height*factor)/2) {
                 scale(factor,factor,pivot=Offset.Zero) { this@drawWithContent.drawContent() }
             }
         }
         drawContent();if(!ready) ready=true
-    }.background(ReplayTokens.base).padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
-        Text("NEO REPLAY · ${data.year}",fontSize=12.sp,letterSpacing=3.sp,color=Color.White)
-        Text(data.periodLabel,fontSize=56.sp,fontWeight=FontWeight.Bold,color=Color.White)
+    }.background(Brush.linearGradient(backdrop.colors.map { color ->
+        androidx.compose.ui.graphics.lerp(backdrop.canvas,color,if(backdrop.light) .18f else .35f)
+    })).padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+        Text("NEO REPLAY · ${data.year}",fontSize=12.sp,letterSpacing=3.sp,color=ink)
+        Text(data.periodLabel,fontSize=56.sp,fontWeight=FontWeight.Bold,color=ink)
         Cover(data.topArtist?.imageUrl ?: data.topSongs.firstOrNull()?.coverUrl,null,Modifier.fillMaxWidth().aspectRatio(1f))
         StoryHeading("TOTAL MINUTES",java.text.NumberFormat.getIntegerInstance().format(data.totalMinutes))
         data.topArtist?.let { StoryHeading("TOP ARTIST",it.name) }
         data.topSongs.firstOrNull()?.let { StoryHeading("TOP SONG",it.title) }
-        if(data.totalSongs==0) Text("Your next great music story is waiting.",color=Color.White)
-        Text("Your music. Your Neo.",fontSize=12.sp,color=Color.White)
+        if(data.totalSongs==0) Text("Your next great music story is waiting.",color=ink)
+        Text("Your music. Your Neo.",fontSize=12.sp,color=ink)
     }
     fun export(gallery: Boolean) {
         if(busy || !ready) return
@@ -350,8 +383,63 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
         }
     }
     Button(onClick={export(false)},enabled=ready && !busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Share") }
-    OutlinedButton(onClick={export(true)},enabled=ready && !busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Save to gallery",color=Color.White) }
-    message?.let { Text(it,color=Color.White,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
+    OutlinedButton(onClick={export(true)},enabled=ready && !busy,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Save to gallery",color=ink) }
+    message?.let { Text(it,color=ink,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
+}
+@Composable
+private fun ReplayHeroNumber(value: String,announcement: String=value) {
+    val measurer=androidx.compose.ui.text.rememberTextMeasurer()
+    val density=LocalDensity.current
+    val ink=LocalReplayBackdrop.current.ink
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val px=with(density) { maxWidth.toPx() }
+        val font=remember(value,px,density.fontScale) {
+            var low=16f;var high=180f
+            repeat(9) {
+                val mid=(low+high)/2
+                val measured=measurer.measure(androidx.compose.ui.text.AnnotatedString(value),
+                    style=androidx.compose.ui.text.TextStyle(fontSize=mid.sp,fontWeight=FontWeight.ExtraBold,fontFeatureSettings="tnum",letterSpacing=(-.045).em),softWrap=false,maxLines=1)
+                if(measured.size.width<=px) low=mid else high=mid
+            }
+            low
+        }
+        Text(value,fontSize=font.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-.045).em,maxLines=1,softWrap=false,color=ink,
+            style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"),modifier=Modifier.clearAndSetSemantics { contentDescription=announcement })
+    }
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun ReplayAlbumGrid(albums: List<ReplayAlbum>) {
+    val ink=LocalReplayBackdrop.current.ink
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns=if(maxWidth>=840.dp) 4 else if(maxWidth>=600.dp) 3 else 2
+        val width=(maxWidth-16.dp*(columns-1))/columns
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(16.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+            albums.take(5).forEachIndexed { index,album -> Column(Modifier.width(width)) {
+                Cover(album.coverUrl,null,Modifier.fillMaxWidth().aspectRatio(1f))
+                Text("#${index+1} · ${album.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=ink,fontSize=22.sp)
+                Text(album.artist,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink.copy(alpha=.8f))
+            } }
+        }
+    }
+}
+@Composable private fun ReplaySupportingList(data: ReplayData) {
+    val ink=LocalReplayBackdrop.current.ink
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
+        Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+            StoryHeading("${data.periodLabel} · YOUR LIBRARY","Your most-played soundtrack")
+            data.topSongs.take(5).forEachIndexed { index,song ->
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Cover(song.coverUrl,null,Modifier.size(56.dp))
+                    Column(Modifier.padding(start=16.dp).weight(1f)) {
+                        Text("${index+1}. ${song.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=ink,fontWeight=FontWeight.SemiBold)
+                        Text("${song.artist} · ${song.plays} plays",color=ink.copy(alpha=.8f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            StoryHeading("TOTAL MINUTES",java.text.NumberFormat.getIntegerInstance().format(data.totalMinutes))
+            Text("${data.totalSongs} songs · ${data.totalArtists} artists",color=ink)
+        }
+    }
 }
 @Composable private fun FinaleConfetti(modifier: Modifier) {
     val progress=remember { Animatable(0f) }

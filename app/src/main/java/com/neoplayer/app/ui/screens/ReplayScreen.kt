@@ -41,13 +41,18 @@ import com.neoplayer.app.ui.components.LocalSongActions
 import com.neoplayer.app.ui.components.NeoAlbumArtwork
 import com.neoplayer.app.ui.stats.*
 import com.neoplayer.app.ui.theme.*
+import com.neoplayer.app.ui.replaystory.ReplayBackdropProvider
+import com.neoplayer.app.ui.replaystory.ReplayArtworkBackground
+import com.neoplayer.app.ui.replaystory.rememberReplayBackdrop
+import com.neoplayer.app.ui.replaystory.ReplayAdaptiveFrame
+import com.neoplayer.app.ui.replaystory.liquidGlass as replayLiquidGlass
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 
-internal val ReplayCoral = Color(0xFFFA2D48)
+internal val ReplayCoral = Color(0xFFFF6A00)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -85,11 +90,22 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         text = { Text("Clears history, play counters and Neo learning. Audio, favourites and playlists stay unchanged.") },
         confirmButton = { TextButton(onClick = { reset = false; onClearHistory() }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
+    val backdrop=rememberReplayBackdrop(report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork,light=!LocalNeoTheme.current.isDark)
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val preferences=remember { context.getSharedPreferences("replay_appearance",android.content.Context.MODE_PRIVATE) }
+    var solid by remember { mutableStateOf(preferences.getBoolean("reduce_transparency",false)) }
+    DisposableEffect(preferences) {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs,key ->
+            if(key=="reduce_transparency") solid=prefs.getBoolean(key,false)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    ReplayBackdropProvider(backdrop,solid) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("replay_dashboard")) {
-        ReplayAmbient(report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork, Modifier.matchParentSize())
-        val twoColumns = maxWidth >= 900.dp && LocalDensity.current.fontScale < 1.5f
+        ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion,allTime=range==ReplayRange.ALL_TIME)
         @Composable fun header() {
-            Column(Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(0.dp), style = GlassStyle.FROSTED)
+            Column(Modifier.fillMaxWidth().replayLiquidGlass(RoundedCornerShape(0.dp))
                 .padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
@@ -120,10 +136,9 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             }
         }
         @Composable fun intro() {
-            val tier = NeoVisualTier.current(LocalNeoTheme.current.reducedMotion)
-            if (android.os.Build.VERSION.SDK_INT < 33 || LocalNeoTheme.current.reducedMotion) {
-                Text("${tier.label} visuals · Full Liquid Glass & spatial effects unlock on Android 13+. Reduce Effects: Appearance.",
-                    modifier = Modifier.liquidGlass(RoundedCornerShape(20.dp), style = GlassStyle.FROSTED, borderWidth = 0.5.dp).padding(12.dp),
+            if (LocalNeoTheme.current.reducedMotion) {
+                Text("Reduced motion · Artwork and static frost remain available.",
+                    modifier = Modifier.replayLiquidGlass(RoundedCornerShape(20.dp)).padding(12.dp),
                     style = MaterialTheme.typography.bodySmall)
 
             }
@@ -139,45 +154,46 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             Text("Private, on-device Neo Replay · Durable history since this upgrade, plus retained legacy events. Missing older history cannot be recovered. Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (twoColumns) Column(Modifier.fillMaxSize()) {
-            header()
-            Row(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    intro(); ReplayMetrics(report); analytics?.let { NeoReplayDetails(it) }; ReplayPlaylist(report, onPlayTracks, onSaveReplayPlaylist)
-                }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks); ReplayAlbums(report, onPlayTracks); ReplayGenres(report); footer()
-                }
+        ReplayAdaptiveFrame(Modifier.fillMaxSize(),main={split ->
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=clearance),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+                stickyHeader { header() }
+                item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+                    intro();ReplayMetrics(report)
+                    if(!split) {
+                        analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
+                        ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
+                    }
+                    footer()
+                } }
             }
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = clearance), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            stickyHeader { header() }
-            item { Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                intro(); ReplayMetrics(report); analytics?.let { NeoReplayDetails(it) }; ReplayArtists(report, onPlayTracks); ReplaySongs(report, onPlayTracks)
-                ReplayAlbums(report, onPlayTracks); ReplayGenres(report); ReplayPlaylist(report, onPlayTracks, onSaveReplayPlaylist); footer()
-            } }
-        }
+        },supporting={
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=24.dp,end=24.dp,top=24.dp,bottom=clearance),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+                item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+                    analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
+                    ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
+                } }
+            }
+        })
     }
     reel?.let { com.neoplayer.app.ui.replaystory.MinimalReplayScreen(it, analytics, onPauseLibrary, onDismiss = { reel = null }) }
+    }
 }
 
 @Composable internal fun ReplayPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(label, Modifier.clip(RoundedCornerShape(50)).liquidGlass(RoundedCornerShape(50), style = GlassStyle.FROSTED, backdropBlur = 24f)
+    Text(label, Modifier.clip(RoundedCornerShape(50)).replayLiquidGlass(RoundedCornerShape(50))
         .background(if (selected) ReplayCoral else Color.Transparent).semantics { this.selected = selected }
-        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+        .clickable(onClick = onClick).heightIn(min=48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        color = if (selected) Color(0xFF0A0A0C) else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable internal fun ReplayGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val dark = LocalNeoTheme.current.isDark
-    val standard = NeoVisualTier.current(LocalNeoTheme.current.reducedMotion) == NeoVisualTier.STANDARD
-    Column(modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(24.dp), style = GlassStyle.FROSTED, borderWidth = 0.5.dp)
-        .background(if (dark) Color(0xFF16161A).copy(alpha = if (standard) 0.85f else 0.5f) else Color.White.copy(alpha = if (standard) 0.85f else 0.72f), RoundedCornerShape(24.dp))
+    Column(modifier.fillMaxWidth().replayLiquidGlass(RoundedCornerShape(32.dp))
         .padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable private fun ReplayHero(report: ReplayReport, onReel: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 300.dp).clip(RoundedCornerShape(26.dp)).testTag("replay_hero"), contentAlignment = Alignment.Center) {
-        ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize(), saturated = true)
+        ReplayArtworkBackground(rememberReplayBackdrop(report.songs.firstOrNull()?.artwork),Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion,allTime=report.period.range==ReplayRange.ALL_TIME,recordBounds=false)
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("YOUR ${report.period.label.uppercase()} REPLAY", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
             Text("Replay your year\nin music.", fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -276,7 +292,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     val host = LocalSongActions.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))) {
-            ReplayAmbient(report.songs.firstOrNull()?.artwork, Modifier.matchParentSize(), saturated = true)
+            ReplayArtworkBackground(rememberReplayBackdrop(report.songs.firstOrNull()?.artwork),Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion,allTime=report.period.range==ReplayRange.ALL_TIME,recordBounds=false)
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (report.period.range == ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}", style = tabularNumericStyle(96f, Color.White), fontWeight = FontWeight.ExtraBold, letterSpacing = (-4).sp)
                 Text(report.playlistTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
