@@ -78,7 +78,7 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
         value=null
         if(artwork!=null) {
             val result=context.imageLoader.execute(ImageRequest.Builder(context).data(artwork).size(1024)
-                .allowHardware(false).networkCachePolicy(CachePolicy.DISABLED).build())
+                .allowHardware(false).memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED).build())
             val bitmap=result.drawable?.toBitmap()
             if(result is coil.request.ErrorResult) value=artwork to fallback.copy(imageError=result.throwable.toString())
             if(bitmap!=null) value=artwork to withContext(Dispatchers.Default) {

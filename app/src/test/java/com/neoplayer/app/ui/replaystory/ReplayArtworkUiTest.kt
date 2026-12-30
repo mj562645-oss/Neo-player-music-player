@@ -70,4 +70,27 @@ class ReplayArtworkUiTest {
         } finally { file.delete() }
     }
 
+    @Test fun `finale contains compact artist song and album summary with export controls`() {
+        val vm=ReplayStoryViewModel(SampleReplayRepository()).apply { repeat(10) { next() } }
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
+            ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
+        } }
+        compose.onNodeWithContentDescription("48213 minutes").assertExists()
+        compose.onNodeWithText("TOP ARTIST").assertExists()
+        compose.onNodeWithText("TOP SONG").assertExists()
+        compose.onNodeWithText("TOP ALBUM").assertExists()
+        compose.onNodeWithText("Share").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save to gallery").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `ranked album shelf can scroll to the third album at large font scale`() {
+        val vm=ReplayStoryViewModel(SampleReplayRepository()).apply { repeat(4) { next() } }
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f,2f)) {
+                ReplayStoryCanvas(vm,false,{},{},{},blocked=true)
+            }
+        } }
+        compose.onNodeWithText("#3 · City Lights 3").performScrollTo().assertIsDisplayed()
+    }
+
 }
