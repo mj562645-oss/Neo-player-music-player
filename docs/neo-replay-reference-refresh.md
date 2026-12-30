@@ -49,3 +49,10 @@ Sample JSON: `docs/samples/neo-replay.json`. `SampleReplayRepository` is a desig
 ## Acceptance limits
 
 Source checks do not prove 60fps on low-end hardware, real TalkBack traversal, physical fold geometry, preview focus interruptions, share-target compatibility or Android 10 gallery acceptance. Snapshot frost is not live optical refraction. Full tabletop control relocation and progress restoration through Activity recreation remain pending from the previous adaptive implementation. No blanket warning-free or physical-device acceptance claim is made. Exact-source CI and release evidence will be recorded after execution.
+
+## Release evidence
+
+Published **v1.0.1000476** from `d19e88b393d20b20bbecd3bdf38f2df52966623a`.
+[Workflow 52660607471](https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52660607471) succeeded: **849 tests, zero failures/errors/skips**, lint, Room schema, signed APK/AAB assembly, independent R8 check and gated production publication. CI-tool suite: **84 passing**. The earlier 52659883411 run was blocked by the new album-shelf test using an underspecified small viewport; the explicit phone-sized 200%-font test passed without removing its visibility assertion. Hardware acceptance limits above remain open.
+
+[Production release](https://github.com/mj562645-oss/Neo-player-music-player/releases/tag/v1.0.1000476). Requires Android 10+, existing production package/signing identity; no uninstall/data clearing. PR remains open and unmerged.
