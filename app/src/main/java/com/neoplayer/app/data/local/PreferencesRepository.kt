@@ -133,7 +133,7 @@ class PreferencesRepository(private val context: Context) {
 
     val preferencesFlow: Flow<UserPreferences> = context.neoDataStore.data.map { p ->
         UserPreferences(
-            themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: "DARK") }.getOrDefault(ThemeMode.DARK),
+            themeMode = ThemeMode.DARK,
             paletteId = p[Keys.PALETTE_ID] ?: "crimson",
             customAccentHex = p[Keys.CUSTOM_ACCENT] ?: 0xFFFF2D55,
             customSecondaryHex = p[Keys.CUSTOM_SECONDARY] ?: 0xFF5E5CE6,
@@ -198,7 +198,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun getSnapshot(): UserPreferences = preferencesFlow.first()
 
-    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = ThemeMode.DARK.name }
     suspend fun setPalette(id: String) = update { it[Keys.PALETTE_ID] = id }
     suspend fun setCustomPalette(accent: Long, secondary: Long) = update {
         it[Keys.PALETTE_ID] = "custom"

@@ -28,7 +28,7 @@ class SidebarPinsTest {
             repository.setScrubberStyle(style)
             val restored = PreferencesRepository(context).getSnapshot()
             assertEquals(style, restored.scrubberStyle)
-            assertEquals(ThemeMode.LIGHT, restored.themeMode)
+            assertEquals(ThemeMode.DARK, restored.themeMode)
         }
     }
     @Test fun `unknown scrubber restores classic and reset restores default`() = runBlocking {
@@ -78,5 +78,13 @@ class SidebarPinsTest {
         }
         context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = "unknown" }
         assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
+    }
+    @Test fun `legacy persisted appearance cannot restore light or system mode`() = runBlocking {
+        val context=ApplicationProvider.getApplicationContext<Context>()
+        val repository=PreferencesRepository(context)
+        for(legacy in listOf("LIGHT","SYSTEM","DARK","future")) {
+            context.neoDataStore.edit {it[stringPreferencesKey("theme_mode")]=legacy}
+            assertEquals(ThemeMode.DARK,repository.getSnapshot().themeMode)
+        }
     }
 }

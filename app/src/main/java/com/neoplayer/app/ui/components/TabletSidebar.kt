@@ -88,15 +88,8 @@ internal fun TabletSidebar(active: String, unread: Int, theme: ThemeMode,
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
         // Footer may wrap at large font sizes rather than stealing width from the main canvas.
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))) {
-                ThemeMode.entries.forEach { mode ->
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50))
-                        .background(if (theme == mode) accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .semantics { selected = theme == mode }.clickable { onTheme(mode) }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(mode.label, fontSize = 11.sp, color = if (theme == mode) accent else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
+            Spacer(Modifier.weight(1f))
+
             IconButton(onClick = onEqualizer, modifier = Modifier.size(40.dp)) { Icon(DrawerGlyphs.Faders, "Equalizer", Modifier.size(20.dp)) }
             IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, "Settings", Modifier.size(20.dp)) }
         }

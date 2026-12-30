@@ -229,53 +229,7 @@ fun NeoDrawerContent(
 
             Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(16.dp))
-                    .testTag("drawer_theme_switcher").padding(4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                listOf(
-                    Triple(ThemeMode.LIGHT, "Light", Icons.Filled.LightMode),
-                    Triple(ThemeMode.DARK, "Dark", Icons.Filled.DarkMode),
-                    Triple(ThemeMode.SYSTEM, "Auto", Icons.Filled.SettingsBrightness)
-                ).forEach { (mode, label, icon) ->
-                    val selected = themeMode == mode
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .then(if (selected) Modifier.liquidGlass(RoundedCornerShape(12.dp)) else Modifier)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Color.Transparent
-                            )
-                            .border(
-                                width = if (selected) 0.75.dp else 0.dp,
-                                color = if (selected) MaterialTheme.colorScheme.autoInk.copy(alpha = 0.14f) else Color.Transparent,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .testTag("drawer_theme_${mode.name}").semantics { this.selected = selected }.clickable { onSelectThemeMode(mode) }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = label,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+
         }
     }
     if (permanent) Box(Modifier.width(250.dp).fillMaxHeight().then(panelGlass)
