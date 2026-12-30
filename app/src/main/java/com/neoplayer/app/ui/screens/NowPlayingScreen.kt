@@ -257,12 +257,9 @@ fun NowPlayingScreen(
         Box(Modifier.fillMaxSize().statusBarsPadding().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
-            if (widePlayer) {
-                AmbientChromaticCanvas(Modifier.fillMaxSize(), artworkUri = track?.artworkUri,
-                    forceNowPlayingArtwork = true, gentleArtBlur = false, readingSurface = false)
-            } else {
-                com.neoplayer.app.ui.theme.ArtworkCurtainBackdrop(track?.artworkUri, Modifier.fillMaxSize())
-            }
+            // Persistent moderate artwork blur shared by Cover, Lyrics and Queue.
+            AmbientChromaticCanvas(Modifier.fillMaxSize(), artworkUri = track?.artworkUri,
+                forceNowPlayingArtwork = true, gentleArtBlur = false, readingSurface = false)
 
 
             androidx.compose.animation.AnimatedVisibility(!queueMode,
@@ -353,27 +350,14 @@ fun NowPlayingScreen(
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
-                                if (!widePlayer && !lyricsMode && artworkMode == ArtworkMode.ALBUM_COVER) {
-                                    // The sharp cover is the persistent full-width upper backdrop,
-                                    // not a second floating card. Keep its measured slot so existing
-                                    // metadata/transport anchors and swipe gestures stay stable.
-                                    Spacer(Modifier.fillMaxSize())
-                                } else if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
+                                if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
                                     SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
                                 } else {
-                                    val corner = 16.dp
-                                    val source=LocalPlaybackAlbumSwatches.current?.playbackDominantArgb ?: track?.dominantColorArgb ?: 0xFF29252D.toInt()
-                                    val ambient=Color(androidx.core.graphics.ColorUtils.blendARGB(source,android.graphics.Color.BLACK,.65f))
-                                    if(android.os.Build.VERSION.SDK_INT>=31) Box(Modifier.matchParentSize()
-                                        .blur(28.dp,BlurredEdgeTreatment.Unbounded)
-                                        .background(ambient.copy(alpha=.20f),RoundedCornerShape(corner)))
-                                    NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                        Modifier.fillMaxSize().shadow(28.dp, RoundedCornerShape(corner),clip=false,
-                                            ambientColor = ambient.copy(alpha=.65f), spotColor = ambient.copy(alpha=.65f))
-                                            .clip(RoundedCornerShape(corner))
-                                            .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.14f),RoundedCornerShape(corner)), cornerRadius = corner)
+                                    com.neoplayer.app.ui.components.SoftAlbumCover(
+                                        track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
+                                        softenEdges = !lyricsMode, modifier = Modifier.fillMaxSize())
                                 }
                             }
                         },

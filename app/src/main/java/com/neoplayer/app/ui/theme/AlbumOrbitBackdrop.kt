@@ -26,6 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.*
 
+// Moderate artwork diffusion; broad color masks retain their smooth 80dp diffusion.
+internal const val ALBUM_ARTWORK_BLUR_DP = 36f
+
 internal val LocalPlaybackAlbumSwatches=staticCompositionLocalOf<ChameleonSwatches?> { null }
 
 internal data class AlbumOrbitMotion(val periodMs: Int,val minimumScale: Float,val maximumScale: Float,val panDp: Float,val rotation: Float)
@@ -98,7 +101,7 @@ internal suspend fun albumGlimpseBitmap(input: Bitmap,viewportDp: Float): Bitmap
     }
     val pixels=IntArray(n*n)
     tiny.getPixels(pixels,0,n,0,0,n,n)
-    val sigma=80f*n/viewportDp.coerceAtLeast(32f)
+    val sigma=ALBUM_ARTWORK_BLUR_DP*n/viewportDp.coerceAtLeast(32f)
     val channels=(0..2).map { channel ->
         gaussianPlane(FloatArray(n*n) { ((pixels[it] ushr (16-channel*8)) and 255).toFloat() },sigma,sigma)
     }
@@ -109,7 +112,7 @@ internal suspend fun albumGlimpseBitmap(input: Bitmap,viewportDp: Float): Bitmap
 }
 
 private class AlbumGlimpseBlur(private val viewportDp: Float): Transformation {
-    override val cacheKey="neo-glimpse-32-gaussian80-luma16-22-v3:$viewportDp"
+    override val cacheKey="neo-glimpse-32-gaussian36-luma16-22-v4:$viewportDp"
     override suspend fun transform(input: Bitmap,size: Size): Bitmap=albumGlimpseBitmap(input,viewportDp)
 }
 
@@ -128,8 +131,8 @@ private suspend fun orbitMasks(widthDp: Float,heightDp: Float): List<ImageBitmap
 
 internal fun moodyAlbumShadeStops(): Array<Pair<Float,Color>> {
     val shade=Color(0xFF111010)
-    return arrayOf(0f to shade.copy(alpha=.48f),.35f to shade.copy(alpha=.54f),
-        .65f to shade.copy(alpha=.72f),1f to shade.copy(alpha=.88f))
+    return arrayOf(0f to shade.copy(alpha=.22f),.35f to shade.copy(alpha=.28f),
+        .65f to shade.copy(alpha=.54f),1f to shade.copy(alpha=.74f))
 }
 
 /** Background-only slot. No layout, gesture, playback or foreground animation ownership. */
@@ -154,7 +157,7 @@ internal fun AlbumOrbitBackdrop(artworkUri: String?,modifier: Modifier=Modifier)
         val width=maxWidth.value;val height=maxHeight.value
         val viewport=maxOf(width,height)
         var previousKey by remember { mutableStateOf<String?>(null) }
-        val key="$artworkUri:glimpse32-blur80-v3:$viewport"
+        val key="$artworkUri:glimpse32-blur36-v4:$viewport"
         val request=remember(artworkUri,viewport,reduced) {
             ImageRequest.Builder(context).data(artworkUri).allowHardware(false).size(32,32)
                 .transformations(AlbumGlimpseBlur(viewport)).memoryCacheKey(key)

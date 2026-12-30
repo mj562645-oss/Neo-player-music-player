@@ -130,17 +130,17 @@ class AdaptiveColorSystemTest {
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(),color.toArgb())>=4.5)
         }
     }
-    @Test fun `unified moody shade is darker in every zone without dimming foreground`() {
-        val previous = listOf(.25f, .32f, .62f, .82f)
+    @Test fun `shared adaptive shade is lighter than dark revision and keeps white contrast`() {
+        val previous = listOf(.48f, .54f, .72f, .88f)
         val current = moodyAlbumShadeStops()
         assertEquals(previous.size, current.size)
         current.forEachIndexed { index, (_, shade) ->
-            assertTrue(shade.alpha > previous[index])
+            assertTrue(shade.alpha < previous[index])
             for (source in listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFFFFFFFF.toInt())) {
                 val input = albumAmbientColor(source)
                 val before = ColorUtils.compositeColors(Color(0xFF111010).copy(alpha=previous[index]).toArgb(), input)
                 val after = ColorUtils.compositeColors(shade.toArgb(), input)
-                assertTrue(ColorUtils.calculateLuminance(after) < ColorUtils.calculateLuminance(before))
+                assertTrue(ColorUtils.calculateLuminance(after) > ColorUtils.calculateLuminance(before))
                 assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE, after) >= 4.5)
             }
         }

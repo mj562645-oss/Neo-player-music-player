@@ -233,20 +233,26 @@ class WideAlbumLayoutTest {
         assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
     }
 
-    @Test fun `portrait reference curtain remains mounted through lyrics and queue`() {
+    @Test fun `portrait moderate blur remains mounted without sharp wallpaper through lyrics and queue`() {
         var mode by mutableStateOf(false)
         var queue by mutableStateOf(false)
         compose.setContent { player(width=411.dp,height=650.dp,mode=mode,queueMode=queue) }
-        val curtain = compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id
+        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
+        compose.onNodeWithTag("soft_album_cover").assertIsDisplayed()
+        val cover = bounds("now_playing_artwork")
+        val surface = bounds("now_playing_surface")
+        assertEquals(cover.width, cover.height, 1f)
+        assertTrue(cover.width < surface.width)
+        assertTrue(cover.height < surface.height * .7f)
         val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
         compose.runOnIdle { mode=true }
-        assertEquals(curtain,compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id)
+        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
         compose.runOnIdle { queue=true }
         compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
-        assertEquals(curtain,compose.onNodeWithTag("now_playing_artwork_curtain").fetchSemanticsNode().id)
+        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
         assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
-        compose.onAllNodesWithTag("now_playing_artwork_curtain").assertCountEquals(1)
-        assertEquals(bounds("now_playing_surface"),bounds("now_playing_artwork_curtain"))
+        compose.onAllNodesWithTag("now_playing_orbit_background").assertCountEquals(1)
+        assertEquals(bounds("now_playing_surface"),bounds("now_playing_orbit_background"))
     }
 
     @Test fun `moody mesh stays below status and never moves foreground controls`() {

@@ -68,3 +68,33 @@ retains its shared mesh/curtain plus list scrim. No artwork is fabricated for a
 missing or unavailable cover: the mesh fallback stays visible. User-supplied art
 is not bundled into the app. Physical-device/reference optical matching remains
 unverified. Run 52844911853 was cancelled before replacing the old design.
+
+## Confirmed correction: normal cover, moderate blur, lighter adaptive colors
+
+This supersedes the artwork-curtain and extra-dark revisions above. The user
+clarified that the album must NOT fill the screen, confirmed a normal-sized
+square with softly blended edges, and then requested moderate—not heavy—blur
+and a less-dark adaptive background. Publication after implementation was
+explicitly authorized again.
+
+- Deleted the sharp full-screen artwork curtain. All three foreground modes use
+  only the same persistent blurred artwork/Palette background.
+- Restored the normal foreground album square at its existing measured geometry.
+  `SoftAlbumCover` keeps the center sharp and feathers only the outer 3.5% on
+  each axis using isolated offscreen DstIn masks. No raised card shadow or extra
+  white border is added. Lyrics thumbnails remain crisp at 40dp with 8dp corners.
+- Artwork diffusion is now 36dp-equivalent rather than 80dp; large color masks
+  retain 80dp diffusion to avoid hard blob outlines. Work still happens once per
+  artwork/viewport off-main-thread on the 32px plane, not per frame. New v4 cache
+  keys prevent old heavily blurred artwork from being reused.
+- Shared charcoal gradient alpha is reduced to 22/28/54/74% (previously
+  48/54/72/88%). Ambient colors still follow the current album; the lower gradient
+  and lyric-control scrim protect white text without darkening the sharp cover.
+- No sharp background is introduced for Lyrics or Queue. Neither view swaps out
+  the persistent background. Status-bar boundary, controls, callbacks, vinyl
+  option and adaptive wide layouts remain intact.
+
+Tests check the lighter shade against the previous revision with white contrast,
+and a normal square smaller than the portrait surface with no wallpaper node,
+plus persistent background identity through Cover/Lyrics/Queue. Physical-device
+optical review and frame profiling remain pending.
