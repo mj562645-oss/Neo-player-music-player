@@ -64,3 +64,28 @@ internal fun replayStoryData(report: ReplayReport, analytics: NeoReplayAnalytics
         report.genres.take(5).map { ReplayGenre(it.name,it.percent) },months.takeIf { events.isNotEmpty() }.orEmpty(),
         milestones,personality,first?.let { ReplayFirstSong(it.title,it.artist) },report.period.label)
 }
+
+/** Audio identity is independent of the recap card/page identity. Null audio means intentional silence. */
+internal data class ReplayCard(
+    val trackId: String? = null,
+    val trackUri: String? = null,
+    val startOffsetMs: Long = 0L,
+    val previewDurationMs: Long = 25_000L
+)
+
+internal fun ReplaySong.soundtrackCard(): ReplayCard = ReplayCard(
+    trackId = previewUrl, trackUri = previewUrl,
+    previewDurationMs = if (durationMs > 0) minOf(durationMs, 25_000L) else 25_000L
+)
+
+/** Reuse the leading song on related cards; prefer the featured artist/album's own local track. */
+internal fun replaySoundtrack(data: ReplayData, slide: ReplaySlide): ReplayCard? {
+    val songs = data.topSongs.filter { !it.previewUrl.isNullOrBlank() }
+    val song = when (slide) {
+        ReplaySlide.INTRO -> null
+        ReplaySlide.ARTIST -> songs.firstOrNull { it.artist == data.topArtist?.name } ?: songs.firstOrNull()
+        ReplaySlide.ALBUMS -> songs.firstOrNull { it.artist == data.topAlbums.firstOrNull()?.artist } ?: songs.firstOrNull()
+        else -> songs.firstOrNull()
+    }
+    return song?.soundtrackCard()
+}

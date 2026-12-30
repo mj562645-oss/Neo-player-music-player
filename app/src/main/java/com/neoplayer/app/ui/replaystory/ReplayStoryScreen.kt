@@ -10,7 +10,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -37,7 +38,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.neoplayer.app.playback.ReplaySessionHandoff
-import com.neoplayer.app.playback.ReplayStoryPreview
+import com.neoplayer.app.playback.ReplayAudioController
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.neoplayer.app.ui.stats.NeoReplayAnalytics
 import com.neoplayer.app.ui.stats.ReplayReport
 import com.neoplayer.app.ui.theme.LocalNeoTheme
@@ -66,7 +71,14 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
             return ReplayStoryViewModel(repository) as T
         }
     })
-    val audio=remember { ReplayStoryPreview(context,scope,vm::previewing) }
+    val audio=remember { ReplayAudioController(context,scope) }
+    val story by vm.uiState.collectAsStateWithLifecycle()
+    val muted by audio.isMuted.collectAsStateWithLifecycle()
+    var overrideSong by remember { mutableStateOf<ReplaySong?>(null) }
+    LaunchedEffect(story.index) { overrideSong=null;vm.previewing(false) }
+    LaunchedEffect(story.slide,overrideSong) {
+        audio.onCardChanged(overrideSong?.soundtrackCard() ?: replaySoundtrack(data,story.slide))
+    }
     val handoff=remember { ReplaySessionHandoff() }
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var ready by remember { mutableStateOf(false) }
@@ -80,22 +92,21 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
         } catch(cancel: CancellationException) { throw cancel }
         catch(_: Exception) { audioError="Previews unavailable. Your Replay still works offline." }
     }
-    DisposableEffect(audio,lifecycle) {
-        val observer=LifecycleEventObserver { _,event ->
-            if(event==Lifecycle.Event.ON_RESUME) foreground=true
-            if(event==Lifecycle.Event.ON_PAUSE) { foreground=false;audio.stop() }
-        }
-        lifecycle.addObserver(observer)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foreground=true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { foreground=false;audio.setPaused(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { foreground=false;audio.setPaused(true) }
+    LaunchedEffect(ready,foreground) { audio.setPaused(!ready || !foreground) }
+    DisposableEffect(audio) {
         onDispose {
-            lifecycle.removeObserver(observer)
-            val restore=foreground && audio.canRestore
+            val restore=foreground && audio.canRestoreLibrary
             audio.close();handoff.close(restore);owner.viewModelStore.clear()
         }
     }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         BackHandler(onBack=onDismiss)
-        ReplayStoryCanvas(vm,ready && foreground,{ audio.play(it.previewUrl.orEmpty(),it.durationMs) },audio::stop,onDismiss,
-            blocked=!foreground,audioError=audioError)
+        ReplayStoryCanvas(vm,ready && foreground,{ overrideSong=it;vm.previewing(true) },
+            { overrideSong=null;vm.previewing(false) },onDismiss,
+            blocked=!foreground,audioError=audioError,isMuted=muted,onToggleMute=audio::toggleMute)
     }
 }
 
@@ -119,7 +130,8 @@ private fun rememberOnline(): Boolean {
 
 @Composable
 internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,onPreview: (ReplaySong)->Unit,
-    onStop: ()->Unit,onClose: ()->Unit,blocked: Boolean=false,audioError: String?=null) {
+    onStop: ()->Unit,onClose: ()->Unit,blocked: Boolean=false,audioError: String?=null,
+    isMuted: Boolean=false,onToggleMute: ()->Unit={}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context=LocalContext.current
     val view=LocalView.current
@@ -156,9 +168,9 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
             }
         }
     }
-    LaunchedEffect(state.index) { onStop();view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
-    fun next() { onStop();vm.next() }
-    fun previous() { onStop();vm.previous() }
+    LaunchedEffect(state.index) { view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    fun next() { vm.next() }
+    fun previous() { vm.previous() }
     val artwork=replayArtwork(state.data,state.slide)
     val backdrop=rememberReplayBackdrop(artwork,light=!LocalNeoTheme.current.isDark)
     val ink=backdrop.ink
@@ -189,29 +201,33 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                         })
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                IconButton(onClick=onToggleMute,modifier=Modifier.size(48.dp).liquidGlass()
+                    .semantics { stateDescription=if(isMuted) "Muted" else "Sound on" }) {
+                    Icon(if(isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription=if(isMuted) "Unmute Replay soundtrack" else "Mute Replay soundtrack",tint=ink)
+                }
                 TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Close",color=ink) }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().pointerInput(state.index) {
-                detectTapGestures(onPress={held=true;try { tryAwaitRelease() } finally { held=false }},onTap={
-                    if(state.slide!=ReplaySlide.INTRO && state.slide!=ReplaySlide.FINALE) {
-                        if((it.x<size.width/2) != rtl) previous() else next()
-                    }
-                })
-            }.pointerInput(state.index,rtl) {
-                var distance=0f
-                detectHorizontalDragGestures(onDragStart={distance=0f;held=true},onDragCancel={held=false},onDragEnd={
-                    held=false
-                    if(kotlin.math.abs(distance)>48.dp.toPx() && state.slide!=ReplaySlide.INTRO) {
-                        if((distance<0) != rtl) next() else previous()
-                    }
-                }) { change,amount -> change.consume();distance+=amount }
-            }) {
-                AnimatedContent(targetState=state.slide,transitionSpec={
-                    (fadeIn(tween(if(reduced) 0 else 350))+scaleIn(initialScale=.97f,animationSpec=tween(if(reduced) 0 else 350,easing=LinearOutSlowInEasing))) togetherWith fadeOut(tween(if(reduced) 0 else 200))
-                },label="replaySlide",modifier=Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) { slide ->
-                    Column(Modifier.widthIn(max=680.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            val pagerState=rememberPagerState(initialPage=state.index,pageCount={state.slides.size})
+            LaunchedEffect(state.index) {
+                if(pagerState.currentPage!=state.index) pagerState.scrollToPage(state.index)
+            }
+            LaunchedEffect(pagerState.currentPage) {
+                if(pagerState.isScrollInProgress && state.started) vm.goTo(pagerState.currentPage)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                HorizontalPager(state=pagerState,userScrollEnabled=state.started,
+                    modifier=Modifier.fillMaxSize().testTag("replayStoryPager"),key={state.slides[it].name}) { page ->
+                    val slide=state.slides[page]
+                    Column(Modifier.widthIn(max=680.dp).fillMaxSize()
+                        .pointerInput(page,rtl) {
+                            detectTapGestures(onPress={held=true;try { tryAwaitRelease() } finally { held=false }},onTap={
+                                if(slide!=ReplaySlide.INTRO && slide!=ReplaySlide.FINALE) {
+                                    if((it.x<size.width/2) != rtl) previous() else next()
+                                }
+                            })
+                        }.verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         ReplaySlideContent(slide,state,reduced,accent,
                             canPreview={ previewEnabled && (it.previewUrl?.let { uri -> uri.startsWith("content://") || uri.startsWith("file://") || (online && uri.startsWith("https://")) }==true) },
                             onPreview=onPreview,onStart=vm::start,onExporting={exporting=it})

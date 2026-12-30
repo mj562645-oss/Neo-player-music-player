@@ -17,6 +17,7 @@ internal class ReplayStoryViewModel(repository: ReplayRepository) : ViewModel() 
     fun start() { mutable.value=mutable.value.copy(started=true); next() }
     fun next() { move(1) }
     fun previous() { move(-1) }
+    fun goTo(index: Int) { if (index != mutable.value.index) move(index - mutable.value.index) }
     private fun move(delta: Int) {
         val s=mutable.value
         mutable.value=s.copy(index=(s.index+delta).coerceIn(0,s.slides.lastIndex),progress=0f,previewing=false)
