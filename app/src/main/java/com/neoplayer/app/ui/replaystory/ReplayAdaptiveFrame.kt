@@ -18,7 +18,7 @@ import androidx.window.layout.WindowInfoTracker
 
 internal data class ReplayPanes(val main: Rect,val supporting: Rect?=null)
 /** Physical pane coordinates: no text or touch target is allowed inside a separating fold. */
-internal fun replayPanes(width: Float,height: Float,gap: Float,split: Boolean,hinge: Rect?): ReplayPanes {
+internal fun replayPanes(width: Float,height: Float,gap: Float,split: Boolean,hinge: Rect?,mainFraction: Float=.55f): ReplayPanes {
     if(hinge!=null && hinge.left<width && hinge.top<height && hinge.right>=0 && hinge.bottom>=0) {
         if(hinge.width>hinge.height) {
             val top=Rect(0f,0f,width,(hinge.top-gap/2).coerceIn(0f,height))
@@ -29,7 +29,7 @@ internal fun replayPanes(width: Float,height: Float,gap: Float,split: Boolean,hi
         val right=Rect((hinge.right+gap/2).coerceIn(0f,width),0f,width,height)
         return if(left.width<120) ReplayPanes(right) else if(right.width<120) ReplayPanes(left) else ReplayPanes(left,right)
     }
-    return if(split) ReplayPanes(Rect(0f,0f,width*.55f-gap/2,height),Rect(width*.55f+gap/2,0f,width,height))
+    return if(split) ReplayPanes(Rect(0f,0f,width*mainFraction-gap/2,height),Rect(width*mainFraction+gap/2,0f,width,height))
         else ReplayPanes(Rect(0f,0f,width,height))
 }
 private fun Context.activity(): Activity? = when(this) {
@@ -57,7 +57,7 @@ internal fun ReplayAdaptiveFrame(modifier: Modifier=Modifier,main: @Composable (
         val sizeClass=rememberWindowSizeClass(maxWidth,maxHeight)
         val split=sizeClass.widthSizeClass!=WindowWidthSizeClass.Compact || (maxWidth>maxHeight && maxWidth>=480.dp)
         val hinge=fold?.bounds?.let { Rect(it.left-windowBounds.left,it.top-windowBounds.top,it.right-windowBounds.left,it.bottom-windowBounds.top) }
-        val panes=with(density) { replayPanes(maxWidth.toPx(),maxHeight.toPx(),24.dp.toPx(),split,hinge) }
+        val panes=with(density) { replayPanes(maxWidth.toPx(),maxHeight.toPx(),24.dp.toPx(),split,hinge,if(maxWidth>maxHeight && maxWidth<840.dp) .45f else .55f) }
         @Composable fun pane(rect: Rect,content: @Composable ()->Unit) {
             Box(Modifier.absoluteOffset { IntOffset(rect.left.toInt(),rect.top.toInt()) }
                 .size(with(density) {rect.width.toDp()},with(density) {rect.height.toDp()})) { content() }

@@ -110,9 +110,9 @@ internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier
                 translationX=drift*12.dp.toPx();alpha=.72f
             },contentScale=ContentScale.Crop)
         }
-        // Dark: black .60 over even a white source -> contrast > 5.7:1 for white.
+        // Dark: black .66 over even a white source keeps 80%-white body text above 4.5:1.
         // Light: white .86 over even a black source -> contrast > 12:1 for #0A0A0C.
-        Box(Modifier.matchParentSize().background(if(backdrop.light) Color.White.copy(alpha=.86f) else Color.Black.copy(alpha=.60f)))
+        Box(Modifier.matchParentSize().background(if(backdrop.light) Color.White.copy(alpha=.86f) else Color.Black.copy(alpha=.66f)))
     }
 }
 
@@ -150,6 +150,7 @@ internal fun Modifier.liquidGlass(shape: Shape=RoundedCornerShape(999.dp),tint: 
                 val height=(size.height/scale).roundToInt().coerceIn(1,image.height-top)
                 drawImage(image.asImageBitmap(),srcOffset=IntOffset(left,top),srcSize=IntSize(width,height),dstSize=IntSize(size.width.roundToInt().coerceAtLeast(1),size.height.roundToInt().coerceAtLeast(1)),alpha=if(backdrop.light) .14f else .16f)
             }
+            if(!backdrop.light && !solid) drawRect(Color.Black.copy(alpha=if(pressed) .75f else .65f))
             drawRect(fill)
             if(pressed) drawRect(Color.White.copy(alpha=.1f))
             if(!solid) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha=if(backdrop.light) .18f else .10f),Color.Transparent),endY=size.height*.45f))

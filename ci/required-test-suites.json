@@ -92,5 +92,6 @@
   "com.neoplayer.app.ui.components.EditorialStageTest": 4,
   "com.neoplayer.app.ui.replaystory.ReplayStoryViewModelTest": 4,
   "com.neoplayer.app.ui.replaystory.ReplayStoryNavigationTest": 1,
-  "com.neoplayer.app.ui.replaystory.ReplayAdaptiveTest": 4
+  "com.neoplayer.app.ui.replaystory.ReplayAdaptiveTest": 4,
+  "com.neoplayer.app.ui.replaystory.ReplayArtworkUiTest": 2
 }

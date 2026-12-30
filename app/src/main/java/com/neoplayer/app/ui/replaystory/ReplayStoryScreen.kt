@@ -178,8 +178,9 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 state.slides.forEachIndexed { index,_ -> LinearProgressIndicator(progress={when { index<state.index->1f;index==state.index->state.progress;else->0f }},
                     modifier=Modifier.weight(1f).height(3.dp),color=ink,trackColor=ink.copy(alpha=.18f)) }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("NEO REPLAY · ${state.data.periodLabel}",Modifier.weight(1f),fontSize=ReplayTokens.label)
+            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                Text("NEO REPLAY · ${state.data.periodLabel}",fontSize=ReplayTokens.label)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Box {
                     TextButton(onClick={appearance=true},modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Appearance",color=ink) }
                     DropdownMenu(appearance,{appearance=false}) {
@@ -190,6 +191,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 }
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Close",color=ink) }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth().pointerInput(state.index) {
                 detectTapGestures(onPress={held=true;try { tryAwaitRelease() } finally { held=false }},onTap={
@@ -208,8 +210,8 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
             }) {
                 AnimatedContent(targetState=state.slide,transitionSpec={
                     (fadeIn(tween(if(reduced) 0 else 350))+scaleIn(initialScale=.97f,animationSpec=tween(if(reduced) 0 else 350,easing=LinearOutSlowInEasing))) togetherWith fadeOut(tween(if(reduced) 0 else 200))
-                },label="replaySlide") { slide ->
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                },label="replaySlide",modifier=Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) { slide ->
+                    Column(Modifier.widthIn(max=680.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         ReplaySlideContent(slide,state,reduced,accent,
                             canPreview={ previewEnabled && (it.previewUrl?.let { uri -> uri.startsWith("content://") || uri.startsWith("file://") || (online && uri.startsWith("https://")) }==true) },
                             onPreview=onPreview,onStart=vm::start,onExporting={exporting=it})
@@ -236,9 +238,11 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     Text(title,modifier=Modifier.semantics { heading() },fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink)
 }
 @Composable private fun Cover(uri: String?,label: String?,modifier: Modifier) {
+    val context=LocalContext.current
+    val request=remember(context,uri) { coil.request.ImageRequest.Builder(context).data(uri).networkCachePolicy(coil.request.CachePolicy.DISABLED).build() }
     Box(modifier.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(LocalReplayBackdrop.current.colors),RoundedCornerShape(24.dp))
         .border(androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=.2f)),RoundedCornerShape(24.dp))) {
-        AsyncImage(uri,label,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+        AsyncImage(request,label,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     }
 }
 @Composable
@@ -257,7 +261,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
                 drawCircle(ink,5.dp.toPx(),center+Offset(0f,-size.minDimension*.25f))
             }
             Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=ink)
-            Button(onClick=onStart,modifier=Modifier.heightIn(min=48.dp)) { Text("Start",color=Color.Black) }
+            Button(onClick=onStart,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFF8A3D),contentColor=Color.Black),modifier=Modifier.heightIn(min=56.dp)) { Text("Start",color=Color.Black) }
         }
         ReplaySlide.TOTAL -> {
             StoryHeading("TIME WELL SPENT","Your listening, in numbers")

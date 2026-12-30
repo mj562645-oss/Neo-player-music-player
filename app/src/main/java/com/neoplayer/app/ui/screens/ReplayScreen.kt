@@ -102,14 +102,16 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     ReplayBackdropProvider(backdrop,solid) {
+    MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(onSurface=backdrop.ink,onBackground=backdrop.ink,onSurfaceVariant=backdrop.ink.copy(alpha=.85f))) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("replay_dashboard")) {
-        ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion,allTime=range==ReplayRange.ALL_TIME)
+        ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion || reel!=null,allTime=range==ReplayRange.ALL_TIME)
         @Composable fun header() {
             Column(Modifier.fillMaxWidth().replayLiquidGlass(RoundedCornerShape(0.dp))
                 .padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                     Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
+                }
                     Box {
                         ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "${period.label} ⌄", false) { yearMenu = true }
                         DropdownMenu(yearMenu, { yearMenu = false }) {
@@ -119,7 +121,6 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                             DropdownMenuItem(text = { Text("Reset listening history") }, onClick = { reset = true; yearMenu = false })
                         }
                     }
-                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ReplayPill("Dashboard", reel == null) { reel = null }
                     TextButton(onClick = { reel = report }) { Text("Highlight Reel") }
@@ -176,6 +177,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         })
     }
     reel?.let { com.neoplayer.app.ui.replaystory.MinimalReplayScreen(it, analytics, onPauseLibrary, onDismiss = { reel = null }) }
+    }
     }
 }
 
