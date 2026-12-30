@@ -841,7 +841,7 @@ fun MainAppShell(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column(modifier = if (currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
+                        Column(modifier = if (songSelection.active || currentRouteName.contains("SearchRoute") || currentRouteName.contains("StatsRoute") || currentRouteName.contains("HomeRoute") || currentRouteName.contains("LibraryOverviewRoute") || wideDevice) Modifier.statusBarsPadding() else Modifier) {
                         if(songSelection.active) com.neoplayer.app.ui.components.SongSelectionHeader(songSelection,
                             {songSelection=songSelection.all()},{songSelection=songSelection.none()},
                             {songSelection=SongSelection();selectionMore=false}) else {

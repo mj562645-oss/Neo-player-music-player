@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
@@ -82,7 +83,7 @@ internal fun LyricShareDialog(track: TrackEntity,lyrics: LyricsEntity?,initialLi
     var error by remember { mutableStateOf<String?>(null) }
     val dark=LocalNeoTheme.current.isDark
     Dialog(onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds()) {
             // Draw behind an opaque selection pane. The card has its own exact-size graphics layer,
             // not a screenshot of controls, and remains measured even on a short landscape window.
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,1f)) {

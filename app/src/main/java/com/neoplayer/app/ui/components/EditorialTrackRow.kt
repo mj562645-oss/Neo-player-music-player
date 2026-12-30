@@ -46,7 +46,7 @@ fun EditorialTrackRow(track: TrackEntity, collectionTracks: List<TrackEntity>, s
             .combinedClickable(interactionSource = interactions, indication = null,
                 onClick = { if (selecting) host.toggle(track.id) else onClick() },
                 onLongClickLabel = "Select song", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); if(selecting) host.toggle(track.id) else host.begin(track.id,collectionTracks.map { it.id },null,sourceKey) })
-            .padding(start = if(selecting) 3.dp else 16.dp,end=16.dp,vertical=5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
+            .padding(start = if(selecting) 3.dp else 16.dp,end=16.dp,top=5.dp,bottom=5.dp).testTag("track_row_${track.id}").semantics { this.selected=selected },
             verticalAlignment = Alignment.CenterVertically) {
             if (selecting) NeoSelectionCheckbox(selected) { host.toggle(track.id) }
             NeoAlbumArtwork(track.artworkUri, "${track.album}-${track.artist}",
