@@ -1,20 +1,14 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Neo Player
 
-# Run and deploy your AI Studio app
+This repository contains two independent applications:
 
-This contains everything you need to run your app locally.
+- **Android player** — `app/`, Kotlin/Compose, package `com.neoplayer.app`, Android 10+. The Android source, Room migrations, permanent signing checks and `.github/workflows/android-ci.yml` remain authoritative for APK releases. See `AGENTS.md` and `docs/android-update-signing.md` before changing release behavior.
+- **Web/backend project** — `src/`, `server.ts`, `public/`, Vite/React/Express and the root npm manifests. Retained from the replacement `main` history; it is not the Android app's backend and does not replace Android playback or local storage.
 
-View your app in AI Studio: https://ai.studio/apps/88495829-a3be-4985-95d2-bed3f12413e0
+## Web checks
 
-## Run Locally
+Use Node 22.12+ and run `npm ci`, `npm run lint`, then `npm run build`. These checks do not start the server, provision cloud infrastructure or require configuring API credentials. Some optional server features reference external AI services; no keys or cloud configuration were added during this integration. Do not expose or deploy those endpoints without a separate security/configuration review.
 
-**Prerequisites:**  Node.js
+## Integration
 
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+See `docs/integration/combined-projects.md` for the unrelated-history merge policy. The upstream incomplete backend deployment snippet is preserved as inert documentation, **not** as an enabled GitHub workflow. No backend deployment is configured by this merge.

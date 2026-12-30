@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.NeoPlayer" parent="Theme.NeoPlayer.Base">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
