@@ -83,7 +83,8 @@ class ReplayArtworkUiTest {
         compose.onNodeWithText("Save to gallery").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun `ranked album shelf can scroll to the third album at large font scale`() {
+    @Test @Config(qualifiers="w390dp-h1000dp")
+    fun `ranked album shelf can scroll to the third album at large font scale`() {
         val vm=ReplayStoryViewModel(SampleReplayRepository()).apply { repeat(4) { next() } }
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
             CompositionLocalProvider(LocalDensity provides Density(1f,2f)) {
