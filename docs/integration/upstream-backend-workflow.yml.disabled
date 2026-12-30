@@ -1,0 +1,13 @@
+jobs:
+  deploy-backend:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Install env on server
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          ssh deploy@your-server 'umask 077 && cat > /etc/neo-backend.env' <<EOF
+          ELEVENLABS_API_KEY=$ELEVENLABS_API_KEY
+          MAX_ALIGNMENT_LOSS=0.35
+          EOF
