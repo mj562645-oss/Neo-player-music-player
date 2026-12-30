@@ -28,7 +28,7 @@ Month/year/All Time selections remain on the Replay dashboard and open the same 
 
 `ReplayDevicesPreview` covers phone portrait, unfolded, tablet/phone landscape, 200% fonts and a light variant. It is applied to the story and background/glass harnesses using clearly fictional sample repositories only in previews/tests.
 
-New tests cover ranked artwork identity and fallback, compact/expanded pane geometry, vertical/tabletop hinge exclusion, 200% number semantics/transparency-control discovery, and wide/light supporting content. The image test writes a real PNG, decodes it through Coil and verifies that the resulting warm dominant hue replaces the blue fallback; Robolectric's paused Android main queue is explicitly driven for IO completion. Existing story navigation and empty/timer tests remain mandatory. Exact-source Android results are pending; Python CI-tool suite: 84 passing.
+New tests cover ranked artwork identity and fallback, compact/expanded pane geometry, vertical/tabletop hinge exclusion, 200% number semantics/transparency-control discovery, and wide/light supporting content. The image test writes a real PNG, decodes it through Coil and verifies that the resulting warm dominant hue replaces the blue fallback; Robolectric's paused Android main queue is explicitly driven for IO completion. Existing story navigation and empty/timer tests remain mandatory. Exact-source [Actions 52652644561](https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52652644561) at `1bab81a40a5372276e810ef36ffabd5a8f599eb1` **succeeded**: **847 tests, zero failures/errors/skips**, Android lint, Room schema checkpoint, debug APK/signature boundary, production-signed release APK/AAB assembly and independent R8 verification. Python CI-tool suite: **84 passing**. The real-file image hue assertion passes after correctly driving Robolectric's paused Android main queue; no bitmap or hue assertion was removed. Publication was disabled/skipped.
 
 ## Acceptance boundary
 
@@ -36,3 +36,6 @@ No claim of 60fps, perfect OEM fold geometry, screenshot fidelity or API 29/31/3
 
 
 Ledger aggregation now shows a preparing state and disables opening an incomplete story instead of briefly showing zero totals for a newly selected period. Pane reflow preserves the existing live composition; full Activity-recreation/progress restoration still needs dedicated acceptance and is not asserted by the geometry tests.
+
+
+Now Playing and waveform sources are byte-identical to production release source `90b6bbb`. This verification does not replace the physical-device acceptance items above; no new release was published.
