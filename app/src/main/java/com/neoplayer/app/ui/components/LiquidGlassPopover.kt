@@ -34,12 +34,14 @@ data class GlassMenuAction(val label: String,val icon: ImageVector,val destructi
 internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: List<GlassMenuAction>,rows: List<GlassMenuAction>, accessory: (@Composable () -> Unit)? = null) {
     if(!expanded) return
     Popup(alignment=Alignment.TopEnd,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
+        val lightShell=LocalPlaybackShellLight.current || !LocalNeoTheme.current.isDark
+        MaterialTheme(colorScheme=if(lightShell) neoLightColorScheme() else MaterialTheme.colorScheme) {
         val ink=MaterialTheme.colorScheme.onSurface
         val shape=RoundedCornerShape(24.dp)
         Column(Modifier.widthIn(min=240.dp,max=300.dp).width(280.dp).heightIn(max=560.dp)
             .shadow(20.dp,shape).clip(shape).refractiveBackdrop(24f,12f)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .68f))
-            .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.35f),shape)
+            .background(if(lightShell) Color.White.copy(alpha=.82f) else MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .68f))
+            .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=if(lightShell) .90f else .35f),shape)
             .verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
             accessory?.invoke()
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -71,5 +73,6 @@ internal fun LiquidGlassPopover(expanded: Boolean,onDismiss: () -> Unit,quick: L
                 if(index<rows.lastIndex) HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=ink.copy(alpha=.12f))
             }
         }
+    }
     }
 }

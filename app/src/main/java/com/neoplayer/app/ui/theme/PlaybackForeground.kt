@@ -23,8 +23,8 @@ data class PlaybackForeground(
     val textBlend: BlendMode get() = BlendMode.SrcOver
     companion object {
         fun reference() = PlaybackForeground(
-            primary = Color(0xFFFFFAFD), metadata = Color.White.copy(alpha = 0.72f),
-            inactiveLyric = Color.White.copy(alpha = 0.64f), played = Color.White,
+            primary = Color.White, metadata = Color.White.copy(alpha = 0.72f),
+            inactiveLyric = Color.White.copy(alpha = 0.34f), played = Color.White,
             unplayed = Color.White.copy(alpha = 0.32f), onPlay = Color(0xFF16131A), deepInk = false
         )
     }

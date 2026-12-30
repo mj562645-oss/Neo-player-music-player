@@ -98,7 +98,7 @@ internal fun SyncedLyricsList(
     val shareLyrics=LocalLyricShareRequest.current
     val shareHaptics=LocalHapticFeedback.current
     val foreground = LocalPlaybackForeground.current
-    val light = foreground?.deepInk == true
+    val light = foreground != null
     val list = key(trackId, lines) { rememberLazyListState() }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     val viewportHeight by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height } }
@@ -167,7 +167,7 @@ internal fun SyncedLyricsList(
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
                 val scale by animateFloatAsState(if (light) { if (active) 1.03f else 1f } else if (active) 1f else 0.97f,
                     if(reducedMotion) tween(0) else spring(dampingRatio=.85f,stiffness=450f), label = "lyricScale")
-                val lightBlur by animateFloatAsState(if (light && !active && distance>=2 && !reducedMotion) 2.5f else 0f,
+                val lightBlur by animateFloatAsState(if (light && !active && distance>=2 && !reducedMotion) (if(distance==2) 2f else 4f) else 0f,
                     tween(if (reducedMotion) 0 else 240), label = "lightLyricFocus")
                 val rowModifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
                         .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
@@ -182,7 +182,7 @@ internal fun SyncedLyricsList(
                 val style = MaterialTheme.typography.headlineSmall.copy(
                     fontSize = if(light) 30.sp else fontSize, lineHeight = if(light) 39.sp else fontSize * 1.3f,
                     fontWeight = if (light) FontWeight.Bold else FontWeight.Bold,
-                    shadow = if (light && active) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else null)
+                    shadow = if (light && active) Shadow(Color.White.copy(alpha = .38f), blurRadius=14f) else null)
                 val rowInk = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink
                 val timed = timedLines[index]
                 if (timed.words.isNotEmpty()) {
@@ -211,7 +211,7 @@ internal fun timedLyricText(line: LrcLine, active: Boolean, positionMs: Long, in
         val current = line.words.indexOfLast { positionMs >= it.timeMs }
         line.words.forEachIndexed { index, word ->
             if (index <= current) addStyle(SpanStyle(color = ink,
-                shadow = if (index == current) if (light) Shadow(ink.copy(alpha = 0.08f), androidx.compose.ui.geometry.Offset(0f, 1f), 1f) else Shadow(color = ink.copy(alpha = 0.35f), blurRadius = 12f) else null), word.start, word.end)
+                shadow = if (index == current) if (light) Shadow(Color.White.copy(alpha=.38f), blurRadius=14f) else Shadow(color = ink.copy(alpha = 0.35f), blurRadius = 12f) else null), word.start, word.end)
         }
     }
 }

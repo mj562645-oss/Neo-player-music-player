@@ -367,12 +367,12 @@ fun NowPlayingScreen(
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(track?.title ?: "No Track Selected",
-                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = ((if(neo.isDark) 23f else 22f) - 8f * textMorph).sp,
-                                                fontWeight = if(neo.isDark) FontWeight.Bold else FontWeight.SemiBold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = (22f - 7f * textMorph).sp,
+                                                fontWeight = FontWeight.SemiBold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
                                             maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = ((if(neo.isDark) 14f else 16f) - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp,fontWeight=if(neo.isDark) FontWeight.Normal else FontWeight.Medium),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (16f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp,fontWeight=if(neo.isDark) FontWeight.Normal else FontWeight.Medium),
                                             modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
 

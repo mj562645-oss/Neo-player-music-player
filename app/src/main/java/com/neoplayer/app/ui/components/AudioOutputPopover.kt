@@ -35,7 +35,7 @@ internal fun AudioOutputPopover(outputs: List<String>,onDismiss: () -> Unit,onSe
         val coral=Color(0xFFFA2D48)
         Column(Modifier.widthIn(max=300.dp).fillMaxWidth(.88f).heightIn(max=520.dp)
             .shadow(18.dp,shape).clip(shape).refractiveBackdrop(28f,12f)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .72f))
+            .background(if(!com.neoplayer.app.ui.theme.LocalNeoTheme.current.isDark) Color.White.copy(alpha=.82f) else MaterialTheme.colorScheme.surface.copy(alpha=if(android.os.Build.VERSION.SDK_INT<31) .93f else .72f))
             .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.4f),shape)
             .verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
             Text("SPEAKERS & DEVICES",Modifier.padding(horizontal=16.dp,vertical=12.dp),fontSize=13.sp,

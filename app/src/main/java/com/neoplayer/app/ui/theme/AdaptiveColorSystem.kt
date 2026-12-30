@@ -73,7 +73,7 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
         /** Same artwork-first playback composition in both appearances; only the light shade
          * and foreground polarity differ. Dark reference tokens are deliberately unchanged. */
         fun playback(swatches: ChameleonSwatches, dark: Boolean, hasArtwork: Boolean = true): ArtworkColors =
-            if (!dark) LightPlaybackStyle.colors(swatches, hasArtwork) else ArtworkColors(
+            if (!dark) WhiteGlowPlaybackStyle.colors(swatches) else ArtworkColors(
             richColor(swatches.artworkPrimaryArgb, 0.16), richColor(swatches.artworkSecondaryArgb, 0.16),
             PlaybackReferenceStyle.canvas, false, true, PlaybackForeground.reference()
         )
@@ -108,7 +108,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         else -> ArtworkColors.from(swatches)
     }
     val lightInk = colors.foreground?.takeIf { it.deepInk }
-    if (systemBars) SurfaceSystemBars(colors.bright)
+    if (systemBars) SurfaceSystemBars(if(followAppearance) !parent.isDark else colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
         primary = lightInk?.primary ?: parent.activeAccent, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
@@ -119,7 +119,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         chameleonAccent = lightInk?.primary ?: parent.chameleonAccent)
     val layer = if (followAppearance) rememberGraphicsLayer() else null
     val ownBackdrop = remember(layer) { layer?.let { if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(it) else null } }
-    CompositionLocalProvider(LocalWideGlass provides (followAppearance || LocalWideGlass.current),
+    CompositionLocalProvider(LocalPlaybackShellLight provides (followAppearance && !parent.isDark), LocalWideGlass provides (followAppearance || LocalWideGlass.current),
         LocalWideGlassBackdrop provides (if (followAppearance) ownBackdrop else LocalWideGlassBackdrop.current), LocalArtworkColors provides colors, LocalPlaybackForeground provides colors.foreground, LocalNeoTheme provides config, LocalContentColor provides colors.ink) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) { content() }
     }
@@ -143,7 +143,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
     }
     ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
-        if (!artworkUri.isNullOrBlank() && !(readingSurface && colors.bright && colors.playbackSurface)) {
+        if (!artworkUri.isNullOrBlank() && !(readingSurface && colors.playbackSurface)) {
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
@@ -176,7 +176,7 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
                 drawRect(Brush.verticalGradient(0f to top,start to top,.52f to colors.canvas,1f to colors.canvas))
             }
         }
-        val lightMesh=colors.bright && colors.playbackSurface
+        val lightMesh=colors.playbackSurface
         val meshModifier=Modifier.fillMaxSize().then(if(lightMesh && android.os.Build.VERSION.SDK_INT>=31) Modifier.blur(65.dp) else Modifier)
         Canvas(meshModifier) {
             val meshAlpha=if(colors.playbackSurface) .45f else 1f
