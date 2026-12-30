@@ -146,12 +146,12 @@ class AdaptiveColorSystemTest {
         }
     }
 
-    @Test fun `moody orbit palette stays bounded with complementary monochrome hues`() {
+    @Test fun `cinematic palette preserves monochrome without artificial complementary hues`() {
         val mono=ChameleonSwatches(0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt())
         val palette=albumOrbitPalette(mono)
-        assertEquals(4,palette.size);assertEquals(4,palette.distinct().size)
+        assertEquals(4,palette.size);assertEquals(1,palette.distinct().size)
         for(c in palette) {
-            assertTrue(ColorUtils.calculateLuminance(c) in .155.. .225)
+            assertTrue(ColorUtils.calculateLuminance(c) in .015.. .225)
             for((_,shade) in moodyAlbumShadeStops()) {
                 val behind=ColorUtils.compositeColors(shade.toArgb(),c)
                 assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE,behind)>=4.5)
@@ -174,7 +174,7 @@ class AdaptiveColorSystemTest {
             assertEquals(32,result.width);assertEquals(32,result.height)
             assertTrue(android.graphics.Color.red(result.getPixel(4,16))>android.graphics.Color.blue(result.getPixel(4,16)))
             assertTrue(android.graphics.Color.blue(result.getPixel(27,16))>android.graphics.Color.red(result.getPixel(27,16)))
-            for(x in 0 until 32) assertTrue(ColorUtils.calculateLuminance(result.getPixel(x,16)) in .155.. .225)
+            for(x in 0 until 32) assertTrue(ColorUtils.calculateLuminance(result.getPixel(x,16)) in .015.. .225)
         } finally {result.recycle();original.recycle()}
     }
 }

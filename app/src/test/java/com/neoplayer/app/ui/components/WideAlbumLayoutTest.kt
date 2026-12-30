@@ -233,20 +233,18 @@ class WideAlbumLayoutTest {
         assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
     }
 
-    @Test fun `portrait moderate blur remains mounted without sharp wallpaper through lyrics and queue`() {
+    @Test fun `immersive artwork has no foreground card and atmosphere survives reading modes`() {
         var mode by mutableStateOf(false)
         var queue by mutableStateOf(false)
         compose.setContent { player(width=411.dp,height=650.dp,mode=mode,queueMode=queue) }
         compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
-        compose.onNodeWithTag("soft_album_cover").assertIsDisplayed()
-        val cover = bounds("now_playing_artwork")
-        val surface = bounds("now_playing_surface")
-        assertEquals(cover.width, cover.height, 1f)
-        assertTrue(cover.width < surface.width)
-        assertTrue(cover.height < surface.height * .7f)
+        compose.onNodeWithTag("soft_album_cover").assertDoesNotExist()
+        compose.onNodeWithTag("immersive_album_environment").assertIsDisplayed()
+        val environment = compose.onNodeWithTag("immersive_album_environment").fetchSemanticsNode().id
         val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
         compose.runOnIdle { mode=true }
-        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
+        compose.onNodeWithTag("soft_album_cover").assertIsDisplayed()
+        assertEquals(environment,compose.onNodeWithTag("immersive_album_environment").fetchSemanticsNode().id)
         compose.runOnIdle { queue=true }
         compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()

@@ -63,6 +63,23 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
+/** Focus is discrete per line change: no per-frame Gaussian shader/radius allocation. */
+internal fun cinematicLyricAlpha(distance: Int, previous: Boolean): Float = when {
+    distance <= 0 -> 1f
+    distance == 1 -> if (previous) .34f else .44f
+    distance == 2 -> if (previous) .22f else .30f
+    distance == 3 -> .16f
+    else -> .10f
+}
+
+internal fun cinematicLyricBlur(distance: Int, reducedMotion: Boolean): Float = when {
+    distance <= 0 || reducedMotion -> 0f
+    distance == 1 -> 1.5f
+    distance == 2 -> 2f
+    distance == 3 -> 3f
+    else -> 4f
+}
+
 /** One follow owner. A finger drag cancels following without fighting the user/fling; resume
  * explicitly, by tapping a line, or after five idle seconds while playing. Paused browsing stays put.
  */
@@ -162,13 +179,12 @@ internal fun SyncedLyricsList(
                 val distance = if (effectiveActiveIndex < 0) 2 else abs(index - effectiveActiveIndex)
                 val alpha by animateFloatAsState(when {
                     active -> 1f
-                    light -> if(distance==1) .34f else .22f
+                    light -> cinematicLyricAlpha(distance, index < effectiveActiveIndex)
                     foreground != null -> foreground.inactiveLyric.alpha; com.neoplayer.app.ui.theme.LocalArtworkColors.current != null -> if (com.neoplayer.app.ui.theme.LocalArtworkColors.current!!.bright) 0.35f else 0.45f; centerActive -> 0.35f; distance == 1 -> 0.72f; else -> if (softenInactive) 0.30f else 0.42f },
                     tween(if (reducedMotion) 0 else 240), label = "lyricEmphasis")
-                val scale by animateFloatAsState(if (light) { if (active) 1.03f else 1f } else if (active) 1f else 0.97f,
+                val scale by animateFloatAsState(if (light) { if (active && !reducedMotion) 1.02f else 1f } else if (active) 1f else 0.97f,
                     if(reducedMotion) tween(0) else spring(dampingRatio=.85f,stiffness=450f), label = "lyricScale")
-                val lightBlur by animateFloatAsState(if (light && !active && distance>=2 && !reducedMotion) (if(distance==2) 2f else 4f) else 0f,
-                    tween(if (reducedMotion) 0 else 240), label = "lightLyricFocus")
+                val lightBlur = if (light) cinematicLyricBlur(if (active) 0 else distance, reducedMotion) else 0f
                 val rowModifier = Modifier.fillMaxWidth().then(if (!active) Modifier.playbackTextBlend(foreground) else Modifier).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
                         .then(if (light && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(lightBlur.dp)
                             else if (softenInactive && !reducedMotion && android.os.Build.VERSION.SDK_INT >= 31 && distance >= 2)
@@ -180,9 +196,9 @@ internal fun SyncedLyricsList(
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                         .semantics { selected = active }.testTag("lyrics_line_$index")
                 val style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = if(light) 30.sp else fontSize, lineHeight = if(light) 39.sp else fontSize * 1.3f,
+                    fontSize = if(light) 28.sp else fontSize, lineHeight = if(light) 35.sp else fontSize * 1.3f,
                     fontWeight = if (light) FontWeight.Bold else FontWeight.Bold,
-                    shadow = if (light && active) Shadow(Color.White.copy(alpha = .38f), blurRadius=14f) else null)
+                    shadow = if (light && active) Shadow(Color.White.copy(alpha = .38f), blurRadius=10f) else null)
                 val rowInk = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink
                 val timed = timedLines[index]
                 if (timed.words.isNotEmpty()) {

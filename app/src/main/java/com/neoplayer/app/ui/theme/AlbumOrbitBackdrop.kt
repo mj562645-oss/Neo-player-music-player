@@ -26,8 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.*
 
-// Moderate artwork diffusion; broad color masks retain their smooth 80dp diffusion.
-internal const val ALBUM_ARTWORK_BLUR_DP = 36f
+// Cinematic artwork diffusion, processed once per artwork/viewport, including API 29.
+internal const val ALBUM_ARTWORK_BLUR_DP = 100f
 
 internal val LocalPlaybackAlbumSwatches=staticCompositionLocalOf<ChameleonSwatches?> { null }
 
@@ -43,7 +43,7 @@ internal fun albumOrbitMotion(dominant: Int): AlbumOrbitMotion {
 /** Bounded ambient INPUT luminance, before the contrast shade. Not HSV brightness. */
 internal fun albumAmbientColor(argb: Int): Int {
     val hsl=FloatArray(3).also { ColorUtils.colorToHSL(argb,it) }
-    val target=ColorUtils.calculateLuminance(argb).coerceIn(.16,.22)
+    val target=ColorUtils.calculateLuminance(argb).coerceIn(.02,.22)
     var low=0f;var high=1f
     repeat(18) {
         hsl[2]=(low+high)/2
@@ -55,16 +55,9 @@ internal fun albumAmbientColor(argb: Int): Int {
 
 internal fun albumOrbitPalette(swatches: ChameleonSwatches): List<Int> {
     val raw=swatches.playbackMeshArgb.take(4).let { if(it.size==4) it else List(4) {swatches.playbackDominantArgb} }
-    val hsl=raw.map { c -> FloatArray(3).also {ColorUtils.colorToHSL(c,it)} }
-    val base=FloatArray(3).also {ColorUtils.colorToHSL(swatches.playbackDominantArgb,it)}
-    val monochrome=hsl.all {it[1]<.12f} || hsl.all { minOf(abs(it[0]-base[0]),360-abs(it[0]-base[0]))<16f }
-    return raw.mapIndexed { index,c ->
-        val hue=if(monochrome) {
-            val offsets=floatArrayOf(0f,30f,180f,210f)
-            ColorUtils.HSLToColor(floatArrayOf((base[0]+offsets[index])%360f,base[1].coerceIn(.30f,.70f),.5f))
-        } else c
-        albumAmbientColor(hue)
-    }
+    // Preserve actual album hues. Monochrome stays charcoal/neutral rather than
+    // manufacturing complementary neon hues or raising black to middle gray.
+    return raw.map(::albumAmbientColor)
 }
 
 /** Fixed, separable Gaussian on a 32px plane; callers run this on Default, never per frame. */
@@ -112,7 +105,7 @@ internal suspend fun albumGlimpseBitmap(input: Bitmap,viewportDp: Float): Bitmap
 }
 
 private class AlbumGlimpseBlur(private val viewportDp: Float): Transformation {
-    override val cacheKey="neo-glimpse-32-gaussian36-luma16-22-v4:$viewportDp"
+    override val cacheKey="neo-glimpse-32-gaussian100-luma2-22-v5:$viewportDp"
     override suspend fun transform(input: Bitmap,size: Size): Bitmap=albumGlimpseBitmap(input,viewportDp)
 }
 
@@ -157,7 +150,7 @@ internal fun AlbumOrbitBackdrop(artworkUri: String?,modifier: Modifier=Modifier)
         val width=maxWidth.value;val height=maxHeight.value
         val viewport=maxOf(width,height)
         var previousKey by remember { mutableStateOf<String?>(null) }
-        val key="$artworkUri:glimpse32-blur36-v4:$viewport"
+        val key="$artworkUri:glimpse32-blur100-v5:$viewport"
         val request=remember(artworkUri,viewport,reduced) {
             ImageRequest.Builder(context).data(artworkUri).allowHardware(false).size(32,32)
                 .transformations(AlbumGlimpseBlur(viewport)).memoryCacheKey(key)

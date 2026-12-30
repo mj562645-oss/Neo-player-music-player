@@ -257,9 +257,8 @@ fun NowPlayingScreen(
         Box(Modifier.fillMaxSize().statusBarsPadding().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
-            // Persistent moderate artwork blur shared by Cover, Lyrics and Queue.
-            AmbientChromaticCanvas(Modifier.fillMaxSize(), artworkUri = track?.artworkUri,
-                forceNowPlayingArtwork = true, gentleArtBlur = false, readingSurface = false)
+            com.neoplayer.app.ui.theme.ImmersiveAlbumBackdrop(track?.artworkUri,
+                showArtwork = !lyricsMode && !queueMode, modifier = Modifier.fillMaxSize())
 
 
             androidx.compose.animation.AnimatedVisibility(!queueMode,
@@ -350,15 +349,14 @@ fun NowPlayingScreen(
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
-                                if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
-                                    SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
-                                        playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
-                                        Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
-                                } else {
+                                if (lyricsMode) {
+                                    // Only a compact reading header thumbnail, never a hero card.
                                     com.neoplayer.app.ui.components.SoftAlbumCover(
-                                        track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                        softenEdges = !lyricsMode, modifier = Modifier.fillMaxSize())
+                                        track?.artworkUri, track?.title.orEmpty(), softenEdges = false,
+                                        modifier = Modifier.size(40.dp).align(Alignment.TopStart))
                                 }
+                                // Cover art is integrated into the environment. Keep this slot
+                                // measured so transport, metadata and gestures retain their anchors.
                             }
                         },
                         metadata = {
