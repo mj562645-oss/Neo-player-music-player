@@ -73,6 +73,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     }
     val currentPresentation = presentation?.takeIf { it.period == period }
     val analytics = currentPresentation?.analytics
+    val loading = playEvents != null && currentPresentation == null
     val fallbackReport = remember(history, allTracks, period, artistArtwork, playEvents == null) {
         replayReport(if (playEvents == null) history else emptyList(), allTracks, period).let { raw ->
             raw.copy(artists = raw.artists.map { it.copy(artwork = artistArtwork[it.title] ?: it.artwork) })
@@ -123,11 +124,11 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                     }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ReplayPill("Dashboard", reel == null) { reel = null }
-                    TextButton(onClick = { reel = report }) { Text("Highlight Reel") }
+                    TextButton(enabled = !loading, onClick = { reel = report }) { Text("Highlight Reel") }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("replay_months"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     @Composable fun tab(label: String, active: Boolean, click: () -> Unit) {
-                        Text(label, Modifier.semantics { selected = active }.clickable(onClick = click).padding(vertical = 14.dp),
+                        Text(label, Modifier.semantics { selected = active }.clickable(onClick = click).heightIn(min=48.dp).padding(vertical = 14.dp),
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 1f else 0.55f))
                     }
@@ -137,6 +138,11 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             }
         }
         @Composable fun intro() {
+            if(loading) {
+                Text("Preparing your local Replay…",fontSize=22.sp)
+                CircularProgressIndicator()
+                return
+            }
             if (LocalNeoTheme.current.reducedMotion) {
                 Text("Reduced motion · Artwork and static frost remain available.",
                     modifier = Modifier.replayLiquidGlass(RoundedCornerShape(20.dp)).padding(12.dp),
@@ -159,8 +165,9 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=clearance),verticalArrangement=Arrangement.spacedBy(24.dp)) {
                 stickyHeader { header() }
                 item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)) {
-                    intro();ReplayMetrics(report)
-                    if(!split) {
+                    intro()
+                    if(!loading) ReplayMetrics(report)
+                    if(!split && !loading) {
                         analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
                         ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
                     }
@@ -170,8 +177,10 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         },supporting={
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=24.dp,end=24.dp,top=24.dp,bottom=clearance),verticalArrangement=Arrangement.spacedBy(28.dp)) {
                 item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+                    if(loading) Text("Preparing your local Replay…") else {
                     analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
                     ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
+                    }
                 } }
             }
         })
@@ -280,7 +289,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your listening palette", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         report.genres.take(12).chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { genre -> Text("${genre.name} · ${genre.percent}%", Modifier.weight(1f).liquidGlass(RoundedCornerShape(50)).padding(12.dp), style = tabularNumericStyle(12f)) }
+            row.forEach { genre -> Text("${genre.name} · ${genre.percent}%", Modifier.weight(1f).replayLiquidGlass(RoundedCornerShape(50)).padding(12.dp), style = tabularNumericStyle(12f)) }
         } }
     }
 }

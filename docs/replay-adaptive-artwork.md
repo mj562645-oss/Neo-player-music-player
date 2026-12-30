@@ -28,8 +28,11 @@ Month/year/All Time selections remain on the Replay dashboard and open the same 
 
 `ReplayDevicesPreview` covers phone portrait, unfolded, tablet/phone landscape, 200% fonts and a light variant. It is applied to the story and background/glass harnesses using clearly fictional sample repositories only in previews/tests.
 
-New tests cover ranked artwork identity and fallback, compact/expanded pane geometry, vertical/tabletop hinge exclusion, 200% number semantics/transparency-control discovery, and wide/light supporting content. Existing story navigation and empty/timer tests remain mandatory. Exact-source Android results are pending; Python CI-tool suite: 84 passing.
+New tests cover ranked artwork identity and fallback, compact/expanded pane geometry, vertical/tabletop hinge exclusion, 200% number semantics/transparency-control discovery, and wide/light supporting content. The image test writes a real PNG, decodes it through Coil and verifies that the resulting warm dominant hue replaces the blue fallback; Robolectric's paused Android main queue is explicitly driven for IO completion. Existing story navigation and empty/timer tests remain mandatory. Exact-source Android results are pending; Python CI-tool suite: 84 passing.
 
 ## Acceptance boundary
 
 No claim of 60fps, perfect OEM fold geometry, screenshot fidelity or API 29/31/33 perceptual parity without devices. Remaining device checks: large-font touch bounds, wide/fold/tabletop resize and gestures, system bars/cutouts, TalkBack contrast/reading order, share receivers and both export orientations, bitmap memory pressure and battery. No release has been requested for this change.
+
+
+Ledger aggregation now shows a preparing state and disables opening an incomplete story instead of briefly showing zero totals for a newly selected period. Pane reflow preserves the existing live composition; full Activity-recreation/progress restoration still needs dedicated acceptance and is not asserted by the geometry tests.
