@@ -70,11 +70,11 @@ class SidebarPinsTest {
         assertEquals(GlassStyle.CLEAR, repository.getSnapshot().glassStyle)
         assertEquals(21f, repository.getSnapshot().glassBlurPx)
     }
-    @Test fun `light dark and system preferences survive recreation and unknown values fall back safely`() = runBlocking {
+    @Test fun `all legacy theme writes canonicalize to dark and survive recreation`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (mode in ThemeMode.entries) {
             PreferencesRepository(context).setThemeMode(mode)
-            assertEquals(mode, PreferencesRepository(context).getSnapshot().themeMode)
+            assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
         }
         context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = "unknown" }
         assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
