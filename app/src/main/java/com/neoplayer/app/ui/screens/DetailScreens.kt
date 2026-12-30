@@ -152,7 +152,8 @@ fun CollectionDetailScreen(
     onEditMetadata: (TrackEntity) -> Unit,
     onEnrichTrack: (TrackEntity) -> Unit,
     onDeleteTrack: (Long) -> Unit,
-    onAppendTracks: ((List<TrackEntity>) -> Unit)? = null
+    onAppendTracks: ((List<TrackEntity>) -> Unit)? = null,
+    onDeleteCollectionTracks: ((List<Long>) -> Unit)? = null
 ) {
     val neo = LocalNeoTheme.current
     val wideLibrary = LocalWideLibrary.current
@@ -226,7 +227,7 @@ fun CollectionDetailScreen(
             else onOpenDiscographyRelease?.invoke(release)
         },
         onRename = if (onRenamePlaylist != null) ({ showRenameDialog = true }) else null,
-        onDelete = onDeletePlaylist,
+        onDelete = onDeletePlaylist ?: onDeleteCollectionTracks?.let { remove -> { remove(tracks.map { it.id }) } },
         onCover = if (playlist != null) ({ coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) else null,
         onSearch = if (isCircularArtwork && allowRemoteArtistContent) ({ onSearchArtistOnline(title) }) else null,
         onFavourite = { val target=!tracks.all { it.isFavourite }; tracks.filter { it.id>0 && it.isFavourite!=target }.forEach { onToggleFavourite(it.id,it.isFavourite) } },

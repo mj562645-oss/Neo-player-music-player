@@ -100,5 +100,6 @@
   "com.neoplayer.app.ui.components.SelectionSpecUiTest": 5,
   "com.neoplayer.app.ui.components.LyricShareLogicTest": 5,
   "com.neoplayer.app.ui.components.LyricShareUiTest": 2,
-  "com.neoplayer.app.data.local.BatchFavouritesTest": 1
+  "com.neoplayer.app.data.local.BatchFavouritesTest": 1,
+  "com.neoplayer.app.ui.components.LiquidGlassPopoverTest": 3
 }

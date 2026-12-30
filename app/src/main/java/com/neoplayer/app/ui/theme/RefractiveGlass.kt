@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
  */
 internal fun Modifier.refractiveBackdrop(radius: Float = 24f, strength: Float = 12f): Modifier = composed {
     val source = LocalWideGlassBackdrop.current
-    if (Build.VERSION.SDK_INT < 33 || source == null) this
+    if (Build.VERSION.SDK_INT < 33 || source == null) sampleWideGlassBackdrop(28f)
     else refractiveApi33(source, radius, strength)
 }
 

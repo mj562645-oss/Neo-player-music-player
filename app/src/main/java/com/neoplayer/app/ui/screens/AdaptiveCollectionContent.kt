@@ -199,6 +199,11 @@ internal fun AdaptiveCollectionContent(title: String, subtitle: String, artwork:
 @Composable
 private fun DetailCircle(icon: ImageVector, description: String, size: androidx.compose.ui.unit.Dp, navigation: Boolean = false, onClick: () -> Unit) {
     val navGlass = if (!LocalNeoTheme.current.isDark) Color.White.copy(alpha = 0.65f) else Color(0xFF1E1E22).copy(alpha = 0.45f)
-    IconButton(onClick = onClick, modifier = Modifier.size(size).liquidGlass(CircleShape, borderWidth = androidx.compose.ui.unit.Dp.Hairline,
-        rimTopAlpha = 0.28f, backdropBlur = 24f, backdropSaturation = 1.5f).then(if (navigation) Modifier.background(navGlass, CircleShape) else Modifier)) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+    IconButton(onClick=onClick,modifier=Modifier.size(size.coerceAtLeast(48.dp))) {
+        Box(Modifier.size(if(navigation) size.coerceAtMost(42.dp) else 42.dp).liquidGlass(CircleShape,
+            borderWidth=androidx.compose.ui.unit.Dp.Hairline,rimTopAlpha=.28f,backdropBlur=24f)
+            .then(if(navigation) Modifier.background(navGlass,CircleShape) else Modifier),contentAlignment=Alignment.Center) {
+            Icon(icon,description,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }

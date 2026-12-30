@@ -7,6 +7,8 @@ import com.neoplayer.app.ui.theme.editorialDissolve
 import com.neoplayer.app.ui.components.GlassMenuAction
 import com.neoplayer.app.ui.components.LiquidGlassPopover
 import com.neoplayer.app.ui.components.NeoActionIcons
+import com.neoplayer.app.ui.components.rememberLowerArtworkLuminance
+import com.neoplayer.app.ui.components.needsEditorialScrim
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -193,6 +195,7 @@ fun NowPlayingScreen(
         val neo = LocalNeoTheme.current
         val track = playbackState.currentTrack
         var glassMenu by remember(track?.id) { mutableStateOf(false) }
+        val lowerLuminance=rememberLowerArtworkLuminance(track?.artworkUri)
         val sceneLayer=rememberGraphicsLayer()
         val scene=remember(sceneLayer) { WideGlassBackdrop(sceneLayer) }
         val haptics = LocalHapticFeedback.current
@@ -262,6 +265,8 @@ fun NowPlayingScreen(
                 AmbientChromaticCanvas(Modifier.fillMaxSize(),track?.artworkUri,forceNowPlayingArtwork=true,gentleArtBlur=false,readingSurface=lyricsMode)
                 if(!lyricsMode) NeoAlbumArtwork(track?.artworkUri,"${track?.album}-${track?.artist}",
                     Modifier.fillMaxWidth().fillMaxHeight(.60f).editorialDissolve(50.dp),cornerRadius=0.dp)
+                if(!lyricsMode && needsEditorialScrim(lowerLuminance) && neo.isDark) Box(Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.60f)),startY=with(LocalDensity.current) { (maxHeight*.36f).toPx() })))
             }
 
 
@@ -303,7 +308,7 @@ fun NowPlayingScreen(
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
-                                text = track?.album?.takeIf { it.isNotBlank() } ?: "Neo Player",
+                                text = "Now Playing",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium

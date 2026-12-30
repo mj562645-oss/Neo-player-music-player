@@ -1133,6 +1133,7 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAppendTracks = { playerViewModel.enqueueBatch(it,false) },
+                                    onDeleteCollectionTracks = { pendingSongFileIds=it },
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
                                     onEditMetadata = { editingSheetInitialTab = 1; editingTrack = it },
                                     onEnrichTrack = { editingSheetInitialTab = 0; editingTrack = it; libraryViewModel.requestEnrichmentDiff(it) },
@@ -1160,6 +1161,7 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAppendTracks = { playerViewModel.enqueueBatch(it,false) },
+                                    onDeleteCollectionTracks = { pendingSongFileIds=it },
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
                                     onEditMetadata = { editingTrack = it },
                                     onEnrichTrack = {
@@ -1252,6 +1254,7 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAppendTracks = { playerViewModel.enqueueBatch(it,false) },
+                                    onDeleteCollectionTracks = { pendingSongFileIds=it },
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
                                     onEditMetadata = {
                                         editingSheetInitialTab = 1
@@ -1297,6 +1300,7 @@ fun MainAppShell(
                                     onToggleFavourite = libraryViewModel::toggleFavourite,
                                     onPlayNext = playerViewModel::enqueueNext,
                                     onAppendTracks = { playerViewModel.enqueueBatch(it,false) },
+                                    onDeleteCollectionTracks = { pendingSongFileIds=it },
                                     onAddToPlaylist = { pendingPlaylistTrackIds = it },
                                     onEditMetadata = { editingTrack = it },
                                     onEnrichTrack = {
