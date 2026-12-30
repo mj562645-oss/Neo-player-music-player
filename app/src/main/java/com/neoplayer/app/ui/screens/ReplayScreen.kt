@@ -179,19 +179,22 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                     if(!loading) { ReplayMetrics(counts); ReplayListeningRhythm(rhythm) }
                     if(!split && !loading) {
                         analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
-                        ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
+                        ReplayAlbums(report,onPlayTracks);ReplayGenres(report)
                     }
-                    footer()
+                    if(split) footer()
                 } }
+                if(!split && !loading) item { ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist) }
+                if(!split) item { Column(Modifier.padding(horizontal=24.dp)) { footer() } }
             }
         },supporting={
-            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=24.dp,end=24.dp,top=24.dp,bottom=clearance),verticalArrangement=Arrangement.spacedBy(28.dp)) {
-                item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(top=24.dp,bottom=clearance),verticalArrangement=Arrangement.spacedBy(28.dp)) {
+                item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)) {
                     if(loading) Text("Preparing your local Replay…") else {
                     analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
-                    ReplayAlbums(report,onPlayTracks);ReplayGenres(report);ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist)
+                    ReplayAlbums(report,onPlayTracks);ReplayGenres(report)
                     }
                 } }
+                if(!loading) item { ReplayPlaylist(report,onPlayTracks,onSaveReplayPlaylist) }
             }
         })
     }
@@ -215,9 +218,13 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
 @Composable private fun ReplayHero(report: ReplayReport, onReel: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 300.dp).clip(RoundedCornerShape(26.dp)).testTag("replay_hero"), contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(ReplayCoral,Color(0xFF9D174D),Color(0xFF3D0C31)))))
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            drawRect(Brush.radialGradient(listOf(Color(0xFFCC236C).copy(alpha=.85f),Color.Transparent),
+                center=androidx.compose.ui.geometry.Offset(size.width*.8f,size.height*.25f),radius=size.width.coerceAtLeast(1f)*.8f))
+        }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.22f)))
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("YOUR ${report.period.label.uppercase()} REPLAY", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+            Text("YOUR ${report.period.label.uppercase()} REPLAY", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
             Text("Replay your year\nin music.", fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Button(onClick = onReel, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B)), modifier = Modifier.testTag("replay_launch")) { Icon(Icons.Filled.PlayArrow, null); Text("Play Highlight Reel") }
         }
@@ -340,7 +347,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             }
         }
         report.playlist.take(if (expanded) 100 else 5).forEachIndexed { index, track ->
-            Row(Modifier.fillMaxWidth().clickable { play(report.playlist, index) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { play(report.playlist, index) }.padding(horizontal=24.dp,vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}", Modifier.width(32.dp), style = tabularNumericStyle(17f, MaterialTheme.colorScheme.onSurface))
                 NeoAlbumArtwork(track.artworkUri, replayLabel(track.album), Modifier.size(48.dp), cornerRadius = 8.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(replayLabel(track.title), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(replayLabel(track.artist), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

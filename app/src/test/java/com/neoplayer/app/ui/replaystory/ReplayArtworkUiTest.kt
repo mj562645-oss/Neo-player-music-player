@@ -79,7 +79,7 @@ class ReplayArtworkUiTest {
         compose.onNodeWithText("TOP ARTIST").assertExists()
         compose.onNodeWithText("TOP SONG").assertExists()
         compose.onNodeWithText("TOP ALBUM").assertExists()
-        compose.onNodeWithText("Share").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Share").assertIsDisplayed()
         compose.onNodeWithText("Save to gallery").performScrollTo().assertIsDisplayed()
     }
 

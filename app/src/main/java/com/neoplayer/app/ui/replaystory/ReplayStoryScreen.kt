@@ -189,11 +189,11 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     var solid by remember { mutableStateOf(preferences.getBoolean("reduce_transparency",false)) }
     var appearance by remember { mutableStateOf(false) }
     ReplayBackdropProvider(backdrop,solid) {
-    MaterialTheme(colorScheme=if(backdrop.light) lightColorScheme(primary=Color(0xFFAC4300),background=backdrop.canvas,onSurface=ink,onBackground=ink)
-        else darkColorScheme(primary=Color(0xFFFF8A3D),background=backdrop.canvas,onSurface=ink,onBackground=ink)) {
+    MaterialTheme(colorScheme=if(backdrop.light) lightColorScheme(primary=Color(0xFFB51E35),background=backdrop.canvas,onSurface=ink,onBackground=ink)
+        else darkColorScheme(primary=Color(0xFFFA2D48),background=backdrop.canvas,onSurface=ink,onBackground=ink)) {
         Box(Modifier.fillMaxSize()) {
         ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || blocked || state.previewing || held,
-            allTime=state.data.periodLabel=="All-Time" || state.slide==ReplaySlide.FINALE)
+            allTime=false)
         ReplayAdaptiveFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),main={
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
