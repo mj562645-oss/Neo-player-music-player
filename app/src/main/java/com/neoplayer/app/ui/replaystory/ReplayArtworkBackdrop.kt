@@ -38,7 +38,8 @@ internal fun replayArtwork(data: ReplayData,slide: ReplaySlide): String? = when(
 } ?: data.topArtist?.imageUrl ?: data.topSongs.firstOrNull()?.coverUrl ?: data.topAlbums.firstOrNull()?.coverUrl
 
 internal data class ReplayBackdrop(val bitmap: Bitmap?=null,val blurred: Bitmap?=null,
-    val colors: List<Color> = listOf(Color(0xFF3E6B9E),Color(0xFF2B4C8C)),val light: Boolean=false) {
+    val colors: List<Color> = listOf(Color(0xFF3E6B9E),Color(0xFF2B4C8C)),val light: Boolean=false,
+    val imageError: String?=null) {
     val ink: Color get()=if(light) Color(0xFF0A0A0C) else Color.White
     val canvas: Color get()=if(light) Color(0xFFF5F5F7) else Color(0xFF050507)
 }
@@ -79,6 +80,7 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
             val result=context.imageLoader.execute(ImageRequest.Builder(context).data(artwork).size(1024)
                 .allowHardware(false).networkCachePolicy(CachePolicy.DISABLED).build())
             val bitmap=result.drawable?.toBitmap()
+            if(result is coil.request.ErrorResult) value=artwork to fallback.copy(imageError=result.throwable.toString())
             if(bitmap!=null) value=artwork to withContext(Dispatchers.Default) {
                 val palette=Palette.from(bitmap).clearFilters().maximumColorCount(8).resizeBitmapArea(4096).generate()
                 val hsl=FloatArray(3)

@@ -53,9 +53,10 @@ class ReplayArtworkUiTest {
                 val backdrop=rememberReplayBackdrop(file.toURI().toString())
                 androidx.compose.runtime.SideEffect { result.set(backdrop) }
             }
-            compose.waitUntil(15000) { result.get()?.bitmap!=null }
+            compose.waitUntil(15000) { result.get()?.let { it.bitmap!=null || it.imageError!=null } == true }
             compose.runOnIdle {
                 val backdrop=result.get()
+                org.junit.Assert.assertNull("Artwork decoder: ${backdrop.imageError}",backdrop.imageError)
                 org.junit.Assert.assertNotNull(backdrop.blurred)
                 val color=backdrop.colors.first()
                 org.junit.Assert.assertTrue("Warm local artwork must not use the blue placeholder",color.red>color.blue)
