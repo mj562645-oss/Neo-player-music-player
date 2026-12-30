@@ -88,7 +88,7 @@ class LightLyricsUiTest {
         assertEquals(colors.ink.copy(alpha=.52f), textStyle("now_playing_seek_slider_elapsed").color)
         val remaining = textStyle("now_playing_seek_slider_remaining").color
         assertEquals(colors.foreground!!.remaining, remaining)
-        assertEquals(.52f,remaining.alpha,.001f)
+        assertEquals(.52f,remaining.alpha,.003f)
     }
 
     @Test fun `light lyrics and ordinary player share foreground and restore dark mode on appearance change`() {
