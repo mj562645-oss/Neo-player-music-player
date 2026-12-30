@@ -124,6 +124,7 @@ class ReplayAudioControllerTest {
             advanceTimeBy(200); runCurrent()
             assertEquals(0L, f.decks[0].position); assertTrue("seek:0" in f.decks[0].events)
             assertFalse(f.decks[0].events.any { it.startsWith("load:") })
+            assertFalse("Looping must not re-request playback focus", "play" in f.decks[0].events)
             assertEquals(1f, f.decks[0].gain, 0f)
         } finally { f.close() }
     }

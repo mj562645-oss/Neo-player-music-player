@@ -63,6 +63,7 @@ internal class ReplayAudioController internal constructor(parentScope: Coroutine
             interrupted = true
             // Cancel overlap, but leave the active deck to the focus owner's duck/pause policy.
             settle()
+            startLoop() // Ducking keeps the active deck running; a following focus pause cancels this.
         })
     }
 
@@ -168,8 +169,8 @@ internal class ReplayAudioController internal constructor(parentScope: Coroutine
                 if (activeDeck.playbackState != Player.STATE_ENDED && (!activeDeck.isPlaying || activeDeck.currentPosition < duration - ramp)) continue
                 for (step in 1..4) { gains[active] = 1f - step / 4f; applyGains(); delay(ramp / 4 + 1) }
                 activeDeck.seekTo(0L)
-                // READY/ENDED transitions are handled by the same focus boundary, never bypassed.
-                if (mayPlay()) { val owner = focus; if (owner == null) activeDeck.play() else owner.play() }
+                // playWhenReady is retained across the seek, including ENDED. Do not request
+                // focus again here: a loop must not steal it back from a ducking voice message.
                 for (step in 1..4) { gains[active] = step / 4f; applyGains(); delay(ramp / 4 + 1) }
             }
         }
