@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -257,7 +259,7 @@ internal fun SettingsProfileHeader(libraryCount: Int, playlistCount: Int, onBack
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(96.dp).clip(CircleShape).background(Color(0xFFFA2D48).copy(alpha=.15f))
-                    .clickable(onClickLabel="Change profile photo") { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },contentAlignment=Alignment.Center) {
+                    .semantics { contentDescription="Change profile photo" }.clickable(onClickLabel="Change profile photo") { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },contentAlignment=Alignment.Center) {
                     if(profile.avatarUri!=null) AsyncImage(profile.avatarUri,"Profile photo",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                     else Text(profile.name.trim().firstOrNull()?.uppercase() ?: "N",fontSize=36.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFA2D48))
                 }

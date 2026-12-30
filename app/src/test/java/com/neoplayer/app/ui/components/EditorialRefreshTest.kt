@@ -21,13 +21,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 class EditorialRefreshTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun `settings hero has inline edit quick photo and real local counts`() {
+    @Test fun `settings hero has compact edit tappable avatar and real local counts`() {
         compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion = true)) {
             CompositionLocalProvider(LocalListenerProfile provides LocalProfile("Neo Listener", "neolistener")) { SettingsProfileHeader(45, 12) }
         } }
         compose.onNodeWithText("Neo Listener").assertIsDisplayed()
         compose.onNodeWithText("45 in library · 12 playlists").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Quick photo swap").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Change profile photo").assertIsDisplayed()
         compose.onNodeWithTag("profile_edit").performClick()
         compose.onNodeWithTag("profile_setup").assertIsDisplayed()
     }

@@ -42,10 +42,10 @@ internal fun NativeAlertDialog(onDismissRequest: () -> Unit,confirmButton: @Comp
             Column(modifier.widthIn(max=300.dp).width(280.dp).heightIn(max=620.dp).statusBarsPadding().navigationBarsPadding()
                 .clip(RoundedCornerShape(16.dp)).background(if(dark) Color(0xFF252528) else Color(0xFFF9F9FB))
                 .border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.16f),RoundedCornerShape(16.dp))) {
-                Column(Modifier.fillMaxWidth().weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(16.dp),
+                Column(Modifier.fillMaxWidth().weight(1f,fill=false).padding(16.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     title?.let { ProvideTextStyle(TextStyle(color=ink,fontSize=17.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)) { it() } }
-                    text?.let { ProvideTextStyle(TextStyle(color=ink,fontSize=13.sp,textAlign=TextAlign.Center)) { it() } }
+                    text?.let { Box(Modifier.heightIn(max=420.dp)) { ProvideTextStyle(TextStyle(color=ink,fontSize=13.sp,textAlign=TextAlign.Center)) { it() } } }
                 }
                 HorizontalDivider(thickness=.5.dp,color=ink.copy(alpha=.16f))
                 if(stackedActions) {

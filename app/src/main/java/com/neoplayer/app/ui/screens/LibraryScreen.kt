@@ -329,14 +329,15 @@ fun LibraryScreen(
                         // Unified Chameleon Glass Song Table Card (matching Screenshot 8)
                         val songsListState = rememberLazyListState()
                         // letter -> index of its first song, for the fast-scroll rail
-                        val letterAnchors = remember(sortedSongs) {
-                            buildLetterAnchors(sortedSongs)
+                        val alphabetName: (TrackEntity)->String = { when(options.sortField) {SortField.ARTIST->it.artist;SortField.ALBUM->it.album;else->it.title} }
+                        val letterAnchors = remember(sortedSongs,options.sortField) {
+                            buildLetterAnchors(sortedSongs,alphabetName)
                         }
                         // Letter of the first visible row, so the rail can highlight where you are.
-                        val currentLetter by remember(songsListState, sortedSongs) {
+                        val currentLetter by remember(songsListState, sortedSongs,options.sortField) {
                             derivedStateOf {
                                 val first = songsListState.firstVisibleItemIndex.coerceAtLeast(0)
-                                sortedSongs.getOrNull(first)?.let { letterOf(it) } ?: ""
+                                sortedSongs.getOrNull(first)?.let { com.neoplayer.app.ui.components.displayLetter(alphabetName(it)) } ?: ""
                             }
                         }
                         Box(
@@ -363,7 +364,7 @@ fun LibraryScreen(
                             }
 
 
-                            if (options.sortField == SortField.TITLE && activeTab != LibraryTab.RECENT && letterAnchors.isNotEmpty()) {
+                            if (options.sortField in setOf(SortField.TITLE,SortField.ARTIST,SortField.ALBUM) && activeTab != LibraryTab.RECENT && letterAnchors.isNotEmpty()) {
                                 AlphabetIndexRail(
                                     anchors = letterAnchors,
                                     modifier = Modifier
@@ -472,10 +473,10 @@ internal fun letterOf(track: TrackEntity): String {
     return com.neoplayer.app.ui.components.displayLetter(track.title)
 }
 
-internal fun buildLetterAnchors(tracks: List<TrackEntity>): LinkedHashMap<String, Int> {
+internal fun buildLetterAnchors(tracks: List<TrackEntity>,name: (TrackEntity)->String = { it.title }): LinkedHashMap<String, Int> {
     val anchors = LinkedHashMap<String, Int>()
     tracks.forEachIndexed { index, track ->
-        anchors.putIfAbsent(letterOf(track), index)
+        anchors.putIfAbsent(com.neoplayer.app.ui.components.displayLetter(name(track)), index)
     }
     // Always present the rail in A→Z order with "#" last, regardless of the list's current sort
     // direction — the anchors still point at each letter's first row in the list as sorted.
