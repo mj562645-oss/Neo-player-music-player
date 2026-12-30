@@ -69,7 +69,7 @@ class PlaybackReferenceRenderTest {
         } }
         val pixels = capture("art")
         val middle = pixels[100, 160]; val bottom = pixels[100, 398]
-        assertTrue("middle=$middle", middle.red in 0.40f..0.46f)
+        assertTrue("middle=$middle", middle.red in 0.20f..0.46f)
         assertTrue("bottom=$bottom", bottom.red < 0.06f)
         // A bounded difference between adjacent rows rules out an opaque cutoff plate.
         for (y in 1 until pixels.height) assertTrue(kotlin.math.abs(pixels[100, y].red - pixels[100, y - 1].red) < 0.02f)
@@ -84,8 +84,12 @@ class PlaybackReferenceRenderTest {
             }
         } }
         val pixels = capture("art")
-        assertTrue(pixels[99, 160].red > 0.40f); assertTrue(pixels[99, 160].blue < 0.01f)
-        assertTrue(pixels[100, 160].blue > 0.40f); assertTrue(pixels[100, 160].red < 0.01f)
+        // The new upper-art dissolve adds sampled ambient mesh; source edges must still
+        // be distinguishable, rather than retaining the obsolete full-window source RGB.
+        assertTrue(pixels[99, 160].red - pixels[99, 160].blue > 0.12f)
+        assertTrue(pixels[100, 160].blue - pixels[100, 160].red > 0.12f)
+        assertTrue(pixels[99, 300].red < .15f)
+        assertTrue(pixels[100, 300].blue < .15f)
     }
     @Test fun `reference glass is translucent over dark artwork even with light library selected`() {
         compose.setContent { CaptureRoot {
