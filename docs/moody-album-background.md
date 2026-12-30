@@ -47,3 +47,24 @@ Regression tests cover darker output and white contrast in every shade zone,
 and unchanged identity/bounds of the single mesh semantics node across Cover,
 Lyrics, Queue and back. Physical frame-time and optical verification remain
 pending. Publication after CI was explicitly authorized; no merge is authorized.
+
+## User-supplied artwork-curtain reference (supersedes portrait card)
+
+The subsequent supplied reference image changes portrait Cover from a floating
+rounded card to sharp, full-width upper artwork that dissolves into the dark
+album-tinted lower player. `ArtworkCurtainBackdrop` adds that sharp upper curtain
+over the same persistent darker mesh. Its offscreen DstIn alpha fade reaches
+transparent before the lower controls; a separate charcoal gradient protects
+the metadata and transport. This is an actual artwork fade, not a blurred cover
+presented as sharp. Cover, Lyrics and Queue all keep the same backdrop node.
+The existing below-status-bar boundary matches the supplied reference.
+
+Portrait album-cover mode no longer draws a duplicate floating cover card; the
+measured foreground slot preserves existing title, transport and footer anchors.
+Explicitly selected vinyl mode remains supported. Wide/tablet keeps its adaptive
+split layout and sharp card, since the reference only defines a portrait layout.
+Lyrics retain their compact thumbnail, pure-white glow and control scrim. Queue
+retains its shared mesh/curtain plus list scrim. No artwork is fabricated for a
+missing or unavailable cover: the mesh fallback stays visible. User-supplied art
+is not bundled into the app. Physical-device/reference optical matching remains
+unverified. Run 52844911853 was cancelled before replacing the old design.

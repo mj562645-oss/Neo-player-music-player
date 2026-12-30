@@ -257,12 +257,12 @@ fun NowPlayingScreen(
         Box(Modifier.fillMaxSize().statusBarsPadding().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
-            AmbientChromaticCanvas(
-                modifier = Modifier.fillMaxSize(),
-                artworkUri = track?.artworkUri,
-                forceNowPlayingArtwork = true,
-                gentleArtBlur = false, readingSurface = false
-            )
+            if (widePlayer) {
+                AmbientChromaticCanvas(Modifier.fillMaxSize(), artworkUri = track?.artworkUri,
+                    forceNowPlayingArtwork = true, gentleArtBlur = false, readingSurface = false)
+            } else {
+                com.neoplayer.app.ui.theme.ArtworkCurtainBackdrop(track?.artworkUri, Modifier.fillMaxSize())
+            }
 
 
             androidx.compose.animation.AnimatedVisibility(!queueMode,
@@ -353,7 +353,12 @@ fun NowPlayingScreen(
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
-                                if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
+                                if (!widePlayer && !lyricsMode && artworkMode == ArtworkMode.ALBUM_COVER) {
+                                    // The sharp cover is the persistent full-width upper backdrop,
+                                    // not a second floating card. Keep its measured slot so existing
+                                    // metadata/transport anchors and swipe gestures stay stable.
+                                    Spacer(Modifier.fillMaxSize())
+                                } else if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
                                     SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
