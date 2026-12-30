@@ -223,7 +223,7 @@ fun TrackListRow(
             Spacer(Modifier.width(4.dp))
         }
         if (!selecting && !isSelectionMode && indexNumber==null) {
-            Box(Modifier.width(12.dp),contentAlignment=Alignment.CenterStart) {
+            Box(Modifier.width(12.dp).height(48.dp).then(if(track.isFavourite) Modifier.clickable(onClick=onToggleFavourite).semantics { contentDescription="Liked" } else Modifier),contentAlignment=Alignment.CenterStart) {
                 if(track.isFavourite) Icon(NeoActionIcons.StarFilled,null,Modifier.size(10.dp),tint=SelectionCoral)
             }
         }
