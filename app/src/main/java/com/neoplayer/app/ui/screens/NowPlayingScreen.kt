@@ -572,8 +572,9 @@ internal fun NowPlayingControlStack(
                     activeTrackColor = LocalPlaybackForeground.current?.played ?: LocalNeoTheme.current.activeAccent,
                     inactiveTrackColor = LocalPlaybackForeground.current?.unplayed ?: ink.copy(alpha = 0.20f),
                     thumbColor = ink,
-                    trackHeight = 4.dp,
-                    thumbRadius = 6.dp,
+                    // Stadium-pill volume fill; no circular thumb or halo.
+                    trackHeight = 7.dp,
+                    thumbRadius = 0.dp,
                     modifier = Modifier.weight(1f).testTag("now_playing_volume_slider")
                         .then(if (LocalPlaybackForeground.current?.deepInk == true) Modifier.playbackTextBlend(LocalPlaybackForeground.current) else Modifier)
                 )
