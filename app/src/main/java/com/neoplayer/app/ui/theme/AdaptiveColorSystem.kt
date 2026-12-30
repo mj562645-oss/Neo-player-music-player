@@ -129,7 +129,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readingSurface: Boolean = false) {
     val colors = LocalArtworkColors.current ?: return
     val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
-    if(colors.playbackSurface && !readingSurface) {
+    if(colors.playbackSurface) {
         AlbumOrbitBackdrop(artworkUri,modifier.recordWideGlassBackdrop(backdrop))
         return
     }

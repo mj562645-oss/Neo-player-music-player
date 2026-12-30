@@ -19,3 +19,31 @@ Dark Mode is permanent; Settings, portrait drawer and tablet sidebar have no Lig
 No foreground layout measurements, spacing, icon geometry or playback callbacks are intentionally changed. Three-button transport, removed Shuffle/Repeat UI, capsule volume, stored scrubber choice and white-glow lyrics remain. Lyrics background retains its prior separate renderer. Existing signing identity, library, playback and preferences are preserved.
 
 Tests cover dark-only preference restoration, absence of theme controls, palette bounds and complementary hues, motion parameters, bounded 32px native-Canvas output without mutating the sharp source, unchanged foreground bounds across palette changes, and backdrop containment inside the status-padded surface. Physical Android 10–15+ frame profiling, thermals, optics, large-text/foldables and rapid-skip crossfade behavior remain pending. Publishing is authorized; merging is not.
+
+## Unified darker player revision
+
+Cover, synced lyrics and the embedded queue now share the same persistent
+`AmbientChromaticCanvas`/`AlbumOrbitBackdrop` node inside `NowPlayingScreen`.
+The canvas is outside the queue foreground fade and never switches to a separate
+reading-surface renderer. Queue entry points enter the same player root; closing
+queue returns to the prior cover/lyrics foreground without replacing the mesh.
+Queue retains occurrence-token playback, reorder, remove, clear, shuffle, repeat,
+autoplay and crossfade callbacks. Its list adds a 10% black readability scrim,
+44dp thumbnails and indented 0.5dp dividers; transport stays pinned in embedded
+mode. A collapse control returns from the queue. Synced lyrics retain white glow
+and the existing auto-hiding control scrim. Portrait lyrics use a 40dp thumbnail.
+Existing adaptive wide lyrics arrangement is retained.
+
+The user's follow-up explicitly requests a darker background in **all** views,
+including Cover. Ambient input normalization remains 16–22% relative luminance,
+but the shared #111010 overlay is now 48/54/72/88% alpha at the existing gradient
+stops (previously 25/32/62/82%). This intentionally yields darker final output;
+it is not a final-framebuffer 16–22% brightness guarantee. No opacity is applied
+to the album cover, lyrics, queue text or controls. The existing strict
+below-status-bar boundary is retained, rather than adopting the contradictory
+edge-to-edge wording in the pasted template.
+
+Regression tests cover darker output and white contrast in every shade zone,
+and unchanged identity/bounds of the single mesh semantics node across Cover,
+Lyrics, Queue and back. Physical frame-time and optical verification remain
+pending. Publication after CI was explicitly authorized; no merge is authorized.

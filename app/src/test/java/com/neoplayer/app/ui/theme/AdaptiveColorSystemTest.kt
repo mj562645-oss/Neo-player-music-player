@@ -130,6 +130,22 @@ class AdaptiveColorSystemTest {
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(),color.toArgb())>=4.5)
         }
     }
+    @Test fun `unified moody shade is darker in every zone without dimming foreground`() {
+        val previous = listOf(.25f, .32f, .62f, .82f)
+        val current = moodyAlbumShadeStops()
+        assertEquals(previous.size, current.size)
+        current.forEachIndexed { index, (_, shade) ->
+            assertTrue(shade.alpha > previous[index])
+            for (source in listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFFFFFFFF.toInt())) {
+                val input = albumAmbientColor(source)
+                val before = ColorUtils.compositeColors(Color(0xFF111010).copy(alpha=previous[index]).toArgb(), input)
+                val after = ColorUtils.compositeColors(shade.toArgb(), input)
+                assertTrue(ColorUtils.calculateLuminance(after) < ColorUtils.calculateLuminance(before))
+                assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE, after) >= 4.5)
+            }
+        }
+    }
+
     @Test fun `moody orbit palette stays bounded with complementary monochrome hues`() {
         val mono=ChameleonSwatches(0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt())
         val palette=albumOrbitPalette(mono)

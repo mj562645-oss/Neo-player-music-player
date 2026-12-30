@@ -128,8 +128,8 @@ private suspend fun orbitMasks(widthDp: Float,heightDp: Float): List<ImageBitmap
 
 internal fun moodyAlbumShadeStops(): Array<Pair<Float,Color>> {
     val shade=Color(0xFF111010)
-    return arrayOf(0f to shade.copy(alpha=.25f),.35f to shade.copy(alpha=.32f),
-        .65f to shade.copy(alpha=.62f),1f to shade.copy(alpha=.82f))
+    return arrayOf(0f to shade.copy(alpha=.48f),.35f to shade.copy(alpha=.54f),
+        .65f to shade.copy(alpha=.72f),1f to shade.copy(alpha=.88f))
 }
 
 /** Background-only slot. No layout, gesture, playback or foreground animation ownership. */

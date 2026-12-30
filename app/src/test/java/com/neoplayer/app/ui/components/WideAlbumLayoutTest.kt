@@ -37,7 +37,7 @@ class WideAlbumLayoutTest {
         width: Dp = 960.dp, height: Dp = 600.dp, mode: Boolean = false,
         reduced: Boolean = true, onLyrics: () -> Unit = {}, onAction: (String) -> Unit = {},
         onSeek: (Long) -> Unit = {}, onVolume: (Float) -> Unit = {}, playing: Boolean = false,
-        current: TrackEntity = track
+        current: TrackEntity = track, queueMode: Boolean = false
     ) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = reduced)) {
             Box(Modifier.size(width, height).testTag("frame")) {
@@ -53,6 +53,7 @@ class WideAlbumLayoutTest {
                     onOpenQueue = { onAction("queue") }, onOpenTrackOptions = { onAction("options") },
                     onAutoFix = { onAction("fix") }, onOpenFixSheet = { onAction("fix-options") },
                     onOpenEditMetadata = {}, onOpenAudioOutput = { onAction("output") }, lyricsMode = mode,
+                    queueMode = queueMode, queueContent = { Box(Modifier.size(400.dp).testTag("embedded_queue_test")) },
                     lyrics = LyricsEntity(1, syncedLrc = "[00:01.00]First line\n[00:05.00]Second line"))
             }
         }
@@ -213,6 +214,25 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
     }
+    @Test fun `one background node survives cover lyrics and queue switches`() {
+        var mode by mutableStateOf(false)
+        var queue by mutableStateOf(false)
+        compose.setContent { player(mode=mode, queueMode=queue) }
+        val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
+        val area = bounds("now_playing_orbit_background")
+        compose.runOnIdle { mode=true }
+        compose.onAllNodesWithTag("now_playing_orbit_background").assertCountEquals(1)
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        compose.runOnIdle { queue=true }
+        compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_artwork").assertDoesNotExist()
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        assertEquals(area,bounds("now_playing_orbit_background"))
+        compose.runOnIdle { queue=false; mode=false }
+        compose.onNodeWithTag("now_playing_artwork").assertIsDisplayed()
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+    }
+
     @Test fun `moody mesh stays below status and never moves foreground controls`() {
         var current by mutableStateOf(track.copy(dominantColorArgb=0xFFFF2200.toInt(),secondaryColorArgb=0xFFEE5511.toInt()))
         compose.mainClock.autoAdvance=false

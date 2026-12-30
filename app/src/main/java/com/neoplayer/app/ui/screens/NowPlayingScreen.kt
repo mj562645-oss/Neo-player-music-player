@@ -178,6 +178,8 @@ fun NowPlayingScreen(
     lyrics: com.neoplayer.app.data.local.LyricsEntity? = null,
     isFetchingLyrics: Boolean = false,
     onFetchLyrics: () -> Unit = {},
+    queueMode: Boolean = false,
+    queueContent: @Composable () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
     com.neoplayer.app.ui.components.KeepLyricsScreenOn(lyricsMode)
@@ -189,7 +191,7 @@ fun NowPlayingScreen(
         val wideLyrics = lyricsMode && widePlayer
         val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
             tween(if (LocalNeoTheme.current.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "widePlayerMorph")
-        BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
+        BackHandler { if (queueMode) onDismiss() else if (lyricsMode) onOpenLyrics() else onDismiss() }
         val neo = LocalNeoTheme.current
         val track = playbackState.currentTrack
         val haptics = LocalHapticFeedback.current
@@ -259,10 +261,13 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize(),
                 artworkUri = track?.artworkUri,
                 forceNowPlayingArtwork = true,
-                gentleArtBlur = false, readingSurface = lyricsMode
+                gentleArtBlur = false, readingSurface = false
             )
 
 
+            androidx.compose.animation.AnimatedVisibility(!queueMode,
+                enter = androidx.compose.animation.fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                exit = androidx.compose.animation.fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
             PlayerChromeLayout(wideProgress = wideMorph,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing)
                     .padding(top = 12.dp, bottom = if (widePlayer) 4.dp else 8.dp)
@@ -444,6 +449,12 @@ fun NowPlayingScreen(
                         })
                 }
             })
+            }
+            androidx.compose.animation.AnimatedVisibility(queueMode,
+                enter = androidx.compose.animation.fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                exit = androidx.compose.animation.fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
+                queueContent()
+            }
         }
     }
     }
