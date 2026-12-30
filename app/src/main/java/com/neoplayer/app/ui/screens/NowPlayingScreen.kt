@@ -265,7 +265,10 @@ fun NowPlayingScreen(
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
             Box(Modifier.fillMaxSize().recordWideGlassBackdrop(scene)) {
-                AmbientChromaticCanvas(Modifier.fillMaxSize(),track?.artworkUri,forceNowPlayingArtwork=true,gentleArtBlur=false,readingSurface=lyricsMode)
+                if(lyricsMode) AmbientChromaticCanvas(Modifier.fillMaxSize(),track?.artworkUri,forceNowPlayingArtwork=true,gentleArtBlur=false,readingSurface=true)
+                else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                    LocalArtworkColors.current?.primary ?: MaterialTheme.colorScheme.background,
+                    LocalArtworkColors.current?.canvas ?: MaterialTheme.colorScheme.background))))
                 if(!lyricsMode) NeoAlbumArtwork(track?.artworkUri,"${track?.album}-${track?.artist}",
                     Modifier.fillMaxWidth().fillMaxHeight(.60f).editorialDissolve(50.dp),cornerRadius=0.dp)
                 if(!lyricsMode && needsEditorialScrim(lowerLuminance) && neo.isDark) Box(Modifier.fillMaxSize().background(
@@ -671,7 +674,7 @@ internal fun AutoFixGlassButton(
             )
         } else {
             Icon(
-                imageVector = Icons.Filled.AutoFixHigh,
+                imageVector = NeoActionIcons.Sparkles,
                 contentDescription = "Fix tags for this song. Long press for undo and search.",
                 tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
                 modifier = Modifier.size(17.dp)

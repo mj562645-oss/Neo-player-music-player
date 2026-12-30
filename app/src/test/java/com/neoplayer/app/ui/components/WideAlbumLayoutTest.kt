@@ -51,7 +51,7 @@ class WideAlbumLayoutTest {
                     onOpenLyrics = onLyrics, onOpenEqualizer = { onAction("eq") },
                     onOpenQueue = { onAction("queue") }, onOpenTrackOptions = { onAction("options") },
                     onAutoFix = { onAction("fix") }, onOpenFixSheet = { onAction("fix-options") },
-                    onOpenEditMetadata = {}, onOpenAudioOutput = {}, lyricsMode = mode,
+                    onOpenEditMetadata = {}, onOpenAudioOutput = { onAction("output") }, lyricsMode = mode,
                     lyrics = LyricsEntity(1, syncedLrc = "[00:01.00]First line\n[00:05.00]Second line"))
             }
         }
@@ -79,11 +79,11 @@ class WideAlbumLayoutTest {
         assertEquals(stage.bottom, pills.bottom, 1f)
     }
 
-    @Test fun `wide standard mode retains centered source label and floating chrome`() {
+    @Test fun `wide standard mode uses Now Playing title without raw codec badge`() {
         compose.setContent { player() }
-        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithText("Now Playing").assertIsDisplayed()
         compose.onNodeWithText("Test song").assertIsDisplayed()
-        compose.onNodeWithText("MP3").assertIsDisplayed()
+        compose.onNodeWithText("MP3").assertDoesNotExist()
         compose.onNodeWithTag("now_playing_drag_handle").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_collapse_button").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_top_options_button").assertIsDisplayed()
@@ -121,7 +121,7 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_seek_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.onNodeWithTag("now_playing_volume_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
         compose.runOnIdle {
-            assertEquals(listOf("play", "like", "fix", "eq", "queue", "options", "shuffle", "previous", "next", "repeat", "options", "collapse"), actions)
+            assertEquals(listOf("play", "like", "fix", "eq", "queue", "output", "shuffle", "previous", "next", "repeat", "options", "collapse"), actions)
             assertEquals(50_000L, sought)
             assertEquals(0.25f, volume, 0.001f)
         }
@@ -164,11 +164,11 @@ class WideAlbumLayoutTest {
         var height by mutableStateOf(600.dp)
         compose.setContent { player(width, height) }
         compose.runOnIdle { width = 380.dp; height = 640.dp }
-        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithText("Now Playing").assertIsDisplayed()
         assertEquals(bounds("frame").center.x, bounds("now_playing_artwork").center.x, 1f)
         assertTrue(bounds("now_playing_artwork").bottom < bounds("now_playing_track_header").top)
         compose.runOnIdle { width = 960.dp; height = 600.dp }
-        compose.onNodeWithText("Album").assertIsDisplayed()
+        compose.onNodeWithText("Now Playing").assertIsDisplayed()
         assertTrue(bounds("now_playing_artwork").right < bounds("now_playing_track_header").left)
     }
 
