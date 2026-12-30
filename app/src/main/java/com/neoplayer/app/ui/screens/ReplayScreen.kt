@@ -172,7 +172,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ReplayAdaptiveFrame(Modifier.fillMaxSize(),main={split ->
-            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=clearance),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("replay_dashboard_list"),contentPadding=PaddingValues(bottom=clearance),verticalArrangement=Arrangement.spacedBy(24.dp)) {
                 stickyHeader { header() }
                 item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)) {
                     intro()

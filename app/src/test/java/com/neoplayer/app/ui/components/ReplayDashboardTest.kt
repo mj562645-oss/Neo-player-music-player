@@ -34,6 +34,7 @@ class ReplayDashboardTest {
         var savedName: String? = null
         var savedIds = emptyList<Long>()
         show(15, 120000) { name, ids -> savedName = name; savedIds = ids; true }
+        compose.onNodeWithTag("replay_dashboard_list").performScrollToNode(hasTestTag("replay_save_playlist"))
         compose.onNodeWithTag("replay_save_playlist").performScrollTo().performClick()
         compose.onNodeWithText("Saved to Playlists").assertExists()
         compose.runOnIdle {
