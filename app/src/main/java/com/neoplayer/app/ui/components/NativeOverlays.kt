@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -37,7 +38,7 @@ internal fun NativeAlertDialog(onDismissRequest: () -> Unit,confirmButton: @Comp
     val dark=LocalNeoTheme.current.isDark
     val ink=if(dark) Color.White else Color(0xFF1C1C1E)
     Dialog(onDismissRequest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(primary=NativeCoral,onSurface=ink),
+        MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(primary=NativeCoral,onSurface=ink,error=NativeCoral),
             typography=MaterialTheme.typography.copy(labelLarge=TextStyle(fontSize=17.sp,fontWeight=FontWeight.SemiBold))) {
             Column(modifier.widthIn(max=300.dp).width(280.dp).heightIn(max=620.dp).statusBarsPadding().navigationBarsPadding()
                 .clip(RoundedCornerShape(16.dp)).background(if(dark) Color(0xFF252528) else Color(0xFFF9F9FB))
@@ -108,4 +109,20 @@ internal fun NativeAlertDialog(onDismissRequest: () -> Unit,confirmButton: @Comp
         Column(modifier.widthIn(min=220.dp,max=300.dp).heightIn(max=520.dp).clip(shape).background(containerColor)
             .verticalScroll(rememberScrollState()).padding(vertical=6.dp),content=content)
     }
+}
+
+@Composable internal fun NativeAlertAction(onClick: () -> Unit,modifier: Modifier=Modifier,content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min=48.dp).then(Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick))
+        .padding(horizontal=12.dp,vertical=10.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+        ProvideTextStyle(TextStyle(color=NativeCoral,fontSize=17.sp,fontWeight=FontWeight.SemiBold)) { content() }
+    }
+    HorizontalDivider(thickness=.5.dp,color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
+}
+
+@Composable internal fun NativeTextField(value: String,onValueChange: (String)->Unit,modifier: Modifier=Modifier,
+    label: (@Composable () -> Unit)?=null,singleLine: Boolean=false,minLines: Int=1,maxLines: Int=Int.MAX_VALUE) {
+    TextField(value,onValueChange,modifier=modifier,label=label,singleLine=singleLine,minLines=minLines,maxLines=maxLines,
+        shape=RoundedCornerShape(10.dp),colors=TextFieldDefaults.colors(
+            focusedContainerColor=nativeGroupColor(),unfocusedContainerColor=nativeGroupColor(),
+            focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
 }

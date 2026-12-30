@@ -191,7 +191,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     ReplayBackdropProvider(backdrop,solid) {
     MaterialTheme(colorScheme=if(backdrop.light) lightColorScheme(primary=Color(0xFFB51E35),background=backdrop.canvas,onSurface=ink,onBackground=ink)
         else darkColorScheme(primary=Color(0xFFFA2D48),background=backdrop.canvas,onSurface=ink,onBackground=ink)) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
         ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || blocked || state.previewing || held,
             allTime=false)
         ReplayAdaptiveFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),main={

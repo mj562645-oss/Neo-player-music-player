@@ -1,5 +1,9 @@
 package com.neoplayer.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Modifier
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -60,7 +64,7 @@ class MainActivity : ComponentActivity() {
             val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
             // The intro draws over the shell rather than before it, so the library is already
             // reading its first frame while the mark plays and the first screen is never a spinner.
-            ProfileGate(skipWelcome = externalAudioLaunch) { IntroHost(skipIntro = externalAudioLaunch) {
+            Box(Modifier.fillMaxSize().statusBarsPadding()) { ProfileGate(skipWelcome = externalAudioLaunch) { IntroHost(skipIntro = externalAudioLaunch) {
                 MainAppShell(
                     playerViewModel = playerViewModel,
                     libraryViewModel = libraryViewModel,
@@ -68,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     initialOpenNowPlaying = openNowPlayingOnLaunch,
                     launchSignal = widgetLaunchNonce
                 )
-            } }
+            } } }
         }
     }
 

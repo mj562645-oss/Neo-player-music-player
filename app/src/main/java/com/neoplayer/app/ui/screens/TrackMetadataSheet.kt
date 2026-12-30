@@ -509,7 +509,11 @@ fun TrackMetadataSheet(
                         NativeInlineField("Situation",situationTag,{situationTag=it},false)
                     }
                     NativeFormSection("EMBEDDED LYRICS") {
-                        TextButton({editableLyrics=""},Modifier.align(Alignment.End)) { Text("Clear",color=NativeCoral) }
+                        val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                            TextButton({clipboard.getText()?.text?.let { editableLyrics=it }}) { Text("Paste",color=NativeCoral) }
+                            TextButton({editableLyrics=""}) { Text("Clear",color=NativeCoral) }
+                        }
                         BasicTextField(editableLyrics,{editableLyrics=it},Modifier.fillMaxWidth().heightIn(min=160.dp,max=280.dp).verticalScroll(rememberScrollState()).padding(16.dp),
                             textStyle=TextStyle(color=MaterialTheme.colorScheme.onSurface,fontSize=16.sp),cursorBrush=SolidColor(NativeCoral))
                     }

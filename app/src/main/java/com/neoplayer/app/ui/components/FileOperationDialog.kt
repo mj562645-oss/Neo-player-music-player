@@ -40,13 +40,13 @@ fun FileOperationDialog(
         },
         confirmButton = {
             Column {
-                TextButton(modifier = Modifier.testTag("file_operation_delete"), onClick = onDelete) {
+                NativeAlertAction(modifier = Modifier.testTag("file_operation_delete"), onClick = onDelete) {
                     Text("Delete $count from device", color = MaterialTheme.colorScheme.error)
                 }
-                if (Build.VERSION.SDK_INT >= 30 && onTrash != null) TextButton(onClick = onTrash) { Text("Move $count to device trash") }
-                TextButton(modifier = Modifier.testTag("file_operation_remove"), onClick = onRemove) { Text("Remove $count from Neo") }
+                if (Build.VERSION.SDK_INT >= 30 && onTrash != null) NativeAlertAction(onClick = onTrash) { Text("Move $count to device trash") }
+                NativeAlertAction(modifier = Modifier.testTag("file_operation_remove"), onClick = onRemove) { Text("Remove $count from Neo") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { NativeAlertAction(onClick = onDismiss) { Text("Cancel") } }
     )
 }

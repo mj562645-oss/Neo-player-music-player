@@ -454,7 +454,7 @@ fun CollectionDetailScreen(
             onDismissRequest = { showRenameDialog = false },
             title = { Text("Rename Playlist") },
             text = {
-                OutlinedTextField(
+                com.neoplayer.app.ui.components.NativeTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text("Playlist Name") },

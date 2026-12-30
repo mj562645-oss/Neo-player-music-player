@@ -259,7 +259,7 @@ fun CreatePlaylistDialog(
                 if (smartMode) {
                 Text("Smart mood & vibe playlist",style=MaterialTheme.typography.titleSmall)
                 Text(com.neoplayer.app.data.media.LocalPlaylistParser.HELP,style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
+                com.neoplayer.app.ui.components.NativeTextField(value=prompt,onValueChange={ prompt=it.take(500); previewPrompt=null; onPromptChanged() },
                     label={ Text("Heartbreak, rainy drive, Sunday morning…") },modifier=Modifier.testTag("neo_playlist_prompt"))
                 TextButton(enabled=!previewLoading,onClick={ previewPrompt=prompt; onPreview(prompt) },modifier=Modifier.testTag("neo_playlist_preview")) { Text("Preview offline matches") }
                 if(previewLoading) Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.testTag("neo_preview_loading")) {
@@ -286,9 +286,9 @@ fun CreatePlaylistDialog(
                 }
                 }
                 Text(if (smartMode) "Or create an empty playlist" else "Create an empty playlist",style=MaterialTheme.typography.titleSmall)
-                OutlinedTextField(value = name, onValueChange = { name = it.take(200) }, label = { Text("Playlist Name") }, singleLine = true)
-                OutlinedTextField(value = description, onValueChange = { description = it.take(2000) }, label = { Text("Description (optional)") })
-                OutlinedTextField(value = mood, onValueChange = { mood = it.take(100) }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
+                com.neoplayer.app.ui.components.NativeTextField(value = name, onValueChange = { name = it.take(200) }, label = { Text("Playlist Name") }, singleLine = true)
+                com.neoplayer.app.ui.components.NativeTextField(value = description, onValueChange = { description = it.take(2000) }, label = { Text("Description (optional)") })
+                com.neoplayer.app.ui.components.NativeTextField(value = mood, onValueChange = { mood = it.take(100) }, label = { Text("Mood / Situation (e.g. Sad Vibes, Late Night)") }, singleLine = true)
             }
         },
         confirmButton = {
