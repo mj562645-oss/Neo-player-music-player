@@ -15,8 +15,8 @@ Horizontal, top and progressive lower alpha masks reveal the atmosphere undernea
 No cover card, raised border, corner container or substitute artwork is drawn in
 Cover mode. The former hero slot remains measured solely to retain existing
 metadata, transport, gestures and accessibility anchors. A compact 40dp thumbnail
-remains in Lyrics mode. The immersive album composition replaces the hero visual,
-including the former alternate vinyl rendering; stored preferences are untouched.
+remains in Lyrics mode. The immersive composition replaces the conventional album-cover hero. The explicit
+user-selected alternate vinyl mode remains available; stored preferences are untouched.
 
 The sharp integration fades away in Lyrics and Queue. This reveals the same
 already-running Gaussian atmosphere rather than replacing the background node.

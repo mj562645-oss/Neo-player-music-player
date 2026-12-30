@@ -349,7 +349,12 @@ fun NowPlayingScreen(
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
-                                if (lyricsMode) {
+                                if (!lyricsMode && artworkMode == ArtworkMode.SPINNING_VINYL) {
+                                    // Retain the explicit user-selected alternate artwork mode.
+                                    SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
+                                        playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
+                                        Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
+                                } else if (lyricsMode) {
                                     // Only a compact reading header thumbnail, never a hero card.
                                     com.neoplayer.app.ui.components.SoftAlbumCover(
                                         track?.artworkUri, track?.title.orEmpty(), softenEdges = false,
