@@ -30,6 +30,7 @@ internal fun MorphingPlayerStage(
     scrimRightInset: Dp = 0.dp,
     controlScrim: @Composable () -> Unit = {}
 ) {
+    val lightLyrics=com.neoplayer.app.ui.theme.LocalPlaybackForeground.current?.deepInk==true
     Layout(modifier = modifier, content = {
         Box { artwork() }
         Box { metadata() }
@@ -77,7 +78,7 @@ internal fun MorphingPlayerStage(
         val transport = slots[3].measure(width(playerWidth, across(mix(h, lyricControlHeight), wideControlHeight)))
         val hero = minOf(heroSize.roundToPx(), narrowWidth,
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
-        val thumbnail = minOf(48.dp.roundToPx(), narrowWidth, h)
+        val thumbnail = minOf((if(lightLyrics) 40.dp else 48.dp).roundToPx(), narrowWidth, h)
         val lyricArt = minOf(300.dp.roundToPx(), (leftWidth * 0.72f).roundToInt(),
             (h - header.height - transport.height - pill.height - gap * 3).coerceAtLeast(0))
         val albumArt = minOf(600.dp.roundToPx(), (halfWidth - 32.dp.roundToPx()).coerceAtLeast(0),

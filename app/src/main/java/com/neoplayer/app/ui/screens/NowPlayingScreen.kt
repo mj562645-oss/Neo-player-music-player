@@ -249,7 +249,7 @@ fun NowPlayingScreen(
         val leftExtension = with(LocalDensity.current) { safeInsets.getLeft(this, direction).toDp() }
         val rightExtension = with(LocalDensity.current) { safeInsets.getRight(this, direction).toDp() }
         val bottomExtension = with(LocalDensity.current) { safeInsets.getBottom(this).toDp() } + if (widePlayer) 4.dp else 8.dp
-        Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
+        Box(Modifier.fillMaxSize().statusBarsPadding().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
             AmbientChromaticCanvas(
@@ -277,7 +277,7 @@ fun NowPlayingScreen(
                     ) {
                         GlassCircleIconButton(
                             icon = Icons.Filled.KeyboardArrowDown,
-                            glass = neo.isDark,
+                            glass = true,
                             contentDescription = "Collapse Now Playing",
                             onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
                             modifier = Modifier.testTag("now_playing_collapse_button")
@@ -313,7 +313,7 @@ fun NowPlayingScreen(
 
                         Box {
                             var scrubberMenu by remember { mutableStateOf(false) }
-                            GlassCircleIconButton(icon=NeoActionIcons.Ellipsis,glass=neo.isDark,contentDescription="Track & Playback Options",
+                            GlassCircleIconButton(icon=NeoActionIcons.Ellipsis,glass=true,contentDescription="Track & Playback Options",
                                 onClick={ if(onSetScrubberStyle==null) onOpenTrackOptions() else scrubberMenu=true },
                                 modifier=Modifier.testTag("now_playing_top_options_button"))
                             com.neoplayer.app.ui.components.LiquidGlassPopover(scrubberMenu,{scrubberMenu=false},emptyList(),
@@ -367,12 +367,12 @@ fun NowPlayingScreen(
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(track?.title ?: "No Track Selected",
-                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * textMorph).sp,
-                                                fontWeight = FontWeight.Bold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = ((if(neo.isDark) 23f else 22f) - 8f * textMorph).sp,
+                                                fontWeight = if(neo.isDark) FontWeight.Bold else FontWeight.SemiBold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
                                             maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = ((if(neo.isDark) 14f else 16f) - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
                                             modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
 
@@ -380,7 +380,7 @@ fun NowPlayingScreen(
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) NeoActionIcons.StarFilled else NeoActionIcons.Star,
                                         "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
-                                        tint = if (track?.isFavourite == true) Color(0xFFFA2D48) else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                        tint = if (track?.isFavourite == true) Color(0xFFFA2D48) else ink.copy(alpha = if(neo.isDark) .9f else .72f), size = 38.dp, iconSize = 20.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Box(Modifier.testTag("now_playing_more_button")) {
                                         AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
@@ -483,7 +483,7 @@ internal fun NowPlayingControlStack(
                     imageVector = Icons.Filled.Shuffle,
                     contentDescription = "Toggle Shuffle",
                     tint = if (playbackState.shuffleEnabled) Color(0xFFFA2D48)
-                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
+                    else if(!neo.isDark) ink.copy(alpha=.55f) else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -576,7 +576,7 @@ internal fun NowPlayingControlStack(
                     imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     contentDescription = "Cycle Repeat",
                     tint = if (playbackState.repeatMode > 0) Color(0xFFFA2D48)
-                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
+                    else if(!neo.isDark) ink.copy(alpha=.55f) else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -655,8 +655,8 @@ internal fun AutoFixGlassButton(
             Icon(
                 imageVector = NeoActionIcons.Sparkles,
                 contentDescription = "Fix tags for this song. Long press for undo and search.",
-                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
-                modifier = Modifier.size(17.dp)
+                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = if(neo.isDark) .90f else .72f),
+                modifier = Modifier.size(20.dp)
             )
         }
         // An edit that can still be undone: a dot, not a badge, so it does not shout.
@@ -690,7 +690,10 @@ internal fun GlassCircleIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Box(if(glass) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f).liquidGlass(shape=CircleShape)
+        val light = !LocalNeoTheme.current.isDark
+        Box(if(glass && light) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f)
+                .background(Color.White.copy(alpha=.68f)).border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.90f),CircleShape)
+            else if(glass) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f).liquidGlass(shape=CircleShape)
             else Modifier,contentAlignment=Alignment.Center) {
             Icon(imageVector=icon,contentDescription=contentDescription,tint=tint,modifier=Modifier.size(iconSize))
         }
@@ -721,7 +724,7 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = if(active) 1f else .70f),
+            tint = if(active) Color(0xFFFA2D48) else MaterialTheme.colorScheme.autoInk.copy(alpha = if(LocalNeoTheme.current.isDark) .70f else .58f),
             modifier = Modifier.size(22.dp)
         )
     }

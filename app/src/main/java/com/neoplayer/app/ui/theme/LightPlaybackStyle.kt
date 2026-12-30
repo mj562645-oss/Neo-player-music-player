@@ -52,7 +52,7 @@ internal object LightPlaybackStyle {
 
     internal fun pastel(argb: Int): Color {
         val hsv=FloatArray(3).also { ColorUtils.colorToHSL(argb,it) }
-        hsv[1]=hsv[1].coerceIn(.25f,.35f)
+        hsv[1]=hsv[1].coerceIn(.22f,.36f)
         hsv[2]=hsv[2].coerceIn(.84f,.92f)
         return Color(ColorUtils.HSLToColor(hsv))
     }
@@ -68,15 +68,15 @@ internal object LightPlaybackStyle {
         val secondaryInk = charcoal
         val foreground = PlaybackForeground(
             primary = primaryInk,
-            metadata = readable(primaryInk, 0.65f, 4.5),
-            inactiveLyric = readable(primaryInk, 0.42f, 4.5),
+            metadata = primaryInk.copy(alpha=.58f),
+            inactiveLyric = primaryInk.copy(alpha=.34f),
             played = primaryInk,
-            unplayed = readable(primaryInk, 0.33f, 3.0),
+            unplayed = primaryInk.copy(alpha=.18f),
             onPlay = primaryInk,
             deepInk = true,
             secondary = secondaryInk,
-            sungLyric = readable(primaryInk, 0.28f, 3.0),
-            remaining = readable(primaryInk, 0.33f, 4.5)
+            sungLyric = primaryInk.copy(alpha=.22f),
+            remaining = primaryInk.copy(alpha=.52f)
         )
         return ArtworkColors(
             pastel(swatches.artworkPrimaryArgb),

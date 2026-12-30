@@ -64,7 +64,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
     val foreground = LocalPlaybackForeground.current
     val played = if (neo.isDark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF1C1C1E)
     val unplayed = played.copy(alpha = if (neo.isDark) .28f else .18f)
-    val metadata = foreground?.metadata ?: ink.copy(alpha = 0.65f)
+    val metadata = if(foreground?.deepInk==true) played.copy(alpha=.52f) else foreground?.metadata ?: ink.copy(alpha = .65f)
     val haptics = LocalHapticFeedback.current
     val enabled = durationMs > 0L
     val bars = remember(trackKey) { proceduralWaveform(trackKey) }
@@ -135,7 +135,7 @@ internal fun WaveformScrubber(trackKey: String, positionMs: Long, durationMs: Lo
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp).playbackTextBlend(foreground), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(12f, if (foreground?.deepInk == true) foreground.primary else metadata))
+            Text(LrcParser.formatTimestamp(shownPosition), Modifier.testTag("${tag}_elapsed"), style = tabularNumericStyle(12f, metadata))
             Text(if (showRemaining || preview != null) LrcParser.formatSignedRemaining(shownPosition, durationMs.coerceAtLeast(0))
                 else LrcParser.formatTimestamp(durationMs.coerceAtLeast(0)), Modifier.testTag("${tag}_remaining"), style = tabularNumericStyle(12f, foreground?.remaining ?: metadata))
         }

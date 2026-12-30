@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -141,7 +143,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
     }
     ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
-        if (!artworkUri.isNullOrBlank()) {
+        if (!artworkUri.isNullOrBlank() && !(readingSurface && colors.bright && colors.playbackSurface)) {
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
@@ -173,6 +175,10 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
                 val top=if(colors.bright) LightPlaybackStyle.frost.copy(alpha=.72f) else Color.Transparent
                 drawRect(Brush.verticalGradient(0f to top,start to top,.52f to colors.canvas,1f to colors.canvas))
             }
+        }
+        val lightMesh=colors.bright && colors.playbackSurface
+        val meshModifier=Modifier.fillMaxSize().then(if(lightMesh && android.os.Build.VERSION.SDK_INT>=31) Modifier.blur(65.dp) else Modifier)
+        Canvas(meshModifier) {
             val meshAlpha=if(colors.playbackSurface) .45f else 1f
             drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.10f+drift*.08f), size.height * 0.18f), size.maxDimension * 0.90f))
             drawRect(Brush.radialGradient(listOf(colors.secondary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.95f-drift*.08f), size.height * 0.48f), size.maxDimension * 0.80f))
@@ -180,6 +186,10 @@ internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, re
                 drawRect(Brush.radialGradient(listOf(color.copy(alpha=meshAlpha),Color.Transparent),
                     Offset(size.width*(if(index%2==0) .2f+drift*.06f else .8f-drift*.06f),size.height*(.65f+index*.15f)),size.maxDimension*.65f))
             }
+        }
+        if(lightMesh && android.os.Build.VERSION.SDK_INT<31) {
+            LegacyPastelMesh(listOf(colors.primary,colors.secondary)+colors.meshExtras,drift,
+                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha=.45f })
         }
         if (colors.foreground?.deepInk == true) {
             Box(Modifier.fillMaxSize().testTag("light_playback_artwork_shade"))
