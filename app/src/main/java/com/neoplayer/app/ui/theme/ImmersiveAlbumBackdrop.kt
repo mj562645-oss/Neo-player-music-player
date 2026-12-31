@@ -60,9 +60,10 @@ internal fun ImmersiveAlbumBackdrop(artworkUri: String?, showArtwork: Boolean,
                 })
         // Background only. Never applies opacity to the foreground lyrics or controls.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = .16f), .35f to Color.Transparent,
-            .55f to Color(0xFF111010).copy(alpha = .16f),
-            .73f to Color(0xFF111010).copy(alpha = .36f),
+            0f to Color.Black.copy(alpha = .62f),
+            .20f to Color.Black.copy(alpha = .28f), .35f to Color.Transparent,
+            .48f to Color(0xFF111010).copy(alpha = .58f),
+            .73f to Color(0xFF111010).copy(alpha = .46f),
             1f to Color(0xFF111010).copy(alpha = .46f)
         )))
     }
