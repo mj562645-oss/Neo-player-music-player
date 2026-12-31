@@ -61,7 +61,7 @@ internal fun albumOrbitPalette(swatches: ChameleonSwatches): List<Int> {
 }
 
 /** Fixed, separable Gaussian on a 32px plane; callers run this on Default, never per frame. */
-private fun gaussianPlane(source: FloatArray,sigmaX: Float,sigmaY: Float): FloatArray {
+internal fun gaussianPlane(source: FloatArray,sigmaX: Float,sigmaY: Float): FloatArray {
     val n=32
     fun pass(input: FloatArray,sigma: Float,horizontal: Boolean): FloatArray {
         val s=sigma.coerceIn(.5f,10f)

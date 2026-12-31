@@ -258,7 +258,8 @@ fun NowPlayingScreen(
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
             com.neoplayer.app.ui.theme.ImmersiveAlbumBackdrop(track?.artworkUri,
-                showArtwork = !lyricsMode && !queueMode, modifier = Modifier.fillMaxSize())
+                showArtwork = !lyricsMode && !queueMode, modifier = Modifier.fillMaxSize(),
+                seed = "${track?.album}-${track?.artist}-${track?.id}")
 
 
             androidx.compose.animation.AnimatedVisibility(!queueMode,
