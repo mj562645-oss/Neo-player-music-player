@@ -20,7 +20,7 @@ internal class HookDetector(context: Context, private val db: NeoPlayerDatabase,
         val current = db.trackDao().getTrackById(track.id)
         if (current == null || current.contentUri != track.contentUri || current.isExcluded || current.availability != "AVAILABLE")
             return@withLock replayPreviewStart(track.durationMs)
-        current.catchyStartMs?.takeIf { it in 0L..(current.durationMs - 15_000L).coerceAtLeast(0) }?.let { return@withLock it }
+        current.catchyStartMs?.takeIf { it in 1L..(current.durationMs - 15_000L).coerceAtLeast(0) }?.let { return@withLock it }
         if (current.durationMs < 45_000L) return@withLock 0L
         val lyrics = db.lyricsDao().getLyricsForTrack(current.id)?.syncedLrc.orEmpty()
         val lyricStart = lyricsHookStart(lyrics, current.durationMs) ?: try {
@@ -32,7 +32,7 @@ internal class HookDetector(context: Context, private val db: NeoPlayerDatabase,
             catch (_: Exception) { null }
         // Don't persist fallback after temporary provider/codec failure: allow a later retry.
         if (detected == null) return@withLock replayPreviewStart(current.durationMs)
-        val safe = detected.coerceIn(0, (current.durationMs - 15_000).coerceAtLeast(0))
+        val safe = detected.coerceIn(1, (current.durationMs - 15_000).coerceAtLeast(0))
         db.trackDao().cacheHook(current.id, current.contentUri, current.durationMs,
             current.dateModifiedSeconds, current.sizeBytes, safe)
         safe

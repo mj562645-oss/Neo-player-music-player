@@ -79,7 +79,8 @@ internal data class ReplayCard(
 
 internal fun ReplaySong.soundtrackCard(): ReplayCard = ReplayCard(
     trackId = previewUrl, trackUri = previewUrl,
-    previewDurationMs = if (durationMs > 0) minOf(durationMs, 25_000L) else 25_000L
+    startOffsetMs = com.neoplayer.app.ui.stats.replayPreviewStart(durationMs),
+    previewDurationMs = if (durationMs > 0) minOf(durationMs - com.neoplayer.app.ui.stats.replayPreviewStart(durationMs), 25_000L) else 25_000L
 )
 
 /** Reuse the leading song on related cards; prefer the featured artist/album's own local track. */

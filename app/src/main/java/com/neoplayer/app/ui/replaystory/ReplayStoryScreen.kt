@@ -85,37 +85,59 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
     var overrideSong by remember { mutableStateOf<ReplaySong?>(null) }
     var previewPaused by remember { mutableStateOf(false) }
     LaunchedEffect(story.index) { overrideSong=null;previewPaused=false;vm.previewing(false) }
-    LaunchedEffect(story.slide,overrideSong) {
-        audio.onCardChanged(overrideSong?.soundtrackCard() ?: replaySoundtrack(data,story.slide))
+    val database=remember { com.neoplayer.app.data.local.NeoPlayerDatabase.getInstance(context) }
+    val detector=remember { com.neoplayer.app.playback.HookDetector(context,database) }
+    suspend fun resolve(card: ReplayCard?): ReplayCard? {
+        if(card?.trackUri==null) return card
+        val track=withContext(Dispatchers.IO) { database.trackDao().getTrackByUri(card.trackUri) } ?: return card
+        val start=detector.detect(track)
+        return card.copy(startOffsetMs=start,previewDurationMs=minOf(25_000L,(track.durationMs-start).coerceAtLeast(1)))
     }
-    val handoff=remember { ReplaySessionHandoff() }
-    val lifecycle=LocalLifecycleOwner.current.lifecycle
     var ready by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
     var audioError by remember { mutableStateOf<String?>(null) }
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    val currentHandoff=remember { arrayOfNulls<ReplaySessionHandoff>(1) }
     val latestPause by rememberUpdatedState(pauseLibrary)
-    LaunchedEffect(handoff) {
-        try {
-            withContext(NonCancellable) { handoff.attach(latestPause()) }
-            ensureActive();ready=true
-        } catch(cancel: CancellationException) { throw cancel }
-        catch(_: Exception) { audioError="Previews unavailable. Your Replay still works offline." }
-    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foreground=true }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { foreground=false;audio.setPaused(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { foreground=false;audio.setPaused(true) }
-    LaunchedEffect(ready,foreground,previewPaused) { audio.setPaused(!ready || !foreground || previewPaused) }
-    DisposableEffect(audio) {
-        onDispose {
-            val restore=foreground && audio.canRestoreLibrary
-            audio.close();handoff.close(restore);owner.viewModelStore.clear()
+    LaunchedEffect(foreground) {
+        if(foreground) {
+            val handoff=ReplaySessionHandoff()
+            currentHandoff[0]=handoff
+            try {
+                withContext(NonCancellable) { handoff.attach(latestPause()) }
+                ensureActive();ready=true
+                awaitCancellation()
+            } catch(cancel: CancellationException) { throw cancel }
+            catch(_: Exception) { audioError="Previews unavailable. Your Recap still works offline." }
+            finally {
+                ready=false
+                val restore=audio.canRestoreLibrary
+                audio.setPaused(true)
+                handoff.close(restore)
+            }
         }
     }
+    LaunchedEffect(story.slide,overrideSong,ready) {
+        if(ready) {
+            audio.onCardChanged(resolve(overrideSong?.soundtrackCard() ?: replaySoundtrack(data,story.slide)))
+            val next=story.slides.getOrNull(story.index+1)
+            next?.let { audio.prebuffer(resolve(replaySoundtrack(data,it))) }
+        }
+    }
+    LaunchedEffect(ready,foreground,previewPaused,holding) { audio.setPaused(!ready || !foreground || previewPaused || holding) }
+    DisposableEffect(audio) { onDispose {
+        val restore=audio.canRestoreLibrary
+        audio.close();currentHandoff[0]?.close(restore);owner.viewModelStore.clear()
+    } }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         BackHandler(onBack=onDismiss)
         ReplayStoryCanvas(vm,ready && foreground,{ overrideSong=it;previewPaused=false;vm.previewing(true) },
             { previewPaused=true;vm.previewing(false) },onDismiss,
-            blocked=!foreground,audioError=audioError,isMuted=muted,onToggleMute=audio::toggleMute,previewUri=overrideSong?.previewUrl)
+            blocked=!foreground,audioError=audioError,isMuted=muted,onToggleMute=audio::toggleMute,previewUri=overrideSong?.previewUrl,onHold={ holding=it;audio.setPaused(it || !ready || !foreground || previewPaused) })
     }
 }
 
@@ -140,7 +162,7 @@ private fun rememberOnline(): Boolean {
 @Composable
 internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,onPreview: (ReplaySong)->Unit,
     onStop: ()->Unit,onClose: ()->Unit,blocked: Boolean=false,audioError: String?=null,
-    isMuted: Boolean=false,onToggleMute: ()->Unit={},previewUri: String?=null) {
+    isMuted: Boolean=false,onToggleMute: ()->Unit={},previewUri: String?=null,onHold: (Boolean)->Unit={}) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context=LocalContext.current
     val view=LocalView.current
@@ -182,7 +204,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
     fun next() { vm.next() }
     fun previous() { vm.previous() }
     val artwork=replayArtwork(state.data,state.slide)
-    val backdrop=rememberReplayMeshBackdrop(rememberReplayBackdrop(artwork,light=!LocalNeoTheme.current.isDark),state.slide.ordinal)
+    val backdrop=rememberReplayBackdrop(artwork,light=false)
     val ink=backdrop.ink
     val accent=backdrop.colors
     val preferences=remember { context.getSharedPreferences("replay_appearance",Context.MODE_PRIVATE) }
@@ -194,17 +216,21 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
         ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || blocked || state.previewing || held,
             allTime=false)
-        ReplayAdaptiveFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),main={
+        ReplayAdaptiveFrame(Modifier.fillMaxSize().navigationBarsPadding(),main={
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 state.slides.forEachIndexed { index,_ -> LinearProgressIndicator(progress={when { index<state.index->1f;index==state.index->state.progress;else->0f }},
                     modifier=Modifier.weight(1f).height(3.dp),color=ink,trackColor=ink.copy(alpha=.18f)) }
             }
             Box(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=16.dp)) {
-                Text("Neo Replay ’26",Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                Text("Neo Recap ’26",Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                IconButton(onClick=onToggleMute,modifier=Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                    Icon(if(isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        if(isMuted) "Unmute Recap" else "Mute Recap",tint=Color.White)
+                }
                 IconButton(onClick=onClose,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
                     Box(Modifier.size(28.dp).liquidGlass(),contentAlignment=Alignment.Center) {
-                        Icon(com.neoplayer.app.ui.components.NeoActionIcons.Close,"Close Replay",Modifier.size(18.dp),tint=ink)
+                        Icon(com.neoplayer.app.ui.components.NeoActionIcons.Close,"Close Recap",Modifier.size(18.dp),tint=ink)
                     }
                 }
             }
@@ -225,7 +251,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                     val slide=state.slides[page]
                     Column(Modifier.widthIn(max=680.dp).fillMaxSize()
                         .pointerInput(page,rtl) {
-                            detectTapGestures(onPress={held=true;try { tryAwaitRelease() } finally { held=false }},onTap={
+                            detectTapGestures(onPress={held=true;onHold(true);try { tryAwaitRelease() } finally { held=false;onHold(false) }},onTap={
                                 if(slide!=ReplaySlide.INTRO && slide!=ReplaySlide.FINALE) {
                                     if((it.x<size.width/2) != rtl) previous() else next()
                                 }
@@ -242,7 +268,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
             audioError?.let { Text(it,Modifier.padding(horizontal=24.dp),fontSize=12.sp) }
             Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.CenterEnd) {
                 IconButton(onClick={ vm.goTo(state.slides.lastIndex);shareRequest++ },modifier=Modifier.size(48.dp)) {
-                    Icon(com.neoplayer.app.ui.components.NeoActionIcons.Share,"Share Replay",Modifier.size(22.dp),tint=ink.copy(alpha=.85f))
+                    Icon(com.neoplayer.app.ui.components.NeoActionIcons.Share,"Share Recap",Modifier.size(22.dp),tint=ink.copy(alpha=.85f))
                 }
             }
         }
@@ -254,7 +280,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
 
 @Composable private fun StoryHeading(label: String,title: String) {
     val ink=LocalReplayBackdrop.current.ink
-    Text(label.uppercase(java.util.Locale.getDefault()),fontSize=12.sp,letterSpacing=2.sp,color=ink.copy(alpha=.8f))
+    Text(label.uppercase(java.util.Locale.getDefault()),fontSize=12.sp,letterSpacing=2.sp,color=ink.copy(alpha=.70f))
     Text(title,modifier=Modifier.semantics { heading() },fontSize=if(title.length>32) 25.sp else 28.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=ink)
 }
 @Composable private fun Cover(uri: String?,label: String?,modifier: Modifier) {
@@ -315,12 +341,13 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             StoryHeading("ON REPEAT","Your top five songs")
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             d.topSongs.take(5).forEachIndexed { index,song ->
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.35f),RoundedCornerShape(18.dp))
+                    .border(1.dp,Color.White.copy(alpha=.12f),RoundedCornerShape(18.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("${index+1}",Modifier.width(24.dp),color=ink.copy(alpha=.7f))
                     Cover(song.coverUrl,null,Modifier.size(56.dp))
                     Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
                         Text(song.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold,color=ink)
-                        Text("${song.artist} · ${song.plays} plays",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp,color=ink.copy(alpha=.8f))
+                        Text("${song.artist} · ${song.plays} plays",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp,color=ink.copy(alpha=.70f))
                     }
                     if(canPreview(song)) IconButton(onClick={onPreview(song)},modifier=Modifier.size(48.dp).liquidGlass()) {
                         Icon(if(state.previewing && song.previewUrl==previewUri) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -420,7 +447,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
             try {
                 val bitmap=layer.toImageBitmap().asAndroidBitmap()
                 val uri=exportStoryCard(context,bitmap,gallery)
-                if(gallery) message="Saved to Pictures/Neo Replay" else shareStoryCard(context,uri)
+                if(gallery) message="Saved to Pictures/Neo Recap" else shareStoryCard(context,uri)
             } catch(cancel: CancellationException) { throw cancel }
             catch(_: Exception) { message="Couldn't export. Please try again." }
             finally { busy=false;latestExporting(false) }
@@ -516,7 +543,7 @@ private fun ReplayHeroNumber(value: String,announcement: String=value,fitValue: 
                     Cover(song.coverUrl,null,Modifier.size(56.dp))
                     Column(Modifier.padding(start=16.dp).weight(1f)) {
                         Text("${index+1}. ${song.title}",maxLines=2,overflow=TextOverflow.Ellipsis,color=ink,fontWeight=FontWeight.SemiBold)
-                        Text("${song.artist} · ${song.plays} plays",color=ink.copy(alpha=.8f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text("${song.artist} · ${song.plays} plays",color=ink.copy(alpha=.70f),maxLines=2,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -25,7 +25,7 @@ class HookDetectorTest {
     }
     @Test fun `structural fallback handles short unknown and long media`() {
         assertEquals(0L, replayPreviewStart(-1)); assertEquals(0L, replayPreviewStart(44_999))
-        assertEquals(14_400L, replayPreviewStart(45_000)); assertEquals(64_000L, replayPreviewStart(200_000))
+        assertEquals(25_000L, replayPreviewStart(45_000)); assertEquals(64_000L, replayPreviewStart(200_000))
     }
     @Test fun `repeated chorus block wins over unique verse`() {
         val lrc = "[00:10]we sing this chorus\n[00:14]all of us together\n[00:55]a unique little verse\n[01:10]we sing this chorus\n[01:14]all of us together"

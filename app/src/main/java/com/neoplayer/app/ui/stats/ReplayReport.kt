@@ -88,4 +88,4 @@ internal fun randomizedReplayTracks(report: ReplayReport, library: List<TrackEnt
 }
 
 internal fun replayPreviewStart(durationMs: Long): Long =
-    if (durationMs < 45_000L) 0L else (durationMs * 0.32).toLong().coerceIn(0L, (durationMs - 15_000).coerceAtLeast(0))
+    if (durationMs < 45_000L) 0L else (durationMs * 0.32).toLong().coerceIn(25_000L, 75_000L).coerceAtMost(durationMs - 15_000L)

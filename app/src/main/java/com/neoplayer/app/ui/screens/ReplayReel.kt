@@ -179,7 +179,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                             modifier = Modifier.weight(1f).height(3.dp), color = ReplayCoral, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)) }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Neo Replay ${if (report.period.range == com.neoplayer.app.ui.stats.ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}"}", Modifier.weight(1f), letterSpacing = 1.5.sp, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Neo Recap ${if (report.period.range == com.neoplayer.app.ui.stats.ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}"}", Modifier.weight(1f), letterSpacing = 1.5.sp, fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
                         IconButton(onClick = { muted = !muted }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f)) { Icon(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Unmute preview" else "Mute preview") }
                         IconButton(onClick = { dismiss(true) }, modifier = Modifier.liquidGlass(CircleShape, style = GlassStyle.FROSTED, backdropBlur = 24f).testTag("replay_close")) { Icon(Icons.Filled.Close, "Close reel") }

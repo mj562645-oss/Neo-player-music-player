@@ -124,7 +124,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                 .padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Text("Replay", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
+                    Text("Recap", Modifier.weight(1f), fontSize = 34.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
                     Box {
                         ReplayPill(if (range == ReplayRange.ALL_TIME) "All Time ⌄" else "$year ⌄", false) { yearMenu = true }
                         com.neoplayer.app.ui.components.NativeMenu(yearMenu, { yearMenu = false }) {
@@ -168,7 +168,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
             }
         }
         @Composable fun footer() {
-            Text("Private, on-device Neo Replay · Durable history since this upgrade, plus retained legacy events. Missing older history cannot be recovered. Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
+            Text("Private, on-device Neo Recap · Durable history since this upgrade, plus retained legacy events. Missing older history cannot be recovered. Legacy times may be estimated. Genre shares use listening time. No global listener rankings are collected.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ReplayAdaptiveFrame(Modifier.fillMaxSize(),main={split ->

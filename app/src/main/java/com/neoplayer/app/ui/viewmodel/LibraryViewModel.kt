@@ -559,7 +559,7 @@ class LibraryViewModel(
                     .filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }
                 check(tracks.isNotEmpty()) { "No available Replay tracks" }
                 val pid = playlistDao.insertPlaylist(PlaylistEntity(name = name,
-                    description = "A snapshot of your Neo Replay rankings. Private, on-device listening history.",
+                    description = "A snapshot of your Neo Recap rankings. Private, on-device listening history.",
                     artworkUri = tracks.first().artworkUri))
                 playlistDao.appendUnique(pid, tracks.map { it.id })
             }

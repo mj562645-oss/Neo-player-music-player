@@ -110,7 +110,7 @@ internal fun ReplayEditorialGallery(report: ReplayReport, analytics: NeoReplayAn
                 })
             androidx.compose.material3.Text("Shared panorama · room-specific audio tuning where supported", style=androidx.compose.material3.MaterialTheme.typography.bodySmall)
         } else androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-    EditorialReplayPoster(if(report.period.range == ReplayRange.ALL_TIME) "Your All-Time Neo" else "Your Neo Replay",
+    EditorialReplayPoster(if(report.period.range == ReplayRange.ALL_TIME) "Your All-Time Neo" else "Your Neo Recap",
         "${report.minutes} min", report.period.label, AdaptiveElementBackdrop(bitmap), notes,
         months.map { it.value.sumOf { event -> event.durationPlayedMs }.toFloat()/peak }, hook,
         Modifier.fillMaxSize(), beatEnergy=audioLevel, reduceEffects=LocalNeoTheme.current.reducedMotion,

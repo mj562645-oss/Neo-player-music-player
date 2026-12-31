@@ -41,7 +41,7 @@ import kotlin.math.sin
     val dark = saturated || LocalNeoTheme.current.isDark
     var swatches by remember(artwork) { mutableStateOf(DominantColorExtractor.fallbackChameleonSwatches("Replay:$artwork")) }
     LaunchedEffect(artwork) {
-        swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Replay")
+        swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Recap")
     }
     val tier = com.neoplayer.app.ui.theme.NeoVisualTier.current(LocalNeoTheme.current.reducedMotion)
     val phase = replayMotion(paused || tier == com.neoplayer.app.ui.theme.NeoVisualTier.STANDARD) * 2f * PI.toFloat()
