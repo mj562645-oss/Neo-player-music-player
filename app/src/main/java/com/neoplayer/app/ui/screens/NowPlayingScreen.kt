@@ -11,14 +11,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.layout
-import com.neoplayer.app.ui.theme.WideGlassBackdrop
-import com.neoplayer.app.ui.theme.LocalWideGlassBackdrop
-import com.neoplayer.app.ui.theme.recordWideGlassBackdrop
-import com.neoplayer.app.ui.theme.supportsWideGlassSampling
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.neoplayer.app.ui.components.PlayerChromeLayout
 import com.neoplayer.app.ui.components.useWidePlayerLayout
@@ -65,6 +60,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.neoplayer.app.ui.components.LocalPlayerSafeInsets
+import com.neoplayer.app.ui.components.lyricsDockTextFade
 import com.neoplayer.app.ui.components.LyricsControlScrim
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -244,11 +240,6 @@ fun NowPlayingScreen(
                 }, onDragCancel = { swipeDragX = 0f },
                 onHorizontalDrag = { _, amount -> swipeDragX = (swipeDragX + amount * 0.7f).coerceIn(-220f, 220f) })
         }
-        val artworkBackdrop = LocalWideGlassBackdrop.current
-        val lyricLayer = rememberGraphicsLayer()
-        val lyricBackdrop = remember(lyricLayer) {
-            if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(lyricLayer) else null
-        }
         val safeInsets = LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing
         val direction = LocalLayoutDirection.current
         val leftExtension = with(LocalDensity.current) { safeInsets.getLeft(this, direction).toDp() }
@@ -402,7 +393,8 @@ fun NowPlayingScreen(
                                     playbackState.isPlaying, isFetchingLyrics, neo.reducedMotion, lyricSeekVersion,
                                     onSeekTo, onFetchLyrics, onManageLyrics,
                                     Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = morph }
-                                        .recordWideGlassBackdrop(lyricBackdrop, underlay = artworkBackdrop).testTag("now_playing_lyrics_viewport"),
+                                        .lyricsDockTextFade(if (wideLyrics) 0f else pillOpacity)
+                                        .testTag("now_playing_lyrics_viewport"),
                                     wide = wideLyrics, durationMs = playbackState.durationMs)
                             }
                         },
@@ -424,7 +416,7 @@ fun NowPlayingScreen(
                                 }
                             }
                         },
-                        controlScrim = { if (lyricsMode) LyricsControlScrim(pillOpacity, lyricBackdrop, Modifier.fillMaxSize()) },
+                        controlScrim = { if (lyricsMode) LyricsControlScrim(Modifier.fillMaxSize()) },
                         pills = {
                             // Keep the slot measured while hidden: fading must not move lyric anchors.
                             Box(Modifier.fillMaxWidth().graphicsLayer { alpha = pillOpacity }
