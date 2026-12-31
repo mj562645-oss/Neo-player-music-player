@@ -71,6 +71,8 @@ class LightLyricsUiTest {
             }
         } }
         compose.onNodeWithTag("lyrics_line_1").assertIsSelected()
+        assertNull(textStyle("lyrics_line_1").shadow)
+        assertNull(textStyle("lyrics_line_2").shadow)
         assertEquals(FontWeight.Bold, textStyle("lyrics_line_1").fontWeight)
         assertEquals(FontWeight.Bold, textStyle("lyrics_line_2").fontWeight)
         assertEquals(colors.ink, textStyle("lyrics_line_1").color)

@@ -36,15 +36,15 @@ class SyncedLyricWordTest {
         compose.onNodeWithTag("word").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single()
     }
-    @Test fun `only active word has white tiered glow and a gradient brush`() {
+    @Test fun `active pending and completed words keep wipe brush without glow`() {
         var position by mutableLongStateOf(1500)
         compose.setContent { MaterialTheme {
-            SyncedLyricWord(LyricWord("Hello", 1000, 2000), { position }, true, TextStyle(fontSize = 30.sp),
+            SyncedLyricWord(LyricWord("Hello", 1000, 2000), { position }, true, TextStyle(fontSize = 30.sp, shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 18f)),
                 Color.White, Color.Gray, false, Modifier.testTag("word"))
         } }
         val active = layout().layoutInput.style
-        assertNotNull(active.brush); assertEquals(18f, active.shadow!!.blurRadius, 0f)
-        assertEquals(Color.White.copy(alpha = 0.55f), active.shadow!!.color)
+        assertNotNull(active.brush)
+        assertNull(active.shadow)
         compose.runOnIdle { position = 2500 }
         assertNull(layout().layoutInput.style.shadow)
         compose.runOnIdle { position = 500 }
