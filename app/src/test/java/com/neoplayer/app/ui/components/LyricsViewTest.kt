@@ -109,13 +109,13 @@ class LyricsViewTest {
             pills = { Box(Modifier.fillMaxWidth().height(48.dp).testTag("pills")) })
     }
 
-    @Test fun `single artwork morphs from centered hero to forty eight dp sticky thumbnail`() {
+    @Test fun `single artwork morphs from centered hero to forty dp sticky thumbnail`() {
         var progress by mutableFloatStateOf(0f)
         compose.setContent { stage(progress) }
         // The test window can be shorter than 600dp; the hero must shrink to reserve transport.
         compose.onNodeWithTag("art").assertWidthIsAtLeast(120.dp)
         compose.runOnIdle { progress = 1f }
-        compose.onNodeWithTag("art").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithTag("art").assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
         val frame = compose.onNodeWithTag("stage").fetchSemanticsNode().boundsInRoot
         val art = compose.onNodeWithTag("art").fetchSemanticsNode().boundsInRoot
         assertEquals(frame.left, art.left, 0.5f)
@@ -201,9 +201,9 @@ class LyricsViewTest {
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected().performClick()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsSelected()
         val compactHeader = compose.onNodeWithTag("now_playing_track_header").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("now_playing_artwork").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithTag("now_playing_artwork").assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
         val readingArea = compose.onNodeWithTag("now_playing_lyrics_viewport").fetchSemanticsNode().boundsInRoot
-        // Header height follows the real font metrics; only the thumbnail has a fixed 48dp spec.
+        // Header height follows the real font metrics; only the thumbnail has a fixed 40dp spec.
         assertTrue("Sticky metadata must not overlap the reading area", compactHeader.bottom <= readingArea.top)
         compose.onNodeWithTag("now_playing_lyrics_viewport").assertIsDisplayed()
         compose.onAllNodesWithTag("now_playing_surface").assertCountEquals(1)

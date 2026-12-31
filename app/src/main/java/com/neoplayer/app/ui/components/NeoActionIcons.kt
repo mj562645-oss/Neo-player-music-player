@@ -19,6 +19,21 @@ internal object NeoActionIcons {
     val Check by lazy { glyph("NeoCheck") { moveTo(6f,12f);lineTo(10f,16f);lineTo(18f,8f) } }
     val Close by lazy { glyph("NeoClose") { moveTo(7f,7f);lineTo(17f,17f);moveTo(17f,7f);lineTo(7f,17f) } }
     val Play by lazy { glyph("NeoPlay",true) { moveTo(7f,4f);lineTo(20f,12f);lineTo(7f,20f);close() } }
+    // Original rounded solid geometry matching the supplied transport silhouette.
+    val Backward by lazy { glyph("NeoBackward",true) {
+        moveTo(11f,5f);lineTo(2f,11.4f);quadTo(1.2f,12f,2f,12.6f);lineTo(11f,19f);close()
+        moveTo(22f,5f);lineTo(13f,11.4f);quadTo(12.2f,12f,13f,12.6f);lineTo(22f,19f);close()
+    } }
+    val Forward by lazy { glyph("NeoForward",true) {
+        moveTo(2f,5f);lineTo(11f,11.4f);quadTo(11.8f,12f,11f,12.6f);lineTo(2f,19f);close()
+        moveTo(13f,5f);lineTo(22f,11.4f);quadTo(22.8f,12f,22f,12.6f);lineTo(13f,19f);close()
+    } }
+    val Pause by lazy { glyph("NeoPause",true) {
+        moveTo(5f,3f);lineTo(8f,3f);quadTo(9f,3f,9f,4f);lineTo(9f,20f);quadTo(9f,21f,8f,21f)
+        lineTo(5f,21f);quadTo(4f,21f,4f,20f);lineTo(4f,4f);quadTo(4f,3f,5f,3f);close()
+        moveTo(16f,3f);lineTo(19f,3f);quadTo(20f,3f,20f,4f);lineTo(20f,20f);quadTo(20f,21f,19f,21f)
+        lineTo(16f,21f);quadTo(15f,21f,15f,20f);lineTo(15f,4f);quadTo(15f,3f,16f,3f);close()
+    } }
     val PlayNext by lazy { glyph("NeoPlayNext") {
         moveTo(4f,5f);lineTo(20f,5f);moveTo(4f,10f);lineTo(13f,10f);moveTo(4f,15f);lineTo(11f,15f)
         moveTo(15f,12f);lineTo(21f,16f);lineTo(15f,20f);close()
@@ -42,6 +57,7 @@ internal object NeoActionIcons {
         moveTo(10f,10f);lineTo(10f,17f);moveTo(14f,10f);lineTo(14f,17f)
     } }
     private fun PathBuilder.ring() { moveTo(21f,12f);arcTo(9f,9f,0f,true,true,3f,12f);arcTo(9f,9f,0f,true,true,21f,12f);close() }
+    val Ellipsis by lazy { glyph("NeoEllipsis") { moveTo(5f,12f);lineTo(5.1f,12f);moveTo(12f,12f);lineTo(12.1f,12f);moveTo(19f,12f);lineTo(19.1f,12f) } }
     val More by lazy { glyph("NeoMore") {
         ring();moveTo(7f,12f);lineTo(7.1f,12f);moveTo(12f,12f);lineTo(12.1f,12f);moveTo(17f,12f);lineTo(17.1f,12f)
     } }

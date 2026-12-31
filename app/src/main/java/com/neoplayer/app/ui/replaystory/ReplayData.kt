@@ -61,7 +61,7 @@ internal fun replayStoryData(source: ReplayReport, analytics: NeoReplayAnalytics
         else -> ReplayPersonality("Soundtrack Curator","You listened to ${analytics?.uniqueTracks ?: report.songs.size} songs across ${analytics?.uniqueArtists ?: report.artists.size} artists.")
     }
     return ReplayData(report.period.year,counts.minutes,counts.songs,counts.artists,
-        report.artists.firstOrNull()?.let { ReplayArtist(it.title,it.artwork,it.plays) },
+        report.artists.firstOrNull { it.title.trim().lowercase(java.util.Locale.ROOT) !in setOf("", "unknown", "unknown artist", "<unknown>") }?.let { ReplayArtist(it.title,it.artwork,it.plays) },
         report.songs.take(5).map { rank -> val track=rank.tracks.firstOrNull()
             ReplaySong(rank.title,rank.subtitle,rank.artwork,rank.plays,track?.contentUri,track?.durationMs ?: 0) },
         report.albums.take(5).map { ReplayAlbum(it.title,it.subtitle,it.artwork,it.plays) },

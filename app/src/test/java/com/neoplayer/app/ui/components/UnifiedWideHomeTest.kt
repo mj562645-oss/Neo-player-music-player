@@ -70,7 +70,7 @@ class UnifiedWideHomeTest {
             val item = compose.onNodeWithTag("drawer_item_$label").performScrollTo().fetchSemanticsNode().boundsInRoot
             assertTrue(label, item.top > last); last = item.top
         }
-        compose.onNodeWithTag("drawer_theme_switcher").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_theme_switcher").assertDoesNotExist()
         compose.onNodeWithText("20", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("7", useUnmergedTree = true).assertExists()
         compose.onAllNodesWithText("9+", useUnmergedTree = true).assertCountEquals(2)
@@ -82,10 +82,10 @@ class UnifiedWideHomeTest {
         compose.setContent { theme { Box(Modifier.size(250.dp, 1000.dp)) { drawer(calls) } } }
         compose.onNodeWithTag("drawer_now_playing").performClick()
         labels.forEach { compose.onNodeWithTag("drawer_item_$it").performScrollTo().performClick() }
-        compose.onNodeWithTag("drawer_theme_LIGHT").assertExists()
-        compose.onNodeWithTag("drawer_theme_SYSTEM").assertExists()
-        compose.onNodeWithTag("drawer_theme_DARK").performClick()
-        compose.runOnIdle { assertEquals(listOf("player") + labels + "DARK", calls) }
+        compose.onNodeWithTag("drawer_theme_LIGHT").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_theme_SYSTEM").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_theme_DARK").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("player") + labels, calls) }
         compose.onNodeWithContentDescription("Collapse now playing card").performClick()
         compose.onNodeWithTag("drawer_now_playing").assertDoesNotExist()
         compose.onNodeWithTag("unified_wide_sidebar").assertIsDisplayed()
@@ -148,7 +148,7 @@ class UnifiedWideHomeTest {
         } }
         compose.onNodeWithTag("home_wide_hero_split").assertDoesNotExist()
         compose.onNodeWithTag("home_live_hero").assertExists()
-        compose.onNodeWithTag("drawer_theme_switcher").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_theme_switcher").assertDoesNotExist()
         compose.onNodeWithTag("drawer_item_Settings").performScrollTo().assertIsDisplayed()
     }
     @Test fun `portrait home keeps editorial menu and featured carousel`() {

@@ -27,11 +27,11 @@ class AdaptiveColorSystemTest {
         assertEquals(Color(0xFFFA2D48), scheme.primary)
         assertEquals(Color(0xFFF2F2F7), scheme.surface)
     }
-    @Test fun `system mode follows device but explicit light and dark do not`() {
+    @Test fun `all legacy appearance modes resolve dark regardless of device appearance`() {
         for (deviceDark in listOf(true, false)) {
-            assertFalse(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
+            assertTrue(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
             assertTrue(resolveDarkTheme(ThemeMode.DARK, deviceDark))
-            assertEquals(deviceDark, resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
+            assertTrue(resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
         }
     }
     @Test fun `white cover detected before normalized palette filters white out`() {
@@ -113,13 +113,68 @@ class AdaptiveColorSystemTest {
     @Test fun `light playback keeps source hues and uses contrast bounded tinted ink`() {
         val source = swatches(0xFF56143B.toInt())
         val light = ArtworkColors.playback(source, false)
-        assertEquals(LightPlaybackStyle.frost, light.canvas)
-        assertTrue(light.bright)
-        assertTrue(light.foreground!!.deepInk)
-        assertEquals(Color(source.artworkPrimaryArgb), light.primary)
-        assertEquals(Color(source.artworkSecondaryArgb), light.secondary)
-        assertEquals(LightPlaybackStyle.glassTop, light.glass)
-        assertTrue(LightPlaybackStyle.contrast(light.ink) >= 7)
+        assertEquals(Color(0xFF101016), light.canvas)
+        assertFalse(light.bright)
+        assertFalse(light.foreground!!.deepInk)
+        assertEquals(WhiteGlowPlaybackStyle.rich(source.artworkPrimaryArgb), light.primary)
+        assertEquals(WhiteGlowPlaybackStyle.rich(source.artworkSecondaryArgb), light.secondary)
+        assertEquals(PlaybackReferenceStyle.glassTop, light.glass)
+        assertEquals(Color.White,light.ink)
     }
 
+    @Test fun `immersive swatches remain rich bounded and white-readable`() {
+        for(source in listOf(0xFF000000,0xFFFFFFFF,0xFFFF0000,0xFF00FF00,0xFF0000FF)) {
+            val color=WhiteGlowPlaybackStyle.rich(source.toInt())
+            val hsv=FloatArray(3).also { android.graphics.Color.colorToHSV(color.toArgb(),it) }
+            assertTrue(hsv[2] in .23f.. .43f)
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(),color.toArgb())>=4.5)
+        }
+    }
+    @Test fun `shared adaptive shade is lighter than dark revision and keeps white contrast`() {
+        val previous = listOf(.48f, .54f, .72f, .88f)
+        val current = moodyAlbumShadeStops()
+        assertEquals(previous.size, current.size)
+        current.forEachIndexed { index, (_, shade) ->
+            assertTrue(shade.alpha < previous[index])
+            for (source in listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFFFFFFFF.toInt())) {
+                val input = albumAmbientColor(source)
+                val before = ColorUtils.compositeColors(Color(0xFF111010).copy(alpha=previous[index]).toArgb(), input)
+                val after = ColorUtils.compositeColors(shade.toArgb(), input)
+                assertTrue(ColorUtils.calculateLuminance(after) > ColorUtils.calculateLuminance(before))
+                assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE, after) >= 4.5)
+            }
+        }
+    }
+
+    @Test fun `cinematic palette preserves monochrome without artificial complementary hues`() {
+        val mono=ChameleonSwatches(0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt(),0xFF777777.toInt())
+        val palette=albumOrbitPalette(mono)
+        assertEquals(4,palette.size);assertEquals(1,palette.distinct().size)
+        for(c in palette) {
+            assertTrue(ColorUtils.calculateLuminance(c) in .015.. .225)
+            for((_,shade) in moodyAlbumShadeStops()) {
+                val behind=ColorUtils.compositeColors(shade.toArgb(),c)
+                assertTrue(ColorUtils.calculateContrast(android.graphics.Color.WHITE,behind)>=4.5)
+            }
+        }
+    }
+    @Test fun `moody orbit uses prescribed warm and calm motion ranges`() {
+        assertEquals(AlbumOrbitMotion(10_000,1.12f,1.24f,16f,4f),albumOrbitMotion(0xFFFF2200.toInt()))
+        assertEquals(AlbumOrbitMotion(18_000,1.10f,1.16f,8f,0f),albumOrbitMotion(0xFF2244FF.toInt()))
+        assertEquals(18_000,albumOrbitMotion(0xFF777777.toInt()).periodMs)
+    }
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun `ultra diffused artwork is 32 pixels and leaves the sharp source untouched`() = kotlinx.coroutines.runBlocking {
+        val original=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
+        original.eraseColor(android.graphics.Color.RED)
+        for(y in 0 until 64) for(x in 32 until 64) original.setPixel(x,y,android.graphics.Color.BLUE)
+        val result=albumGlimpseBitmap(original,800f)
+        try {
+            assertFalse(original.isRecycled);assertEquals(android.graphics.Color.RED,original.getPixel(0,0))
+            assertEquals(32,result.width);assertEquals(32,result.height)
+            assertTrue(android.graphics.Color.red(result.getPixel(4,16))>android.graphics.Color.blue(result.getPixel(4,16)))
+            assertTrue(android.graphics.Color.blue(result.getPixel(27,16))>android.graphics.Color.red(result.getPixel(27,16)))
+            for(x in 0 until 32) assertTrue(ColorUtils.calculateLuminance(result.getPixel(x,16)) in .015.. .225)
+        } finally {result.recycle();original.recycle()}
+    }
 }

@@ -2,11 +2,14 @@ package com.neoplayer.app.ui.screens
 
 import com.neoplayer.app.ui.components.NeoActionIcons
 import com.neoplayer.app.ui.theme.AdaptiveArtworkTheme
+import com.neoplayer.app.ui.theme.LocalPlaybackAlbumSwatches
 import com.neoplayer.app.ui.theme.LocalArtworkColors
 import com.neoplayer.app.ui.theme.ArtworkMesh
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -132,6 +135,7 @@ import com.neoplayer.app.ui.theme.AmbientChromaticCanvas
 import com.neoplayer.app.ui.theme.ArtworkMode
 import com.neoplayer.app.ui.theme.LocalNeoTheme
 import com.neoplayer.app.ui.theme.LocalScreenMetrics
+import com.neoplayer.app.ui.theme.refractiveBackdrop
 import com.neoplayer.app.ui.theme.liquidGlass
 import com.neoplayer.app.ui.theme.tabularNumericStyle
 import com.neoplayer.app.ui.theme.LocalPlaybackForeground
@@ -160,6 +164,7 @@ fun NowPlayingScreen(
     onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenTrackOptions: () -> Unit,
+    onSetScrubberStyle: ((ScrubberStyle) -> Unit)? = null,
     /** One tap: look the track up and fix it. The result is announced by the shell. */
     onAutoFix: () -> Unit = {},
     /** Long press: the undo and the manual search, without cluttering the tap. */
@@ -173,6 +178,8 @@ fun NowPlayingScreen(
     lyrics: com.neoplayer.app.data.local.LyricsEntity? = null,
     isFetchingLyrics: Boolean = false,
     onFetchLyrics: () -> Unit = {},
+    queueMode: Boolean = false,
+    queueContent: @Composable () -> Unit = {},
     onManageLyrics: () -> Unit = onOpenLyrics
 ) {
     com.neoplayer.app.ui.components.KeepLyricsScreenOn(lyricsMode)
@@ -184,7 +191,7 @@ fun NowPlayingScreen(
         val wideLyrics = lyricsMode && widePlayer
         val wideMorph by animateFloatAsState(if (widePlayer) 1f else 0f,
             tween(if (LocalNeoTheme.current.reducedMotion) 0 else 420, easing = FastOutSlowInEasing), label = "widePlayerMorph")
-        BackHandler { if (lyricsMode) onOpenLyrics() else onDismiss() }
+        BackHandler { if (queueMode) onDismiss() else if (lyricsMode) onOpenLyrics() else onDismiss() }
         val neo = LocalNeoTheme.current
         val track = playbackState.currentTrack
         val haptics = LocalHapticFeedback.current
@@ -247,17 +254,16 @@ fun NowPlayingScreen(
         val leftExtension = with(LocalDensity.current) { safeInsets.getLeft(this, direction).toDp() }
         val rightExtension = with(LocalDensity.current) { safeInsets.getRight(this, direction).toDp() }
         val bottomExtension = with(LocalDensity.current) { safeInsets.getBottom(this).toDp() } + if (widePlayer) 4.dp else 8.dp
-        Box(Modifier.fillMaxSize().then(swipeModifier).semantics {
+        Box(Modifier.fillMaxSize().statusBarsPadding().then(swipeModifier).semantics {
             if (lyricsMode) customActions = listOf(CustomAccessibilityAction("Show playback controls") { controls.reveal(); true })
         }.testTag("now_playing_surface")) {
-            AmbientChromaticCanvas(
-                modifier = Modifier.fillMaxSize(),
-                artworkUri = track?.artworkUri,
-                forceNowPlayingArtwork = true,
-                gentleArtBlur = false, readingSurface = lyricsMode
-            )
+            com.neoplayer.app.ui.theme.ImmersiveAlbumBackdrop(track?.artworkUri,
+                showArtwork = !lyricsMode && !queueMode, modifier = Modifier.fillMaxSize())
 
 
+            androidx.compose.animation.AnimatedVisibility(!queueMode,
+                enter = androidx.compose.animation.fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                exit = androidx.compose.animation.fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
             PlayerChromeLayout(wideProgress = wideMorph,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(LocalPlayerSafeInsets.current ?: WindowInsets.safeDrawing)
                     .padding(top = 12.dp, bottom = if (widePlayer) 4.dp else 8.dp)
@@ -275,6 +281,7 @@ fun NowPlayingScreen(
                     ) {
                         GlassCircleIconButton(
                             icon = Icons.Filled.KeyboardArrowDown,
+                            glass = true,
                             contentDescription = "Collapse Now Playing",
                             onClick = { if (lyricsMode) onOpenLyrics() else onDismiss() },
                             modifier = Modifier.testTag("now_playing_collapse_button")
@@ -308,12 +315,15 @@ fun NowPlayingScreen(
                             )
                         }
 
-                        GlassCircleIconButton(
-                            icon = NeoActionIcons.More,
-                            contentDescription = "Track & Playback Options",
-                            onClick = onOpenTrackOptions,
-                            modifier = Modifier.testTag("now_playing_top_options_button")
-                        )
+                        Box {
+                            var scrubberMenu by remember { mutableStateOf(false) }
+                            GlassCircleIconButton(icon=NeoActionIcons.Ellipsis,glass=true,contentDescription="Track & Playback Options",
+                                onClick={ if(onSetScrubberStyle==null) onOpenTrackOptions() else scrubberMenu=true },
+                                modifier=Modifier.testTag("now_playing_top_options_button"))
+                            com.neoplayer.app.ui.components.LiquidGlassPopover(scrubberMenu,{scrubberMenu=false},emptyList(),
+                                listOf(com.neoplayer.app.ui.components.GlassMenuAction("Track & Playback Options",NeoActionIcons.More,run=onOpenTrackOptions)),
+                                accessory={ com.neoplayer.app.ui.components.ScrubberSegment(neo.scrubberStyle) { onSetScrubberStyle?.invoke(it) } })
+                        }
                     }
             }, content = {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -335,21 +345,23 @@ fun NowPlayingScreen(
                         scrimLeftInset = leftExtension, scrimRightInset = rightExtension,
                         modifier = Modifier.widthIn(max = 1400.dp).fillMaxSize().testTag("now_playing_stage"),
                         artwork = {
-                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).testTag("now_playing_artwork").graphicsLayer {
+                            Box(Modifier.fillMaxSize().testTag("now_playing_artwork").graphicsLayer {
                                 translationX = if (lyricsMode) 0f else animatedSwipeX
                                 rotationZ = if (lyricsMode) 0f else (animatedSwipeX / 28f).coerceIn(-7f, 7f)
                             }) {
-                                if (artworkMode == ArtworkMode.SPINNING_VINYL && !lyricsMode) {
+                                if (!lyricsMode && artworkMode == ArtworkMode.SPINNING_VINYL) {
+                                    // Retain the explicit user-selected alternate artwork mode.
                                     SpinningVinylView(track?.artworkUri, track?.album ?: "Vinyl",
                                         playbackState.isPlaying && !neo.reducedMotion, neo.activeAccent,
                                         Modifier.fillMaxSize().clickable(onClick = onToggleArtworkMode))
-                                } else {
-                                    val corner = 16.dp
-                                    NeoAlbumArtwork(track?.artworkUri, "${track?.album ?: "Neo"}-${track?.artist ?: "Player"}",
-                                        Modifier.fillMaxSize().shadow(16.dp, RoundedCornerShape(corner),
-                                            ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
-                                            .clip(RoundedCornerShape(corner)), cornerRadius = corner)
+                                } else if (lyricsMode) {
+                                    // Only a compact reading header thumbnail, never a hero card.
+                                    com.neoplayer.app.ui.components.SoftAlbumCover(
+                                        track?.artworkUri, track?.title.orEmpty(), softenEdges = false,
+                                        modifier = Modifier.size(40.dp).align(Alignment.TopStart))
                                 }
+                                // Cover art is integrated into the environment. Keep this slot
+                                // measured so transport, metadata and gestures retain their anchors.
                             }
                         },
                         metadata = {
@@ -361,12 +373,12 @@ fun NowPlayingScreen(
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(track?.title ?: "No Track Selected",
-                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = (23f - 8f * textMorph).sp,
-                                                fontWeight = FontWeight.Bold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = (22f - 7f * textMorph).sp,
+                                                fontWeight = FontWeight.SemiBold, lineHeight = (29f - 11f * textMorph).sp), color = ink,
                                             maxLines = if (metrics.largeFont && !lyricsMode) 2 else 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(3.dp))
                                         Text(when { track == null -> "Scan or import music to play"; describeLine.isNotBlank() -> describeLine; else -> track.artist },
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = (16f - 3f * textMorph).sp, lineHeight = (20f - 6f * textMorph).sp,fontWeight=if(neo.isDark) FontWeight.Normal else FontWeight.Medium),
                                             modifier = Modifier.playbackTextBlend(LocalPlaybackForeground.current),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (lyricsMode) 1 else 2, overflow = TextOverflow.Ellipsis)
 
@@ -374,7 +386,7 @@ fun NowPlayingScreen(
                                     Spacer(Modifier.width(10.dp))
                                     GlassCircleIconButton(if (track?.isFavourite == true) NeoActionIcons.StarFilled else NeoActionIcons.Star,
                                         "Like Track", onToggleLike, Modifier.testTag("now_playing_like_button"),
-                                        tint = if (track?.isFavourite == true) neo.activeAccent else ink.copy(alpha = 0.9f), size = 38.dp, iconSize = 17.dp)
+                                        tint = if (track?.isFavourite == true) Color(0xFFFA2D48) else ink.copy(alpha = if(neo.isDark) .9f else .72f), size = 38.dp, iconSize = 20.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Box(Modifier.testTag("now_playing_more_button")) {
                                         AutoFixGlassButton(isAutoFixing, canUndoFix, onAutoFix, onOpenFixSheet,
@@ -429,6 +441,12 @@ fun NowPlayingScreen(
                         })
                 }
             })
+            }
+            androidx.compose.animation.AnimatedVisibility(queueMode,
+                enter = androidx.compose.animation.fadeIn(tween(if (neo.reducedMotion) 0 else 220)),
+                exit = androidx.compose.animation.fadeOut(tween(if (neo.reducedMotion) 0 else 220))) {
+                queueContent()
+            }
         }
     }
     }
@@ -464,35 +482,16 @@ internal fun NowPlayingControlStack(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    // Glassmorphic disc; the active state is a tinted wash inside it, not
-                    // a flat accent fill.
-
-
-                    .clickable(onClick = onToggleShuffle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Shuffle,
-                    contentDescription = "Toggle Shuffle",
-                    tint = if (playbackState.shuffleEnabled) neo.activeAccent
-                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Box(
                 modifier = Modifier.size(48.dp)
 
                     .playbackTransportClick(onClick = onPrevious),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
+                    imageVector = NeoActionIcons.Backward,
                     contentDescription = "Previous Track",
                     tint = ink,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
@@ -534,10 +533,10 @@ internal fun NowPlayingControlStack(
                     )
                 } else {
                     Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (playbackState.isPlaying) NeoActionIcons.Pause else NeoActionIcons.Play,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
                         tint = ink,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(44.dp)
                     )
                 }
             }
@@ -551,29 +550,14 @@ internal fun NowPlayingControlStack(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipNext,
+                    imageVector = NeoActionIcons.Forward,
                     contentDescription = "Next Track",
                     tint = ink,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
 
-
-                    .clickable(onClick = onCycleRepeat),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (playbackState.repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    contentDescription = "Cycle Repeat",
-                    tint = if (playbackState.repeatMode > 0) neo.activeAccent
-                    else LocalPlaybackForeground.current?.inactiveIcon ?: ink.copy(alpha = 0.78f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
 
         // On a very short window (landscape) the volume row is the one control that can
@@ -600,8 +584,9 @@ internal fun NowPlayingControlStack(
                     activeTrackColor = LocalPlaybackForeground.current?.played ?: LocalNeoTheme.current.activeAccent,
                     inactiveTrackColor = LocalPlaybackForeground.current?.unplayed ?: ink.copy(alpha = 0.20f),
                     thumbColor = ink,
-                    trackHeight = 4.dp,
-                    thumbRadius = 6.dp,
+                    // Stadium-pill volume fill; no circular thumb or halo.
+                    trackHeight = 7.dp,
+                    thumbRadius = 0.dp,
                     modifier = Modifier.weight(1f).testTag("now_playing_volume_slider")
                         .then(if (LocalPlaybackForeground.current?.deepInk == true) Modifier.playbackTextBlend(LocalPlaybackForeground.current) else Modifier)
                 )
@@ -649,8 +634,8 @@ internal fun AutoFixGlassButton(
             Icon(
                 imageVector = NeoActionIcons.Sparkles,
                 contentDescription = "Fix tags for this song. Long press for undo and search.",
-                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.90f),
-                modifier = Modifier.size(17.dp)
+                tint = MaterialTheme.colorScheme.autoInk.copy(alpha = if(neo.isDark) .90f else .72f),
+                modifier = Modifier.size(20.dp)
             )
         }
         // An edit that can still be undone: a dot, not a badge, so it does not shout.
@@ -673,9 +658,10 @@ internal fun GlassCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = 0.94f),
+    tint: Color = MaterialTheme.colorScheme.autoInk.copy(alpha = if(LocalNeoTheme.current.isDark) .94f else 1f),
     size: Dp = 42.dp,
-    iconSize: Dp = 19.dp
+    iconSize: Dp = 19.dp,
+    glass: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -683,12 +669,13 @@ internal fun GlassCircleIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize)
-        )
+        val light = !LocalNeoTheme.current.isDark
+        Box(if(glass && light) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f)
+                .background(Color.White.copy(alpha=.68f)).border(androidx.compose.ui.unit.Dp.Hairline,Color.White.copy(alpha=.90f),CircleShape)
+            else if(glass) Modifier.size(36.dp).clip(CircleShape).refractiveBackdrop(18f,8f).liquidGlass(shape=CircleShape)
+            else Modifier,contentAlignment=Alignment.Center) {
+            Icon(imageVector=icon,contentDescription=contentDescription,tint=tint,modifier=Modifier.size(iconSize))
+        }
     }
 }
 
@@ -716,7 +703,7 @@ private fun UtilityPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.autoInk.copy(alpha = if(active) 1f else .70f),
+            tint = if(active) Color(0xFFFA2D48) else MaterialTheme.colorScheme.autoInk.copy(alpha = if(LocalNeoTheme.current.isDark) .70f else .58f),
             modifier = Modifier.size(22.dp)
         )
     }

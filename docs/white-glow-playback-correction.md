@@ -1,0 +1,14 @@
+# White-glow playback correction (supersedes pale/charcoal Light playback)
+
+The immersive Now Playing and synced lyric stage uses white foregrounds in both shell appearances. The earlier pale mesh/charcoal implementation and its release notes are historical, not the current design contract.
+
+- Light-shell playback now uses four rich artwork-derived colors, bounded to 24–42% HSV brightness (not relative luminance), a dark base, 65dp blur, slow reduced-motion-aware drift, the existing 50dp upper artwork dissolve and bottom readability shade. The legacy 120×120 off-thread Gaussian raster now takes the actual dark base; it must not introduce a white/pastel wash.
+- Pure white title, scrubber, capsule volume and reference-style transport glyphs. Secondary foregrounds remain translucent white; favorite remains coral. Latest explicit removal of Shuffle and Repeat from Now Playing is preserved. Controls elsewhere and saved playback behavior are unchanged.
+- Playback canvas polarity is independent of shell appearance. A scoped shell-appearance local preserves light status-bar boundary polarity and supplies frosted white 82% floating overflow menus with charcoal text, including the live segmented scrubber setting. The shell-owned output popover uses the same light frost when appropriate. Light Library and Replay remain unaffected.
+- Synced lyrics use 30sp Bold, 1.03x spring emphasis, 34% adjacent and 22% distant white, 2–4dp distant blur on supported Android versions, active white shadow at 38% / 14px, and actual word-onset glow/wipe when Enhanced LRC word timing exists. Ordinary LRC remains line-synced; no fictional word timing is generated. Reduced motion disables focus/word movement. Control scrim follows the immersive dark stage, not shell appearance. Existing inactivity/reveal, seek and status inset ownership remain.
+
+Device optics, legacy performance, large text and hardware blur/refraction still need physical acceptance; no guaranteed 60fps claim. No quality/Sing capability badge is fabricated. Historical LightPlaybackStyle utilities remain for non-production comparison/contrast tests; immersive playback selection now uses WhiteGlowPlaybackStyle instead. No publication or merge has been performed for this correction at the time of writing. Exact-source verification is recorded when complete.
+
+## Exact-source verification
+
+`fd5cc24176aac5e99ac555729fa8ee37f2c04a1f` passed https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/52804087533 : 890 Android unit/Robolectric tests, zero failures/errors/skips, lint, Room schema, debug signing, signed release APK/AAB and R8. Local CI-tooling tests: 84 passed; whitespace checks clean. New coverage bounds rich brightness/readability and verifies that shell appearance flips independently while playback stays white. Publication and merge were not performed. This later documentation-only commit does not change the verified implementation.

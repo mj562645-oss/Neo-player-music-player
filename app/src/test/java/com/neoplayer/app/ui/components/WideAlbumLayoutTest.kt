@@ -36,12 +36,13 @@ class WideAlbumLayoutTest {
     @Composable private fun player(
         width: Dp = 960.dp, height: Dp = 600.dp, mode: Boolean = false,
         reduced: Boolean = true, onLyrics: () -> Unit = {}, onAction: (String) -> Unit = {},
-        onSeek: (Long) -> Unit = {}, onVolume: (Float) -> Unit = {}, playing: Boolean = false
+        onSeek: (Long) -> Unit = {}, onVolume: (Float) -> Unit = {}, playing: Boolean = false,
+        current: TrackEntity = track, queueMode: Boolean = false
     ) {
         NeoPlayerTheme(NeoThemeConfig(reducedMotion = reduced)) {
             Box(Modifier.size(width, height).testTag("frame")) {
                 NowPlayingScreen(
-                    playbackState = PlaybackUiState(currentTrack = track, durationMs = 100_000, positionMs = 5_000, isPlaying = playing),
+                    playbackState = PlaybackUiState(currentTrack = current, durationMs = 100_000, positionMs = 5_000, isPlaying = playing),
                     showRemainingTime = false, artworkMode = ArtworkMode.ALBUM_COVER,
                     onToggleArtworkMode = {}, onDismiss = { onAction("collapse") },
                     onTogglePlayPause = { onAction("play") }, onPrevious = { onAction("previous") },
@@ -52,6 +53,7 @@ class WideAlbumLayoutTest {
                     onOpenQueue = { onAction("queue") }, onOpenTrackOptions = { onAction("options") },
                     onAutoFix = { onAction("fix") }, onOpenFixSheet = { onAction("fix-options") },
                     onOpenEditMetadata = {}, onOpenAudioOutput = { onAction("output") }, lyricsMode = mode,
+                    queueMode = queueMode, queueContent = { Box(Modifier.size(400.dp).testTag("embedded_queue_test")) },
                     lyrics = LyricsEntity(1, syncedLrc = "[00:01.00]First line\n[00:05.00]Second line"))
             }
         }
@@ -98,7 +100,9 @@ class WideAlbumLayoutTest {
         listOf("seek_slider", "play_pause_button", "volume_slider", "lyrics_btn", "eq_btn", "queue_btn", "options_btn").forEach {
             compose.onNodeWithTag("now_playing_$it").assertIsDisplayed()
         }
-        listOf("Toggle Shuffle", "Previous Track", "Next Track", "Cycle Repeat").forEach {
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
+        listOf("Previous Track", "Next Track").forEach {
             compose.onNodeWithContentDescription(it).assertIsDisplayed()
         }
         assertTrue(bounds("now_playing_volume_slider").bottom <= bounds("now_playing_pills").top)
@@ -113,7 +117,9 @@ class WideAlbumLayoutTest {
         listOf("play_pause_button", "like_button", "autofix_button", "eq_btn", "queue_btn", "options_btn").forEach {
             compose.onNodeWithTag("now_playing_$it").performClick()
         }
-        listOf("Toggle Shuffle", "Previous Track", "Next Track", "Cycle Repeat").forEach {
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
+        listOf("Previous Track", "Next Track").forEach {
             compose.onNodeWithContentDescription(it).performClick()
         }
         compose.onNodeWithTag("now_playing_top_options_button").performClick()
@@ -121,7 +127,7 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_seek_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.onNodeWithTag("now_playing_volume_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
         compose.runOnIdle {
-            assertEquals(listOf("play", "like", "fix", "eq", "queue", "output", "shuffle", "previous", "next", "repeat", "options", "collapse"), actions)
+            assertEquals(listOf("play", "like", "fix", "eq", "queue", "output", "previous", "next", "options", "collapse"), actions)
             assertEquals(50_000L, sought)
             assertEquals(0.25f, volume, 0.001f)
         }
@@ -207,5 +213,59 @@ class WideAlbumLayoutTest {
         compose.onNodeWithTag("now_playing_seek_slider").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_volume_slider").assertIsDisplayed()
         compose.onNodeWithTag("now_playing_lyrics_btn").assertIsNotSelected()
+    }
+    @Test fun `one background node survives cover lyrics and queue switches`() {
+        var mode by mutableStateOf(false)
+        var queue by mutableStateOf(false)
+        compose.setContent { player(mode=mode, queueMode=queue) }
+        val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
+        val area = bounds("now_playing_orbit_background")
+        compose.runOnIdle { mode=true }
+        compose.onAllNodesWithTag("now_playing_orbit_background").assertCountEquals(1)
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        compose.runOnIdle { queue=true }
+        compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_artwork").assertDoesNotExist()
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        assertEquals(area,bounds("now_playing_orbit_background"))
+        compose.runOnIdle { queue=false; mode=false }
+        compose.onNodeWithTag("now_playing_artwork").assertIsDisplayed()
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+    }
+
+    @Test fun `immersive artwork has no foreground card and atmosphere survives reading modes`() {
+        var mode by mutableStateOf(false)
+        var queue by mutableStateOf(false)
+        compose.setContent { player(width=411.dp,height=650.dp,mode=mode,queueMode=queue) }
+        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
+        compose.onNodeWithTag("soft_album_cover").assertDoesNotExist()
+        compose.onNodeWithTag("immersive_album_environment").assertIsDisplayed()
+        val environment = compose.onNodeWithTag("immersive_album_environment").fetchSemanticsNode().id
+        val mesh = compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id
+        compose.runOnIdle { mode=true }
+        compose.onNodeWithTag("soft_album_cover").assertIsDisplayed()
+        assertEquals(environment,compose.onNodeWithTag("immersive_album_environment").fetchSemanticsNode().id)
+        compose.runOnIdle { queue=true }
+        compose.onNodeWithTag("embedded_queue_test").assertIsDisplayed()
+        compose.onNodeWithTag("now_playing_artwork_curtain").assertDoesNotExist()
+        assertEquals(mesh,compose.onNodeWithTag("now_playing_orbit_background").fetchSemanticsNode().id)
+        compose.onAllNodesWithTag("now_playing_orbit_background").assertCountEquals(1)
+        assertEquals(bounds("now_playing_surface"),bounds("now_playing_orbit_background"))
+    }
+
+    @Test fun `moody mesh stays below status and never moves foreground controls`() {
+        var current by mutableStateOf(track.copy(dominantColorArgb=0xFFFF2200.toInt(),secondaryColorArgb=0xFFEE5511.toInt()))
+        compose.mainClock.autoAdvance=false
+        compose.setContent {player(reduced=false,current=current)}
+        compose.mainClock.advanceTimeBy(700)
+        val tags=listOf("now_playing_artwork","now_playing_track_header","now_playing_controls","now_playing_seek_slider",
+            "now_playing_play_pause_button","now_playing_volume_slider","now_playing_pills","now_playing_collapse_button","now_playing_top_options_button")
+        val before=tags.associateWith {bounds(it)}
+        compose.runOnIdle {current=current.copy(dominantColorArgb=0xFF334466.toInt(),secondaryColorArgb=0xFF778899.toInt())}
+        compose.mainClock.advanceTimeBy(2200)
+        tags.forEach {assertEquals("Background moved $it",before[it],bounds(it))}
+        assertEquals(bounds("now_playing_surface"),bounds("now_playing_orbit_background"))
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
     }
 }

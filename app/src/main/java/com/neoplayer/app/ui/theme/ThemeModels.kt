@@ -12,9 +12,9 @@ enum class ThemeMode(val label: String) {
     SYSTEM("Auto")
 }
 
-fun resolveDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
-    ThemeMode.LIGHT -> false; ThemeMode.DARK -> true; ThemeMode.SYSTEM -> systemDark
-}
+/** Legacy enum values remain readable, but the product now has one appearance. */
+@Suppress("UNUSED_PARAMETER")
+fun resolveDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = true
 
 enum class GlassStyle(val label: String) {
     FROSTED("Frosted"),
@@ -50,7 +50,7 @@ enum class FontPreset(val label: String, val subtitle: String) {
     JETBRAINS_MONO("JetBrains Mono", "Hi-Fi audiophile monospace")
 }
 
-enum class ScrubberStyle(val label: String) { CLASSIC("Classic Linear Bar"), WAVEFORM("Dynamic Waveform") }
+enum class ScrubberStyle(val label: String) { CLASSIC("Capsule"), WAVEFORM("Waveform") }
 
 enum class ArtworkMode(val label: String) {
     ALBUM_COVER("Album Cover"),

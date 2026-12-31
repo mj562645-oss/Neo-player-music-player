@@ -50,6 +50,13 @@ internal object LightPlaybackStyle {
         return ink.copy(alpha = high)
     }
 
+    internal fun pastel(argb: Int): Color {
+        val hsv=FloatArray(3).also { ColorUtils.colorToHSL(argb,it) }
+        hsv[1]=hsv[1].coerceIn(.22f,.36f)
+        hsv[2]=hsv[2].coerceIn(.84f,.92f)
+        return Color(ColorUtils.HSLToColor(hsv))
+    }
+
     fun colors(swatches: ChameleonSwatches, hasArtwork: Boolean = true): ArtworkColors {
         val first = swatches.lyricsPrimaryArgb
         val second = swatches.lyricsSecondaryArgb
@@ -57,24 +64,24 @@ internal object LightPlaybackStyle {
         val neutral = !hasArtwork || (saturation(first) < 0.09f && saturation(second) < 0.09f)
         // A neutral dominant with a coloured secondary still has a real artwork hue to follow.
         val source = if (saturation(first) < 0.09f && !neutral) second else first
-        val primaryInk = ink(source, neutral)
-        val secondaryInk = ink(second, neutral || saturation(second) < 0.09f)
+        val primaryInk = charcoal
+        val secondaryInk = charcoal
         val foreground = PlaybackForeground(
             primary = primaryInk,
-            metadata = readable(primaryInk, 0.65f, 4.5),
-            inactiveLyric = readable(primaryInk, 0.42f, 4.5),
+            metadata = primaryInk.copy(alpha=.58f),
+            inactiveLyric = primaryInk.copy(alpha=.34f),
             played = primaryInk,
-            unplayed = readable(primaryInk, 0.33f, 3.0),
+            unplayed = primaryInk.copy(alpha=.18f),
             onPlay = primaryInk,
             deepInk = true,
             secondary = secondaryInk,
-            sungLyric = readable(primaryInk, 0.28f, 3.0),
-            remaining = readable(primaryInk, 0.33f, 4.5)
+            sungLyric = primaryInk.copy(alpha=.22f),
+            remaining = primaryInk.copy(alpha=.52f)
         )
         return ArtworkColors(
-            if (hasArtwork) Color(swatches.artworkPrimaryArgb) else Color(0xFF86868B),
-            if (hasArtwork) Color(swatches.artworkSecondaryArgb) else Color(0xFFAEAEB2),
-            frost, true, true, foreground
+            pastel(swatches.artworkPrimaryArgb),
+            pastel(swatches.artworkSecondaryArgb),
+            Color.White, true, true, foreground, listOf(pastel(swatches.artworkBackdropArgb),pastel(swatches.vibrantAccentArgb)),transitionFrost=if(swatches.darkBottomEdge) .86f else .72f
         )
     }
 }

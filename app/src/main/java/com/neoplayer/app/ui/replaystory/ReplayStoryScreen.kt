@@ -200,23 +200,12 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 state.slides.forEachIndexed { index,_ -> LinearProgressIndicator(progress={when { index<state.index->1f;index==state.index->state.progress;else->0f }},
                     modifier=Modifier.weight(1f).height(3.dp),color=ink,trackColor=ink.copy(alpha=.18f)) }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
-                Text("NEO REPLAY · ${state.data.periodLabel}",fontSize=ReplayTokens.label)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Box {
-                    TextButton(onClick={appearance=true},modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Appearance",color=ink) }
-                    com.neoplayer.app.ui.components.NativeMenu(appearance,{appearance=false}) {
-                        DropdownMenuItem(text={Text(if(solid) "Enable transparency" else "Reduce transparency")},onClick={
-                            solid=!solid;preferences.edit().putBoolean("reduce_transparency",solid).apply();appearance=false
-                        })
+            Box(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=16.dp)) {
+                Text("Neo Replay ’26",Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                IconButton(onClick=onClose,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
+                    Box(Modifier.size(28.dp).liquidGlass(),contentAlignment=Alignment.Center) {
+                        Icon(com.neoplayer.app.ui.components.NeoActionIcons.Close,"Close Replay",Modifier.size(18.dp),tint=ink)
                     }
-                }
-                IconButton(onClick=onToggleMute,modifier=Modifier.size(48.dp).liquidGlass()
-                    .semantics { stateDescription=if(isMuted) "Muted" else "Sound on" }) {
-                    Icon(if(isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription=if(isMuted) "Unmute Replay soundtrack" else "Mute Replay soundtrack",tint=ink)
-                }
-                TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp).liquidGlass()) { Text("Close",color=ink) }
                 }
             }
             val pagerState=rememberPagerState(initialPage=state.index,pageCount={state.slides.size})
@@ -251,10 +240,9 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
                 if(state.slide==ReplaySlide.FINALE && !reduced) FinaleConfetti(Modifier.matchParentSize())
             }
             audioError?.let { Text(it,Modifier.padding(horizontal=24.dp),fontSize=12.sp) }
-            Box(Modifier.fillMaxWidth().padding(12.dp),contentAlignment=Alignment.Center) {
-                TextButton(onClick={ vm.goTo(state.slides.lastIndex);shareRequest++ },
-                    modifier=Modifier.heightIn(min=48.dp).liquidGlass().padding(horizontal=20.dp)) {
-                    Text("Share",color=ink)
+            Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.CenterEnd) {
+                IconButton(onClick={ vm.goTo(state.slides.lastIndex);shareRequest++ },modifier=Modifier.size(48.dp)) {
+                    Icon(com.neoplayer.app.ui.components.NeoActionIcons.Share,"Share Replay",Modifier.size(22.dp),tint=ink.copy(alpha=.85f))
                 }
             }
         }
@@ -410,7 +398,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
     }.background(Brush.linearGradient(backdrop.colors.map { color ->
         androidx.compose.ui.graphics.lerp(backdrop.canvas,color,if(backdrop.light) .18f else .35f)
     })).padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
-        Text("NEO REPLAY · ${data.year}",fontSize=12.sp,letterSpacing=3.sp,color=ink)
+
         Column(Modifier.fillMaxWidth().height(104.dp).clipToBounds().clearAndSetSemantics {}) {
             repeat(3) { index -> Text(data.periodLabel,fontSize=ReplayTokens.title,lineHeight=32.sp,
                 fontWeight=FontWeight.ExtraBold,color=ink.copy(alpha=.18f/(index+1)),maxLines=1) }

@@ -724,6 +724,8 @@ fun MainAppShell(
     BackHandler(enabled = showLyricsSheet || showNowPlaying) {
         if (showLyricsSheet) {
             showLyricsSheet = false
+        } else if (showQueueSheet) {
+            showQueueSheet = false
         } else if (showNowPlaying && lyricsViewMode) {
             lyricsViewMode = false
         } else if (showNowPlaying) {
@@ -797,7 +799,7 @@ fun MainAppShell(
             onClose = { if (!permanent) scope.launch { drawerState.close() } },
             onNavigateLibrary = { navController.navigate(NeoRoute.LibraryOverviewRoute) { launchSingleTop = true } },
             onImportFolders = { if (permanent) selectWideSection(WideLibrarySection.FOLDERS) else safImportLauncher.launch(arrayOf("audio/*")) },
-            onOpenQueue = { showQueueSheet = true },
+            onOpenQueue = { showQueueSheet = true; showNowPlaying = true },
             onOpenEqualizer = { showEqualizerSheet = true },
             onNavigateStats = { navController.navigate(NeoRoute.StatsRoute) { launchSingleTop = true } },
             onNavigateDownloads = { navController.navigate(NeoRoute.DownloadsRoute) { launchSingleTop = true } },
@@ -1529,7 +1531,7 @@ fun MainAppShell(
                             playbackState, playerViewModel::togglePlayPause, playerViewModel::skipPrevious, playerViewModel::skipNext,
                             playerViewModel::toggleShuffle, playerViewModel::cycleRepeat,
                             onLyrics = { lyricsViewMode = true; showNowPlaying = true },
-                            onQueue = { showQueueSheet = true }, onEqualizer = { showEqualizerSheet = true },
+                            onQueue = { showQueueSheet = true; showNowPlaying = true }, onEqualizer = { showEqualizerSheet = true },
                             onMore = { showTrackOptionsModal = true }, onSeek = playerViewModel::seekTo,
                             onExpand = { showNowPlaying = true },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(start = 270.dp)
@@ -1564,7 +1566,7 @@ fun MainAppShell(
                         onNext = playerViewModel::skipNext,
                         onToggleLike = playerViewModel::toggleCurrentFavourite,
                         onCycleRepeat = playerViewModel::cycleRepeat,
-                        onOpenQueue = { showQueueSheet = true },
+                        onOpenQueue = { showQueueSheet = true; showNowPlaying = true },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onSizeChanged { dockHeightPx = it.height }
@@ -1718,8 +1720,28 @@ fun MainAppShell(
                 ) {
                     NowPlayingPanel {
                     NowPlayingScreen(
+                        onSetScrubberStyle=libraryViewModel::setScrubberStyle,
                         playbackState = playbackState,
                         lyricsMode = lyricsViewMode,
+                        queueMode = showQueueSheet,
+                        queueContent = {
+                    QueueSheet(
+                        playbackState = playbackState, crossfade = prefs.crossfadeSeconds,
+                        onDismiss = { showQueueSheet = false },
+                        onPlay = playerViewModel::playOccurrence, onMove = playerViewModel::moveOccurrence,
+                        onRemove = playerViewModel::removeOccurrence, onClearManual = playerViewModel::clearManualUpcoming,
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPrevious = playerViewModel::skipPrevious, onNext = playerViewModel::skipNext,
+                        onSeek = playerViewModel::seekTo, onShuffle = playerViewModel::toggleShuffle,
+                        onRepeat = playerViewModel::cycleRepeat, onVolume = playerViewModel::setMediaVolumeRatio,
+                        onLike = playerViewModel::toggleCurrentFavourite,
+                        onWand = { showFixOptionsSheet = true },
+                        onCrossfade = { playerViewModel.setCrossfadeSeconds(if (prefs.crossfadeSeconds > 0) 0 else 5) },
+                        onAutoplay = playerViewModel::toggleAutoplay,
+                        onLyrics = { showQueueSheet = false; showNowPlaying = true; lyricsViewMode = true },
+                        onEqualizer = { showEqualizerSheet = true }, onMore = { showTrackOptionsModal = true }, embedded = true
+                    )
+                        },
                         lyrics = lyrics,
                         isFetchingLyrics = isFetchingLyrics || isReadingFileLyrics,
                         onFetchLyrics = playerViewModel::fetchLyricsForCurrentTrack,
@@ -1734,7 +1756,7 @@ fun MainAppShell(
                             }
                             libraryViewModel.setArtworkMode(next)
                         },
-                        onDismiss = { showNowPlaying = false; lyricsViewMode = false },
+                        onDismiss = { if (showQueueSheet) showQueueSheet = false else { showNowPlaying = false; lyricsViewMode = false } },
                         onTogglePlayPause = playerViewModel::togglePlayPause,
                         onPrevious = playerViewModel::skipPrevious,
                         onNext = playerViewModel::skipNext,
@@ -1745,7 +1767,7 @@ fun MainAppShell(
                         onVolumeChange = playerViewModel::setMediaVolumeRatio,
                         onOpenLyrics = { lyricsViewMode = !lyricsViewMode },
                         onOpenEqualizer = { showEqualizerSheet = true },
-                        onOpenQueue = { showQueueSheet = true },
+                        onOpenQueue = { showQueueSheet = true; showNowPlaying = true },
                         onOpenTrackOptions = {
                             val active = currentTrack
                             if (active != null && active.id > 0) songContext = SongActionContext(active.id, tracks.map { it.id }, sourceKey = "now_playing")
@@ -1797,7 +1819,7 @@ fun MainAppShell(
                         onCycleRepeat = playerViewModel::cycleRepeat,
                         onToggleLike = playerViewModel::toggleCurrentFavourite,
                         onOpenEqualizer = { showEqualizerSheet = true },
-                        onOpenQueue = { showQueueSheet = true },
+                        onOpenQueue = { showQueueSheet = true; showNowPlaying = true },
                         onOpenTrackOptions = {
                             val active = currentTrack
                             if (active != null && active.id > 0) songContext = SongActionContext(active.id, tracks.map { it.id }, sourceKey = "now_playing")
@@ -1932,24 +1954,7 @@ fun MainAppShell(
                     )
                 }
 
-                if (showQueueSheet) {
-                    QueueSheet(
-                        playbackState = playbackState, crossfade = prefs.crossfadeSeconds,
-                        onDismiss = { showQueueSheet = false },
-                        onPlay = playerViewModel::playOccurrence, onMove = playerViewModel::moveOccurrence,
-                        onRemove = playerViewModel::removeOccurrence, onClearManual = playerViewModel::clearManualUpcoming,
-                        onTogglePlayPause = playerViewModel::togglePlayPause,
-                        onPrevious = playerViewModel::skipPrevious, onNext = playerViewModel::skipNext,
-                        onSeek = playerViewModel::seekTo, onShuffle = playerViewModel::toggleShuffle,
-                        onRepeat = playerViewModel::cycleRepeat, onVolume = playerViewModel::setMediaVolumeRatio,
-                        onLike = playerViewModel::toggleCurrentFavourite,
-                        onWand = { showFixOptionsSheet = true },
-                        onCrossfade = { playerViewModel.setCrossfadeSeconds(if (prefs.crossfadeSeconds > 0) 0 else 5) },
-                        onAutoplay = playerViewModel::toggleAutoplay,
-                        onLyrics = { showQueueSheet = false; showNowPlaying = true; lyricsViewMode = true },
-                        onEqualizer = { showEqualizerSheet = true }, onMore = { showTrackOptionsModal = true }
-                    )
-                }
+
 
                 if (externalAudioStatus.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Opening audio file…", Modifier.liquidGlass(RoundedCornerShape(24.dp)).padding(24.dp))
@@ -2112,36 +2117,11 @@ fun MainAppShell(
 
                 if (showAudioOutputDialog) {
                     val outputs = remember(showAudioOutputDialog) { playerViewModel.getAvailableAudioOutputs() }
-                    com.neoplayer.app.ui.components.NativeAlertDialog(
-                        onDismissRequest = { showAudioOutputDialog = false },
-                        title = { Text("Audio Output Devices") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                outputs.forEach { dev ->
-                                    LiquidGlassCard(shape = RoundedCornerShape(12.dp)) {
-                                        Text(dev, style = MaterialTheme.typography.titleSmall)
-                                    }
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Audio routing is managed by Android MediaRouter. Open Bluetooth settings to switch wireless devices.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            LiquidGlassButton(isPrimary = true, onClick = {
-                                showAudioOutputDialog = false
-                                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                            }) {
-                                Text("Bluetooth Settings", color = MaterialTheme.colorScheme.autoInk)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showAudioOutputDialog = false }) { Text("Close") }
-                        }
-                    )
+                    com.neoplayer.app.ui.components.AudioOutputPopover(outputs,
+                        onDismiss={showAudioOutputDialog=false},onSettings={
+                            showAudioOutputDialog=false
+                            runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                        })
                 }
 
                 lyricShareRequest?.let { (id,line) ->

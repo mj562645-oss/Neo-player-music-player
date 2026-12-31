@@ -42,8 +42,8 @@ internal fun LyricsControlScrim(visibility: Float, backdrop: WideGlassBackdrop?,
 
 internal fun lightLyricsControlShadeStops(visibility: Float): Array<Pair<Float, Color>> {
     val amount = visibility.coerceIn(0f, 1f)
-    return arrayOf(0f to LightPlaybackStyle.frost.copy(alpha = 0f),
-        0.20f to LightPlaybackStyle.frost.copy(alpha = 0.78f * amount),
-        0.65f to LightPlaybackStyle.frost.copy(alpha = 0.94f * amount),
-        1f to LightPlaybackStyle.frost.copy(alpha = 0.16f + 0.78f * amount))
+    return arrayOf(0f to Color.White.copy(alpha=0f),
+        .20f to Color.White.copy(alpha=.20f*amount),
+        .65f to Color.White.copy(alpha=.70f*amount),
+        1f to Color.White.copy(alpha=.88f*amount))
 }

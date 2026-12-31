@@ -104,10 +104,10 @@ class WideLyricsLayoutTest {
             assertTrue("$it must remain visible in short landscape", compose.onNodeWithTag("now_playing_$it").isDisplayed())
         }
         assertTrue("Volume must clear the pill bar", bounds("now_playing_volume_slider").bottom <= bounds("now_playing_pills").top)
-        compose.onNodeWithContentDescription("Toggle Shuffle").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Toggle Shuffle").assertDoesNotExist()
         compose.onNodeWithContentDescription("Previous Track").assertIsDisplayed()
         compose.onNodeWithContentDescription("Next Track").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Cycle Repeat").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cycle Repeat").assertDoesNotExist()
     }
 
     @Test fun `same control callbacks work in split mode`() {

@@ -54,7 +54,7 @@ internal fun replayReport(history: List<ListeningHistoryEntity>, tracks: List<Tr
             events.sumOf { it.durationListenedMs.coerceAtLeast(0) },
             playable.firstNotNullOfOrNull { it.artworkUri } ?: events.firstNotNullOfOrNull { it.artworkUri }, playable)
     }.sortedWith(compareByDescending<ReplayRank> { it.millis }.thenByDescending { it.plays }.thenBy { it.title })
-    val artists = ranks(rows.groupBy { it.artistName to "Artist" })
+    val artists = ranks(rows.filter { it.artistName.trim().lowercase(java.util.Locale.ROOT) !in setOf("", "unknown", "unknown artist", "<unknown>") }.groupBy { it.artistName to "Artist" })
     val songs = ranks(rows.groupBy { it.trackTitle to it.artistName })
     val albums = ranks(rows.groupBy { it.albumName to it.artistName })
     val total = rows.sumOf { it.durationListenedMs }

@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.theme
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -54,7 +59,7 @@ internal fun neoLightColorScheme(accent: Color = NeoLightTokens.coral) = lightCo
 val LocalGroupedSurface = staticCompositionLocalOf { false }
 val LocalArtworkColors = staticCompositionLocalOf<ArtworkColors?> { null }
 
-data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null) {
+data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: Color, val bright: Boolean, val playbackSurface: Boolean = false, val foreground: PlaybackForeground? = null, val meshExtras: List<Color> = emptyList(), val transitionFrost: Float = .72f) {
     val ink: Color get() = foreground?.primary ?: if (bright) NeoLightTokens.ink else Color.White
     val muted: Color get() = foreground?.metadata ?: ink.copy(alpha = if (playbackSurface) 0.65f else if (bright) 0.35f else 0.45f)
     val glass: Color get() = if (foreground?.deepInk == true) LightPlaybackStyle.glassTop else if (playbackSurface) PlaybackReferenceStyle.glassTop else if (bright) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.18f)
@@ -68,8 +73,8 @@ data class ArtworkColors(val primary: Color, val secondary: Color, val canvas: C
         /** Same artwork-first playback composition in both appearances; only the light shade
          * and foreground polarity differ. Dark reference tokens are deliberately unchanged. */
         fun playback(swatches: ChameleonSwatches, dark: Boolean, hasArtwork: Boolean = true): ArtworkColors =
-            if (!dark) LightPlaybackStyle.colors(swatches, hasArtwork) else ArtworkColors(
-            richColor(swatches.artworkPrimaryArgb, 0.12), richColor(swatches.artworkSecondaryArgb, 0.12),
+            if (!dark) WhiteGlowPlaybackStyle.colors(swatches) else ArtworkColors(
+            richColor(swatches.artworkPrimaryArgb, 0.16), richColor(swatches.artworkSecondaryArgb, 0.16),
             PlaybackReferenceStyle.canvas, false, true, PlaybackForeground.reference()
         )
         fun from(swatches: ChameleonSwatches): ArtworkColors = if (swatches.brightArtwork) ArtworkColors(
@@ -103,7 +108,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         else -> ArtworkColors.from(swatches)
     }
     val lightInk = colors.foreground?.takeIf { it.deepInk }
-    if (systemBars) SurfaceSystemBars(colors.bright)
+    if (systemBars) SurfaceSystemBars(if(followAppearance) !parent.isDark else colors.bright)
     val scheme = MaterialTheme.colorScheme.copy(background = colors.canvas, onBackground = colors.ink,
         surface = colors.canvas, onSurface = colors.ink, surfaceVariant = colors.glass, onSurfaceVariant = colors.muted,
         primary = lightInk?.primary ?: parent.activeAccent, onPrimary = if (colors.bright) Color.White else NeoLightTokens.ink,
@@ -114,7 +119,7 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
         chameleonAccent = lightInk?.primary ?: parent.chameleonAccent)
     val layer = if (followAppearance) rememberGraphicsLayer() else null
     val ownBackdrop = remember(layer) { layer?.let { if (supportsWideGlassSampling(android.os.Build.VERSION.SDK_INT)) WideGlassBackdrop(it) else null } }
-    CompositionLocalProvider(LocalWideGlass provides (followAppearance || LocalWideGlass.current),
+    CompositionLocalProvider(LocalPlaybackAlbumSwatches provides swatches, LocalPlaybackShellLight provides (followAppearance && !parent.isDark), LocalWideGlass provides (followAppearance || LocalWideGlass.current),
         LocalWideGlassBackdrop provides (if (followAppearance) ownBackdrop else LocalWideGlassBackdrop.current), LocalArtworkColors provides colors, LocalPlaybackForeground provides colors.foreground, LocalNeoTheme provides config, LocalContentColor provides colors.ink) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) { content() }
     }
@@ -124,6 +129,10 @@ fun AdaptiveArtworkTheme(artworkUri: String?, seed: String, hintPrimary: Int? = 
 fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readingSurface: Boolean = false) {
     val colors = LocalArtworkColors.current ?: return
     val backdrop = if (colors.playbackSurface) LocalWideGlassBackdrop.current else null
+    if(colors.playbackSurface) {
+        AlbumOrbitBackdrop(artworkUri,modifier.recordWideGlassBackdrop(backdrop))
+        return
+    }
     val context = LocalContext.current
     val modernBlur = android.os.Build.VERSION.SDK_INT >= 31
     val reducedMotion = LocalNeoTheme.current.reducedMotion
@@ -138,7 +147,7 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
     }
     ArtworkBackdropLayers(modifier.recordWideGlassBackdrop(backdrop), colors, readingSurface) {
 
-        if (!artworkUri.isNullOrBlank()) {
+        if (!artworkUri.isNullOrBlank() && !(readingSurface && colors.playbackSurface)) {
             AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 colorFilter = imageFilter,
                 modifier = Modifier.fillMaxSize().testTag("now_playing_ambient_artwork").graphicsLayer {
@@ -155,15 +164,39 @@ fun ArtworkMesh(modifier: Modifier = Modifier, artworkUri: String? = null, readi
 /** Shared layer compositor: known artwork in tests passes through the same shade as Coil art. */
 @Composable
 internal fun ArtworkBackdropLayers(modifier: Modifier, colors: ArtworkColors, readingSurface: Boolean = false, artwork: @Composable () -> Unit) {
+    val motion=colors.playbackSurface && !LocalNeoTheme.current.reducedMotion
+    val drift=if(motion) {
+        val transition=rememberInfiniteTransition(label="artworkMeshDrift")
+        val phase by transition.animateFloat(0f,1f,infiniteRepeatable(tween(18000,easing=LinearEasing),RepeatMode.Reverse),label="meshPhase")
+        phase
+    } else 0f
     Box(modifier.background(colors.canvas)) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.radialGradient(listOf(colors.primary, Color.Transparent), Offset(size.width * 0.10f, size.height * 0.18f), size.maxDimension * 0.90f))
-            drawRect(Brush.radialGradient(listOf(colors.secondary, Color.Transparent), Offset(size.width * 0.95f, size.height * 0.48f), size.maxDimension * 0.80f))
-        }
         artwork()
+        Canvas(Modifier.fillMaxSize()) {
+            if(colors.playbackSurface) {
+                val end=size.height*.52f
+                val start=(end-50.dp.toPx()).coerceAtLeast(0f)/size.height
+                val top=if(colors.bright) LightPlaybackStyle.frost.copy(alpha=colors.transitionFrost) else Color.Transparent
+                drawRect(Brush.verticalGradient(0f to top,start to top,.52f to colors.canvas,1f to colors.canvas))
+            }
+        }
+        val lightMesh=colors.playbackSurface
+        val meshModifier=Modifier.fillMaxSize().then(if(lightMesh && android.os.Build.VERSION.SDK_INT>=31) Modifier.blur(65.dp) else Modifier)
+        Canvas(meshModifier) {
+            val meshAlpha=if(colors.playbackSurface) .45f else 1f
+            drawRect(Brush.radialGradient(listOf(colors.primary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.10f+drift*.08f), size.height * 0.18f), size.maxDimension * 0.90f))
+            drawRect(Brush.radialGradient(listOf(colors.secondary.copy(alpha=meshAlpha), Color.Transparent), Offset(size.width * (0.95f-drift*.08f), size.height * 0.48f), size.maxDimension * 0.80f))
+            colors.meshExtras.forEachIndexed { index,color ->
+                drawRect(Brush.radialGradient(listOf(color.copy(alpha=meshAlpha),Color.Transparent),
+                    Offset(size.width*(if(index%2==0) .2f+drift*.06f else .8f-drift*.06f),size.height*(.65f+index*.15f)),size.maxDimension*.65f))
+            }
+        }
+        if(lightMesh && android.os.Build.VERSION.SDK_INT<31) {
+            LegacyPastelMesh(listOf(colors.primary,colors.secondary)+colors.meshExtras,drift,
+                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha=.45f },base=colors.canvas)
+        }
         if (colors.foreground?.deepInk == true) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*LightPlaybackStyle.shadeStops(readingSurface)))
-                .testTag("light_playback_artwork_shade"))
+            Box(Modifier.fillMaxSize().testTag("light_playback_artwork_shade"))
         } else if (colors.playbackSurface) {
             // Full-window shade is recorded together with the art for real glass sampling.
             // It is continuous: no rectangular opaque plate underneath the bottom controls.

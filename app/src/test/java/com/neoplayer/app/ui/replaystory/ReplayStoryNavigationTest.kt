@@ -36,8 +36,9 @@ class ReplayStoryNavigationTest {
                 ReplayStoryCanvas(vm,false,{},{},{},blocked=true,isMuted=muted.value,onToggleMute={muted.value=!muted.value})
             }
         }
-        compose.onNodeWithContentDescription("Mute Replay soundtrack").performClick()
-        compose.onNodeWithContentDescription("Unmute Replay soundtrack").assertExists()
+        compose.onNodeWithContentDescription("Mute Replay soundtrack").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close Replay").assertExists()
+        compose.onNodeWithText("Neo Replay ’26").assertExists()
         compose.onNodeWithTag("replayStoryPager").performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(ReplaySlide.ARTIST,vm.uiState.value.slide) }
         compose.onNodeWithTag("replayStoryPager").performTouchInput { swipeRight() }
