@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -91,7 +92,7 @@ internal fun LibraryOverviewScreen(collections: List<WideLibraryCollection>, pin
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(top = 4.dp, bottom = 6.dp)) {
+                Column(Modifier.padding(top = 4.dp, bottom = 6.dp).then(if (!neo.isDark) Modifier.clip(RoundedCornerShape(28.dp)).background(LocalNeoColors.current.surface).padding(horizontal=14.dp, vertical=6.dp) else Modifier)) {
                     listOf(WideLibrarySection.PLAYLISTS to Icons.Filled.LibraryMusic, WideLibrarySection.ARTISTS to Icons.Filled.Person,
                         WideLibrarySection.ALBUMS to Icons.Filled.Album, WideLibrarySection.TRACKS to Icons.Filled.MusicNote,
                         WideLibrarySection.FOLDERS to Icons.Filled.Folder).forEach { (section, icon) ->

@@ -291,7 +291,7 @@ fun PersonalizationStudioScreen(
                                     onClick = {},
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
                                 ) {
-                                    Text("Preview", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Preview", color = com.neoplayer.app.ui.theme.LocalNeoColors.current.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
