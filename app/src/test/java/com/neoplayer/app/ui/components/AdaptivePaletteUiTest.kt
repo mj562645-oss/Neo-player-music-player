@@ -49,7 +49,7 @@ class AdaptivePaletteUiTest {
             Text("Light library")
         } }
         compose.onNodeWithText("Light library").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(Color.White, background); assertEquals(NeoLightTokens.ink, ink) }
+        compose.runOnIdle { assertEquals(Color(0xFFF2F2F7), background); assertEquals(NeoLightTokens.ink, ink) }
     }
     @Test fun `artwork palette changes polarity on track change without changing browse theme`() {
         val bright = cover("pastel", 0xFFFFF5DA.toInt())
@@ -70,10 +70,10 @@ class AdaptivePaletteUiTest {
         } }
         try { compose.waitUntil(15_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); artwork?.bright == true } }
         catch (error: Throwable) { throw AssertionError("Pastel URI did not become bright: palette=$artwork ink=$ink browse=$browse", error) }
-        compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color.White, browse); uri = rich }
+        compose.runOnIdle { assertEquals(NeoLightTokens.ink, ink); assertEquals(Color(0xFFF2F2F7), browse); uri = rich }
         try { compose.waitUntil(15_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); artwork?.bright == false && ink == Color.White } }
         catch (error: Throwable) { throw AssertionError("Rich URI did not switch polarity: palette=$artwork ink=$ink browse=$browse", error) }
-        compose.runOnIdle { assertEquals(Color.White, browse) }
+        compose.runOnIdle { assertEquals(Color(0xFFF2F2F7), browse) }
     }
     @Test fun `palette changes do not reset composition owned playback interaction state`() {
         var light by mutableStateOf(false)

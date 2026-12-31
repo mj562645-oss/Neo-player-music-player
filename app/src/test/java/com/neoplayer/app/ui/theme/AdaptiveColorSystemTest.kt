@@ -27,11 +27,11 @@ class AdaptiveColorSystemTest {
         assertEquals(Color(0xFFFA2D48), scheme.primary)
         assertEquals(Color(0xFFF2F2F7), scheme.surface)
     }
-    @Test fun `all legacy appearance modes resolve dark regardless of device appearance`() {
+    @Test fun `explicit appearances override device and system follows it`() {
         for (deviceDark in listOf(true, false)) {
-            assertTrue(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
+            assertFalse(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
             assertTrue(resolveDarkTheme(ThemeMode.DARK, deviceDark))
-            assertTrue(resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
+            assertEquals(deviceDark,resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
         }
     }
     @Test fun `white cover detected before normalized palette filters white out`() {

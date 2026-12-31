@@ -89,6 +89,9 @@ fun Modifier.liquidGlass(
     backdropSaturation: Float = 1.6f
 ): Modifier = composed {
     val neo = LocalNeoTheme.current
+    if (!neo.isDark && LocalArtworkColors.current?.playbackSurface != true) {
+        return@composed this.neoGlass(shape ?: RoundedCornerShape(50), highlightBorder)
+    }
     val dockGlass = LocalDockGlass.current
     val wideGlass = LocalWideGlass.current
     val resolvedShape = shape ?: RoundedCornerShape(neo.cornerStyle.cardRadius)
@@ -376,8 +379,8 @@ fun LiquidGlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val neo = LocalNeoTheme.current
-    val resolvedShape = shape ?: RoundedCornerShape(14.dp)
-    val baseModifier = modifier.clip(resolvedShape).background(if(neo.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+    val resolvedShape = if (!neo.isDark) RoundedCornerShape(28.dp) else shape ?: RoundedCornerShape(14.dp)
+    val baseModifier = modifier.clip(resolvedShape).background(LocalNeoColors.current.surface)
     val clickableModifier = if (onClick != null) {
         baseModifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -406,7 +409,7 @@ fun LiquidGlassButton(
     val neo = LocalNeoTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val primaryColor = neo.activeAccent
-    val bgModifier = Modifier.clip(shape).background(if(isPrimary) Color(0xFFFA2D48) else if(neo.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+    val bgModifier = if (isPrimary) Modifier.clip(shape).background(LocalNeoColors.current.accentText) else Modifier.liquidGlass(shape)
 
     CompositionLocalProvider(
         LocalContentColor provides if (isPrimary) Color.White else MaterialTheme.colorScheme.onSurface

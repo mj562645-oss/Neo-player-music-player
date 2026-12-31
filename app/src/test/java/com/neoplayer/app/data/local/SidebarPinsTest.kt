@@ -28,7 +28,7 @@ class SidebarPinsTest {
             repository.setScrubberStyle(style)
             val restored = PreferencesRepository(context).getSnapshot()
             assertEquals(style, restored.scrubberStyle)
-            assertEquals(ThemeMode.DARK, restored.themeMode)
+            assertEquals(ThemeMode.LIGHT, restored.themeMode)
         }
     }
     @Test fun `unknown scrubber restores classic and reset restores default`() = runBlocking {
@@ -70,21 +70,21 @@ class SidebarPinsTest {
         assertEquals(GlassStyle.CLEAR, repository.getSnapshot().glassStyle)
         assertEquals(21f, repository.getSnapshot().glassBlurPx)
     }
-    @Test fun `all legacy theme writes canonicalize to dark and survive recreation`() = runBlocking {
+    @Test fun `all theme choices survive repository recreation`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (mode in ThemeMode.entries) {
             PreferencesRepository(context).setThemeMode(mode)
-            assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
+            assertEquals(mode, PreferencesRepository(context).getSnapshot().themeMode)
         }
         context.neoDataStore.edit { it[stringPreferencesKey("theme_mode")] = "unknown" }
-        assertEquals(ThemeMode.DARK, PreferencesRepository(context).getSnapshot().themeMode)
+        assertEquals(ThemeMode.SYSTEM, PreferencesRepository(context).getSnapshot().themeMode)
     }
-    @Test fun `legacy persisted appearance cannot restore light or system mode`() = runBlocking {
+    @Test fun `saved appearance modes restore and unknown values follow system`() = runBlocking {
         val context=ApplicationProvider.getApplicationContext<Context>()
         val repository=PreferencesRepository(context)
         for(legacy in listOf("LIGHT","SYSTEM","DARK","future")) {
             context.neoDataStore.edit {it[stringPreferencesKey("theme_mode")]=legacy}
-            assertEquals(ThemeMode.DARK,repository.getSnapshot().themeMode)
+            assertEquals(runCatching { ThemeMode.valueOf(legacy) }.getOrDefault(ThemeMode.SYSTEM),repository.getSnapshot().themeMode)
         }
     }
 }

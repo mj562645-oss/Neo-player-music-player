@@ -836,7 +836,7 @@ fun MainAppShell(
             Box(modifier = Modifier.fillMaxSize()) {
                 if(songSelection.active) Box(Modifier.fillMaxSize().background(
                     if(com.neoplayer.app.ui.theme.LocalNeoTheme.current.isDark) Color.Black else Color.White).recordWideGlassBackdrop(glassBackdrop))
-                else com.neoplayer.app.ui.theme.BrowseBackground(Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop))
+                else com.neoplayer.app.ui.theme.BrowseBackground(Modifier.fillMaxSize().then(if (themeConfig.isDark) Modifier.recordWideGlassBackdrop(glassBackdrop) else Modifier))
 
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -891,6 +891,7 @@ fun MainAppShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize().nestedScroll(browseScrollConnection)
+                            .then(if (!themeConfig.isDark) Modifier.background(com.neoplayer.app.ui.theme.LocalNeoColors.current.background).recordWideGlassBackdrop(glassBackdrop, drawLiveContent = true) else Modifier)
                             .then(if (!wideDevice) Modifier.padding(innerPadding) else Modifier)
                     ) {
                         val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
@@ -1514,6 +1515,7 @@ fun MainAppShell(
                                     onSetCornerStyle = libraryViewModel::setCornerStyle,
                                     onSetArtworkMode = libraryViewModel::setArtworkMode,
                                     onSetScrubberStyle = libraryViewModel::setScrubberStyle,
+                                    onSetThemeMode = libraryViewModel::setThemeMode,
                                     onSetFontPreset = libraryViewModel::setFontPreset
                                 )
                             }

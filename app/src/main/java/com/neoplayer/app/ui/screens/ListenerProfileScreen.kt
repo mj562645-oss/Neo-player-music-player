@@ -140,9 +140,9 @@ private fun ProfileSpotlight(
     Box(modifier.fillMaxWidth().heightIn(min = 230.dp).clip(RoundedCornerShape(26.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant).clickable(enabled = enabled, onClick = onClick).testTag(tag)) {
         AsyncImage(artwork, null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), Color.Black.copy(alpha = 0.88f)))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(if (com.neoplayer.app.ui.theme.LocalNeoTheme.current.isDark) listOf(Color.Black.copy(alpha = .2f), Color.Black.copy(alpha = .88f)) else listOf(Color.Transparent, Color.White.copy(alpha=.24f)))))
         Column(Modifier.align(Alignment.BottomStart).padding(22.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(eyebrow, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(eyebrow, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.6f),blurRadius=6f)), fontWeight = FontWeight.Bold)
             Text(title, fontSize = 29.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = Color.White.copy(alpha = 0.9f), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }

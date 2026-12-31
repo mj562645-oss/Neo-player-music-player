@@ -1,5 +1,7 @@
 package com.neoplayer.app.ui.theme
 
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.setValue
 import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -23,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -41,7 +44,24 @@ fun NeoPlayerTheme(
     config: NeoThemeConfig,
     content: @Composable () -> Unit
 ) {
-    val animDuration = if (config.reducedMotion) 120 else 720
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var highContrast by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var systemReduce by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    DisposableEffect(context) {
+        fun refresh() {
+            highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) == 1
+            systemReduce = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { refresh() }
+        }
+        refresh()
+        context.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor("high_text_contrast_enabled"), false, observer)
+        context.contentResolver.registerContentObserver(android.provider.Settings.Global.getUriFor(android.provider.Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    val reduced = config.reducedMotion || systemReduce
+    val animDuration = if (reduced) 0 else 450
 
     val smoothPrimary by animateColorAsState(
         targetValue = config.ambientPrimary,
@@ -70,6 +90,7 @@ fun NeoPlayerTheme(
     )
 
     val animatedConfig = config.copy(
+        reducedMotion = reduced,
         palette = config.palette.copy(accent = smoothPaletteAccent),
         ambientPrimary = smoothPrimary,
         ambientSecondary = smoothSecondary,
@@ -86,23 +107,30 @@ fun NeoPlayerTheme(
         lerp(DarkSurfaceVariant, smoothSecondary, 0.20f)
     } else DarkSurfaceVariant
 
-    val colorScheme = if (!animatedConfig.isDark) neoLightColorScheme(animatedConfig.activeAccent) else darkColorScheme(
-            primary = animatedConfig.activeAccent,
-            onPrimary = Color.White,
+    val rawAccent = if (animatedConfig.palette.id == "chameleon" && animatedConfig.hasActiveTrackArt) animatedConfig.chameleonAccent else animatedConfig.palette.accent
+    val roles = neoColors(animatedConfig.isDark, rawAccent, highContrast, reduced)
+    val colorScheme = if (!animatedConfig.isDark) neoLightColorScheme(roles.accentText).copy(
+        background=roles.background, onBackground=roles.textPrimary, surface=roles.surface,
+        surfaceVariant=roles.backgroundGrouped, onSurface=roles.textPrimary, onSurfaceVariant=roles.textSecondary,
+        outline=roles.border, outlineVariant=roles.divider, primaryContainer=roles.accentSoft,
+        onPrimaryContainer=roles.accentText
+    ) else darkColorScheme(
+            primary = roles.accentText,
+            onPrimary = if (androidx.core.graphics.ColorUtils.calculateContrast(android.graphics.Color.WHITE, roles.accentText.toArgb()) >= 4.5) Color.White else Color.Black,
             secondary = animatedConfig.palette.secondary,
             onSecondary = Color.White,
             background = DarkBg,
             onBackground = Color.White,
-            surface = darkTintedSurface,
+            surface = roles.surface,
             onSurface = Color.White,
-            surfaceVariant = darkTintedSurfaceVariant,
-            onSurfaceVariant = Color(0xFFA0A0AB),
+            surfaceVariant = roles.backgroundGrouped,
+            onSurfaceVariant = roles.textSecondary,
             outline = Color.White.copy(alpha = 0.14f)
         )
 
     val shapes = Shapes(
         small = RoundedCornerShape(animatedConfig.cornerStyle.pillRadius),
-        medium = RoundedCornerShape(animatedConfig.cornerStyle.cardRadius),
+        medium = RoundedCornerShape(if(animatedConfig.isDark) animatedConfig.cornerStyle.cardRadius else 28.dp),
         large = RoundedCornerShape((animatedConfig.cornerStyle.cardRadius.value + 6f).dp)
     )
 
@@ -113,6 +141,11 @@ fun NeoPlayerTheme(
         val window = (view.context as? Activity)?.window
         DisposableEffect(window, view, brightBars) {
             if (window != null) {
+                (view.context as? androidx.activity.ComponentActivity)?.let { activity ->
+                    activity.enableEdgeToEdge(
+                        statusBarStyle = if (brightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.BLACK) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.BLACK),
+                        navigationBarStyle = if (brightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+                }
                 @Suppress("DEPRECATION")
                 window.statusBarColor = if(brightBars) android.graphics.Color.WHITE else android.graphics.Color.BLACK
                 window.decorView.setBackgroundColor(if(brightBars) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
@@ -150,6 +183,7 @@ fun NeoPlayerTheme(
     CompositionLocalProvider(
         LocalSystemBarPolarity provides barPolarity,
         LocalNeoTheme provides animatedConfig,
+        LocalNeoColors provides roles,
         LocalGlassPhaserState provides phaserState,
         LocalScreenMetrics provides metrics,
         LocalContentColor provides colorScheme.onBackground

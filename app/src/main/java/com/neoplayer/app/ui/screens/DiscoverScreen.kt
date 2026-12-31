@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.screens
 
+import com.neoplayer.app.ui.theme.neoGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -166,7 +167,7 @@ fun DiscoverScreen(
             }
             if (tracks.isNotEmpty()) item {
                 Column {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onPlaySmartMix(tracks.shuffled().take(25)) }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (!neo.isDark) Modifier.neoGlass(RoundedCornerShape(28.dp)) else Modifier).padding(12.dp).clickable { onPlaySmartMix(tracks.shuffled().take(25)) }, verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).background(neo.activeAccent.copy(alpha = 0.12f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Radar, null, tint = neo.activeAccent)
                         }

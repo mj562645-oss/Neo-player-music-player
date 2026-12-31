@@ -179,7 +179,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(if (compactWidth) 9.dp else 12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Appearance & Personalization",
+                                    "Appearance & Design",
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = if (compactWidth) 14.sp else 16.sp
