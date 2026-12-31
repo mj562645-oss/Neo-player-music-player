@@ -28,12 +28,13 @@ playback behaviors and all palette choices remain available.
 
 ## Actual backdrop blur and effects
 
-No new library: the existing separately recorded GraphicsLayer approach is used.
-In light mode the browse content records album art and text, not only an empty
-background. Glass controls are omitted from the capture and drawn live afterward,
-so they never recursively sample their own icons/text. API31+ samples this layer
-with 28px blur and a translucent bright white gradient/highlight. Older systems
-use a translucent gradient fallback, not a claim of real backdrop blur.
+The pinned Apache-2.0 Haze 1.6.10 library is the light control backdrop implementation.
+The browse content is the Haze source, so docks can sample album art and text rather
+than only an empty background. Haze owns source/effect lifecycle and recursion
+handling; there is no ad-hoc double-draw/capture flag. API31+ applies 28dp backdrop
+blur with a translucent bright white gradient/highlight. Older systems use a
+translucent gradient fallback, not a claim of real backdrop blur. Existing dark
+playback/editorial graphics-layer capture remains unchanged.
 
 The root observes Android High Contrast Text and animator-duration-scale changes.
 High contrast uses darker/lighter text and 7:1 link targets; it and Remove
