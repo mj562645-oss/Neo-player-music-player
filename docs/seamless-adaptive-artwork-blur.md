@@ -43,7 +43,8 @@ Transport, waveform, volume, lyrics timing, queue ownership and data are unchang
 
 Regression tests cover smoothstep endpoints/monotonicity, exact translucent scrim
 anchors, deterministic seed-adaptive fallback and actual API29 Gaussian mixing
-without modifying the original source. Existing Compose checks retain a single
+without modifying the original source (legacy worker exercised directly under
+CI's pinned SDK36 Robolectric runtime, not a physical API29 device). Existing Compose checks retain a single
 background node across modes, strict status-padded bounds and immutable foreground
 control geometry. CI validates Android tests, lint, schema, R8 and production signing.
 Physical devices, GPU/thermal profiling, cache-miss transition optics and measured

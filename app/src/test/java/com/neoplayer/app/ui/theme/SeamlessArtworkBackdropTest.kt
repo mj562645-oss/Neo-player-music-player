@@ -11,7 +11,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], application = Application::class)
+// CI pins the SDK36 offline runtime; exercise the SDK-independent legacy worker directly.
+@Config(sdk = [36], application = Application::class)
 class SeamlessArtworkBackdropTest {
     @Test fun `dissolve stays opaque above feather and fades continuously without a boundary`() {
         for (i in 0..58) assertEquals(1f, artworkDissolveAlpha(i / 100f), .00001f)
