@@ -1428,7 +1428,7 @@ fun MainAppShell(
                             }
 
                             composable<NeoRoute.StatsRoute> {
-                                ReplayScreen(
+                                NeoRecapDashboardScreen(
                                     history = history,
                                     playEvents = replayEvents,
                                     onSaveReplayPlaylist = libraryViewModel::saveReplayPlaylist,

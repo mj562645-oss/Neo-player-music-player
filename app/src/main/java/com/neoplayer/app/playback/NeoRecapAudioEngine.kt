@@ -39,6 +39,8 @@ internal class NeoRecapAudioEngine internal constructor(parentScope: CoroutineSc
     private var closed = false
     private var interrupted = false
     private var windowMs = 25_000L
+    private val playing = MutableStateFlow(false)
+    val isPlaying = playing.asStateFlow()
     private val muted = MutableStateFlow(false)
     val isMuted = muted.asStateFlow()
     var currentlyPlayingTrackId: String? = null; private set
@@ -72,6 +74,7 @@ internal class NeoRecapAudioEngine internal constructor(parentScope: CoroutineSc
     }
 
     private val listeners = players.mapIndexed { index, _ -> object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if(!closed) playing.value=activeDeck.isPlaying }
         override fun onPlayerError(error: PlaybackException) {
             if (!closed && index == active) clear()
         }
@@ -163,6 +166,7 @@ internal class NeoRecapAudioEngine internal constructor(parentScope: CoroutineSc
         gains[incoming] = 0f
         windowMs = selection.previewDurationMs.coerceIn(1L, 120_000L)
         active = incoming; currentlyPlayingTrackId = id
+        playing.value = activeDeck.isPlaying
         gains[incoming] = if (initial) 1f else 0f
         applyGains(); start()
         if (initial || !mayPlay()) { settle(); if (mayPlay()) startLoop(); return }
@@ -208,7 +212,7 @@ internal class NeoRecapAudioEngine internal constructor(parentScope: CoroutineSc
     }
     fun clear() {
         if (closed) return
-        cancelJobs(); preparedCard = null; pendingCard = null; focus?.pause(); players.forEach { it.pause(); it.clearMediaItems() }
+        cancelJobs(); playing.value=false; preparedCard = null; pendingCard = null; focus?.pause(); players.forEach { it.pause(); it.clearMediaItems() }
         currentlyPlayingTrackId = null; gains.fill(0f); applyGains()
     }
     override fun close() {
