@@ -73,7 +73,7 @@ private fun replayBlur(source: Bitmap, radius: Int = 6): Bitmap {
 }
 
 @Composable
-internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): ReplayBackdrop {
+internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false,retainWhileLoading: Boolean=false): ReplayBackdrop {
     val context=LocalContext.current
     val fallback=remember(light) { ReplayBackdrop(light=light) }
     val loaded by produceState<Pair<String,ReplayBackdrop>?>(null,artwork,light) {
@@ -97,8 +97,12 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
             }
         }
     }
-    // Do not retain the previous slide's artwork while a new identity is loading.
-    return loaded?.takeIf { it.first==artwork && it.second.light==light }?.second ?: fallback
+    val current=loaded?.takeIf { it.first==artwork && it.second.light==light }?.second
+    var displayed by remember(light) { mutableStateOf(fallback) }
+    SideEffect { if(current!=null) displayed=current }
+    // Story transitions retain the outgoing mood until the incoming artwork can crossfade.
+    // Collection/detail callers retain the original immediate-identity fallback contract.
+    return current ?: if(retainWhileLoading) displayed else fallback
 }
 
 /** Frame-filling artwork with a mathematical worst-case text contrast floor, not average luminance. */

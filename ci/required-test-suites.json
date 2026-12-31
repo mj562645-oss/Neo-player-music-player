@@ -105,5 +105,7 @@
   "com.neoplayer.app.ui.components.NativeSurfaceTest": 5,
   "com.neoplayer.app.ui.components.CinematicLyricDepthTest": 3,
   "com.neoplayer.app.ui.theme.SeamlessArtworkBackdropTest": 4,
-  "com.neoplayer.app.ui.theme.NeoColorsTest": 4
+  "com.neoplayer.app.ui.theme.NeoColorsTest": 4,
+  "com.neoplayer.app.ui.replaystory.NeoRecapContextTest": 10,
+  "com.neoplayer.app.ui.replaystory.NeoRecapChromeTest": 2
 }

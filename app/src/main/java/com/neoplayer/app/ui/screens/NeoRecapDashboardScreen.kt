@@ -128,7 +128,7 @@ internal fun NeoRecapDashboardScreen(history: List<ListeningHistoryEntity>, allT
                 .padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Text("Neo Recap", Modifier.weight(1f), fontSize = 30.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
                     IconButton(enabled=!shareBusy,onClick={
                         shareBusy=true
                         shareScope.launch { try {
@@ -147,6 +147,7 @@ internal fun NeoRecapDashboardScreen(history: List<ListeningHistoryEntity>, allT
                         }
                     }
                 }
+                Text("Neo Recap",fontSize=34.sp,letterSpacing=(-1).sp,fontWeight=FontWeight.Bold)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("replay_months"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     @Composable fun tab(label: String, active: Boolean, click: () -> Unit) {
                         Text(label, Modifier.semantics { selected = active }.clickable(onClick = click).heightIn(min=48.dp).padding(vertical = 14.dp),
@@ -175,7 +176,7 @@ internal fun NeoRecapDashboardScreen(history: List<ListeningHistoryEntity>, allT
                 Text("Your ${period.label} story is still growing", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("${report.plays} / 15 qualifying plays • ${report.minutes} / 30 minutes", style = tabularNumericStyle(14f), modifier = Modifier.testTag("replay_unlock_progress"))
                 LinearProgressIndicator(progress = { report.unlockProgress }, color = ReplayCoral, modifier = Modifier.fillMaxWidth())
-                Text("At least 30 seconds per play, or half of a shorter track. Both milestones unlock your reel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("At least 30 seconds per play, or half of a shorter track. Both milestones give your story a fuller listening sample.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick={reel=report}) { Text("Explore your Recap") }
             }
         }
@@ -213,7 +214,7 @@ internal fun NeoRecapDashboardScreen(history: List<ListeningHistoryEntity>, allT
             }
         })
     }
-    reel?.let { com.neoplayer.app.ui.replaystory.NeoRecapStoryScreen(it, analytics, onPauseLibrary, onDismiss = { reel = null }) }
+    reel?.let { com.neoplayer.app.ui.replaystory.NeoRecapStoryScreen(it, analytics, onPauseLibrary, onDismiss = { reel = null },artistHistory=playEvents) }
     }
     }
 }
@@ -335,32 +336,33 @@ internal fun NeoRecapDashboardScreen(history: List<ListeningHistoryEntity>, allT
     var expanded by remember(report.period) { mutableStateOf(false) }
     val host = LocalSongActions.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().clipToBounds()) {
-            ReplayArtworkBackground(rememberReplayBackdrop(report.songs.firstOrNull()?.artwork),Modifier.matchParentSize(),reduced=LocalNeoTheme.current.reducedMotion,allTime=report.period.range==ReplayRange.ALL_TIME,recordBounds=false)
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(160.dp).clipToBounds().clearAndSetSemantics {}) {
-                    Text(if (report.period.range == ReplayRange.ALL_TIME) "∞" else "’${report.period.year % 100}",
-                        modifier=Modifier.offset(x=(-12).dp,y=(-24).dp),style=tabularNumericStyle(196f,Color.White.copy(alpha=.75f)),
-                        fontWeight=FontWeight.ExtraBold,letterSpacing=(-8).sp,maxLines=1)
+        Column(Modifier.padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1C1E))) {
+                com.neoplayer.app.ui.replaystory.RecapArtworkStrips(report.songs.mapNotNull { it.artwork }.distinct(),Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xFF40192E)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(24.dp)) {
+                    Text("Neo Recap",fontSize=34.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                    Text(if(report.period.range==ReplayRange.ALL_TIME) "All Time" else "’${report.period.year%100}",
+                        fontSize=76.sp,lineHeight=80.sp,fontWeight=FontWeight.Black,color=Color.White)
                 }
-                Text(if(report.period.range==ReplayRange.ALL_TIME) "Neo Recap" else "Neo Recap ’${report.period.year%100}",fontSize=32.sp,fontWeight=FontWeight.Bold,color=Color.White)
-                Text(report.playlistTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("${report.playlist.size} available tracks · Updates with your listening", style = tabularNumericStyle(12f, Color.White.copy(alpha = 0.8f)))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { play(report.playlist, 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B))) { Icon(Icons.Filled.PlayArrow, null); Text("Play") }
-                    OutlinedButton(onClick = { play(report.playlist.shuffled(), 0) }, enabled = report.playlist.isNotEmpty(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Icon(Icons.Filled.Shuffle, null); Text("Shuffle") }
-                }
-                if (save != null) TextButton(enabled = !saving && !saved && report.playlist.isNotEmpty(),
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            try { saved = save(report.playlistTitle, report.playlist.map { it.id }) }
-                            finally { saving = false }
-                        }
-                    }, modifier = Modifier.testTag("replay_save_playlist")) {
-                    Text(if (saved) "Saved to Playlists" else if (saving) "Saving…" else "Save to Playlists", color = Color.White)
+                IconButton(enabled=report.playlist.isNotEmpty(),onClick={play(report.playlist,0)},
+                    modifier=Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).background(Color.White,CircleShape)) {
+                    Icon(Icons.Filled.PlayArrow,"Play Recap Top 100",Modifier.size(30.dp),tint=Color(0xFF111113))
                 }
             }
+            Text(report.playlistTitle,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Color.White)
+            Text("${report.playlist.size} available tracks · Live rankings update with your listening",fontSize=12.sp,color=Color.White.copy(alpha=.68f))
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled=report.playlist.isNotEmpty(),onClick={play(report.playlist.shuffled(),0)}) { Text("Shuffle",color=Color.White) }
+                if(save!=null) TextButton(enabled=!saving && !saved && report.playlist.isNotEmpty(),
+                    onClick={ saving=true;scope.launch {
+                        try { saved=save(report.playlistTitle,report.playlist.map { it.id }) }
+                        finally { saving=false }
+                    } },modifier=Modifier.testTag("replay_save_playlist")) {
+                    Text(if(saved) "Saved to Playlists" else if(saving) "Saving…" else "Save to Playlists",color=Color.White)
+                }
+            }
+            if(save!=null) Text("Saved playlists are snapshots; these live rankings keep updating.",fontSize=11.sp,color=Color.White.copy(alpha=.68f))
         }
         report.playlist.take(if (expanded) 100 else 5).forEachIndexed { index, track ->
             Row(Modifier.fillMaxWidth().clickable { play(report.playlist, index) }.padding(horizontal=24.dp,vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

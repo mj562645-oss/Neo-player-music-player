@@ -1,6 +1,7 @@
 package com.neoplayer.app.ui.replaystory
 
 import com.neoplayer.app.data.local.TrackEntity
+import com.neoplayer.app.data.local.PlayEventEntity
 import com.neoplayer.app.ui.stats.NeoReplayAnalytics
 import com.neoplayer.app.ui.stats.ReplayReport
 import java.time.Instant
@@ -35,15 +36,19 @@ internal fun recapPlayable(track: TrackEntity): Boolean = !track.isExcluded && t
     (track.contentUri.startsWith("content://") || track.contentUri.startsWith("file://"))
 
 /** All selections are scoped to the selected report period; missing history stays explicitly missing. */
-internal fun neoRecapContext(report: ReplayReport, analytics: NeoReplayAnalytics?, zone: ZoneId = ZoneId.systemDefault()): NeoRecapContext {
+internal fun neoRecapContext(report: ReplayReport, analytics: NeoReplayAnalytics?, zone: ZoneId = ZoneId.systemDefault(),
+    artistHistory: List<PlayEventEntity> = analytics?.events.orEmpty()): NeoRecapContext {
     val events = analytics?.events.orEmpty()
     val tracks = (report.songs.flatMap { it.tracks } + report.artists.flatMap { it.tracks } + report.albums.flatMap { it.tracks })
         .filter(::recapPlayable).distinctBy { it.id }
     val plays = events.groupingBy { it.trackId }.eachCount()
-    fun best(pool: List<TrackEntity>): TrackEntity? = if(events.isEmpty()) pool.firstOrNull() else pool
-        .sortedWith(compareByDescending<TrackEntity> { plays[it.id] ?: 0 }.thenBy { it.id }).firstOrNull()
+    fun best(pool: List<TrackEntity>): TrackEntity? = pool.sortedWith(compareByDescending<TrackEntity> { track ->
+        if(events.isEmpty()) report.songs.firstOrNull { rank -> rank.tracks.any { it.id==track.id } }?.plays ?: 0
+        else plays[track.id] ?: 0
+    }.thenBy { it.id }).firstOrNull()
     val artist = report.artists.firstOrNull()
-    val artistEvents = events.filter { it.artist == artist?.title }
+    val artistIds=artist?.tracks.orEmpty().map { it.id }.toSet()
+    val artistEvents = artistHistory.filter { it.durationPlayedMs>0 && it.timestamp<=System.currentTimeMillis() && (it.trackId in artistIds || it.artist == artist?.title) }
     val retained = events.groupBy { it.trackId }.mapNotNull { (id, rows) ->
         val track=tracks.firstOrNull { it.id==id } ?: return@mapNotNull null
         val months=rows.map { Instant.ofEpochMilli(it.timestamp).atZone(zone).let { d -> d.year to d.monthValue } }.distinct().size
@@ -73,4 +78,11 @@ internal fun neoRecapContext(report: ReplayReport, analytics: NeoReplayAnalytics
 
 internal fun TrackEntity.recapCard(): ReplayCard = ReplayCard(id.toString(),contentUri,
     com.neoplayer.app.ui.stats.replayPreviewStart(durationMs),
-    minOf(25_000L,(durationMs-com.neoplayer.app.ui.stats.replayPreviewStart(durationMs)).coerceAtLeast(1)))
+    if(durationMs>0) minOf(25_000L,(durationMs-com.neoplayer.app.ui.stats.replayPreviewStart(durationMs)).coerceAtLeast(1)) else 25_000L)
+
+/** A validated cached offline hook wins; no decoder scan blocks the story's first frame. */
+internal fun recapHookOffset(durationMs: Long,cached: Long?): Long {
+    if(durationMs<45_000L) return 0L
+    return cached?.takeIf { it in 1L..(durationMs-15_000L) }
+        ?: com.neoplayer.app.ui.stats.replayPreviewStart(durationMs)
+}

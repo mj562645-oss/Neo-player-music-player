@@ -42,7 +42,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.neoplayer.app.data.local.NeoPlayerDatabase
 import com.neoplayer.app.data.local.TrackEntity
-import com.neoplayer.app.playback.HookDetector
 import com.neoplayer.app.playback.NeoRecapAudioEngine
 import com.neoplayer.app.playback.ReplaySessionHandoff
 import com.neoplayer.app.ui.components.NeoActionIcons
@@ -60,16 +59,16 @@ import kotlin.math.sin
 /** Eight automatically soundtracked chapters. The library MediaSession never owns these decks. */
 @Composable
 internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnalytics?,
-    pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit) {
+    pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit,
+    artistHistory: List<com.neoplayer.app.data.local.PlayEventEntity>? = null) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val engine=remember { NeoRecapAudioEngine(context,scope) }
     val isPlaying by engine.isPlaying.collectAsState()
     val database=remember { NeoPlayerDatabase.getInstance(context) }
-    val detector=remember { HookDetector(context,database) }
-    val snapshot by produceState<NeoRecapContext?>(null,report,analytics) {
-        value=withContext(Dispatchers.Default) { neoRecapContext(report,analytics) }
+    val snapshot by produceState<NeoRecapContext?>(null,report,analytics,artistHistory) {
+        value=withContext(Dispatchers.Default) { neoRecapContext(report,analytics,artistHistory=artistHistory ?: analytics?.events.orEmpty()) }
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
     val slide=NeoRecapSlide.entries[index.coerceIn(0,7)]
@@ -120,8 +119,10 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
     suspend fun resolve(track: TrackEntity?): ReplayCard? {
         if(track==null) return null
         return hooks[track.id] ?: track.recapCard().let { card ->
-            val offset=detector.detect(track)
-            card.copy(startOffsetMs=offset,previewDurationMs=minOf(25_000L,(track.durationMs-offset).coerceAtLeast(1)))
+            val current=withContext(Dispatchers.IO) { database.trackDao().getTrackById(track.id) }
+            if(current==null || !recapPlayable(current) || current.contentUri!=track.contentUri) return null
+            val offset=recapHookOffset(track.durationMs,current.catchyStartMs)
+            card.copy(startOffsetMs=offset,previewDurationMs=if(track.durationMs>0) minOf(25_000L,(track.durationMs-offset).coerceAtLeast(1)) else 25_000L)
                 .also { hooks[track.id]=it }
         }
     }
@@ -154,7 +155,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
         NeoRecapSlide.ALBUMS -> activeTrack?.artworkUri ?: report.albums.firstOrNull()?.artwork
         else -> activeTrack?.artworkUri ?: report.songs.firstOrNull()?.artwork
     }
-    val backdrop=rememberReplayBackdrop(art,light=false)
+    val backdrop=rememberReplayBackdrop(art,light=false,retainWhileLoading=true)
     val layer=rememberGraphicsLayer()
     var rendered by remember { mutableStateOf(false) }
     val title=if(report.period.range==ReplayRange.ALL_TIME) "Neo Recap" else "Neo Recap ’${report.period.year%100}"
@@ -189,47 +190,21 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                         val height=maxHeight
                         Crossfade(slide,animationSpec=tween(if(reduced) 0 else 450),label="Recap chapter") { chapter ->
                             if(data!=null) RecapChapter(chapter,data,height,progress,reduced || held || !foreground,
-                                playingId,activeTrack,audioPlaying=isPlaying,onTrack={ selected=it })
+                                playingId,activeTrack,audioPlaying=isPlaying,onTrack={ selected=it;progress=0f })
                         }
                     }
                 }
-                Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal=16.dp,vertical=12.dp)) {
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        NeoRecapSlide.entries.forEachIndexed { n,_ ->
-                            LinearProgressIndicator(progress={when { n<index->1f;n==index->progress;else->0f }},
-                                modifier=Modifier.weight(1f).height(2.dp),color=Color.White,trackColor=Color.White.copy(alpha=.24f))
+                NeoRecapTopChrome(title,index,progress,onDismiss,Modifier.align(Alignment.TopCenter))
+                NeoRecapBottomChrome(slide==NeoRecapSlide.INTRO,reduced || held || !foreground,
+                    rendered && !sharing,onNext={move(1)},onShare={
+                        sharing=true;engine.setPaused(true)
+                        scope.launch {
+                            try { shareStoryCard(context,exportStoryCard(context,layer.toImageBitmap().asAndroidBitmap(),false)) }
+                            catch(cancel: CancellationException) { throw cancel }
+                            catch(_: Exception) { error="Could not share this card. Please try again." }
+                            finally { sharing=false }
                         }
-                    }
-                    Box(Modifier.fillMaxWidth().height(56.dp)) {
-                        Text(title,Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Color.White)
-                        IconButton(onClick=onDismiss,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
-                            Box(Modifier.size(30.dp).background(Color.White.copy(alpha=.14f),CircleShape)
-                                .border(1.dp,Color.White.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center) {
-                                Icon(NeoActionIcons.Close,"Close Recap",Modifier.size(18.dp),tint=Color.White)
-                            }
-                        }
-                    }
-                }
-                if(slide==NeoRecapSlide.INTRO) {
-                    val phase=com.neoplayer.app.ui.screens.replayMotion(reduced || held || !foreground,1800f)
-                    Column(Modifier.align(Alignment.BottomCenter).clickable { move(1) }.heightIn(min=56.dp)
-                        .padding(horizontal=24.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text("Get Started",fontSize=12.sp,color=Color.White.copy(alpha=.7f))
-                        Icon(Icons.Filled.KeyboardArrowDown,null,Modifier.size(20.dp).graphicsLayer {
-                            translationY=if(reduced) 0f else sin(phase*2f*Math.PI.toFloat())*3.dp.toPx()
-                        },tint=Color.White.copy(alpha=.65f))
-                    }
-                } else IconButton(enabled=rendered && !sharing,onClick={
-                    sharing=true;engine.setPaused(true)
-                    scope.launch {
-                        try { shareStoryCard(context,exportStoryCard(context,layer.toImageBitmap().asAndroidBitmap(),false)) }
-                        catch(cancel: CancellationException) { throw cancel }
-                        catch(_: Exception) { error="Could not share this card. Please try again." }
-                        finally { sharing=false }
-                    }
-                },modifier=Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp)) {
-                    Icon(NeoActionIcons.Share,"Share Recap",Modifier.size(22.dp),tint=Color.White.copy(alpha=.70f))
-                }
+                    })
                 error?.let { Text(it,Modifier.align(Alignment.BottomStart).fillMaxWidth(.75f).padding(16.dp),
                     color=Color.White.copy(alpha=.7f),fontSize=11.sp) }
             }
@@ -248,6 +223,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
 @Composable internal fun RecapChapter(slide: NeoRecapSlide,data: NeoRecapContext,height: Dp,progress: Float,
     paused: Boolean,playingId: Long?,activeTrack: TrackEntity?,audioPlaying: Boolean,onTrack: (TrackEntity)->Unit) {
     val r=data.report
+    val summaryPhase=com.neoplayer.app.ui.screens.replayMotion(paused || slide!=NeoRecapSlide.SUMMARY,12000f)
     val year=if(r.period.range==ReplayRange.ALL_TIME) "All Time" else "’${r.period.year%100}"
     val covers=(r.albums.map { it.artwork }+r.songs.map { it.artwork }).filterNotNull().distinct()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -323,7 +299,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                     RecapArtworkStrips(covers,Modifier.matchParentSize(),progress,paused)
                     Text(if(r.period.range==ReplayRange.ALL_TIME) "∞" else r.period.year.toString(),fontSize=116.sp,lineHeight=120.sp,
                         fontWeight=FontWeight.Black,color=Color.White.copy(alpha=.8f),modifier=Modifier.align(Alignment.BottomStart).padding(start=16.dp)
-                            .graphicsLayer { translationX=if(paused) 0f else progress*8.dp.toPx() })
+                            .graphicsLayer { translationX=sin(summaryPhase*6.283f)*8.dp.toPx() })
                 }
                 Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     RecapHeading("NEO RECAP $year","${r.minutes} minutes.\nAll yours.")
@@ -346,7 +322,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
         Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             repeat(3) { row ->
                 Row(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                    translationX=((if(row%2==0) -1 else 1)*(if(paused) 0f else progress)*14.dp.toPx())
+                    translationX=((if(row%2==0) -1 else 1)*progress*14.dp.toPx())
                 },horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     repeat(3) { column ->
                         AsyncImage(covers.getOrNull((row*2+column)%covers.size.coerceAtLeast(1)),null,
@@ -413,5 +389,42 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
             stars.take(12).zipWithNext().forEach { (a,b) -> drawLine(Color.White.copy(alpha=.08f),
                 Offset(a.x*size.width+drift,a.y*size.height*.7f),Offset(b.x*size.width+drift,b.y*size.height*.7f),1.dp.toPx()) }
         }
+    }
+}
+
+@Composable internal fun NeoRecapTopChrome(title: String,index: Int,progress: Float,onClose: ()->Unit,modifier: Modifier=Modifier) {
+                Column(modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        NeoRecapSlide.entries.forEachIndexed { n,_ ->
+                            LinearProgressIndicator(progress={when { n<index->1f;n==index->progress;else->0f }},
+                                modifier=Modifier.weight(1f).height(2.dp),color=Color.White,trackColor=Color.White.copy(alpha=.24f))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(56.dp)) {
+                        Text(title,Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Color.White)
+                        IconButton(onClick=onClose,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
+                            Box(Modifier.size(30.dp).background(Color.White.copy(alpha=.14f),CircleShape)
+                                .border(1.dp,Color.White.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center) {
+                                Icon(NeoActionIcons.Close,"Close Recap",Modifier.size(18.dp),tint=Color.White)
+                            }
+                        }
+                    }
+                }
+
+}
+@Composable internal fun BoxScope.NeoRecapBottomChrome(intro: Boolean,paused: Boolean,shareEnabled: Boolean,
+    onNext: ()->Unit,onShare: ()->Unit) {
+    if(intro) {
+        val phase=com.neoplayer.app.ui.screens.replayMotion(paused,1800f)
+        Column(Modifier.align(Alignment.BottomCenter).clickable(onClick=onNext).heightIn(min=56.dp)
+            .padding(horizontal=24.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("Get Started",fontSize=12.sp,color=Color.White.copy(alpha=.7f))
+            Icon(Icons.Filled.KeyboardArrowDown,null,Modifier.size(20.dp).graphicsLayer {
+                translationY=if(paused) 0f else sin(phase*2f*Math.PI.toFloat())*3.dp.toPx()
+            },tint=Color.White.copy(alpha=.65f))
+        }
+    } else IconButton(enabled=shareEnabled,onClick=onShare,
+        modifier=Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp)) {
+        Icon(NeoActionIcons.Share,"Share Recap",Modifier.size(22.dp),tint=Color.White.copy(alpha=.70f))
     }
 }
