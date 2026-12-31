@@ -214,7 +214,7 @@ internal fun HighlightReelScreen(report: ReplayReport, library: List<com.neoplay
                     }
                     if (slide != REPLAY_STORY_PAGES - 1) TextButton(onClick = { editorial = false; go(REPLAY_STORY_PAGES - 1) }) { Text("Summary & share") }
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Text(if(editorial) "Editorial gallery · Close with ×" else "${slide + 1} / $RECAP_STORY_PAGES · Hold to pause · Swipe up or down · Close with ×", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if(editorial) "Editorial gallery · Close with ×" else "${slide + 1} / $REPLAY_STORY_PAGES · Hold to pause · Swipe up or down · Close with ×", style = tabularNumericStyle(11f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     (interactiveTracks[slide] ?: storyboard.getOrNull(slide))?.let { track -> Text("Preview · ${track.title} — ${track.artist}", fontSize = 10.sp, maxLines = 1) }
                     Text(if (audioLoading) "Finding an offline hook…" else "Local excerpts · Offline hook estimate", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
