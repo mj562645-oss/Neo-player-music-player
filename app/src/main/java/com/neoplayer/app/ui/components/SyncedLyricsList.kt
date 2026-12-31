@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shadow
 import com.neoplayer.app.ui.theme.LocalPlaybackForeground
 import com.neoplayer.app.ui.theme.playbackTextBlend
 import androidx.compose.ui.graphics.Color
@@ -198,7 +197,7 @@ internal fun SyncedLyricsList(
                 val style = MaterialTheme.typography.headlineSmall.copy(
                     fontSize = if(light) 28.sp else fontSize, lineHeight = if(light) 35.sp else fontSize * 1.3f,
                     fontWeight = if (light) FontWeight.Bold else FontWeight.Bold,
-                    shadow = if (light && active) Shadow(Color.White.copy(alpha = .38f), blurRadius=10f) else null)
+                    shadow = null)
                 val rowInk = if (!active && foreground != null) foreground.inactiveLyric.copy(alpha = 1f) else ink
                 val timed = timedLines[index]
                 if (timed.words.isNotEmpty()) {
@@ -226,8 +225,7 @@ internal fun timedLyricText(line: LrcLine, active: Boolean, positionMs: Long, in
         addStyle(SpanStyle(color = inactiveInk), 0, length)
         val current = line.words.indexOfLast { positionMs >= it.timeMs }
         line.words.forEachIndexed { index, word ->
-            if (index <= current) addStyle(SpanStyle(color = ink,
-                shadow = if (index == current) if (light) Shadow(Color.White.copy(alpha=.38f), blurRadius=14f) else Shadow(color = ink.copy(alpha = 0.35f), blurRadius = 12f) else null), word.start, word.end)
+            if (index <= current) addStyle(SpanStyle(color = ink, shadow = null), word.start, word.end)
         }
     }
 }

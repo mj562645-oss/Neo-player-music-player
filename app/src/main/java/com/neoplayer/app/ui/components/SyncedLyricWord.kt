@@ -1,6 +1,5 @@
 package com.neoplayer.app.ui.components
 
-import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -16,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.semantics
@@ -24,7 +22,6 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import com.neoplayer.app.data.media.LyricLine
 import com.neoplayer.app.data.media.LyricWord
-import com.neoplayer.app.data.media.lyricGlowRadius
 import com.neoplayer.app.data.media.lyricWordProgress
 
 /** Feathered sung→pending edge, clamped at both endpoints; no shader/API-31 dependency. */
@@ -67,9 +64,8 @@ internal fun SyncedLyricWord(
     var width by remember(word.text) { mutableFloatStateOf(1f) }
     val brush = remember(progress, width, ink, pendingInk) { lyricWipeBrush(progress, width, ink, pendingInk) }
     Text(word.text, softWrap = false, maxLines = 1, style = style.copy(brush = brush,
-        // Keep high-contrast artwork-adaptive text in light mode; white is only the soft halo.
-        shadow = if (singing && !reducedMotion) Shadow(Color.White.copy(alpha = if (lightTheme) 0.38f else 0.55f),
-            blurRadius = if(lightTheme) 14f else lyricGlowRadius(Build.VERSION.SDK_INT)) else null),
+        // Never inherit a glow from the caller's line style.
+        shadow = null),
         modifier = modifier.width(IntrinsicSize.Max).onSizeChanged { width = it.width.toFloat() }.graphicsLayer {
             scaleX = scale; scaleY = scale; translationY = lift
         })
