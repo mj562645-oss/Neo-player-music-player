@@ -18,7 +18,7 @@ internal val LocalBrowseArtwork = staticCompositionLocalOf<String?> { null }
 
 @Composable
 internal fun BrowseBackground(modifier: Modifier = Modifier) {
-    Box(modifier.background(if(LocalNeoTheme.current.isDark) Color.Black else Color.White))
+    Box(modifier.background(LocalNeoColors.current.background))
 }
 
 /** Fade the image itself away, rather than painting an opaque canvas over the Home backdrop. */

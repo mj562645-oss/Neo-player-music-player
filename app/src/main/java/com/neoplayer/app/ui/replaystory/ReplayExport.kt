@@ -18,9 +18,9 @@ internal suspend fun exportStoryCard(context: Context, bitmap: Bitmap, gallery: 
     if(gallery) {
         check(Build.VERSION.SDK_INT>=29)
         val values=ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME,"Neo-Replay-${UUID.randomUUID()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME,"Neo-Recap-${UUID.randomUUID()}.png")
             put(MediaStore.Images.Media.MIME_TYPE,"image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Neo Replay")
+            put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Neo Recap")
             put(MediaStore.Images.Media.IS_PENDING,1)
         }
         val resolver=context.contentResolver
@@ -40,6 +40,6 @@ internal suspend fun exportStoryCard(context: Context, bitmap: Bitmap, gallery: 
 }
 internal fun shareStoryCard(context: Context,uri: Uri) {
     val intent=Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData=ClipData.newUri(context.contentResolver,"Neo Replay",uri) }
-    context.startActivity(Intent.createChooser(intent,"Share Neo Replay"))
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData=ClipData.newUri(context.contentResolver,"Neo Recap",uri) }
+    context.startActivity(Intent.createChooser(intent,"Share Neo Recap"))
 }

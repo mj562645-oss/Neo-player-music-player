@@ -2,6 +2,8 @@ package com.neoplayer.app.ui.replaystory
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +52,7 @@ private val LocalReplayBounds=staticCompositionLocalOf { ReplayBackdropBounds() 
 
 /** Tiny box-blurred copy, computed only when art changes. Never blur a live frame or foreground. */
 private fun replayBlur(source: Bitmap, radius: Int = 6): Bitmap {
-    val w=96
+    val w=32
     val h=(source.height.toLong()*w/source.width).toInt().coerceIn(1,192)
     val tiny=Bitmap.createScaledBitmap(source,w,h,true)
     val pixels=IntArray(w*h);tiny.getPixels(pixels,0,w,0,0,w,h)
@@ -83,12 +85,14 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
             if(result is coil.request.ErrorResult) value=artwork to fallback.copy(imageError=result.throwable.toString())
             if(bitmap!=null) value=artwork to withContext(Dispatchers.Default) {
                 val palette=Palette.from(bitmap).clearFilters().maximumColorCount(8).resizeBitmapArea(4096).generate()
-                val hsl=FloatArray(3)
-                ColorUtils.colorToHSL(palette.dominantSwatch?.rgb ?: 0xFF3E6B9E.toInt(),hsl)
-                hsl[1]=hsl[1].coerceIn(.05f,.65f)
-                val colors=listOf(if(light) .75f else .32f,if(light) .88f else .16f,if(light) .80f else .24f).map {
-                    hsl[2]=it;Color(ColorUtils.HSLToColor(hsl))
+                fun dim(argb: Int, ceiling: Double): Color {
+                    var c=argb
+                    while(ColorUtils.calculateLuminance(c)>ceiling) c=ColorUtils.blendARGB(c,android.graphics.Color.BLACK,.05f)
+                    return Color(c)
                 }
+                val colors=if(light) listOf(Color(0xFFCAD5E2),Color(0xFFE4E7ED)) else listOf(
+                    dim(palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: 0xFF3E6B9E.toInt(),.22),
+                    dim(palette.darkVibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: 0xFF2B4C8C.toInt(),.16))
                 ReplayBackdrop(bitmap,replayBlur(bitmap),colors,light)
             }
         }
@@ -99,22 +103,37 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
 
 /** Frame-filling artwork with a mathematical worst-case text contrast floor, not average luminance. */
 @Composable
-internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier=Modifier,reduced: Boolean=true,allTime: Boolean=false,recordBounds: Boolean=true) {
-    val transition=rememberInfiniteTransition(label="artworkField")
-    val drift=if(reduced) 0f else transition.animateFloat(0f,1f,infiniteRepeatable(tween(20000,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="artworkDrift").value
-    val colors=if(allTime) listOf(Color(0xFFFF6A00),Color(0xFFDF3D83),Color(0xFF674BA4),Color(0xFF386B9F)) else backdrop.colors
+internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier=Modifier,reduced: Boolean=true,allTime: Boolean=false,recordBounds: Boolean=true,slideProgress: Float?=null) {
+    val ambientDrift=com.neoplayer.app.ui.screens.replayMotion(paused=reduced,periodMillis=20000f)
+    val drift=slideProgress?.coerceIn(0f,1f) ?: ambientDrift
+    val duration=if(reduced) 0 else 450
+    val first by animateColorAsState(backdrop.colors.first(),tween(duration,easing=FastOutSlowInEasing),label="Recap vibrant")
+    val second by animateColorAsState(backdrop.colors.last(),tween(duration,easing=FastOutSlowInEasing),label="Recap dark vibrant")
     val bounds=LocalReplayBounds.current
-    Box(modifier.background(backdrop.canvas).onGloballyPositioned { if(recordBounds) bounds.bounds=it.boundsInRoot() }) {
-        Box(Modifier.matchParentSize().background(Brush.linearGradient(colors)))
-        backdrop.bitmap?.let { bitmap ->
-            Image(bitmap.asImageBitmap(),null,Modifier.matchParentSize().graphicsLayer {
-                scaleX=1.04f+drift*.04f;scaleY=scaleX
-                translationX=drift*12.dp.toPx();alpha=.72f
-            },contentScale=ContentScale.Crop)
+    val base=if(backdrop.light) backdrop.canvas else Color(0xFF111113)
+    val grain=remember { val random=kotlin.random.Random(26);List(1200) { Offset(random.nextFloat(),random.nextFloat()) } }
+    Box(modifier.background(base).onGloballyPositioned { if(recordBounds) bounds.bounds=it.boundsInRoot() }) {
+        Canvas(Modifier.matchParentSize()) {
+            val radius=size.maxDimension*.95f
+            val top=Offset(size.width*(.08f+drift*.12f),size.height*.12f)
+            val bottom=Offset(size.width*(.92f-drift*.12f),size.height*.90f)
+            drawRect(Brush.radialGradient(listOf(first,Color.Transparent),top,radius))
+            drawRect(Brush.radialGradient(listOf(second,Color.Transparent),bottom,radius))
+            grain.forEach { drawCircle(Color.White.copy(alpha=.025f),.6f,Offset(it.x*size.width,it.y*size.height)) }
         }
-        // Dark: black .66 over even a white source keeps 80%-white body text above 4.5:1.
-        // Light: white .86 over even a black source -> contrast > 12:1 for #0A0A0C.
-        Box(Modifier.matchParentSize().background(if(backdrop.light) Color.White.copy(alpha=.86f) else Color.Black.copy(alpha=.66f)))
+        Crossfade(targetState=if(android.os.Build.VERSION.SDK_INT>=31) backdrop.bitmap else backdrop.blurred,
+            animationSpec=tween(duration),label="Recap artwork",modifier=Modifier.matchParentSize()) { bitmap ->
+            bitmap?.let {
+                Image(it.asImageBitmap(),null,Modifier.fillMaxSize().graphicsLayer {
+                    scaleX=1.08f+drift*.02f;scaleY=scaleX
+                    translationX=drift*10.dp.toPx();translationY=drift*6.dp.toPx();alpha=if(backdrop.light) .12f else .30f
+                    if(android.os.Build.VERSION.SDK_INT>=31) renderEffect=android.graphics.RenderEffect.createBlurEffect(
+                        28f,28f,android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+                },contentScale=ContentScale.Crop)
+            }
+        }
+        Box(Modifier.matchParentSize().background(if(backdrop.light) Brush.verticalGradient(listOf(Color.White.copy(alpha=.8f),Color.White.copy(alpha=.86f)))
+            else Brush.verticalGradient(0f to base.copy(alpha=.65f),.30f to base.copy(alpha=.30f),.67f to base.copy(alpha=.85f),1f to base.copy(alpha=.92f))))
     }
 }
 

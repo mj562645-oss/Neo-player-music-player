@@ -43,9 +43,9 @@ class EditorialRefreshTest {
                 Text("Player")
             }
         } }
-        compose.runOnIdle { assertEquals(NeoPalettes.CobaltStudio.accent, light); assertEquals(light, detail); palette = NeoPalettes.EmeraldHiFi }
+        compose.runOnIdle { assertEquals(com.neoplayer.app.ui.theme.contrastAccent(NeoPalettes.CobaltStudio.accent, com.neoplayer.app.ui.theme.NeoBases.lightBackground), light); assertEquals(NeoPalettes.CobaltStudio.accent, detail); palette = NeoPalettes.EmeraldHiFi }
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(NeoPalettes.EmeraldHiFi.accent, light); assertEquals(light, detail) }
+        compose.runOnIdle { assertEquals(com.neoplayer.app.ui.theme.contrastAccent(NeoPalettes.EmeraldHiFi.accent, com.neoplayer.app.ui.theme.NeoBases.lightBackground), light); assertEquals(NeoPalettes.EmeraldHiFi.accent, detail) }
     }
     @Test fun `radar text action and region selector preserve callbacks`() {
         var synced = false; var region = "US"

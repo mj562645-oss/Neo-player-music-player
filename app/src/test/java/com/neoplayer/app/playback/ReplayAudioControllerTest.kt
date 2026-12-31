@@ -72,13 +72,13 @@ class ReplayAudioControllerTest {
             assertEquals(57_000L, f.decks[0].item!!.clippingConfiguration.endPositionMs)
         } finally { f.close() }
     }
-    @Test fun `different track completes equal power crossfade in 250ms`() = runTest {
+    @Test fun `different track completes equal power crossfade in 400ms`() = runTest {
         val f = Fixture(backgroundScope)
         try {
             f.engine.setPaused(false); f.engine.onCardChanged(card("a")); f.engine.onCardChanged(card("b"))
-            runCurrent(); advanceTimeBy(125); runCurrent()
+            runCurrent(); advanceTimeBy(200); runCurrent()
             assertEquals(.7071f, f.decks[0].gain, .001f); assertEquals(.7071f, f.decks[1].gain, .001f)
-            advanceTimeBy(125); runCurrent()
+            advanceTimeBy(200); runCurrent()
             assertNull(f.decks[0].item); assertFalse(f.decks[0].playing)
             assertEquals(1f, f.decks[1].gain, 0f)
         } finally { f.close() }
@@ -90,7 +90,7 @@ class ReplayAudioControllerTest {
             runCurrent(); advanceTimeBy(75); runCurrent()
             f.decks.forEach { it.events.clear() }; f.engine.onCardChanged(card("b"))
             assertTrue(f.decks.all { it.events.isEmpty() })
-            advanceTimeBy(200); runCurrent(); assertNull(f.decks[0].item)
+            advanceTimeBy(400); runCurrent(); assertNull(f.decks[0].item)
         } finally { f.close() }
     }
     @Test fun `rapid changes keep newest item and clear every outgoing deck`() = runTest {
@@ -111,9 +111,9 @@ class ReplayAudioControllerTest {
             f.engine.setPaused(true); assertTrue(f.decks.none { it.playing })
             f.decks.forEach { it.events.clear() }; f.engine.setPaused(false)
             assertEquals(9000L, f.decks[0].position); assertEquals(listOf("play"), f.decks[0].events)
-            f.engine.toggleMute(); assertTrue(f.engine.isMuted.value); assertTrue(f.decks.none { it.playing })
+            f.engine.toggleMute(); advanceTimeBy(200); runCurrent(); assertTrue(f.engine.isMuted.value); assertTrue(f.decks[0].playing); assertEquals(0f,f.decks[0].gain,0f)
             f.decks.forEach { it.events.clear() }; f.engine.toggleMute()
-            assertEquals(9000L, f.decks[0].position); assertEquals(listOf("play"), f.decks[0].events)
+            assertEquals(9000L, f.decks[0].position); assertTrue(f.decks[0].events.isEmpty())
         } finally { f.close() }
     }
     @Test fun `preview fades then loops to relative zero without reloading`() = runTest {
@@ -134,7 +134,7 @@ class ReplayAudioControllerTest {
             f.engine.setPaused(false); f.engine.onCardChanged(card("a")); runCurrent()
             f.decks[0].position=24_950; advanceTimeBy(40); runCurrent(); f.engine.setMuted(true)
             advanceTimeBy(500); runCurrent()
-            assertTrue(f.decks.all { it.gain==0f && !it.playing })
+            assertTrue(f.decks.all { it.gain==0f })
         } finally { f.close() }
     }
     @Test fun `buffering keeps outgoing audible until ready`() = runTest {
@@ -143,8 +143,31 @@ class ReplayAudioControllerTest {
             f.engine.setPaused(false); f.engine.onCardChanged(card("a")); f.decks[1].ready=Player.STATE_BUFFERING
             f.engine.onCardChanged(card("b")); runCurrent(); advanceTimeBy(200); runCurrent()
             assertEquals(1f, f.decks[0].gain, 0f); assertEquals(0f, f.decks[1].gain, 0f)
-            f.decks[1].ready=Player.STATE_READY; advanceTimeBy(300); runCurrent()
+            f.decks[1].ready=Player.STATE_READY; advanceTimeBy(500); runCurrent()
             assertNull(f.decks[0].item)
+        } finally { f.close() }
+    }
+    @Test fun `standby hook is prepared silently and reused on transition`() = runTest {
+        val f = Fixture(backgroundScope)
+        try {
+            f.engine.setPaused(false); f.engine.onCardChanged(card("a"))
+            f.engine.prebuffer(card("b"))
+            assertEquals("b",f.decks[1].item!!.mediaId)
+            assertEquals(32_000L,f.decks[1].item!!.clippingConfiguration.startPositionMs)
+            assertFalse(f.decks[1].playing);assertEquals(0f,f.decks[1].gain,0f)
+            f.decks[1].events.clear();f.engine.onCardChanged(card("b"))
+            assertFalse(f.decks[1].events.any { it.startsWith("load:") || it=="prepare" })
+            advanceTimeBy(420);runCurrent();assertTrue(f.decks[1].playing)
+        } finally { f.close() }
+    }
+    @Test fun `muted transitions retain timelines without restoring audible gain`() = runTest {
+        val f = Fixture(backgroundScope)
+        try {
+            f.engine.setPaused(false);f.engine.onCardChanged(card("a"));f.engine.setMuted(true)
+            advanceTimeBy(200);runCurrent();f.engine.onCardChanged(card("b"))
+            advanceTimeBy(500);runCurrent()
+            assertEquals("b",f.engine.currentlyPlayingTrackId)
+            assertTrue(f.decks[1].playing);assertTrue(f.decks.all { it.gain==0f })
         } finally { f.close() }
     }
     @Test fun `null and invalid audio clear both decks and close is idempotent`() = runTest {

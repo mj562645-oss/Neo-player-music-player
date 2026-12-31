@@ -557,9 +557,9 @@ class LibraryViewModel(
             db.withTransaction {
                 val tracks = rankedTrackIds.distinct().take(100).mapNotNull { trackDao.getTrackById(it) }
                     .filter { it.availability == "AVAILABLE" && !it.isExcluded && it.contentUri.isNotBlank() }
-                check(tracks.isNotEmpty()) { "No available Replay tracks" }
+                check(tracks.isNotEmpty()) { "No available Recap tracks" }
                 val pid = playlistDao.insertPlaylist(PlaylistEntity(name = name,
-                    description = "A snapshot of your Neo Replay rankings. Private, on-device listening history.",
+                    description = "A snapshot of your Neo Recap rankings. Private, on-device listening history.",
                     artworkUri = tracks.first().artworkUri))
                 playlistDao.appendUnique(pid, tracks.map { it.id })
             }
@@ -567,7 +567,7 @@ class LibraryViewModel(
             true
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) {
-            _events.emit(LibraryUiEvent.Message("Could not save Replay. Please try again."))
+            _events.emit(LibraryUiEvent.Message("Could not save Recap. Please try again."))
             false
         }
     }

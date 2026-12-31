@@ -97,7 +97,8 @@ fun PersonalizationStudioScreen(
     onSetCornerStyle: (CornerStyle) -> Unit,
     onSetArtworkMode: (ArtworkMode) -> Unit,
     onSetFontPreset: (FontPreset) -> Unit,
-    onSetScrubberStyle: (com.neoplayer.app.ui.theme.ScrubberStyle) -> Unit = {}
+    onSetScrubberStyle: (com.neoplayer.app.ui.theme.ScrubberStyle) -> Unit = {},
+    onSetThemeMode: (com.neoplayer.app.ui.theme.ThemeMode) -> Unit = {}
 ) {
     val neo = LocalNeoTheme.current
     // < 380dp usable width means a small phone: tighten gutters and drop the studio subtitle so
@@ -149,6 +150,9 @@ fun PersonalizationStudioScreen(
                 }
             }
 
+            item {
+                com.neoplayer.app.ui.components.ThemeModeSetting(preferences.themeMode, onSetThemeMode)
+            }
             item {
                 com.neoplayer.app.ui.components.ScrubberStyleSetting(preferences.scrubberStyle, onSetScrubberStyle)
             }
@@ -287,7 +291,7 @@ fun PersonalizationStudioScreen(
                                     onClick = {},
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
                                 ) {
-                                    Text("Preview", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Preview", color = com.neoplayer.app.ui.theme.LocalNeoColors.current.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -340,7 +344,7 @@ fun PersonalizationStudioScreen(
                                                         .clip(RoundedCornerShape(14.dp))
                                                         .background(
                                                             if (selected) pal.accent.copy(alpha = 0.12f)
-                                                            else Color.White.copy(alpha = 0.03f)
+                                                            else com.neoplayer.app.ui.theme.LocalNeoColors.current.surface
                                                         )
                                                         .border(
                                                             width = if (selected) 1.5.dp else 1.dp,
@@ -544,7 +548,7 @@ fun PersonalizationStudioScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(Color.White.copy(alpha = 0.04f))
+                                                .background(com.neoplayer.app.ui.theme.LocalNeoColors.current.backgroundGrouped)
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                                                 .clickable { showArtworkMenu = true }
                                                 .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -642,7 +646,7 @@ fun PersonalizationStudioScreen(
                                                         .clip(RoundedCornerShape(14.dp))
                                                         .background(
                                                             if (selected) neo.activeAccent.copy(alpha = 0.10f)
-                                                            else Color.White.copy(alpha = 0.03f)
+                                                            else com.neoplayer.app.ui.theme.LocalNeoColors.current.surface
                                                         )
                                                         .border(
                                                             width = if (selected) 1.5.dp else 1.dp,
@@ -725,7 +729,7 @@ private fun StudioSwitchBox(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.03f))
+            .background(com.neoplayer.app.ui.theme.LocalNeoColors.current.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -750,7 +754,7 @@ private fun StudioSelectPill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(11.dp))
-            .background(if (selected) neo.activeAccent else Color.White.copy(alpha = 0.04f))
+            .background(if (selected) neo.activeAccent else com.neoplayer.app.ui.theme.LocalNeoColors.current.backgroundGrouped)
             .border(
                 1.dp,
                 if (selected) neo.activeAccent else MaterialTheme.colorScheme.outline,

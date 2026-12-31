@@ -39,9 +39,9 @@ import kotlin.math.sin
 @Composable internal fun ReplayAmbient(artwork: String?, modifier: Modifier = Modifier, saturated: Boolean = false, paused: Boolean = false) {
     val context = LocalContext.current
     val dark = saturated || LocalNeoTheme.current.isDark
-    var swatches by remember(artwork) { mutableStateOf(DominantColorExtractor.fallbackChameleonSwatches("Replay:$artwork")) }
+    var swatches by remember(artwork) { mutableStateOf(DominantColorExtractor.fallbackChameleonSwatches("Recap:$artwork")) }
     LaunchedEffect(artwork) {
-        swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Replay")
+        swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Recap")
     }
     val tier = com.neoplayer.app.ui.theme.NeoVisualTier.current(LocalNeoTheme.current.reducedMotion)
     val phase = replayMotion(paused || tier == com.neoplayer.app.ui.theme.NeoVisualTier.STANDARD) * 2f * PI.toFloat()

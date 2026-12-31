@@ -21,6 +21,22 @@ import org.robolectric.annotation.Config
 @Config(sdk=[36],application=Application::class,qualifiers="w411dp-h891dp-mdpi")
 class NativeSurfaceTest {
     @get:Rule val compose=createComposeRule()
+    @Test fun `appearance selector updates the whole root without restart`() {
+        val modeState = androidx.compose.runtime.mutableStateOf(com.neoplayer.app.ui.theme.ThemeMode.SYSTEM)
+        var background=androidx.compose.ui.graphics.Color.Unspecified
+        compose.setContent {
+            NeoPlayerTheme(NeoThemeConfig(darkTheme=com.neoplayer.app.ui.theme.resolveDarkTheme(modeState.value,false), reducedMotion=true)) {
+                background=com.neoplayer.app.ui.theme.LocalNeoColors.current.background
+                ThemeModeSetting(modeState.value, { modeState.value=it })
+            }
+        }
+        compose.onNodeWithTag("theme_mode_light").performClick()
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(0xFFF2F2F7),background) }
+        compose.onNodeWithTag("theme_mode_dark").performClick()
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(0xFF0E0E12),background) }
+        compose.onNodeWithTag("theme_mode_system").performClick()
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(0xFFF2F2F7),background) }
+    }
     @Test fun `native alert cancellation cannot dispatch confirmation`() {
         var removed=false;var cancelled=false
         compose.setContent { MaterialTheme {

@@ -28,7 +28,7 @@ class EditorialStageTest {
     }) {
         val image=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }
         compose.setContent { MaterialTheme {
-            EditorialReplayPoster("Your Neo Replay","42 min","All-Time",AdaptiveElementBackdrop(image),
+            EditorialReplayPoster("Your Neo Recap","42 min","All-Time",AdaptiveElementBackdrop(image),
                 ReplayLinerNotes(firstPlayed="2026-01-15"),listOf(.2f,1f),hook,
                 Modifier.width(390.dp).height(844.dp),reduceEffects=true,monthLabels=listOf("2025-12","2026-01"))
         } }
@@ -40,7 +40,7 @@ class EditorialStageTest {
         compose.onNodeWithText("FIRST PLAYED\n2026-01-15\n").assertExists()
         compose.onNodeWithText("BPM\nNot available\n").assertExists()
         compose.onNodeWithText("Show poster").performClick()
-        compose.onNodeWithText("Your Neo Replay").assertExists()
+        compose.onNodeWithText("Your Neo Recap").assertExists()
     }
     @Test fun `chronological month button calls its exact preview index`() {
         var selected=-1

@@ -38,7 +38,7 @@ class WaveformPolicyTest {
         assertEquals(264.dp, dockContentClearance(240.dp))
     }
     @Test fun `fade endpoints use requested light and dark alpha stops`() {
-        assertEquals(Color.White.copy(alpha = 0.96f), dockFadeStops(false).last().second)
+        assertEquals(Color(0xFFF2F2F7).copy(alpha = 0.96f), dockFadeStops(false).last().second)
         assertEquals(Color(0xFF0E0E12).copy(alpha = 0.82f), dockFadeStops(true)[1].second)
         assertEquals(0f, dockFadeStops(true).first().second.alpha)
     }

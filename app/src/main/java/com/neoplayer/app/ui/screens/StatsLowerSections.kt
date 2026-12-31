@@ -28,7 +28,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal val StatsMuted = Color(0xFF8E8E93)
+internal val StatsMuted: Color
+    @Composable get() = com.neoplayer.app.ui.theme.LocalNeoColors.current.textSecondary
 internal fun statsInkColor(dark: Boolean) = if (dark) Color.White else Color.Black
 internal fun statsTrackColor(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
 

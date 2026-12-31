@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.map
 internal val Context.neoDataStore: DataStore<Preferences> by preferencesDataStore(name = "neo_player_prefs")
 
 data class UserPreferences(
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val paletteId: String = "crimson",
     val customAccentHex: Long = 0xFFFF2D55,
     val customSecondaryHex: Long = 0xFF5E5CE6,
@@ -133,7 +133,7 @@ class PreferencesRepository(private val context: Context) {
 
     val preferencesFlow: Flow<UserPreferences> = context.neoDataStore.data.map { p ->
         UserPreferences(
-            themeMode = ThemeMode.DARK,
+            themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM),
             paletteId = p[Keys.PALETTE_ID] ?: "crimson",
             customAccentHex = p[Keys.CUSTOM_ACCENT] ?: 0xFFFF2D55,
             customSecondaryHex = p[Keys.CUSTOM_SECONDARY] ?: 0xFF5E5CE6,
@@ -198,8 +198,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun getSnapshot(): UserPreferences = preferencesFlow.first()
 
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = ThemeMode.DARK.name }
+    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
     suspend fun setPalette(id: String) = update { it[Keys.PALETTE_ID] = id }
     suspend fun setCustomPalette(accent: Long, secondary: Long) = update {
         it[Keys.PALETTE_ID] = "custom"
@@ -285,7 +284,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearRecentSearches() = update { it[Keys.RECENT_SEARCHES] = "" }
 
     suspend fun resetThemeDefaults() = update {
-        it[Keys.THEME_MODE] = ThemeMode.DARK.name
+        it[Keys.THEME_MODE] = ThemeMode.SYSTEM.name
         it[Keys.PALETTE_ID] = "crimson"
         it[Keys.GLASS_STYLE] = GlassStyle.FROSTED.name
         it[Keys.GLASS_PHASER] = GlassPhaserMode.PRISM.name

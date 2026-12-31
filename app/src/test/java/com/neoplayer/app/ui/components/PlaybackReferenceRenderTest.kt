@@ -134,27 +134,28 @@ class PlaybackReferenceRenderTest {
         compose.runOnIdle { assertEquals(0, seeks) }
     }
 
-    @Test fun `deep lyric control shadow renders requested RGB and alpha behind controls`() {
+    @Test fun `lyric dock preserves the underlying artwork colors without a dark replacement`() {
         compose.setContent { CaptureRoot {
-            Box(Modifier.size(200.dp, 400.dp).background(Color.White).testTag("scrim_pixels")) {
-                LyricsControlScrim(1f, null, Modifier.fillMaxSize())
+            Box(Modifier.size(200.dp, 400.dp).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Red, Color.Blue))).testTag("scrim_pixels")) {
+                LyricsControlScrim(Modifier.fillMaxSize())
             }
         } }
         val pixels = capture("scrim_pixels")
-        assertTrue(pixels[100, 0].red > 0.98f)
-        assertTrue(pixels[100, 80].red in 0.24f..0.26f)
-        assertTrue(pixels[100, 300].red in 0.09f..0.11f)
-        assertTrue(pixels[100, 300].blue > pixels[100, 300].red)
+        assertTrue(pixels[100, 0].red > .98f)
+        assertTrue(pixels[100, 80].red in .77f.. .83f)
+        assertTrue(pixels[100, 300].blue in .72f.. .78f)
+        assertTrue(pixels[100, 300].red in .22f.. .28f)
     }
-    @Test fun `hidden lyric shadow leaves only a light edge fade not a lingering dark plate`() {
+    @Test fun `transparent lyric dock never leaves an edge fade or dark plate`() {
         compose.setContent { CaptureRoot {
             Box(Modifier.size(200.dp, 400.dp).background(Color.White).testTag("scrim_pixels")) {
-                LyricsControlScrim(0f, null, Modifier.fillMaxSize())
+                LyricsControlScrim(Modifier.fillMaxSize())
             }
         } }
         val pixels = capture("scrim_pixels")
         assertTrue(pixels[100, 180].red > 0.99f)
-        assertTrue(pixels[100, 398].red in 0.83f..0.87f)
+        assertTrue(pixels[100, 398].red > .99f)
     }
 
 }

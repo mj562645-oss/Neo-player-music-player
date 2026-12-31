@@ -9,12 +9,15 @@ import androidx.compose.ui.unit.dp
 enum class ThemeMode(val label: String) {
     LIGHT("Light"),
     DARK("Dark"),
-    SYSTEM("Auto")
+    SYSTEM("System")
 }
 
-/** Legacy enum values remain readable, but the product now has one appearance. */
-@Suppress("UNUSED_PARAMETER")
-fun resolveDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = true
+/** One root resolver drives every screen and the system bars. */
+fun resolveDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when(mode) {
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+    ThemeMode.SYSTEM -> systemDark
+}
 
 enum class GlassStyle(val label: String) {
     FROSTED("Frosted"),
@@ -80,7 +83,7 @@ data class NeoPalette(
 )
 
 object NeoPalettes {
-    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFFA2D48), Color(0xFF5E5CE6))
+    val CrimsonGlass = NeoPalette("crimson", "Crimson Glass", Color(0xFFF43F5E), Color(0xFF5E5CE6))
     val CobaltStudio = NeoPalette("cobalt", "Cobalt Studio", Color(0xFF0A84FF), Color(0xFF30D158))
     val EmeraldHiFi = NeoPalette("emerald", "Emerald Hi-Fi", Color(0xFF30D158), Color(0xFF64D2FF))
     val AmberVinyl = NeoPalette("amber", "Amber Vinyl", Color(0xFFFF9F0A), Color(0xFFFF375F))
@@ -142,7 +145,10 @@ data class NeoThemeConfig(
      * only the opted-in Chameleon palette follows the animated active-cover accent.
      */
     val activeAccent: Color
-        get() = if (palette.id == "chameleon" && hasActiveTrackArt) chameleonAccent else palette.accent
+        get() {
+            val raw = if (palette.id == "chameleon" && hasActiveTrackArt) chameleonAccent else palette.accent
+            return if (isDark || artworkSurface) raw else contrastAccent(raw, Color(0xFFF2F2F7))
+        }
 
     /**
      * Soft atmospheric surface tint derived from the active song's cover art.

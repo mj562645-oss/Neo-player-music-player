@@ -27,11 +27,11 @@ class AdaptiveColorSystemTest {
         assertEquals(Color(0xFFFA2D48), scheme.primary)
         assertEquals(Color(0xFFF2F2F7), scheme.surface)
     }
-    @Test fun `all legacy appearance modes resolve dark regardless of device appearance`() {
+    @Test fun `explicit appearances override device and system follows it`() {
         for (deviceDark in listOf(true, false)) {
-            assertTrue(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
+            assertFalse(resolveDarkTheme(ThemeMode.LIGHT, deviceDark))
             assertTrue(resolveDarkTheme(ThemeMode.DARK, deviceDark))
-            assertTrue(resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
+            assertEquals(deviceDark,resolveDarkTheme(ThemeMode.SYSTEM, deviceDark))
         }
     }
     @Test fun `white cover detected before normalized palette filters white out`() {
@@ -75,7 +75,7 @@ class AdaptiveColorSystemTest {
     @Test fun `explicit selected palette does not drift to cover accent in light mode`() {
         val config = NeoThemeConfig(darkTheme = false, palette = NeoPalettes.CobaltStudio,
             hasActiveTrackArt = true, chameleonAccent = Color.Green)
-        assertEquals(NeoPalettes.CobaltStudio.accent, config.activeAccent)
+        assertEquals(contrastAccent(NeoPalettes.CobaltStudio.accent, NeoBases.lightBackground), config.activeAccent)
         assertFalse(config.isDark)
     }
     @Test fun `nested surface dismissal restores underlying contrast not browse contrast`() {
@@ -97,9 +97,10 @@ class AdaptiveColorSystemTest {
     @Test fun `chameleon follows active cover only when explicitly selected in either appearance`() {
         for (dark in listOf(true, false)) {
             val auto = NeoThemeConfig(darkTheme = dark, palette = NeoPalettes.Chameleon, hasActiveTrackArt = true, chameleonAccent = Color.Green)
-            assertEquals(Color.Green, auto.activeAccent)
-            assertEquals(NeoPalettes.Chameleon.accent, auto.copy(hasActiveTrackArt = false).activeAccent)
-            assertEquals(NeoPalettes.CobaltStudio.accent, auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
+            fun expected(c: Color) = if(dark) c else contrastAccent(c, NeoBases.lightBackground)
+            assertEquals(expected(Color.Green), auto.activeAccent)
+            assertEquals(expected(NeoPalettes.Chameleon.accent), auto.copy(hasActiveTrackArt = false).activeAccent)
+            assertEquals(expected(NeoPalettes.CobaltStudio.accent), auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
         }
     }
 

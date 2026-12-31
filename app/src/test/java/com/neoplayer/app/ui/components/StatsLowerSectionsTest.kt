@@ -89,7 +89,7 @@ class StatsLowerSectionsTest {
         assertEquals(NeoPalettes.CobaltStudio.accent, color("Song 1"))
         assertNotEquals(color("Song 1"), color("Song 2"))
         compose.runOnIdle { dark = false }
-        assertEquals(NeoPalettes.CobaltStudio.accent, color("Song 1"))
+        assertEquals(com.neoplayer.app.ui.theme.contrastAccent(NeoPalettes.CobaltStudio.accent, com.neoplayer.app.ui.theme.NeoBases.lightBackground), color("Song 1"))
         assertNotEquals(color("Song 1"), color("Song 2"))
     }
     @Test fun `stats has no private aura and privacy note clears taller accessibility dock`() {
