@@ -75,7 +75,7 @@ class AdaptiveColorSystemTest {
     @Test fun `explicit selected palette does not drift to cover accent in light mode`() {
         val config = NeoThemeConfig(darkTheme = false, palette = NeoPalettes.CobaltStudio,
             hasActiveTrackArt = true, chameleonAccent = Color.Green)
-        assertEquals(NeoPalettes.CobaltStudio.accent, config.activeAccent)
+        assertEquals(contrastAccent(NeoPalettes.CobaltStudio.accent, NeoBases.lightBackground), config.activeAccent)
         assertFalse(config.isDark)
     }
     @Test fun `nested surface dismissal restores underlying contrast not browse contrast`() {

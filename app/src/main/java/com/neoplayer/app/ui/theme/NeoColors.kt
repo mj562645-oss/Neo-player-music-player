@@ -6,6 +6,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 
+internal object NeoBases {
+    val lightBackground = Color(0xFFF2F2F7)
+    val darkBackground = Color(0xFF0E0E12)
+}
+
 /** Semantic app chrome/content roles. Artwork pixels and on-image white are intentionally separate. */
 data class NeoColors(
     val background: Color, val backgroundGrouped: Color, val surface: Color,
@@ -28,7 +33,7 @@ internal fun contrastAccent(accent: Color, background: Color, minimum: Double = 
 
 internal fun neoColors(dark: Boolean, accent: Color = Color(0xFFF43F5E),
     highContrast: Boolean = false, reduceEffects: Boolean = false): NeoColors {
-    val background = if (dark) Color(0xFF0E0E12) else Color(0xFFF2F2F7)
+    val background = if (dark) NeoBases.darkBackground else NeoBases.lightBackground
     val surface = if (dark) Color(0xFF1C1C1E) else Color.White
     val link = if (!dark && accent == Color(0xFFF43F5E)) Color(0xFFD92D4B) else accent
     return NeoColors(
