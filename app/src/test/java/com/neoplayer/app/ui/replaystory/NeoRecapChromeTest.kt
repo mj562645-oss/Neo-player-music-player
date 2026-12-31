@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.neoplayer.app.ui.theme.NeoPlayerTheme
+import com.neoplayer.app.ui.theme.NeoThemeConfig
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -19,7 +20,7 @@ class NeoRecapChromeTest {
     @get:Rule val compose=createComposeRule()
     @Test fun `intro exposes one close and subtle get started but no start pill mute or share`() {
         var next=0
-        compose.setContent { NeoPlayerTheme {
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
             Box(Modifier.fillMaxSize()) {
                 NeoRecapTopChrome("Neo Recap ’26",0,0f,{})
                 NeoRecapBottomChrome(true,true,true,{next++},{})
@@ -35,7 +36,7 @@ class NeoRecapChromeTest {
     }
     @Test fun `stat chrome shares directly without redirecting to summary`() {
         var share=0
-        compose.setContent { NeoPlayerTheme {
+        compose.setContent { NeoPlayerTheme(NeoThemeConfig(reducedMotion=true)) {
             Box(Modifier.fillMaxSize()) {
                 NeoRecapTopChrome("Neo Recap",2,.5f,{})
                 NeoRecapBottomChrome(false,true,true,{}, {share++})
