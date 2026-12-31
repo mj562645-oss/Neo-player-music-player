@@ -42,11 +42,11 @@ class ReplayDashboardTest {
             org.junit.Assert.assertEquals(listOf(1L), savedIds)
         }
     }
-    @Test fun `low data reports show both milestones and hide reel hero`() {
+    @Test fun `low data reports retain accessible reel launch and honest milestones`() {
         show(9)
         compose.onNodeWithText("9 / 15 qualifying plays • 9 / 30 minutes").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("replay_hero").assertDoesNotExist()
-        compose.onNodeWithTag("replay_launch").assertDoesNotExist()
+        compose.onNodeWithTag("replay_hero").assertExists()
+        compose.onNodeWithTag("replay_launch").assertExists()
     }
     @Test fun `fifteen plays and thirty minutes unlock the updated reel`() {
         show(15, 120000)
