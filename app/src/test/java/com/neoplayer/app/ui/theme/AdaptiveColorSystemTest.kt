@@ -97,9 +97,10 @@ class AdaptiveColorSystemTest {
     @Test fun `chameleon follows active cover only when explicitly selected in either appearance`() {
         for (dark in listOf(true, false)) {
             val auto = NeoThemeConfig(darkTheme = dark, palette = NeoPalettes.Chameleon, hasActiveTrackArt = true, chameleonAccent = Color.Green)
-            assertEquals(Color.Green, auto.activeAccent)
-            assertEquals(NeoPalettes.Chameleon.accent, auto.copy(hasActiveTrackArt = false).activeAccent)
-            assertEquals(NeoPalettes.CobaltStudio.accent, auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
+            fun expected(c: Color) = if(dark) c else contrastAccent(c, NeoBases.lightBackground)
+            assertEquals(expected(Color.Green), auto.activeAccent)
+            assertEquals(expected(NeoPalettes.Chameleon.accent), auto.copy(hasActiveTrackArt = false).activeAccent)
+            assertEquals(expected(NeoPalettes.CobaltStudio.accent), auto.copy(palette = NeoPalettes.CobaltStudio).activeAccent)
         }
     }
 
