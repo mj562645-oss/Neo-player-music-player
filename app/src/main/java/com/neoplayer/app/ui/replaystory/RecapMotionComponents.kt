@@ -151,7 +151,7 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
     val phase=com.neoplayer.app.ui.screens.replayMotion(paused,24000f)
     BoxWithConstraints(modifier.clipToBounds().testTag("recap_drift_wall")) {
         val wallHeight=maxHeight
-        Row(Modifier.fillMaxSize().graphicsLayer { rotationX=if(paused) 0f else 12f;rotationY=if(paused) 0f else -10f
+        Row(Modifier.fillMaxSize().graphicsLayer { rotationX=12f;rotationY=-10f
             cameraDistance=1200f*density;scaleX=1.12f;scaleY=1.12f },horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             repeat(3) { column ->
                 val tiles=images.take(15).filterIndexed { i,_ -> i%3==column }.ifEmpty { images.take(1) }
@@ -159,7 +159,7 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
                 val cycle=116.dp*count
                 val copies=ceil(wallHeight.value/cycle.value).toInt().coerceIn(1,12)+2
                 Column(Modifier.weight(1f).graphicsLayer {
-                    translationY=-recapDriftOffset(if(paused) 0f else phase,column)*cycle.toPx()
+                    translationY=-recapDriftOffset(phase,column)*cycle.toPx()
                 },verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     repeat(copies*count) { tile ->
                         AsyncImage(tiles.getOrNull(tile%count),null,

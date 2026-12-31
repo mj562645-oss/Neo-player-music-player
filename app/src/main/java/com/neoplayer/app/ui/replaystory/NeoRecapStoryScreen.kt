@@ -57,7 +57,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.sin
 
-/** Eight automatically soundtracked chapters. The library MediaSession never owns these decks. */
+/** Twelve automatically soundtracked chapters. The library MediaSession never owns these decks. */
 @Composable
 internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnalytics?,
     pauseLibrary: suspend () -> ((Boolean) -> Unit), onDismiss: () -> Unit,
