@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,6 +33,10 @@ import com.neoplayer.app.ui.stats.ReplayRank
 import kotlin.math.*
 
 internal fun recapWheelIndex(index: Int,delta: Int,count: Int): Int = if(count<=0) 0 else (index+delta).coerceIn(0,count-1)
+internal fun recapDriftOffset(phase: Float,column: Int): Float {
+    val raw=(if(column%2==0) phase else -phase)*recapColumnFactor(column)+column*.27f
+    return ((raw%1f)+1f)%1f
+}
 internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887f+.35f)%1f)*2f-1f)
 
 /** Native two-sided card. No WebView, hover dependency, or mirrored back-face text. */
@@ -110,15 +115,19 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
 }
 
 /** Shared procedural aurora: inexpensive translucent paths, no platform-only blur or pointer mouse API. */
-@Composable internal fun RecapSoftAurora(paused: Boolean,modifier: Modifier=Modifier) {
+@Composable internal fun RecapSoftAurora(paused: Boolean,modifier: Modifier=Modifier,touch: Offset=Offset(.5f,.3f),pulseSerial: Int=0) {
     val phase=com.neoplayer.app.ui.screens.replayMotion(paused,26000f)
-    var pulse by remember { mutableFloatStateOf(0f) }
-    val glow by animateFloatAsState(pulse,if(paused) snap() else tween(800),label="Aurora touch")
+    val pulse=remember { Animatable(0f) }
+    LaunchedEffect(pulseSerial,paused) {
+        if(pulseSerial>0 && !paused) { pulse.snapTo(1f);pulse.animateTo(0f,tween(900)) }
+    }
+    val glow=pulse.value
+    val grain=remember { val random=kotlin.random.Random(29);List(256) { Offset(random.nextFloat(),random.nextFloat()) } }
     Canvas(modifier) {
         drawRect(Color(0xFF111113))
         repeat(4) { band ->
             val path=Path()
-            val base=size.height*(.16f+band*.18f)
+            val base=size.height*(.16f+band*.18f+(touch.x-.5f)*.04f)
             path.moveTo(-size.width*.1f,base)
             for(step in 0..32) {
                 val x=step/32f*size.width*1.2f-size.width*.1f
@@ -130,6 +139,9 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
                 (if(band%2==0) Color(0xFFE100FF) else Color(0xFFF7F7F7)).copy(alpha=if(band%2==0) .10f else .035f),Color.Transparent),
                 startY=base-size.height*.15f,endY=base+size.height*.4f))
         }
+        if(glow>0f) drawCircle(Brush.radialGradient(listOf(Color(0xFFE100FF).copy(alpha=glow*.09f),Color.Transparent),
+            Offset(touch.x*size.width,touch.y*size.height),size.maxDimension*.6f),size.maxDimension*.6f,Offset(touch.x*size.width,touch.y*size.height))
+        grain.forEach { drawCircle(Color.White.copy(alpha=.025f),.6f,Offset(it.x*size.width,it.y*size.height)) }
         drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.12f),Color(0xFF111113).copy(alpha=.60f))))
     }
 }
@@ -141,11 +153,15 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
         Row(Modifier.fillMaxSize().graphicsLayer { rotationX=if(paused) 0f else 12f;rotationY=if(paused) 0f else -10f
             cameraDistance=1200f*density;scaleX=1.12f;scaleY=1.12f },horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             repeat(3) { column ->
+                val tiles=images.take(15).filterIndexed { i,_ -> i%3==column }.ifEmpty { images.take(1) }
+                val count=tiles.size.coerceAtLeast(1)
+                val cycle=116.dp*count
+                val copies=ceil(maxHeight.value/cycle.value).toInt().coerceIn(1,12)+2
                 Column(Modifier.weight(1f).graphicsLayer {
-                    translationY=if(paused) 0f else -(phase*recapColumnFactor(column)+(column*.27f))%1f*120.dp.toPx()
+                    translationY=-recapDriftOffset(if(paused) 0f else phase,column)*cycle.toPx()
                 },verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    repeat(7) { tile ->
-                        AsyncImage(images.getOrNull((tile*3+column)%images.size.coerceAtLeast(1)),null,
+                    repeat(copies*count) { tile ->
+                        AsyncImage(tiles.getOrNull(tile%count),null,
                             Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1E)),contentScale=ContentScale.Crop)
                     }
                 }
@@ -159,9 +175,9 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
 }
 
 @Composable internal fun RecapGenreWheel(picks: List<RecapGenrePick>,playingId: Long?,paused: Boolean,
-    modifier: Modifier=Modifier,onSelect: (RecapGenrePick)->Unit) {
+    modifier: Modifier=Modifier,reducedMotion: Boolean=paused,onSelect: (RecapGenrePick)->Unit) {
     var selectedIndex by rememberSaveable(picks.map { it.name }) { mutableIntStateOf(0) }
-    val position by animateFloatAsState(selectedIndex.toFloat(),if(paused) snap() else tween(200),label="Genre wheel")
+    val position by animateFloatAsState(selectedIndex.toFloat(),if(reducedMotion) snap() else tween(200),label="Genre wheel")
     val densityProvider=LocalDensity.current
     val rowPx=with(densityProvider) { 78.dp.toPx() }
     fun select(index: Int) { selectedIndex=recapWheelIndex(index,0,picks.size);picks.getOrNull(selectedIndex)?.let(onSelect) }
@@ -184,9 +200,9 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
                 Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().graphicsLayer {
                     translationY=radius*sin(angle)*densityProvider.density
                     translationX=-radius*(1f-cos(angle))*densityProvider.density
-                    rotationZ=if(paused) 0f else distance*2f
+                    rotationZ=if(reducedMotion) 0f else distance*2f
                     alpha=(1f-abs(distance)*.25f).coerceIn(.12f,1f)
-                }.semantics { selected=index==selectedIndex }.clickable { select(index) }
+                }.blur(if(reducedMotion) 0.dp else (abs(distance)*2f).dp).semantics { selected=index==selectedIndex }.clickable { select(index) }
                     .heightIn(min=64.dp).padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(pick.name,Modifier.weight(1f),fontSize=if(index==selectedIndex) 32.sp else 26.sp,
                         color=if(index==selectedIndex) Color.White else Color(0xFFA6A6A6),fontWeight=FontWeight.Bold)

@@ -107,5 +107,6 @@
   "com.neoplayer.app.ui.theme.SeamlessArtworkBackdropTest": 4,
   "com.neoplayer.app.ui.theme.NeoColorsTest": 4,
   "com.neoplayer.app.ui.replaystory.NeoRecapContextTest": 10,
-  "com.neoplayer.app.ui.replaystory.NeoRecapChromeTest": 2
+  "com.neoplayer.app.ui.replaystory.NeoRecapChromeTest": 2,
+  "com.neoplayer.app.ui.replaystory.RecapMotionComponentsTest": 3
 }
