@@ -46,7 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.neoplayer.app.playback.ReplaySessionHandoff
-import com.neoplayer.app.playback.ReplayAudioController
+import com.neoplayer.app.playback.NeoRecapAudioEngine
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -79,7 +79,7 @@ internal fun MinimalReplayScreen(report: ReplayReport, analytics: NeoReplayAnaly
             return ReplayStoryViewModel(repository) as T
         }
     })
-    val audio=remember { ReplayAudioController(context,scope) }
+    val audio=remember { NeoRecapAudioEngine(context,scope) }
     val story by vm.uiState.collectAsStateWithLifecycle()
     val muted by audio.isMuted.collectAsStateWithLifecycle()
     var overrideSong by remember { mutableStateOf<ReplaySong?>(null) }
@@ -307,7 +307,7 @@ private fun ReplaySlideContent(slide: ReplaySlide,state: ReplayUiState,reduced: 
                     style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
                 drawCircle(ink,5.dp.toPx(),center)
             }
-            Text(if(state.empty) "Listen to a few songs and come back. Your private Replay grows on this device." else "A little time travel through the sounds that stayed with you.",color=ink)
+            Text(if(state.empty) "Listen to a few songs and come back. Your private Recap grows on this device." else "A little time travel through the sounds that stayed with you.",color=ink)
             Button(onClick=onStart,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFA2D48),contentColor=Color(0xFF0B0B0F)),modifier=Modifier.heightIn(min=56.dp)) { Text("Start",color=Color(0xFF0B0B0F)) }
         }
         ReplaySlide.TOTAL -> {

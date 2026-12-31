@@ -58,7 +58,7 @@ import kotlin.math.PI
                 val covers = (report.albums.map { it.artwork } + report.songs.map { it.artwork }).filterNotNull().distinct().take(4)
                 val positions = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)
                 repeat(4) { index ->
-                    NeoAlbumArtwork(covers.getOrNull(index), "Replay cover $index",
+                    NeoAlbumArtwork(covers.getOrNull(index), "Recap cover $index",
                         Modifier.align(positions[index]).size(if (index % 2 == 0) 104.dp else 88.dp).graphicsLayer {
                             rotationZ = if (index % 2 == 0) -12f else 12f
                             scaleX = 0.8f + 0.2f * reveal; scaleY = scaleX
@@ -143,6 +143,6 @@ import kotlin.math.PI
                 }
             } }
         }
-        Text("NEO PLAYER · MY MUSIC. MY REPLAY.", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Text("NEO PLAYER · MY MUSIC. MY RECAP.", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
     }
 }

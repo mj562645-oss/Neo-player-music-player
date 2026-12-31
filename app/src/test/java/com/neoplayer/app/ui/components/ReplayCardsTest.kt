@@ -54,7 +54,7 @@ class ReplayCardsTest {
         }
         compose.onNodeWithText("TOP ARTISTS").assertExists()
         compose.onNodeWithText("TOP SONGS").assertExists()
-        compose.onNodeWithText("Share your Replay").assertIsEnabled()
+        compose.onNodeWithText("Share your Recap").assertIsEnabled()
     }
     @Test fun `genre pill chooses its actual local representative`() {
         var chosen: Long?=null

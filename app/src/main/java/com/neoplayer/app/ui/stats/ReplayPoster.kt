@@ -45,7 +45,7 @@ internal suspend fun renderReplayPoster(context: Context, report: ReplayReport):
             }
         }
         canvas.restore()
-        line("NEO REPLAY / ${report.period.label.uppercase()}", 80f, 650f, 30f, color = coral, bold = true)
+        line("NEO RECAP / ${report.period.label.uppercase()}", 80f, 650f, 30f, color = coral, bold = true)
         line(if (report.period.range == ReplayRange.ALL_TIME) "ALL TIME" else "${report.period.year}", 70f, 890f, if (report.period.range == ReplayRange.ALL_TIME) 150f else 236f, bold = true)
         line("YOUR YEAR IN MUSIC", 80f, 970f, 28f, color = Color.LTGRAY)
         val fields = listOf("TOTAL MINUTES" to NumberFormat.getIntegerInstance().format(report.minutes),
@@ -67,7 +67,7 @@ internal suspend fun renderReplayPoster(context: Context, report: ReplayReport):
             }
         }
         line("NEO PLAYER", 80f, 1795f, 36f, color = coral, bold = true)
-        line("My music. My Replay. · Made with Neo Player", 80f, 1850f, 25f, color = Color.LTGRAY)
+        line("My music. My Recap. · Made with Neo Player", 80f, 1850f, 25f, color = Color.LTGRAY)
         bitmap
     } catch (error: Throwable) { bitmap.recycle(); throw error }
     finally { copies.forEach { it.recycle() } }

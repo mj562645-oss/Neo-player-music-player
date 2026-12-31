@@ -18,7 +18,7 @@ internal suspend fun exportStoryCard(context: Context, bitmap: Bitmap, gallery: 
     if(gallery) {
         check(Build.VERSION.SDK_INT>=29)
         val values=ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME,"Neo-Replay-${UUID.randomUUID()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME,"Neo-Recap-${UUID.randomUUID()}.png")
             put(MediaStore.Images.Media.MIME_TYPE,"image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Neo Recap")
             put(MediaStore.Images.Media.IS_PENDING,1)

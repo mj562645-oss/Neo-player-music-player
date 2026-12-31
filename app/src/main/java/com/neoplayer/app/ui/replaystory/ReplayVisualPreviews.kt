@@ -37,7 +37,7 @@ internal fun ArtworkGlassControlsPreview() {
         Box(Modifier.fillMaxSize()) {
             ReplayArtworkBackground(backdrop,Modifier.matchParentSize())
             Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
-                Text("NEO REPLAY",color=backdrop.ink)
+                Text("NEO RECAP",color=backdrop.ink)
                 Text("Preview control",Modifier.liquidGlass().padding(16.dp),color=backdrop.ink)
                 Text("Solid fallback",Modifier.liquidGlass(tint=backdrop.canvas.copy(alpha=.92f)).padding(16.dp),color=backdrop.ink)
             }

@@ -39,7 +39,7 @@ import kotlin.math.sin
 @Composable internal fun ReplayAmbient(artwork: String?, modifier: Modifier = Modifier, saturated: Boolean = false, paused: Boolean = false) {
     val context = LocalContext.current
     val dark = saturated || LocalNeoTheme.current.isDark
-    var swatches by remember(artwork) { mutableStateOf(DominantColorExtractor.fallbackChameleonSwatches("Replay:$artwork")) }
+    var swatches by remember(artwork) { mutableStateOf(DominantColorExtractor.fallbackChameleonSwatches("Recap:$artwork")) }
     LaunchedEffect(artwork) {
         swatches = DominantColorExtractor.extractChameleonFromUri(context, artwork, "Neo Recap")
     }

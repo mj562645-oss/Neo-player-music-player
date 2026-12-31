@@ -147,6 +147,29 @@ class ReplayAudioControllerTest {
             assertNull(f.decks[0].item)
         } finally { f.close() }
     }
+    @Test fun `standby hook is prepared silently and reused on transition`() = runTest {
+        val f = Fixture(backgroundScope)
+        try {
+            f.engine.setPaused(false); f.engine.onCardChanged(card("a"))
+            f.engine.prebuffer(card("b"))
+            assertEquals("b",f.decks[1].item!!.mediaId)
+            assertEquals(32_000L,f.decks[1].item!!.clippingConfiguration.startPositionMs)
+            assertFalse(f.decks[1].playing);assertEquals(0f,f.decks[1].gain,0f)
+            f.decks[1].events.clear();f.engine.onCardChanged(card("b"))
+            assertFalse(f.decks[1].events.any { it.startsWith("load:") || it=="prepare" })
+            advanceTimeBy(420);runCurrent();assertTrue(f.decks[1].playing)
+        } finally { f.close() }
+    }
+    @Test fun `muted transitions retain timelines without restoring audible gain`() = runTest {
+        val f = Fixture(backgroundScope)
+        try {
+            f.engine.setPaused(false);f.engine.onCardChanged(card("a"));f.engine.setMuted(true)
+            advanceTimeBy(200);runCurrent();f.engine.onCardChanged(card("b"))
+            advanceTimeBy(500);runCurrent()
+            assertEquals("b",f.engine.currentlyPlayingTrackId)
+            assertTrue(f.decks[1].playing);assertTrue(f.decks.all { it.gain==0f })
+        } finally { f.close() }
+    }
     @Test fun `null and invalid audio clear both decks and close is idempotent`() = runTest {
         val f = Fixture(backgroundScope)
         f.engine.setPaused(false); f.engine.onCardChanged(card("a")); f.engine.onCardChanged(null)

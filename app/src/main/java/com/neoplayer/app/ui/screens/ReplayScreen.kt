@@ -148,7 +148,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         }
         @Composable fun intro() {
             if(loading) {
-                Text("Preparing your local Replay…",fontSize=22.sp)
+                Text("Preparing your local Recap…",fontSize=22.sp)
                 CircularProgressIndicator()
                 return
             }
@@ -164,7 +164,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                 Text("${report.plays} / 15 qualifying plays • ${report.minutes} / 30 minutes", style = tabularNumericStyle(14f), modifier = Modifier.testTag("replay_unlock_progress"))
                 LinearProgressIndicator(progress = { report.unlockProgress }, color = ReplayCoral, modifier = Modifier.fillMaxWidth())
                 Text("At least 30 seconds per play, or half of a shorter track. Both milestones unlock your reel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick={reel=report}) { Text("Explore your Replay") }
+                TextButton(onClick={reel=report}) { Text("Explore your Recap") }
             }
         }
         @Composable fun footer() {
@@ -189,7 +189,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         },supporting={
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(top=24.dp,bottom=clearance),verticalArrangement=Arrangement.spacedBy(28.dp)) {
                 item { Column(Modifier.widthIn(max=680.dp).fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)) {
-                    if(loading) Text("Preparing your local Replay…") else {
+                    if(loading) Text("Preparing your local Recap…") else {
                     analytics?.let { NeoReplayDetails(it) };ReplayArtists(report,onPlayTracks);ReplaySongs(report,onPlayTracks)
                     ReplayAlbums(report,onPlayTracks);ReplayGenres(report)
                     }
@@ -224,8 +224,8 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
         }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.22f)))
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("YOUR ${report.period.label.uppercase()} REPLAY", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
-            Text("Replay your year\nin music.", fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("YOUR ${report.period.label.uppercase()} RECAP", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+            Text("Recap your year\nin music.", fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Button(onClick = onReel, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF17171B)), modifier = Modifier.testTag("replay_launch")) { Icon(Icons.Filled.PlayArrow, null); Text("Play Highlight Reel") }
         }
     }
@@ -351,7 +351,7 @@ internal fun ReplayScreen(history: List<ListeningHistoryEntity>, allTracks: List
                 Text("${index + 1}", Modifier.width(32.dp), style = tabularNumericStyle(17f, MaterialTheme.colorScheme.onSurface))
                 NeoAlbumArtwork(track.artworkUri, replayLabel(track.album), Modifier.size(48.dp), cornerRadius = 8.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(replayLabel(track.title), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(replayLabel(track.artist), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                IconButton(onClick = { host.open(track.id, report.playlist.map { it.id }, null, "replay:top100") }) { Icon(Icons.Filled.MoreHoriz, "Replay actions for ${replayLabel(track.title)}") }
+                IconButton(onClick = { host.open(track.id, report.playlist.map { it.id }, null, "replay:top100") }) { Icon(Icons.Filled.MoreHoriz, "Recap actions for ${replayLabel(track.title)}") }
             }
             if (index < minOf(report.playlist.size, if (expanded) 100 else 5) - 1) HorizontalDivider(Modifier.padding(start = 92.dp), thickness = androidx.compose.ui.unit.Dp.Hairline, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
         }

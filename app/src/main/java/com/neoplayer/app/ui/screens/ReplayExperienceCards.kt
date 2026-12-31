@@ -133,7 +133,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
                 Text("${rows.sumOf { it.durationPlayedMs } / 60_000} minutes")
             } }
         }
-        8 -> ReplayShareableCard("Share your Replay", active, sharingChanged) { capture ->
+        8 -> ReplayShareableCard("Share your Recap", active, sharingChanged) { capture ->
             ReplaySummaryPoster(report, capture)
         }
     }
@@ -168,7 +168,7 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
 
 @Composable internal fun ReplaySummaryPoster(report: ReplayReport, modifier: Modifier = Modifier) {
     ReplayGroup(modifier) {
-        Text("NEO REPLAY · ${report.period.label}", style = MaterialTheme.typography.labelLarge)
+        Text("NEO RECAP · ${report.period.label}", style = MaterialTheme.typography.labelLarge)
         NeoAlbumArtwork(report.albums.firstOrNull()?.artwork ?: report.songs.firstOrNull()?.artwork,
             "Your number one album", Modifier.fillMaxWidth().height(150.dp), cornerRadius = 20.dp)
         Text("${report.minutes} minutes", fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -182,6 +182,6 @@ internal fun ReplayExperienceCard(page: Int, report: ReplayReport, analytics: Ne
                 report.songs.take(5).forEachIndexed { index, rank -> Text("${index + 1}. ${rank.title}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
             }
         }
-        Text("My music. My Replay. · Neo Player", style = MaterialTheme.typography.labelSmall)
+        Text("My music. My Recap. · Neo Player", style = MaterialTheme.typography.labelSmall)
     }
 }
