@@ -7,7 +7,7 @@ import com.neoplayer.app.ui.stats.ReplayReport
 import java.time.Instant
 import java.time.ZoneId
 
-internal enum class NeoRecapSlide { INTRO, OVERVIEW, ARTIST, ALBUMS, GENRES, RETAINED, PERSONALITY, SUMMARY }
+internal enum class NeoRecapSlide { INTRO, OVERVIEW, FIND_SONG, TOP_SONG, FIND_ARTIST, ARTIST, FIND_ALBUM, ALBUMS, GENRES, RETAINED, PERSONALITY, SUMMARY }
 internal data class RecapGenrePick(val name: String, val percent: Int, val track: TrackEntity?)
 internal data class RecapRetained(val track: TrackEntity, val firstAt: Long, val plays: Int, val months: Int)
 internal data class NeoRecapContext(
@@ -24,8 +24,8 @@ internal data class NeoRecapContext(
 ) {
     val welcome: TrackEntity? get() = report.songs.firstNotNullOfOrNull { it.tracks.firstOrNull(::recapPlayable) }
     fun soundtrack(slide: NeoRecapSlide): TrackEntity? = when(slide) {
-        NeoRecapSlide.ARTIST -> artistTrack
-        NeoRecapSlide.ALBUMS -> albumTracks.firstOrNull()
+        NeoRecapSlide.FIND_ARTIST, NeoRecapSlide.ARTIST -> artistTrack
+        NeoRecapSlide.FIND_ALBUM, NeoRecapSlide.ALBUMS -> albumTracks.firstOrNull()
         NeoRecapSlide.GENRES -> genres.firstOrNull()?.track
         NeoRecapSlide.RETAINED -> retained?.track
         NeoRecapSlide.PERSONALITY -> signature
@@ -86,3 +86,6 @@ internal fun recapHookOffset(durationMs: Long,cached: Long?): Long {
     return cached?.takeIf { it in 1L..(durationMs-15_000L) }
         ?: com.neoplayer.app.ui.stats.replayPreviewStart(durationMs)
 }
+
+internal fun NeoRecapSlide.isReveal(): Boolean = this in setOf(NeoRecapSlide.FIND_SONG,NeoRecapSlide.FIND_ARTIST,NeoRecapSlide.FIND_ALBUM)
+internal fun NeoRecapSlide.durationMs(): Long = if(isReveal()) 3200L else 12000L

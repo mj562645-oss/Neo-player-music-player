@@ -21,8 +21,8 @@ class NeoRecapContextTest {
         null,null,"LOCAL",Instant.parse(date).toEpochMilli(),60000)
     private fun analytics(events: List<PlayEventEntity>)=neoReplayAnalytics(events,listOf(first,second),period,
         Instant.parse("2026-12-31T23:59:59Z").toEpochMilli(),zone)
-    @Test fun `eight chapters have stable requested order`() {
-        assertEquals(listOf("INTRO","OVERVIEW","ARTIST","ALBUMS","GENRES","RETAINED","PERSONALITY","SUMMARY"),NeoRecapSlide.entries.map { it.name })
+    @Test fun `twelve chapters include context matched reveal interludes`() {
+        assertEquals(listOf("INTRO","OVERVIEW","FIND_SONG","TOP_SONG","FIND_ARTIST","ARTIST","FIND_ALBUM","ALBUMS","GENRES","RETAINED","PERSONALITY","SUMMARY"),NeoRecapSlide.entries.map { it.name })
     }
     @Test fun `intro and overview automatically share welcome track identity`() {
         val context=neoRecapContext(report(),null,zone)
