@@ -166,6 +166,7 @@ internal class NeoRecapAudioEngine internal constructor(parentScope: CoroutineSc
         gains[incoming] = 0f
         windowMs = selection.previewDurationMs.coerceIn(1L, 120_000L)
         active = incoming; currentlyPlayingTrackId = id
+        playing.value = activeDeck.isPlaying
         gains[incoming] = if (initial) 1f else 0f
         applyGains(); start()
         if (initial || !mayPlay()) { settle(); if (mayPlay()) startLoop(); return }

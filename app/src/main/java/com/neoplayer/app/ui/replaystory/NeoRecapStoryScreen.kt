@@ -6,6 +6,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -165,7 +166,17 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
             onSurface=Color.White,onBackground=Color.White,primary=Color.White,onPrimary=Color.Black)) {
             // The artwork itself, not only the controls, is excluded from the status bar.
             Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().background(Color(0xFF111113))
-                .testTag("neo_recap_story")) {
+                .testTag("neo_recap_story").pointerInput(engine) {
+                    // Observe before children: holding a selectable genre/album row pauses too.
+                    awaitPointerEventScope {
+                        while(true) {
+                            val event=awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed=event.changes.any { it.pressed }
+                            if(pressed && !held) { held=true;engine.setPaused(true) }
+                            else if(!pressed && held) { held=false;engine.setPaused(latestBlocked) }
+                        }
+                    }
+                }) {
                 Box(Modifier.fillMaxSize().drawWithContent {
                     layer.record { this@drawWithContent.drawContent() };drawLayer(layer)
                     if(!rendered) rendered=true
@@ -179,9 +190,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                                 CustomAccessibilityAction("Previous Recap chapter") { move(-1);true })
                         }
                         .pointerInput(slide) {
-                            detectTapGestures(onPress={held=true;engine.setPaused(true)
-                                try { tryAwaitRelease() } finally { held=false;engine.setPaused(latestBlocked) }},
-                                onTap={move(if(it.x<size.width*.25f) -1 else 1)})
+                            detectTapGestures(onTap={move(if(it.x<size.width*.25f) -1 else 1)})
                         }.pointerInput(slide) {
                             var drag=0f
                             detectHorizontalDragGestures(onDragStart={drag=0f},onHorizontalDrag={_,amount -> drag+=amount},
