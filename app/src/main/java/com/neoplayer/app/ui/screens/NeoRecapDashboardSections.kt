@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.neoplayer.app.data.local.TrackEntity
 import com.neoplayer.app.ui.stats.*
+import com.neoplayer.app.ui.replaystory.RecapArtistFlipCard
+import com.neoplayer.app.ui.replaystory.RecapFlexCarousel
+import com.neoplayer.app.ui.theme.LocalNeoTheme
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -30,9 +33,17 @@ import java.util.Locale
 
 @Composable internal fun NeoRecapDashboardShelves(report: ReplayReport,play: (List<TrackEntity>,Int)->Unit) {
     Column(verticalArrangement=Arrangement.spacedBy(28.dp)) {
-        RecapRankedShelf("Top Artists",report.artists,play)
+        Text("Top Artists",color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Bold)
+        LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            itemsIndexed(report.artists.take(20)) { index,artist ->
+                RecapArtistFlipCard(artist.title,artist.artwork,listOf("Rank" to "#${index+1}",
+                    "Listening time" to "${artist.minutes} minutes","Total plays" to "${artist.plays}"),
+                    Modifier.width(240.dp).height(320.dp),LocalNeoTheme.current.reducedMotion)
+            }
+        }
         RecapRankedShelf("Top Songs",report.songs,play,singleTrack=true)
-        RecapRankedShelf("Top Albums",report.albums,play)
+        Text("Top Albums",color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Bold)
+        RecapFlexCarousel(report.albums.take(20),paused=LocalNeoTheme.current.reducedMotion)
     }
 }
 @Composable private fun RecapRankedShelf(title: String,ranks: List<ReplayRank>,play: (List<TrackEntity>,Int)->Unit,singleTrack: Boolean=false) {

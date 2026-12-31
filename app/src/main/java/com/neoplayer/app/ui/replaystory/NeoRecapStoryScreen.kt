@@ -72,11 +72,12 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
         value=withContext(Dispatchers.Default) { neoRecapContext(report,analytics,artistHistory=artistHistory ?: analytics?.events.orEmpty()) }
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
-    val slide=NeoRecapSlide.entries[index.coerceIn(0,7)]
+    val slide=NeoRecapSlide.entries[index.coerceIn(0,NeoRecapSlide.entries.lastIndex)]
     var selected by remember { mutableStateOf<TrackEntity?>(null) }
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var ready by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
+    var inspecting by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var playingId by remember { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -92,7 +93,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
         accessibility.addTouchExplorationStateChangeListener(listener)
         onDispose { accessibility.removeTouchExplorationStateChangeListener(listener) }
     }
-    fun move(delta: Int) { selected=null;index=(index+delta).coerceIn(0,7) }
+    fun move(delta: Int) { inspecting=false;selected=null;index=(index+delta).coerceIn(0,NeoRecapSlide.entries.lastIndex) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foreground=true }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { foreground=false;engine.setPaused(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { foreground=false;engine.setPaused(true) }
@@ -139,12 +140,12 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
             catch(_: Exception) { error="This local preview is unavailable." }
         }
     }
-    LaunchedEffect(slide,ready,foreground,held,sharing,reduced,screenReader,snapshot) {
-        if(!ready || !foreground || held || sharing || reduced || screenReader || snapshot==null || slide==NeoRecapSlide.SUMMARY) return@LaunchedEffect
+    LaunchedEffect(slide,ready,foreground,held,sharing,reduced,screenReader,snapshot,inspecting) {
+        if(!ready || !foreground || held || inspecting || sharing || reduced || screenReader || snapshot==null || slide==NeoRecapSlide.SUMMARY) return@LaunchedEffect
         var previous=withFrameNanos { it }
         while(true) {
             val now=withFrameNanos { it }
-            progress=(progress+(now-previous).coerceIn(0,100_000_000)/12_000_000_000f).coerceAtMost(1f)
+            progress=(progress+(now-previous).coerceIn(0,100_000_000)/(slide.durationMs()*1_000_000f)).coerceAtMost(1f)
             previous=now
             if(progress>=1f) { move(1);break }
         }
@@ -181,8 +182,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                     layer.record { this@drawWithContent.drawContent() };drawLayer(layer)
                     if(!rendered) rendered=true
                 }) {
-                    ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || held || !foreground,
-                        slideProgress=if(reduced) 0f else progress)
+                    RecapSoftAurora(reduced || held || !foreground,Modifier.matchParentSize())
                     if(slide==NeoRecapSlide.PERSONALITY) RecapPersonalityScene(data?.personality?.title,reduced || held || !foreground)
                     BoxWithConstraints(Modifier.fillMaxSize().padding(top=88.dp,bottom=68.dp)
                         .semantics {
@@ -199,7 +199,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                         val height=maxHeight
                         Crossfade(slide,animationSpec=tween(if(reduced) 0 else 450),label="Recap chapter") { chapter ->
                             if(data!=null) RecapChapter(chapter,data,height,progress,reduced || held || !foreground,
-                                playingId,activeTrack,audioPlaying=isPlaying,onTrack={ selected=it;progress=0f })
+                                playingId,activeTrack,audioPlaying=isPlaying,onInspect={inspecting=it},onTrack={ selected=it;progress=0f })
                         }
                     }
                 }
@@ -230,7 +230,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
 }
 
 @Composable internal fun RecapChapter(slide: NeoRecapSlide,data: NeoRecapContext,height: Dp,progress: Float,
-    paused: Boolean,playingId: Long?,activeTrack: TrackEntity?,audioPlaying: Boolean,onTrack: (TrackEntity)->Unit) {
+    paused: Boolean,playingId: Long?,activeTrack: TrackEntity?,audioPlaying: Boolean,onInspect: (Boolean)->Unit={},onTrack: (TrackEntity)->Unit) {
     val r=data.report
     val summaryPhase=com.neoplayer.app.ui.screens.replayMotion(paused || slide!=NeoRecapSlide.SUMMARY,12000f)
     val year=if(r.period.range==ReplayRange.ALL_TIME) "All Time" else "’${r.period.year%100}"
@@ -258,33 +258,42 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
                     Text("${r.songs.size} ranked songs · ${r.artists.size} artists",color=Color.White.copy(alpha=.7f))
                 }
             }
-            NeoRecapSlide.ARTIST -> {
-                RecapCover(r.artists.firstOrNull()?.artwork,Modifier.fillMaxWidth().height((height*.40f).coerceIn(150.dp,320.dp)),radius=0.dp)
-                Column(Modifier.padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                    val artist=r.artists.firstOrNull()
-                    RecapHeading("YOUR TOP ARTIST",artist?.title ?: "Your next discovery")
-                    Text(artist?.let { "#1 out of ${r.artists.size} artists. ${it.minutes} minutes together." } ?: "Keep listening to build this chapter.",color=Color.White.copy(alpha=.7f))
-                    Text("Your history with ${artist?.title ?: "your favorites"}",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Color.White)
-                    RecapStat("First retained artist listen",data.firstArtistTitle ?: "Not available in retained history")
-                    RecapStat("Total plays","${data.artistPlays}")
-                    data.favoriteArtistAlbum?.let { RecapStat("Favorite album",it) }
+            NeoRecapSlide.FIND_SONG,NeoRecapSlide.FIND_ARTIST,NeoRecapSlide.FIND_ALBUM -> {
+                RecapDriftWall(covers,when(slide) {
+                    NeoRecapSlide.FIND_ARTIST -> "One artist stood above the rest."
+                    NeoRecapSlide.FIND_ALBUM -> "The albums you kept coming back to."
+                    else -> "One song led the way."
+                },paused,Modifier.fillMaxWidth().height(height.coerceAtLeast(320.dp)))
+            }
+            NeoRecapSlide.TOP_SONG -> {
+                RecapCover(r.songs.firstOrNull()?.artwork,Modifier.fillMaxWidth().height((height*.52f).coerceIn(180.dp,400.dp)),radius=0.dp)
+                Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
+                    RecapHeading("YOUR TOP SONG",r.songs.firstOrNull()?.title ?: "Your next favorite is waiting")
+                    r.songs.firstOrNull()?.let { Text("${it.subtitle} · ${it.plays} plays · ${it.minutes} minutes",color=Color.White.copy(alpha=.7f)) }
                 }
+            }
+            NeoRecapSlide.ARTIST -> {
+                val artist=r.artists.firstOrNull()
+                if(artist!=null) RecapArtistFlipCard(artist.title,artist.artwork,listOf(
+                    "Listening time" to "${artist.minutes} minutes", "Total plays" to "${data.artistPlays}",
+                    "First retained artist listen" to (data.firstArtistTitle ?: "Not available in retained history"),
+                    "Favorite album" to (data.favoriteArtistAlbum ?: "Not enough retained history")),
+                    Modifier.padding(horizontal=24.dp).fillMaxWidth().height((height*.78f).coerceIn(280.dp,500.dp)),paused,onFlip=onInspect)
+                else Text("Your artists will appear as you listen.",Modifier.padding(24.dp),color=Color.White)
             }
             NeoRecapSlide.ALBUMS -> {
-                RecapArtworkStrips(covers,Modifier.fillMaxWidth().height((height*.30f).coerceIn(120.dp,240.dp)),progress,paused)
-                Column(Modifier.padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    RecapHeading("THE FULL PICTURE","Your top albums")
-                    r.albums.take(5).forEachIndexed { n,album -> RecapRankRow(n+1,album.title,"${album.minutes} minutes",album.artwork,
-                        data.albumTracks.getOrNull(n),playingId,paused,onTrack) }
-                    if(r.albums.isEmpty()) Text("Your albums will appear as you listen.",color=Color.White.copy(alpha=.7f))
+                Column(Modifier.padding(top=24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.padding(horizontal=24.dp)) { RecapHeading("THE FULL PICTURE","Your top albums") }
+                    RecapFlexCarousel(r.albums.take(5),Modifier.fillMaxWidth(),paused) { index ->
+                        data.albumTracks.getOrNull(index)?.let(onTrack)
+                    }
                 }
             }
-            NeoRecapSlide.GENRES -> Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                RecapHeading("YOUR MUSICAL PALETTE","Five Shades of Me")
-                data.genres.forEachIndexed { n,pick -> RecapRankRow(n+1,pick.name,
-                    "${pick.percent}% · ${pick.track?.let { replayLabel(it.title) } ?: "No local track available"}",pick.track?.artworkUri,
-                    pick.track,playingId,paused || !audioPlaying,onTrack) }
-                if(data.genres.isEmpty()) Text("No genre history recorded yet.",color=Color.White.copy(alpha=.7f))
+            NeoRecapSlide.GENRES -> {
+                Column(Modifier.padding(top=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.padding(horizontal=24.dp)) { RecapHeading("YOUR MUSICAL PALETTE","Five Shades of Me") }
+                    RecapGenreWheel(data.genres,playingId,paused || !audioPlaying,Modifier.fillMaxWidth()) { pick -> pick.track?.let(onTrack) }
+                }
             }
             NeoRecapSlide.RETAINED -> {
                 RecapCover(data.retained?.track?.artworkUri,Modifier.fillMaxWidth().height((height*.42f).coerceIn(150.dp,320.dp)),radius=0.dp)
@@ -372,7 +381,7 @@ internal fun NeoRecapStoryScreen(report: ReplayReport, analytics: NeoReplayAnaly
 }
 
 /** Explicitly requested decorative activity indicator for genre rows only; not an amplitude meter. */
-@Composable private fun RecapMiniEqualizer(paused: Boolean,modifier: Modifier) {
+@Composable internal fun RecapMiniEqualizer(paused: Boolean,modifier: Modifier) {
     val phase=com.neoplayer.app.ui.screens.replayMotion(paused,900f)
     Canvas(modifier) {
         repeat(4) { n ->
