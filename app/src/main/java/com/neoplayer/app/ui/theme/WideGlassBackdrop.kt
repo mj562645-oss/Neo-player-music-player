@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.positionInRoot
  * the sample, so a surface's 30px blur cannot soften its controls. No bitmap copies/readbacks.
  */
 internal class WideGlassBackdrop(val layer: GraphicsLayer) {
+    var recording: Boolean = false
     var origin by mutableStateOf(Offset.Zero)
     var screenOrigin by mutableStateOf(Offset.Zero)
 }
@@ -30,12 +31,14 @@ internal fun supportsWideGlassSampling(sdk: Int): Boolean = sdk >= Build.VERSION
 
 internal val LocalWideGlassBackdrop = staticCompositionLocalOf<WideGlassBackdrop?> { null }
 
-internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, underlay: WideGlassBackdrop? = null): Modifier =
+internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, underlay: WideGlassBackdrop? = null, drawLiveContent: Boolean = false): Modifier =
     if (backdrop == null) this else this
         .onGloballyPositioned { backdrop.origin = it.positionInRoot(); backdrop.screenOrigin = it.localToScreen(Offset.Zero) }
         .drawWithContent {
             if(!drawContext.canvas.nativeCanvas.isHardwareAccelerated) { drawContent(); return@drawWithContent }
-            backdrop.layer.record {
+            if (backdrop.recording) { drawContent(); return@drawWithContent }
+            backdrop.recording = true
+            try { backdrop.layer.record {
                 // Lyric blur needs an opaque snapshot of art + text. Blurring transparent text
                 // alone would leave the original sharp glyphs visible through its empty pixels.
                 // The underlay is the already recorded artwork, never this layer or controls.
@@ -46,7 +49,8 @@ internal fun Modifier.recordWideGlassBackdrop(backdrop: WideGlassBackdrop?, unde
                 }
                 this@drawWithContent.drawContent()
             }
-            drawLayer(backdrop.layer)
+            } finally { backdrop.recording = false }
+            if (drawLiveContent) drawContent() else drawLayer(backdrop.layer)
         }
 
 internal fun Modifier.sampleWideGlassBackdrop(radius: Float = 32f, saturation: Float = 1.6f, contrast: Float = 1f): Modifier = composed {

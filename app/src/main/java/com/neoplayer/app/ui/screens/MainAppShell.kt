@@ -1,6 +1,5 @@
 package com.neoplayer.app.ui.screens
 
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.background
 import android.Manifest
 import android.app.Activity
@@ -814,8 +813,6 @@ fun MainAppShell(
     }
 
     NeoPlayerTheme(config = themeConfig) {
-        val appearanceRoles = com.neoplayer.app.ui.theme.LocalNeoColors.current
-        val hazeState = dev.chrisbanes.haze.rememberHazeState(blurEnabled = !appearanceRoles.reduceEffects && !appearanceRoles.highContrast)
         val backgroundLayer = rememberGraphicsLayer()
         val glassBackdrop = remember(backgroundLayer) {
             if (supportsWideGlassSampling(Build.VERSION.SDK_INT)) WideGlassBackdrop(backgroundLayer) else null
@@ -823,7 +820,6 @@ fun MainAppShell(
         // Handed down so any scrolling screen can reserve the dock's real height at its bottom.
         CompositionLocalProvider(com.neoplayer.app.ui.theme.LocalWideGlass provides true,
             LocalWideGlassBackdrop provides glassBackdrop,
-            com.neoplayer.app.ui.theme.LocalNeoHazeState provides hazeState,
             com.neoplayer.app.ui.theme.LocalBrowseArtwork provides visualSeedTrack?.artworkUri,
             LocalBottomBarHeight provides dockSpacePx, LocalSongActions provides songHost,
             com.neoplayer.app.ui.components.LocalLyricShareRequest provides { id,index -> lyricShareRequest=id to index },
@@ -840,7 +836,7 @@ fun MainAppShell(
             Box(modifier = Modifier.fillMaxSize()) {
                 if(songSelection.active) Box(Modifier.fillMaxSize().background(
                     if(com.neoplayer.app.ui.theme.LocalNeoTheme.current.isDark) Color.Black else Color.White).recordWideGlassBackdrop(glassBackdrop))
-                else com.neoplayer.app.ui.theme.BrowseBackground(Modifier.fillMaxSize().recordWideGlassBackdrop(glassBackdrop))
+                else com.neoplayer.app.ui.theme.BrowseBackground(Modifier.fillMaxSize().then(if (themeConfig.isDark) Modifier.recordWideGlassBackdrop(glassBackdrop) else Modifier))
 
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -895,7 +891,7 @@ fun MainAppShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize().nestedScroll(browseScrollConnection)
-                            .then(if (!themeConfig.isDark) Modifier.background(com.neoplayer.app.ui.theme.LocalNeoColors.current.background).hazeSource(hazeState) else Modifier)
+                            .then(if (!themeConfig.isDark) Modifier.background(com.neoplayer.app.ui.theme.LocalNeoColors.current.background).recordWideGlassBackdrop(glassBackdrop, drawLiveContent = true) else Modifier)
                             .then(if (!wideDevice) Modifier.padding(innerPadding) else Modifier)
                     ) {
                         val onLibraryTabSelect: (LibraryTab) -> Unit = { newTab ->
