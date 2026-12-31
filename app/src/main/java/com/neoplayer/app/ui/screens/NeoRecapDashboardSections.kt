@@ -38,7 +38,7 @@ import java.util.Locale
             itemsIndexed(report.artists.take(20)) { index,artist ->
                 RecapArtistFlipCard(artist.title,artist.artwork,listOf("Rank" to "#${index+1}",
                     "Listening time" to "${artist.minutes} minutes","Total plays" to "${artist.plays}"),
-                    Modifier.width(240.dp).height(320.dp),LocalNeoTheme.current.reducedMotion)
+                    Modifier.width(240.dp).height(320.dp),LocalNeoTheme.current.reducedMotion,draggable=false)
             }
         }
         RecapRankedShelf("Top Songs",report.songs,play,singleTrack=true)

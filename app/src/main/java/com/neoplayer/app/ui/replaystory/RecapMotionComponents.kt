@@ -41,7 +41,7 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
 
 /** Native two-sided card. No WebView, hover dependency, or mirrored back-face text. */
 @Composable internal fun RecapArtistFlipCard(name: String,image: String?,stats: List<Pair<String,String>>,
-    modifier: Modifier=Modifier,paused: Boolean=false,onFlip: (Boolean)->Unit={}) {
+    modifier: Modifier=Modifier,paused: Boolean=false,draggable: Boolean=true,onFlip: (Boolean)->Unit={}) {
     var flipped by rememberSaveable(name) { mutableStateOf(false) }
     var tiltX by remember { mutableFloatStateOf(0f) }
     var tiltY by remember { mutableFloatStateOf(0f) }
@@ -56,8 +56,8 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
         rotationY=angle+tiltY;rotationX=tiltX;cameraDistance=1100f*density
         shape=RoundedCornerShape(22.dp);clip=true;shadowElevation=if(paused) 0f else 8.dp.toPx()
     }.background(Color(0xFF1C1C1E)).clickable(onClickLabel=if(flipped) "Show artist image" else "Show listening stats") { flip() }
-        .pointerInput(paused) {
-            if(!paused) {
+        .pointerInput(paused,draggable) {
+            if(!paused && draggable) {
                 var travel=0f
                 detectDragGestures(onDragStart={travel=0f},onDragCancel={tiltX=0f;tiltY=0f},
                     onDragEnd={tiltX=0f;tiltY=0f;if(abs(travel)>40.dp.toPx()) flip()},onDrag={change,amount ->
@@ -179,10 +179,12 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
     var selectedIndex by rememberSaveable(picks.map { it.name }) { mutableIntStateOf(0) }
     val position by animateFloatAsState(selectedIndex.toFloat(),if(reducedMotion) snap() else tween(200),label="Genre wheel")
     val densityProvider=LocalDensity.current
-    val rowPx=with(densityProvider) { 78.dp.toPx() }
+    val fontFactor=densityProvider.fontScale.coerceAtLeast(1f)
+    val itemHeight=78.dp*fontFactor
+    val rowPx=with(densityProvider) { itemHeight.toPx() }
     fun select(index: Int) { selectedIndex=recapWheelIndex(index,0,picks.size);picks.getOrNull(selectedIndex)?.let(onSelect) }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().height(330.dp).testTag("recap_genre_wheel").semantics {
+        Box(Modifier.fillMaxWidth().height(330.dp*fontFactor).testTag("recap_genre_wheel").semantics {
             stateDescription=picks.getOrNull(selectedIndex)?.name.orEmpty()
             customActions=listOf(CustomAccessibilityAction("Next genre") { select(selectedIndex+1);true },
                 CustomAccessibilityAction("Previous genre") { select(selectedIndex-1);true })
@@ -196,14 +198,14 @@ internal fun recapColumnFactor(index: Int): Float = 1f+.45f*(((index*.6180339887
             picks.forEachIndexed { index,pick ->
                 val distance=index-position
                 val angle=(distance*6f).coerceIn(-80f,80f)*PI.toFloat()/180f
-                val radius=78f/(6f*PI.toFloat()/180f)
+                val radius=itemHeight.value/(6f*PI.toFloat()/180f)
                 Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().graphicsLayer {
                     translationY=radius*sin(angle)*densityProvider.density
                     translationX=-radius*(1f-cos(angle))*densityProvider.density
                     rotationZ=if(reducedMotion) 0f else distance*2f
                     alpha=(1f-abs(distance)*.25f).coerceIn(.12f,1f)
                 }.blur(if(reducedMotion) 0.dp else (abs(distance)*2f).dp).semantics { selected=index==selectedIndex }.clickable { select(index) }
-                    .heightIn(min=64.dp).padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
+                    .heightIn(min=64.dp*fontFactor).padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(pick.name,Modifier.weight(1f),fontSize=if(index==selectedIndex) 32.sp else 26.sp,
                         color=if(index==selectedIndex) Color.White else Color(0xFFA6A6A6),fontWeight=FontWeight.Bold)
                     if(pick.track!=null && pick.track.id==playingId) RecapMiniEqualizer(paused,Modifier.size(26.dp))
