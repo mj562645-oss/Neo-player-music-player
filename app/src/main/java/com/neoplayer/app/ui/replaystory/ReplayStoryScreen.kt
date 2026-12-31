@@ -215,7 +215,7 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
         else darkColorScheme(primary=Color(0xFFFA2D48),background=backdrop.canvas,onSurface=ink,onBackground=ink)) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
         ReplayArtworkBackground(backdrop,Modifier.matchParentSize(),reduced=reduced || blocked || state.previewing || held,
-            allTime=false)
+            allTime=false,slideProgress=if(reduced) 0f else state.progress)
         ReplayAdaptiveFrame(Modifier.fillMaxSize().navigationBarsPadding(),main={
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -224,11 +224,11 @@ internal fun ReplayStoryCanvas(vm: ReplayStoryViewModel,previewEnabled: Boolean,
             }
             Box(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=16.dp)) {
                 Text("Neo Recap ’26",Modifier.align(Alignment.Center),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=ink)
-                IconButton(onClick=onToggleMute,modifier=Modifier.align(Alignment.CenterStart).size(48.dp)) {
+                IconButton(onClick=onToggleMute,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
                     Icon(if(isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         if(isMuted) "Unmute Recap" else "Mute Recap",tint=Color.White)
                 }
-                IconButton(onClick=onClose,modifier=Modifier.align(Alignment.CenterEnd).size(48.dp)) {
+                IconButton(onClick=onClose,modifier=Modifier.align(Alignment.CenterStart).size(48.dp)) {
                     Box(Modifier.size(28.dp).liquidGlass(),contentAlignment=Alignment.Center) {
                         Icon(com.neoplayer.app.ui.components.NeoActionIcons.Close,"Close Recap",Modifier.size(18.dp),tint=ink)
                     }

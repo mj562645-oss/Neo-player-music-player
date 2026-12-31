@@ -103,8 +103,9 @@ internal fun rememberReplayBackdrop(artwork: String?,light: Boolean=false): Repl
 
 /** Frame-filling artwork with a mathematical worst-case text contrast floor, not average luminance. */
 @Composable
-internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier=Modifier,reduced: Boolean=true,allTime: Boolean=false,recordBounds: Boolean=true) {
-    val drift=com.neoplayer.app.ui.screens.replayMotion(paused=reduced,periodMillis=20000f)
+internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier=Modifier,reduced: Boolean=true,allTime: Boolean=false,recordBounds: Boolean=true,slideProgress: Float?=null) {
+    val ambientDrift=com.neoplayer.app.ui.screens.replayMotion(paused=reduced,periodMillis=20000f)
+    val drift=slideProgress?.coerceIn(0f,1f) ?: ambientDrift
     val duration=if(reduced) 0 else 450
     val first by animateColorAsState(backdrop.colors.first(),tween(duration,easing=FastOutSlowInEasing),label="Recap vibrant")
     val second by animateColorAsState(backdrop.colors.last(),tween(duration,easing=FastOutSlowInEasing),label="Recap dark vibrant")
@@ -124,7 +125,7 @@ internal fun ReplayArtworkBackground(backdrop: ReplayBackdrop,modifier: Modifier
             animationSpec=tween(duration),label="Recap artwork",modifier=Modifier.matchParentSize()) { bitmap ->
             bitmap?.let {
                 Image(it.asImageBitmap(),null,Modifier.fillMaxSize().graphicsLayer {
-                    scaleX=1.08f;scaleY=1.08f
+                    scaleX=1.08f+drift*.02f;scaleY=scaleX
                     translationX=drift*10.dp.toPx();translationY=drift*6.dp.toPx();alpha=if(backdrop.light) .12f else .30f
                     if(android.os.Build.VERSION.SDK_INT>=31) renderEffect=android.graphics.RenderEffect.createBlurEffect(
                         28f,28f,android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
