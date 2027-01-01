@@ -25,6 +25,12 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
     private val resetGeneration = AtomicLong()
     private var appliedGeneration = -1L
     private var normalizer: TrackNormalizer? = null
+    @Volatile private var preampTarget=1.0
+    @Volatile var preampSupported=false; private set
+    @Volatile var preampMb=0; private set
+    private var preampGain=1.0
+    /** Real PCM attenuation before native output effects; normalization cannot undo it. */
+    fun setPreampMb(mb: Int) { preampMb=mb.coerceIn(-3600,0);preampTarget=Math.pow(10.0,mb.coerceIn(-3600,0)/2000.0) }
 
     fun setEnabled(value: Boolean) {
         if (normalizationEnabled == value) return
@@ -36,6 +42,7 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
     fun resetMeasurement() { resetGeneration.incrementAndGet() }
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        preampSupported=inputAudioFormat.encoding==C.ENCODING_PCM_16BIT && inputAudioFormat.channelCount in 1..2 && inputAudioFormat.sampleRate in 8000..192000
         return if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
             inputAudioFormat.channelCount in 1..2 && inputAudioFormat.sampleRate in 8000..192000
         ) inputAudioFormat else AudioFormat.NOT_SET
@@ -43,10 +50,11 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
 
     override fun onFlush() {
         normalizer = null
+        preampGain=preampTarget
         appliedGeneration = -1L
     }
 
-    override fun onReset() { normalizer = null }
+    override fun onReset() { normalizer = null;preampSupported=false }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         // Media3 polls/drains with AudioProcessor.EMPTY_BUFFER even before the first PCM frame.
@@ -55,7 +63,7 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
         // any pending output intact rather than clearing its position/limit.
         if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining()).order(ByteOrder.LITTLE_ENDIAN)
-        if (!normalizationEnabled) {
+        if (!normalizationEnabled && preampTarget==1.0 && kotlin.math.abs(preampGain-1.0)<.000001) {
             normalizer = null
             output.put(inputBuffer).flip() // Off is byte-for-byte passthrough, including silence.
             return
@@ -66,13 +74,15 @@ internal class NormalizationAudioProcessor : BaseAudioProcessor() {
             appliedGeneration = generation
         }
         val state = checkNotNull(normalizer)
+        val smoothing=1.0-Math.exp(-1.0/(inputAudioFormat.sampleRate*.015))
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
         val stereo = inputAudioFormat.channelCount == 2
         // Media3 supplies complete interleaved PCM frames to the processor chain.
         while (inputBuffer.hasRemaining()) {
             val left = inputBuffer.short.toInt()
             val right = if (stereo) inputBuffer.short.toInt() else 0
-            val gain = state.gainForFrame(left / 32768.0, right / 32768.0)
+            preampGain+=(preampTarget-preampGain)*smoothing
+            val gain = (if(normalizationEnabled) state.gainForFrame(left / 32768.0, right / 32768.0) else 1.0)*preampGain
             output.putShort((left * gain).roundToInt().coerceIn(-32768, 32767).toShort())
             if (stereo) output.putShort((right * gain).roundToInt().coerceIn(-32768, 32767).toShort())
         }

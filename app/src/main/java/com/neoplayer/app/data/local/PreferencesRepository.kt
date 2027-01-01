@@ -68,6 +68,9 @@ data class UserPreferences(
     /** Ten bands, index 0 = 31 Hz … index 9 = 16 kHz, in millibels. Always exactly ten. */
     val bandLevels: List<Int> = EqBands.flat(),
     val bassBoostLevel: Int = 0,
+    val bassBoostEnabled: Boolean = false,
+    val eqFrequenciesHz: List<Float> = emptyList(),
+    val eqNativeLevelsMb: List<Int> = emptyList(),
     val loudnessGainMb: Int = 0,
     val autoEnrichOnImport: Boolean = false,
     val radarTrendingAlerts: Boolean = true,
@@ -120,6 +123,9 @@ class PreferencesRepository(private val context: Context) {
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS = stringPreferencesKey("eq_bands")
+        val BASS_ENABLED = booleanPreferencesKey("bass_effect_enabled")
+        val EQ_FREQ = stringPreferencesKey("eq_native_frequencies")
+        val EQ_NATIVE = stringPreferencesKey("eq_native_levels")
         val BASS_BOOST = intPreferencesKey("bass_boost_level")
         val LOUDNESS_GAIN = intPreferencesKey("loudness_gain_mb")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich_on_import")
@@ -178,6 +184,9 @@ class PreferencesRepository(private val context: Context) {
                     .mapNotNull { it.trim().toIntOrNull() }
             ),
             bassBoostLevel = p[Keys.BASS_BOOST] ?: 0,
+            bassBoostEnabled = p[Keys.BASS_ENABLED] ?: ((p[Keys.BASS_BOOST] ?: 0)>0),
+            eqFrequenciesHz = p[Keys.EQ_FREQ]?.split(",")?.mapNotNull { it.toFloatOrNull()?.takeIf { hz -> hz.isFinite() && hz>0 } }.orEmpty(),
+            eqNativeLevelsMb = p[Keys.EQ_NATIVE]?.split(",")?.mapNotNull { it.toIntOrNull() }.orEmpty(),
             loudnessGainMb = p[Keys.LOUDNESS_GAIN] ?: 0,
             autoEnrichOnImport = p[Keys.AUTO_ENRICH] ?: false,
             radarTrendingAlerts = p[Keys.RADAR_TRENDING] ?: true,
@@ -253,13 +262,19 @@ class PreferencesRepository(private val context: Context) {
         preset: String,
         bands: List<Int>,
         bassBoost: Int,
-        loudnessGainMb: Int
+        loudnessGainMb: Int,
+        bassEnabled: Boolean = bassBoost>0,
+        frequenciesHz: List<Float> = emptyList(),
+        nativeLevelsMb: List<Int> = emptyList()
     ) = update {
         it[Keys.EQ_ENABLED] = enabled
         it[Keys.EQ_PRESET] = preset
         it[Keys.EQ_BANDS] = EqBands.normalise(bands).joinToString(",")
         it[Keys.BASS_BOOST] = bassBoost.coerceIn(0, 1000)
-        it[Keys.LOUDNESS_GAIN] = loudnessGainMb.coerceIn(0, 1200)
+        it[Keys.BASS_ENABLED] = bassEnabled
+        it[Keys.EQ_FREQ] = frequenciesHz.joinToString(",")
+        it[Keys.EQ_NATIVE] = nativeLevelsMb.joinToString(",")
+        it[Keys.LOUDNESS_GAIN] = loudnessGainMb.coerceIn(-1200, 1200)
     }
 
     suspend fun setAutoEnrichOnImport(enabled: Boolean) = update { it[Keys.AUTO_ENRICH] = enabled }

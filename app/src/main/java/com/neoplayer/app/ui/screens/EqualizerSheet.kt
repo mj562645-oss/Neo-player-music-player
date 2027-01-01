@@ -114,7 +114,10 @@ fun EqualizerSheet(
     onSelectSleepTimer: (SleepTimerOption) -> Unit,
     onResetEqualizer: () -> Unit = {},
     onSetBassBoost: (Int) -> Unit = {},
-    onSetVolumeNormalization: (Boolean) -> Unit = {}
+    onSetVolumeNormalization: (Boolean) -> Unit = {},
+    engineState: com.neoplayer.app.playback.AudioEffectsState? = null,
+    onRetryEffects: ()->Unit = {},
+    onSetBassEnabled: (Boolean)->Unit = {}
 ) {
     val accent = Color(0xFFFA2D48)
     // Full height, not half: a form you cannot reach the bottom of is the same as a form
@@ -133,20 +136,15 @@ fun EqualizerSheet(
     var presetsExpanded by remember { mutableStateOf(false) }
     val bands = preferences.bandLevels
 
-    // Local copy so a drag is never fought by the DataStore round-trip: the finger wins, and the
-    // persisted value (written at most every 90ms) agrees a few frames later.
-    var liveBands by remember { mutableStateOf(EqBands.normalise(bands)) }
-
-    // Adopt a preset chosen anywhere else (Reset in another screen, a chip tap) without ever
-    // fighting our own drags: "Custom" carries no curve, so it is ignored here.
-    androidx.compose.runtime.LaunchedEffect(preferences.equalizerPreset) {
-        val target = EqPresets.all.firstOrNull {
-            it.name.equals(preferences.equalizerPreset, ignoreCase = true)
-        } ?: return@LaunchedEffect
-        val wanted = EqBands.normalise(target.bandOffsetsMb)
-        if (wanted != EqBands.normalise(liveBands)) liveBands = wanted
+    val native=engineState?.takeIf { it.eqAvailable && it.frequenciesHz.isNotEmpty() }
+    val centres=native?.frequenciesHz ?: EqBands.CENTRE_HZ.map { it.toFloat() }
+    val labels=centres.map { hz -> if(hz>=1000f) "${(hz/1000f*10).roundToInt()/10f}K" else hz.roundToInt().toString() }
+    val minMb=native?.minMb ?: EqBands.MIN_MB
+    val maxMb=native?.maxMb ?: EqBands.MAX_MB
+    var liveBands by remember(centres) { mutableStateOf(native?.levelsMb ?: EqBands.normalise(bands)) }
+    androidx.compose.runtime.LaunchedEffect(native?.levelsMb,centres,bands) {
+        liveBands=native?.levelsMb ?: EqBands.normalise(bands)
     }
-
     // A hand-drawn fader bank cannot reflow, so on a large system font it gains height instead of
     // squeezing the ten track slots until they overlap.
     val faderBankHeight = metrics.rowHeight(if (compactHeight) 176.dp else 208.dp, grow = 0.28f)
@@ -215,12 +213,19 @@ fun EqualizerSheet(
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     EqSwitch(
-                        checked = preferences.equalizerEnabled,
+                        checked = engineState?.takeIf { it.attached }?.eqEnabled ?: preferences.equalizerEnabled,
                         onCheckedChange = onToggleEq
                     )
                     }
                 }
 
+                if(engineState!=null) {
+                    Text(if(engineState.sessionId<=0) "Start playback to attach audio effects" else
+                        "Session ${engineState.sessionId} · ${engineState.frequenciesHz.size} device bands · EQ ${if(engineState.eqEnabled) "active" else "off"}",
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    engineState.errors.forEach { message -> Text(message,style=MaterialTheme.typography.bodySmall,color=accent) }
+                    if(engineState.errors.isNotEmpty()) TextButton(onClick=onRetryEffects) { Text("Retry audio effects") }
+                }
                 // ---- The ten faders --------------------------------------------------------
                 EqInsetGroup() {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,7 +244,7 @@ fun EqualizerSheet(
                                     text = { Text(preset.name) },
                                     trailingIcon = { if (selected) Icon(Icons.Filled.Check, "Selected", tint = accent) },
                                     onClick = {
-                                        liveBands = EqBands.normalise(preset.bandOffsetsMb)
+                                        liveBands = centres.map { EqBands.valueAt(preset.bandOffsetsMb,it).coerceIn(minMb,maxMb) }
                                         onSelectPreset(preset)
                                         presetsExpanded = false
                                     },
@@ -259,7 +264,7 @@ fun EqualizerSheet(
                                 maxWidth >= 360.dp -> 28.dp
                                 else -> 30.dp
                             }
-                            val needsScroll = slot * EqBands.COUNT > maxWidth
+                            val needsScroll = slot * centres.size > maxWidth
                             val rowModifier = if (needsScroll) {
                                 Modifier.horizontalScroll(rememberScrollState())
                             } else {
@@ -273,11 +278,11 @@ fun EqualizerSheet(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                for (index in 0 until EqBands.COUNT) {
+                                for (index in centres.indices) {
                                     EqBandFader(
                                         index = index,
-                                        label = EqBands.LABELS[index],
-                                        valueMb = liveBands.getOrElse(index) { 0 },
+                                        label = labels[index],
+                                        valueMb = liveBands.getOrElse(index) { 0 },minMb=minMb,maxMb=maxMb,
                                         accent = accent,
                                         slotWidth = slot,
                                         onChange = { newValue ->
@@ -290,7 +295,7 @@ fun EqualizerSheet(
                                             .testTag("eq_band_$index")
                                             .semantics {
                                                 contentDescription =
-                                                    "Band ${EqBands.LABELS[index]} hertz, ${EqBands.formatDb(liveBands.getOrElse(index) { 0 })}"
+                                                    "Band ${labels[index]} hertz, ${EqBands.formatDb(liveBands.getOrElse(index) { 0 })}"
                                             }
                                     )
                                 }
@@ -304,11 +309,11 @@ fun EqualizerSheet(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "-12 dB",
+                                    EqBands.formatDb(minMb),
                                     style = tabularNumericStyle(10f, MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
                             }
-                            EqPill(selected = false, onClick = { liveBands = EqBands.flat(); onResetEqualizer() }) {
+                            EqPill(selected = false, onClick = { liveBands = List(centres.size) { 0 }; onResetEqualizer() }) {
                                 Icon(
                                     Icons.Filled.Refresh,
                                     contentDescription = null,
@@ -318,7 +323,7 @@ fun EqualizerSheet(
                                 Text("Reset", fontSize = 11.5.sp)
                             }
                             Text(
-                                "+12 dB",
+                                EqBands.formatDb(maxMb),
                                 style = tabularNumericStyle(10f, MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
@@ -341,6 +346,11 @@ fun EqualizerSheet(
                                 text = "${preferences.bassBoostLevel / 10}%",
                                 style = tabularNumericStyle(11.5f, accent)
                             )
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(engineState?.bassAvailable==false && engineState.attached) "Bass Boost unavailable on this output" else if(engineState?.bassAdjustable==false && engineState.bassAvailable) "Device supports fixed-strength Bass Boost" else "Bass Boost enabled independently of EQ",
+                                Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                            EqSwitch(checked=engineState?.takeIf { it.attached }?.bassEnabled ?: preferences.bassBoostEnabled,onCheckedChange=onSetBassEnabled)
                         }
                         FluidTrackSlider(
                             value = preferences.bassBoostLevel.toFloat(),
@@ -395,7 +405,7 @@ fun EqualizerSheet(
                             FluidTrackSlider(
                                 value = preferences.loudnessGainMb.toFloat(),
                                 onValueChange = { onUpdateLoudnessGain(it.toInt()) },
-                                valueRange = 0f..1200f,
+                                valueRange = -1200f..1200f,
                                 activeTrackColor = accent,
                                 inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
                                 thumbRadius = 9.dp,
@@ -494,6 +504,8 @@ private fun EqBandFader(
     index: Int,
     label: String,
     valueMb: Int,
+    minMb: Int=EqBands.MIN_MB,
+    maxMb: Int=EqBands.MAX_MB,
     accent: Color,
     slotWidth: androidx.compose.ui.unit.Dp,
     onChange: (Int) -> Unit,
@@ -501,9 +513,9 @@ private fun EqBandFader(
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     val currentOnChange by rememberUpdatedState(onChange)
-    val range = (EqBands.MAX_MB - EqBands.MIN_MB).toFloat()
+    val range = (maxMb - minMb).toFloat()
     val animated by animateFloatAsState(
-        targetValue = (valueMb - EqBands.MIN_MB) / range,
+        targetValue = (valueMb - minMb) / range,
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f),
         label = "eqBand$index"
     )
@@ -513,16 +525,16 @@ private fun EqBandFader(
 
     fun commitFraction(fraction: Float) {
         val clamped = fraction.coerceIn(0f, 1f)
-        val mb = (EqBands.MIN_MB + clamped * range).roundToInt()
+        val mb = (minMb + clamped * range).roundToInt()
         // Snap to whole deciBels-per-ten so the readout does not flicker on noise.
         currentOnChange((mb / 10) * 10)
     }
 
     Column(
         modifier = modifier.width(slotWidth).semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(valueMb.toFloat(), EqBands.MIN_MB.toFloat()..EqBands.MAX_MB.toFloat())
+            progressBarRangeInfo = ProgressBarRangeInfo(valueMb.toFloat(), minMb.toFloat()..maxMb.toFloat())
             setProgress { target ->
-                currentOnChange(target.roundToInt().coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+                currentOnChange(target.roundToInt().coerceIn(minMb, maxMb))
                 true
             }
         },

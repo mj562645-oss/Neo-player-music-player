@@ -1974,8 +1974,11 @@ fun MainAppShell(
                 }
 
                 if (showEqualizerSheet) {
+                    val engineEffects by playerViewModel.audioEffectsState.collectAsStateWithLifecycle()
                     EqualizerSheet(
                         preferences = prefs,
+                        engineState=engineEffects,onRetryEffects=playerViewModel::retryAudioEffects,
+                        onSetBassEnabled=playerViewModel::setBassBoostEnabled,
                         playbackSpeed = playbackState.playbackSpeed,
                         sleepTimerOption = playbackState.sleepTimerOption,
                         sleepRemainingSeconds = playbackState.sleepRemainingSeconds,
