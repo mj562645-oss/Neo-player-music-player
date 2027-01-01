@@ -2,12 +2,13 @@ package com.neoplayer.app.playback
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.flow.first
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[36])
+@Config(sdk=[36],application=android.app.Application::class)
 class AudioEffectsManagerTest {
     private open class Effect : NativeEffect {
         override var hasControl=true
@@ -94,6 +95,18 @@ class AudioEffectsManagerTest {
         assertTrue(f.eqs.last().enabled);assertEquals(400,f.basses.last().strength)
         manager.release();manager.release()
         assertTrue(f.eqs.last().closed)
+    }
+    @Test fun `persisted native curve bass enable and negative gain restore from repository`() = kotlinx.coroutines.runBlocking {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val repository=com.neoplayer.app.data.local.PreferencesRepository(context)
+        repository.saveEqualizer(true,"My headphones",EqBands.flat(),750,-600,true,listOf(80f,1000f,12000f),listOf(-200,100,400))
+        val restored=com.neoplayer.app.data.local.PreferencesRepository(context).preferencesFlow.first()
+        assertTrue(restored.bassBoostEnabled)
+        assertEquals(750,restored.bassBoostLevel)
+        assertEquals(-600,restored.loudnessGainMb)
+        assertEquals(listOf(80f,1000f,12000f),restored.eqFrequenciesHz)
+        assertEquals(listOf(-200,100,400),restored.eqNativeLevelsMb)
+        assertEquals("My headphones",restored.equalizerPreset)
     }
     @Test fun `named user preset survives serialization with source bands`() {
         val item=SavedEqualizerPreset("My headphones",listOf(100f,1000f,10000f),listOf(-100,200,-300))

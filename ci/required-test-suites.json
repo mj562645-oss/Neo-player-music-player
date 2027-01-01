@@ -109,5 +109,5 @@
   "com.neoplayer.app.ui.replaystory.NeoRecapContextTest": 10,
   "com.neoplayer.app.ui.replaystory.NeoRecapChromeTest": 2,
   "com.neoplayer.app.ui.replaystory.RecapMotionComponentsTest": 3,
-  "com.neoplayer.app.playback.AudioEffectsManagerTest": 9
+  "com.neoplayer.app.playback.AudioEffectsManagerTest": 10
 }

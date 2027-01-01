@@ -16,6 +16,7 @@ class AudioEffectsController {
     private var retrySink: (()->Unit)?=null
     private var pending: AudioEffectSettings?=null
     private var desired=AudioEffectSettings()
+    private var persistenceError: String?=null
     fun bind(token: Any,apply: (AudioEffectSettings)->Unit,retry: ()->Unit) {
         owner=token;sink=apply;retrySink=retry;apply(pending ?: desired)
     }
@@ -24,10 +25,10 @@ class AudioEffectsController {
     fun acceptPersisted(settings: AudioEffectSettings) {
         val waiting=pending
         if(waiting!=null && waiting!=settings) return
-        pending=null;desired=settings;sink?.invoke(settings)
+        pending=null;desired=settings;persistenceError=null;sink?.invoke(settings)
     }
-    fun persistenceFailed(message: String) { mutable.value=mutable.value.copy(errors=mutable.value.errors+message) }
-    fun publish(token: Any,state: AudioEffectsState) { if(owner===token) mutable.value=state }
+    fun persistenceFailed(message: String) { persistenceError=message;mutable.value=mutable.value.copy(errors=(mutable.value.errors+message).distinct()) }
+    fun publish(token: Any,state: AudioEffectsState) { if(owner===token) mutable.value=state.copy(errors=(state.errors+listOfNotNull(persistenceError)).distinct()) }
     fun retry() { retrySink?.invoke() }
 }
 
