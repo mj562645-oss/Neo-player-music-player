@@ -36,3 +36,24 @@ internal fun effectHeadroomMb(settings: AudioEffectSettings): Int {
     val eq=if(settings.eqEnabled) (settings.nativeLevelsMb.ifEmpty { settings.bandsMb }.maxOrNull() ?: 0).coerceAtLeast(0) else 0
     return eq+(if(settings.bassEnabled && settings.bassStrength>0) 600 else 0)
 }
+
+/** Named user curves retain their source frequencies when restored on a different device. */
+data class SavedEqualizerPreset(val name: String,val frequenciesHz: List<Float>,val levelsMb: List<Int>)
+internal object SavedEqualizerPresets {
+    fun decode(json: String): List<SavedEqualizerPreset> = try {
+        val array=org.json.JSONArray(json)
+        (0 until minOf(array.length(),50)).mapNotNull { index ->
+            val item=array.optJSONObject(index) ?: return@mapNotNull null
+            val hz=item.optJSONArray("hz") ?: return@mapNotNull null
+            val mb=item.optJSONArray("mb") ?: return@mapNotNull null
+            val name=item.optString("name").trim().take(60)
+            if(name.isEmpty() || hz.length()!=mb.length() || hz.length() !in 1..128) return@mapNotNull null
+            val frequencies=(0 until hz.length()).map { hz.optDouble(it,Double.NaN).toFloat() }
+            if(frequencies.any { !it.isFinite() || it<=0 }) return@mapNotNull null
+            SavedEqualizerPreset(name,frequencies,(0 until mb.length()).map { mb.optInt(it).coerceIn(-32768,32767) })
+        }
+    } catch(_: org.json.JSONException) { emptyList() }
+    fun encode(items: List<SavedEqualizerPreset>): String = org.json.JSONArray().apply {
+        items.take(50).forEach { item -> put(org.json.JSONObject().put("name",item.name).put("hz",org.json.JSONArray(item.frequenciesHz)).put("mb",org.json.JSONArray(item.levelsMb))) }
+    }.toString()
+}

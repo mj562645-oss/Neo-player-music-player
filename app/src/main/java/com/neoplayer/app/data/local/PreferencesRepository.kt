@@ -69,6 +69,7 @@ data class UserPreferences(
     val bandLevels: List<Int> = EqBands.flat(),
     val bassBoostLevel: Int = 0,
     val bassBoostEnabled: Boolean = false,
+    val savedEqualizerPresets: String = "[]",
     val eqFrequenciesHz: List<Float> = emptyList(),
     val eqNativeLevelsMb: List<Int> = emptyList(),
     val loudnessGainMb: Int = 0,
@@ -123,6 +124,7 @@ class PreferencesRepository(private val context: Context) {
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS = stringPreferencesKey("eq_bands")
+        val EQ_SAVED = stringPreferencesKey("eq_saved_presets")
         val BASS_ENABLED = booleanPreferencesKey("bass_effect_enabled")
         val EQ_FREQ = stringPreferencesKey("eq_native_frequencies")
         val EQ_NATIVE = stringPreferencesKey("eq_native_levels")
@@ -184,6 +186,7 @@ class PreferencesRepository(private val context: Context) {
                     .mapNotNull { it.trim().toIntOrNull() }
             ),
             bassBoostLevel = p[Keys.BASS_BOOST] ?: 0,
+            savedEqualizerPresets = p[Keys.EQ_SAVED] ?: "[]",
             bassBoostEnabled = p[Keys.BASS_ENABLED] ?: ((p[Keys.BASS_BOOST] ?: 0)>0),
             eqFrequenciesHz = p[Keys.EQ_FREQ]?.split(",")?.mapNotNull { it.toFloatOrNull()?.takeIf { hz -> hz.isFinite() && hz>0 } }.orEmpty(),
             eqNativeLevelsMb = p[Keys.EQ_NATIVE]?.split(",")?.mapNotNull { it.toIntOrNull() }.orEmpty(),
@@ -256,6 +259,8 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.LAST_QUEUE_INDEX] = queueIndex
         it[Keys.LAST_POSITION_MS] = positionMs.coerceAtLeast(0L)
     }
+
+    suspend fun saveEqualizerPresets(json: String) = update { it[Keys.EQ_SAVED]=json }
 
     suspend fun saveEqualizer(
         enabled: Boolean,

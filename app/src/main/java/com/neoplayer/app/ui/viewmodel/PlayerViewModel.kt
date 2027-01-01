@@ -331,6 +331,25 @@ class PlayerViewModel(
         ).also { eqState = it }
     }
 
+    fun saveUserEqualizerPreset(name: String) {
+        val label=name.trim().take(60)
+        if(label.isEmpty()) return
+        val snapshot=currentEq()
+        viewModelScope.launch {
+            try {
+                val existing=com.neoplayer.app.playback.SavedEqualizerPresets.decode(preferences.value.savedEqualizerPresets)
+                val hz=snapshot.frequencies.ifEmpty { EqBands.CENTRE_HZ.map { it.toFloat() } }
+                val levels=hz.map { effectCurveAt(snapshot.settings(),it) }
+                val item=com.neoplayer.app.playback.SavedEqualizerPreset(label,hz,levels)
+                prefsRepo.saveEqualizerPresets(com.neoplayer.app.playback.SavedEqualizerPresets.encode(existing.filterNot { it.name.equals(label,true) }.takeLast(49)+item))
+            } catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch(error: Exception) { container.audioEffects.persistenceFailed("Preset could not be saved: ${error.message}") }
+        }
+    }
+    fun applyUserEqualizerPreset(preset: com.neoplayer.app.playback.SavedEqualizerPreset) = mutateEq {
+        it.copy(enabled=true,preset=preset.name,frequencies=preset.frequenciesHz,nativeLevels=preset.levelsMb)
+    }
+
     fun applyEqualizerPreset(preset: EqPreset) {
         mutateEq { it.copy(enabled = true, preset = preset.name, bands = EqBands.normalise(preset.bandOffsetsMb),frequencies=emptyList(),nativeLevels=emptyList()) }
     }

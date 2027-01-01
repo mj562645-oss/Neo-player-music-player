@@ -117,7 +117,9 @@ fun EqualizerSheet(
     onSetVolumeNormalization: (Boolean) -> Unit = {},
     engineState: com.neoplayer.app.playback.AudioEffectsState? = null,
     onRetryEffects: ()->Unit = {},
-    onSetBassEnabled: (Boolean)->Unit = {}
+    onSetBassEnabled: (Boolean)->Unit = {},
+    onSaveUserPreset: (String)->Unit = {},
+    onSelectUserPreset: (com.neoplayer.app.playback.SavedEqualizerPreset)->Unit = {}
 ) {
     val accent = Color(0xFFFA2D48)
     // Full height, not half: a form you cannot reach the bottom of is the same as a form
@@ -136,6 +138,13 @@ fun EqualizerSheet(
     var presetsExpanded by remember { mutableStateOf(false) }
     val bands = preferences.bandLevels
 
+    var savePresetDialog by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf("") }
+    if(savePresetDialog) androidx.compose.material3.AlertDialog(
+        onDismissRequest={ savePresetDialog=false },title={ Text("Save EQ preset") },
+        text={ androidx.compose.material3.OutlinedTextField(value=presetName,onValueChange={ presetName=it.take(60) },singleLine=true,label={ Text("Preset name") }) },
+        confirmButton={ TextButton(enabled=presetName.isNotBlank(),onClick={ onSaveUserPreset(presetName);savePresetDialog=false }) { Text("Save") } },
+        dismissButton={ TextButton(onClick={ savePresetDialog=false }) { Text("Cancel") } })
     val native=engineState?.takeIf { it.eqAvailable && it.frequenciesHz.isNotEmpty() }
     val centres=native?.frequenciesHz ?: EqBands.CENTRE_HZ.map { it.toFloat() }
     val labels=centres.map { hz -> if(hz>=1000f) "${(hz/1000f*10).roundToInt()/10f}K" else hz.roundToInt().toString() }
@@ -238,6 +247,10 @@ fun EqualizerSheet(
                             Icon(Icons.Filled.ExpandMore, "Choose preset", tint = accent)
                         }
                         com.neoplayer.app.ui.components.NativeMenu(expanded = presetsExpanded, onDismissRequest = { presetsExpanded = false }) {
+                            com.neoplayer.app.playback.SavedEqualizerPresets.decode(preferences.savedEqualizerPresets).forEach { preset ->
+                                DropdownMenuItem(text={ Text("${preset.name} · Saved") },onClick={ onSelectUserPreset(preset);presetsExpanded=false })
+                            }
+                            DropdownMenuItem(text={ Text("Save current EQ…") },onClick={ presetsExpanded=false;savePresetDialog=true })
                             EqPresets.all.forEach { preset ->
                                 val selected = preferences.equalizerPreset.equals(preset.name, ignoreCase = true)
                                 DropdownMenuItem(
@@ -553,13 +566,13 @@ private fun EqBandFader(
             modifier = Modifier
                 .weight(1f)
                 .width(if (slotWidth >= 34.dp) 22.dp else 18.dp)
-                .pointerInput(index) {
+                .pointerInput(index,minMb,maxMb) {
                     detectTapGestures { offset ->
                         trackHeightPx = size.height.toFloat().coerceAtLeast(1f)
                         commitFraction(1f - (offset.y / trackHeightPx))
                     }
                 }
-                .pointerInput(index) {
+                .pointerInput(index,minMb,maxMb) {
                     detectDragGestures { change, _ ->
                         trackHeightPx = size.height.toFloat().coerceAtLeast(1f)
                         change.consume()

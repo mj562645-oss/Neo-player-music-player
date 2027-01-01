@@ -1979,6 +1979,7 @@ fun MainAppShell(
                         preferences = prefs,
                         engineState=engineEffects,onRetryEffects=playerViewModel::retryAudioEffects,
                         onSetBassEnabled=playerViewModel::setBassBoostEnabled,
+                        onSaveUserPreset=playerViewModel::saveUserEqualizerPreset,onSelectUserPreset=playerViewModel::applyUserEqualizerPreset,
                         playbackSpeed = playbackState.playbackSpeed,
                         sleepTimerOption = playbackState.sleepTimerOption,
                         sleepRemainingSeconds = playbackState.sleepRemainingSeconds,
