@@ -363,11 +363,13 @@ fun EqualizerSheet(
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(if(engineState?.bassAvailable==false && engineState.attached) "Bass Boost unavailable on this output" else if(engineState?.bassAdjustable==false && engineState.bassAvailable) "Device supports fixed-strength Bass Boost" else "Bass Boost enabled independently of EQ",
                                 Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
-                            EqSwitch(checked=engineState?.takeIf { it.attached }?.bassEnabled ?: preferences.bassBoostEnabled,onCheckedChange=onSetBassEnabled)
+                            EqSwitch(checked=engineState?.takeIf { it.attached }?.bassEnabled ?: preferences.bassBoostEnabled,
+                                onCheckedChange={ value -> if(value && preferences.bassBoostLevel==0) onSetBassBoost(500) else onSetBassEnabled(value) },
+                                enabled=engineState==null || !engineState.attached || engineState.bassAvailable)
                         }
                         FluidTrackSlider(
                             value = preferences.bassBoostLevel.toFloat(),
-                            onValueChange = { onSetBassBoost(it.roundToInt()) },
+                            onValueChange = { if(engineState==null || !engineState.attached || (engineState.bassAvailable && engineState.bassAdjustable)) onSetBassBoost(it.roundToInt()) },
                             valueRange = 0f..1000f,
                             activeTrackColor = accent,
                             inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
@@ -402,12 +404,15 @@ fun EqualizerSheet(
 
                         if (preferences.volumeNormalization) {
                             Text(
-                                "Manual gain is bypassed while normalization is on. EQ and bass boost can still change the final loudness.",
+                                "Positive gain is bypassed while normalization is on. Negative PCM preamp attenuation remains active; EQ and bass boost can still change the final loudness.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         EqInsetDivider()
+                        if(engineState!=null) Text(
+                            if(engineState.preampSupported) "PCM preamp ${EqBands.formatDb(engineState.preampMb)} including boost headroom · positive gain uses native Loudness" else "PCM preamp not active on this format; positive gain requires native Loudness",
+                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Gain",
@@ -645,8 +650,8 @@ private fun EqInsetDivider() {
 }
 
 @Composable
-private fun EqSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Switch(checked, onCheckedChange, colors = SwitchDefaults.colors(
+private fun EqSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit,enabled: Boolean=true) {
+    Switch(checked, onCheckedChange, enabled=enabled, colors = SwitchDefaults.colors(
         checkedTrackColor = Color(0xFFFA2D48), checkedThumbColor = Color.White,
         uncheckedThumbColor = Color.White))
 }

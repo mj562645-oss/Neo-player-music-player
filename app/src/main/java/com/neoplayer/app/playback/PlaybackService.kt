@@ -141,7 +141,12 @@ class PlaybackService : MediaSessionService() {
             applyPrimaryEffects()
             applyIncomingEffects()
         },retry={ audioEffectsManager.retry();incomingEffects?.retry() })
-        serviceScope.launch { audioEffectsManager.state.collect { app.container.audioEffects.publish(this@PlaybackService,it.copy(preampSupported=primaryNormalization.preampSupported,preampMb=primaryNormalization.preampMb)) } }
+        serviceScope.launch {
+            audioEffectsManager.state.collect { state ->
+                primaryNormalization.setPreampMb(preampFor(effectiveSettings(),state))
+                app.container.audioEffects.publish(this@PlaybackService,state.copy(preampSupported=primaryNormalization.preampSupported,preampMb=primaryNormalization.preampMb))
+            }
+        }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onAudioSessionIdChanged(
                 eventTime: AnalyticsListener.EventTime,
@@ -156,6 +161,7 @@ class PlaybackService : MediaSessionService() {
             while(isActive) {
                 delay(2000);audioEffectsManager.attachToAudioSession(player.audioSessionId)
                 incomingSessionProvider?.let { provider -> incomingEffects?.attachToAudioSession(provider()) }
+                incomingEffects?.state?.value?.let { incomingNormalization?.setPreampMb(preampFor(effectiveSettings(),it)) }
                 app.container.audioEffects.publish(this@PlaybackService,audioEffectsManager.state.value.copy(
                     preampSupported=primaryNormalization.preampSupported,preampMb=primaryNormalization.preampMb,
                     errors=audioEffectsManager.state.value.errors+incomingEffects?.state?.value?.errors.orEmpty().map { "Incoming decoder: $it" }))
@@ -344,16 +350,20 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun effectiveSettings() = liveEffects.let { if(crossfadePreferences.volumeNormalization) it.copy(loudnessMb=minOf(0,it.loudnessMb)) else it }
+    private fun preampFor(settings: AudioEffectSettings,state: AudioEffectsState): Int =
+        minOf(0,settings.loudnessMb)-effectHeadroomMb(settings.copy(
+            eqEnabled=state.eqEnabled,bassEnabled=state.bassEnabled,
+            nativeLevelsMb=state.levelsMb.ifEmpty { settings.nativeLevelsMb }))
     private fun applyPrimaryEffects() {
         val settings=effectiveSettings()
-        primaryNormalization.setPreampMb(minOf(0,settings.loudnessMb)-effectHeadroomMb(settings))
         audioEffectsManager.updateSettings(settings.copy(loudnessMb=settings.loudnessMb.coerceAtLeast(0)))
+        primaryNormalization.setPreampMb(preampFor(settings,audioEffectsManager.state.value))
     }
     private fun applyIncomingEffects() {
         val settings=effectiveSettings()
         incomingNormalization?.setEnabled(crossfadePreferences.volumeNormalization)
-        incomingNormalization?.setPreampMb(minOf(0,settings.loudnessMb)-effectHeadroomMb(settings))
         incomingEffects?.updateSettings(settings.copy(loudnessMb=settings.loudnessMb.coerceAtLeast(0)))
+        incomingEffects?.state?.value?.let { incomingNormalization?.setPreampMb(preampFor(settings,it)) }
     }
 
     private fun observeLibraryAvailability() {
