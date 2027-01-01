@@ -44,6 +44,18 @@ class NormalizationAudioProcessorTest {
         (32767 * amplitude * sin(2 * PI * 1000 * (it / 2) / 48000)).roundToInt().toShort()
     }
 
+    @Test fun `preamp attenuates real PCM with normalization disabled`() {
+        val processor=newProcessor(false)
+        processor.setPreampMb(-600)
+        val original=tone(48000)
+        val output=process(processor,original)
+        val inputEnergy=original.takeLast(24000).sumOf { it.toDouble()*it }
+        val outputEnergy=output.takeLast(24000).sumOf { it.toDouble()*it }
+        assertEquals(Math.pow(10.0,-6.0/20),sqrt(outputEnergy/inputEnergy),0.001)
+        assertTrue(processor.preampSupported)
+        assertEquals(-600,processor.preampMb)
+    }
+
     @Test fun `disabled is bit exact including extrema and silence`() {
         val samples = ShortArray(4096) { ((it * 7919) % 65536 - 32768).toShort() }
         assertArrayEquals(samples, process(newProcessor(false), samples))

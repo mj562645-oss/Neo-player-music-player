@@ -74,6 +74,12 @@ class PlaybackService : MediaSessionService() {
     private var endOfTrackSleep = false
     private var crossfadePreferences = UserPreferences()
     private var incomingEffects: AudioEffectsManager? = null
+    private var liveEffects=AudioEffectSettings()
+    private var incomingSessionProvider: (()->Int)?=null
+    private val effectsRouteCallback=object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) { audioEffectsManager.retry();incomingEffects?.retry() }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) { audioEffectsManager.retry();incomingEffects?.retry() }
+    }
     // Excludes metadata: artwork/tag refreshes must not interrupt either decoder.
     private var crossfadeQueueIdentity: List<Pair<String, MediaItem.LocalConfiguration?>> = emptyList()
 
@@ -130,6 +136,17 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
+        app.container.audioEffects.bind(this,apply={ settings ->
+            liveEffects=settings
+            applyPrimaryEffects()
+            applyIncomingEffects()
+        },retry={ audioEffectsManager.retry();incomingEffects?.retry() })
+        serviceScope.launch {
+            audioEffectsManager.state.collect { state ->
+                primaryNormalization.setPreampMb(preampFor(effectiveSettings(),state))
+                app.container.audioEffects.publish(this@PlaybackService,state.copy(preampSupported=primaryNormalization.preampSupported,preampMb=primaryNormalization.preampMb))
+            }
+        }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onAudioSessionIdChanged(
                 eventTime: AnalyticsListener.EventTime,
@@ -139,6 +156,17 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        audioEffectsManager.attachToAudioSession(player.audioSessionId)
+        serviceScope.launch {
+            while(isActive) {
+                delay(2000);audioEffectsManager.attachToAudioSession(player.audioSessionId)
+                incomingSessionProvider?.let { provider -> incomingEffects?.attachToAudioSession(provider()) }
+                incomingEffects?.state?.value?.let { incomingNormalization?.setPreampMb(preampFor(effectiveSettings(),it)) }
+                app.container.audioEffects.publish(this@PlaybackService,audioEffectsManager.state.value.copy(
+                    preampSupported=primaryNormalization.preampSupported,preampMb=primaryNormalization.preampMb,
+                    errors=audioEffectsManager.state.value.errors+incomingEffects?.state?.value?.errors.orEmpty().map { "Incoming decoder: $it" }))
+            }
+        }
         crossfade = CrossfadeEngine(Media3CrossfadeDeck(player), ::prepareCrossfadeIncoming)
         callAudioFocus = CallAwareAudioFocus(this, player, serviceScope, onCallPause = { crossfade.cancel() })
         player.addListener(playerListener)
@@ -218,6 +246,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).registerAudioDeviceCallback(effectsRouteCallback,android.os.Handler(mainLooper))
         observePreferencesAndRestore()
     }
 
@@ -290,12 +319,14 @@ class PlaybackService : MediaSessionService() {
             .build()
         try {
             incomingEffects = effects
+            incomingSessionProvider = { preview.audioSessionId }
             incomingNormalization = normalization
             applyIncomingEffects()
             preview.addAnalyticsListener(object : AnalyticsListener {
                 override fun onAudioSessionIdChanged(
                     eventTime: AnalyticsListener.EventTime, audioSessionId: Int
                 ) { effects.attachToAudioSession(audioSessionId) }
+
             })
             preview.volume = 0f
             preview.playbackParameters = player.playbackParameters
@@ -305,6 +336,7 @@ class PlaybackService : MediaSessionService() {
             preview.release()
             effects.release()
             incomingEffects = null
+            incomingSessionProvider = null
             incomingNormalization = null
             throw t
         }
@@ -312,18 +344,26 @@ class PlaybackService : MediaSessionService() {
             preview.release()
             effects.release()
             incomingEffects = null
+            incomingSessionProvider = null
             incomingNormalization = null
         }
     }
 
+    private fun effectiveSettings() = liveEffects.let { if(crossfadePreferences.volumeNormalization) it.copy(loudnessMb=minOf(0,it.loudnessMb)) else it }
+    private fun preampFor(settings: AudioEffectSettings,state: AudioEffectsState): Int =
+        minOf(0,settings.loudnessMb)-effectHeadroomMb(settings.copy(
+            eqEnabled=state.eqEnabled,bassEnabled=state.bassEnabled,
+            nativeLevelsMb=state.levelsMb.ifEmpty { settings.nativeLevelsMb }))
+    private fun applyPrimaryEffects() {
+        val settings=effectiveSettings()
+        audioEffectsManager.updateSettings(settings.copy(loudnessMb=settings.loudnessMb.coerceAtLeast(0)))
+        primaryNormalization.setPreampMb(preampFor(settings,audioEffectsManager.state.value))
+    }
     private fun applyIncomingEffects() {
-        val prefs = crossfadePreferences
-        incomingNormalization?.setEnabled(prefs.volumeNormalization)
-        incomingEffects?.updateSettings(
-            eqEnabled = prefs.equalizerEnabled, bandsMb = prefs.bandLevels,
-            bassBoost = prefs.bassBoostLevel,
-            loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
-        )
+        val settings=effectiveSettings()
+        incomingNormalization?.setEnabled(crossfadePreferences.volumeNormalization)
+        incomingEffects?.updateSettings(settings.copy(loudnessMb=settings.loudnessMb.coerceAtLeast(0)))
+        incomingEffects?.state?.value?.let { incomingNormalization?.setPreampMb(preampFor(settings,it)) }
     }
 
     private fun observeLibraryAvailability() {
@@ -374,12 +414,7 @@ class PlaybackService : MediaSessionService() {
             player.shuffleModeEnabled = prefs.shuffleEnabled
             player.repeatMode = toExoRepeatMode(prefs.repeatMode)
             player.setPlaybackSpeed(prefs.playbackSpeed)
-            audioEffectsManager.updateSettings(
-                eqEnabled = prefs.equalizerEnabled,
-                bandsMb = prefs.bandLevels,
-                bassBoost = prefs.bassBoostLevel,
-                loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
-            )
+            app.container.audioEffects.acceptPersisted(prefs.effectSettings())
 
             if (prefs.resumeOnLaunch) {
                 restoreSavedQueuePaused(prefs.lastTrackId, prefs.lastQueueIndex, prefs.lastPositionMs, restoreRevision)
@@ -395,12 +430,7 @@ class PlaybackService : MediaSessionService() {
                 primaryNormalization.setEnabled(prefs.volumeNormalization)
                 applyIncomingEffects()
                 // Extra Live notification removed; standard Media3 foreground notification remains.
-                audioEffectsManager.updateSettings(
-                    eqEnabled = prefs.equalizerEnabled,
-                    bandsMb = prefs.bandLevels,
-                    bassBoost = prefs.bassBoostLevel,
-                    loudnessGainMb = if (prefs.volumeNormalization) 0 else prefs.loudnessGainMb
-                )
+                app.container.audioEffects.acceptPersisted(prefs.effectSettings())
 
             }
         }
@@ -655,6 +685,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if(playbackState==Player.STATE_READY) audioEffectsManager.attachToAudioSession(player.audioSessionId,true)
             if(playbackState == Player.STATE_ENDED) { sampleListening(); finishListening("ENDED") }
         }
 
@@ -954,7 +985,9 @@ class PlaybackService : MediaSessionService() {
         cancelLiveAlbumArtNotification()
         // Drop the DSP handles with the session, otherwise the effects leak the old curve into the
         // next audio session.
-        runCatching { audioEffectsManager.release() }
+        (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).unregisterAudioDeviceCallback(effectsRouteCallback)
+        app.container.audioEffects.unbind(this)
+        audioEffectsManager.release()
         mediaSession?.run {
             player.release()
             release()

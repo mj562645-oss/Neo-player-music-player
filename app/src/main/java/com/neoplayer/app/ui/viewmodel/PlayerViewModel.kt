@@ -11,6 +11,8 @@ import com.neoplayer.app.data.local.UserPreferences
 import com.neoplayer.app.data.media.LrcLibResponse
 import com.neoplayer.app.data.media.LrcLine
 import com.neoplayer.app.data.media.LrcParser
+import com.neoplayer.app.playback.AudioEffectSettings
+import com.neoplayer.app.playback.effectCurveAt
 import com.neoplayer.app.playback.EqBands
 import com.neoplayer.app.playback.EqPreset
 import com.neoplayer.app.playback.EqPresets
@@ -72,6 +74,8 @@ class PlayerViewModel(
     fun readLyricPlayback(trackId: Long?) = playbackController.readLyricPlayback(trackId)
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
+    val audioEffectsState = container.audioEffects.state
+    fun retryAudioEffects() = container.audioEffects.retry()
 
     val queue: StateFlow<List<QueueTrackRow>> = container.queueManager.queueFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -268,8 +272,13 @@ class PlayerViewModel(
         val preset: String,
         val bands: List<Int>,
         val bassBoost: Int,
-        val loudnessGainMb: Int
-    )
+        val loudnessGainMb: Int,
+        val bassEnabled: Boolean=false,
+        val frequencies: List<Float> = emptyList(),
+        val nativeLevels: List<Int> = emptyList()
+    ) {
+        fun settings()=AudioEffectSettings(enabled,bands,bassBoost,bassEnabled,loudnessGainMb,frequencies,nativeLevels)
+    }
 
     private var eqState: EqState? = null
     private var eqWriteJob: Job? = null
@@ -286,7 +295,8 @@ class PlayerViewModel(
                     preset = p.equalizerPreset,
                     bands = EqBands.normalise(p.bandLevels),
                     bassBoost = p.bassBoostLevel,
-                    loudnessGainMb = p.loudnessGainMb
+                    loudnessGainMb = p.loudnessGainMb,
+                    bassEnabled=p.bassBoostEnabled,frequencies=p.eqFrequenciesHz,nativeLevels=p.eqNativeLevelsMb
                 )
                 val echo = eqLastPersisted?.sameAs(stored) == true
                 when {
@@ -306,7 +316,7 @@ class PlayerViewModel(
             preset == other.preset &&
             EqBands.normalise(bands) == EqBands.normalise(other.bands) &&
             bassBoost == other.bassBoost &&
-            loudnessGainMb == other.loudnessGainMb
+            loudnessGainMb == other.loudnessGainMb && bassEnabled==other.bassEnabled && frequencies==other.frequencies && nativeLevels==other.nativeLevels
 
     private fun currentEq(): EqState {
         eqState?.let { return it }
@@ -316,23 +326,46 @@ class PlayerViewModel(
             preset = p.equalizerPreset,
             bands = EqBands.normalise(p.bandLevels),
             bassBoost = p.bassBoostLevel,
-            loudnessGainMb = p.loudnessGainMb
+            loudnessGainMb = p.loudnessGainMb,
+                    bassEnabled=p.bassBoostEnabled,frequencies=p.eqFrequenciesHz,nativeLevels=p.eqNativeLevelsMb
         ).also { eqState = it }
     }
 
+    fun saveUserEqualizerPreset(name: String) {
+        val label=name.trim().take(60)
+        if(label.isEmpty()) return
+        val snapshot=currentEq()
+        viewModelScope.launch {
+            try {
+                val existing=com.neoplayer.app.playback.SavedEqualizerPresets.decode(preferences.value.savedEqualizerPresets)
+                val hz=snapshot.frequencies.ifEmpty { EqBands.CENTRE_HZ.map { it.toFloat() } }
+                val levels=hz.map { effectCurveAt(snapshot.settings(),it) }
+                val item=com.neoplayer.app.playback.SavedEqualizerPreset(label,hz,levels)
+                prefsRepo.saveEqualizerPresets(com.neoplayer.app.playback.SavedEqualizerPresets.encode(existing.filterNot { it.name.equals(label,true) }.takeLast(49)+item))
+            } catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch(error: Exception) { container.audioEffects.persistenceFailed("Preset could not be saved: ${error.message}") }
+        }
+    }
+    fun applyUserEqualizerPreset(preset: com.neoplayer.app.playback.SavedEqualizerPreset) = mutateEq {
+        it.copy(enabled=true,preset=preset.name,frequencies=preset.frequenciesHz,nativeLevels=preset.levelsMb)
+    }
+
     fun applyEqualizerPreset(preset: EqPreset) {
-        mutateEq { it.copy(enabled = true, preset = preset.name, bands = EqBands.normalise(preset.bandOffsetsMb)) }
+        mutateEq { it.copy(enabled = true, preset = preset.name, bands = EqBands.normalise(preset.bandOffsetsMb),frequencies=emptyList(),nativeLevels=emptyList()) }
     }
 
     fun updateEqualizerBand(index: Int, levelMb: Int) {
         mutateEq { state ->
-            val next = state.bands.toMutableList().apply {
-                if (index in indices) set(index, levelMb.coerceIn(EqBands.MIN_MB, EqBands.MAX_MB))
+            val hw=audioEffectsState.value
+            if(hw.eqAvailable && hw.frequenciesHz.isNotEmpty()) {
+                val levels=hw.frequenciesHz.map { effectCurveAt(state.settings(),it).coerceIn(hw.minMb,hw.maxMb) }.toMutableList()
+                if(index in levels.indices) levels[index]=levelMb.coerceIn(hw.minMb,hw.maxMb)
+                state.copy(enabled=true,preset="Custom",frequencies=hw.frequenciesHz,nativeLevels=levels)
+            } else {
+                val levels=state.bands.toMutableList()
+                if(index in levels.indices) levels[index]=levelMb.coerceIn(EqBands.MIN_MB,EqBands.MAX_MB)
+                state.copy(enabled=true,preset="Custom",bands=levels,frequencies=emptyList(),nativeLevels=emptyList())
             }
-            // A hand-dragged curve is "Custom" unless it lands on a preset, so the chips keep telling
-            // the truth while the finger is still moving.
-            val matched = EqPresets.matchingPreset(next)
-            state.copy(enabled = true, preset = matched?.name ?: EqPresets.Custom.name, bands = next)
         }
     }
 
@@ -341,9 +374,10 @@ class PlayerViewModel(
 
     fun setEqualizerEnabled(enabled: Boolean) = mutateEq { it.copy(enabled = enabled) }
 
-    fun setBassBoost(strength: Int) = mutateEq { it.copy(bassBoost = strength.coerceIn(0, 1000)) }
+    fun setBassBoost(strength: Int) = mutateEq { it.copy(bassBoost = strength.coerceIn(0, 1000),bassEnabled=strength>0) }
+    fun setBassBoostEnabled(enabled: Boolean) = mutateEq { it.copy(bassEnabled=enabled) }
 
-    fun setLoudnessGain(gainMb: Int) = mutateEq { it.copy(loudnessGainMb = gainMb.coerceIn(0, 1200)) }
+    fun setLoudnessGain(gainMb: Int) = mutateEq { it.copy(loudnessGainMb = gainMb.coerceIn(-1200, 1200)) }
 
     fun setVolumeNormalization(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setVolumeNormalization(enabled) }
@@ -352,6 +386,7 @@ class PlayerViewModel(
     private fun mutateEq(transform: (EqState) -> EqState) {
         val next = transform(currentEq())
         eqState = next
+        container.audioEffects.submit(next.settings())
         scheduleEqPersist(next)
     }
 
@@ -377,15 +412,17 @@ class PlayerViewModel(
 
     private suspend fun persistEq(state: EqState) {
         eqLastPersisted = state
-        runCatching {
+        try {
             prefsRepo.saveEqualizer(
                 enabled = state.enabled,
                 preset = state.preset,
                 bands = state.bands,
                 bassBoost = state.bassBoost,
-                loudnessGainMb = state.loudnessGainMb
+                loudnessGainMb = state.loudnessGainMb,
+                bassEnabled=state.bassEnabled,frequenciesHz=state.frequencies,nativeLevelsMb=state.nativeLevels
             )
-        }
+        } catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch(error: Exception) { container.audioEffects.persistenceFailed("Effect settings could not be saved: ${error.message}") }
     }
 
     private companion object {

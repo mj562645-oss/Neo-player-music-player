@@ -14,6 +14,7 @@ import com.neoplayer.app.playback.PlaybackController
 import com.neoplayer.app.playback.QueueManager
 
 class AppContainer(application: Application) {
+    val audioEffects = com.neoplayer.app.playback.AudioEffectsController()
     /** Kept so ViewModels can reach ContentResolver for MediaStore deletions. */
     val appContext: android.content.Context = application.applicationContext
     val database: NeoPlayerDatabase = NeoPlayerDatabase.getInstance(application)
