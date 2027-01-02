@@ -44,7 +44,13 @@ Tests, schema and evidence:
 - `docs/delete-from-device-repair.md`
 
 ## Verification scope
-Local CI-tool tests: **84 passed**; `git diff --check` passed. Android tests/build verification is in progress.
+- Local CI-tool tests: **84 passed**; `git diff --check` passed.
+- Final code revision: **`50081781316a930a79fc5d6752c5a59d5e165c62`**.
+- **958 Android unit/Robolectric tests, 0 failures, 0 errors, 0 skipped**, including 44 file-operation, 22 native-boundary, 12 migration and 17 song-action UI tests.
+- Android lint, declared-version Room schema comparison, debug APK build, permission boundary and debug identity checks passed.
+- Exact-source release/R8/signing/publication evidence: [workflow 53286122998](https://github.com/mj562645-oss/Neo-player-music-player/actions/runs/53286122998). Publication is gated on successful signed/minified APK/AAB builds, R8 verification, permanent production certificate validation and matching test-source evidence. Refer to that run for the final release-job result; no failed or unverified job is treated as passing.
+- PR checks independently passed for the same code. A subsequent documentation-only commit records these results; production source is unchanged.
+- Intermediate validation caught a missing Compose layout import, two provider/schema test-harness assumptions, and an exact-query assertion that was overwritten by the later volume lookup. All were corrected; no failing assertion or required suite was removed. The mandatory suite minima increased from the baseline.
 
 Added regressions exercise: item-level MediaStore Audio/Files/Downloads URIs; merged volume and exact indexed-path resolution; native PendingIntent creation; unknown/denied inventory; document alias grouping and persisted target survival after source resolution disappears; same-fingerprint distinct copies kept; Android10 approval retry and alias cleanup; Android11/12/13/newer policy cancellation; direct provider success with unverified absence rejected; callback failure recovery; actual sandbox filesystem unlink + Room removal + rescan for `.mp3`, `.flac`, `.wav`, `.m4a` extension fixtures; cached feature/download/artwork cleanup and retained history artwork; additive migration of pending requests; disabled confirmation actions. Existing tests cover mixed batches, >500 selections, stale/duplicate callbacks, missing files, denied consent, relationship/queue order preservation, exclusion/rescan and scanner reconciliation.
 
