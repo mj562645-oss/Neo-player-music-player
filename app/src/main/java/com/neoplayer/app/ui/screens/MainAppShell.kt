@@ -451,6 +451,7 @@ fun MainAppShell(
                         pendingFileOperationId = null
                         pendingFileConsentToken = null
                         libraryViewModel.fileConsentResult(event.operationId, false, event.requestToken)
+                        scope.launch { snackbarHostState.showSnackbar("Android file authorization could not be opened; files kept") }
                     }
                 }
             }

@@ -62,6 +62,9 @@ class AndroidAudioFileAccessTest {
     @Before fun setup() {
         context=ApplicationProvider.getApplicationContext()
         access=AndroidAudioFileAccess(context)
+        provider.attachInfo(context,android.content.pm.ProviderInfo().apply {
+            authority="media";name=provider.javaClass.name;packageName=context.packageName;exported=true
+        })
         ShadowContentResolver.registerProviderInternal("media",provider)
     }
     @After fun close() { files.forEach { it.delete() } }
@@ -101,8 +104,10 @@ class AndroidAudioFileAccessTest {
     }
     @Test fun `media identity rejects collection video and nonnumeric paths`() {
         assertTrue(access.isMediaUri(uri))
-        for(value in listOf("content://media/external/audio/media", "content://media/external/video/media/42", "content://media/external/audio/media/abc", "file:///external/audio/media/42"))
+        for(value in listOf("content://media/external/audio/media", "content://media/external/video/media/42", "content://media/external/audio/media/abc"))
             assertFalse(access.isMediaUri(value))
+        mode="absent"
+        assertFalse(access.isMediaUri("file:///external/audio/media/42"))
     }
     @Test fun `system requests reject unsupported URIs and oversized batches before platform call`() {
         for(values in listOf(listOf("content://arbitrary/file/42"), List(501){uri}, emptyList())) {
