@@ -51,7 +51,7 @@ class AndroidAudioFileAccessTest {
             }
         }
         override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor? {
-            lastSelection=selection;lastArgs=selectionArgs?.toList()
+            if(selection!=null) { lastSelection=selection;lastArgs=selectionArgs?.toList() }
             if(mode=="null") return null
             if(mode=="denied") throw SecurityException("denied")
             return MatrixCursor(projection!!).apply {
