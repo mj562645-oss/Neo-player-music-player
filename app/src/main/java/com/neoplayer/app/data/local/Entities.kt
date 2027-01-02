@@ -231,7 +231,9 @@ data class FileOperationEntity(
     val position: Int,
     val state: String = "READY",
     val message: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Source URI remains the identity guard; target is pinned before Android consent. */
+    @ColumnInfo(defaultValue = "''") val targetUri: String = ""
 )
 
 @Entity(tableName = "listening_stats")

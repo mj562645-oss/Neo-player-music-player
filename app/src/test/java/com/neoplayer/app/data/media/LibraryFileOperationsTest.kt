@@ -391,4 +391,17 @@ class LibraryFileOperationsTest {
         assertTrue(db.trackDao().getTrackedTracksOnce().isEmpty())
     }
 
+    @Test fun `resolved document target survives process loss and no longer resolvable source`() = runBlocking {
+        val target="content://media/external_primary/audio/media/42"
+        val a=add(42,"content://neo.documents/document/source")
+        access.aliases[a.contentUri]=target
+        val c=consent(a)
+        assertEquals(target,result(c.operationId).single().targetUri)
+        access.aliases.clear();access.states[a.contentUri]=FilePresence.UNKNOWN
+        access.states[target]=FilePresence.ABSENT
+        operations=LibraryFileOperations(db,scanner,access)
+        operations.consentResult(c.operationId,true,c.requestToken)
+        assertNull(db.trackDao().getTrackById(a.id))
+    }
+
 }
