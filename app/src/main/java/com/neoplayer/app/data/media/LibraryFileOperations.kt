@@ -228,6 +228,7 @@ class LibraryFileOperations(
                 db.playlistDao().removeDeletedTrack(item.trackId)
                 db.lyricsDao().deleteLyrics(item.trackId)
                 db.intelligenceDao().deleteFeatures(item.trackId)
+                db.downloadDao().detachDeletedFile(item.trackId,item.contentUri,target(item),System.currentTimeMillis())
                 db.trackDao().deleteTracksByIds(listOf(item.trackId))
                 db.queueDao().pruneUnavailable()
             }

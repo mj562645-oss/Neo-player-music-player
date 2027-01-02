@@ -41,6 +41,9 @@ interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY id")
     suspend fun getTrackedTracksOnce(): List<TrackEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM tracks WHERE artworkUri = :uri) OR EXISTS(SELECT 1 FROM listening_history WHERE artworkUri = :uri)")
+    suspend fun isArtworkReferenced(uri: String): Boolean
+
     @Query("SELECT * FROM tracks ORDER BY id")
     fun observeTrackedTracks(): Flow<List<TrackEntity>>
 
@@ -398,6 +401,9 @@ interface DownloadDao {
 
     @Query("UPDATE download_records SET status = :status, progressPercent = :progress, statusMessage = :message, updatedAt = :now WHERE id = :id")
     suspend fun updateProgress(id: Long, status: String, progress: Int, message: String, now: Long)
+
+    @Query("UPDATE download_records SET status = 'CANCELLED', statusMessage = 'Deleted from device', progressPercent = 0, savedUri = '', savedPath = '', trackId = 0, updatedAt = :now WHERE status = 'COMPLETED' AND (trackId = :id OR savedUri = :source OR savedUri = :target)")
+    suspend fun detachDeletedFile(id: Long,source: String,target: String,now: Long)
 
     @Query("DELETE FROM download_records WHERE id = :id")
     suspend fun deleteById(id: Long)

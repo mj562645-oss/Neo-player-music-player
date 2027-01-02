@@ -312,7 +312,7 @@ class MediaStoreScanner(
 
     /** Only delete this track's orphaned app-owned extraction, never provider or shared album art. */
     internal suspend fun cleanupDeletedArtwork(value: String?) {
-        if(value.isNullOrBlank() || trackDao.getTrackedTracksOnce().any { it.artworkUri==value }) return
+        if(value.isNullOrBlank() || trackDao.isArtworkReferenced(value)) return
         try {
             val uri=Uri.parse(value)
             if(uri.scheme!="file") return

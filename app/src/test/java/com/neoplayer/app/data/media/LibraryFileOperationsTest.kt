@@ -404,4 +404,20 @@ class LibraryFileOperationsTest {
         assertNull(db.trackDao().getTrackById(a.id))
     }
 
+    @Test fun `confirmed deletion detaches completed download only and retains history artwork`() = runBlocking {
+        access.sdk=29;val a=add();val unrelated=add(2)
+        val art=java.io.File(context.filesDir,"artwork_cache/history.jpg").apply { parentFile!!.mkdirs();writeText("fixture") }
+        val artUri=android.net.Uri.fromFile(art).toString()
+        db.trackDao().updateTrack(a.copy(artworkUri=artUri))
+        db.listeningHistoryDao().insertEvent(ListeningHistoryEntity(trackId=a.id,trackTitle=a.title,artistName=a.artist,albumName=a.album,genre="Other",durationListenedMs=12,artworkUri=artUri))
+        val record=DownloadRecordEntity(requestKey="one",title="Song",artist="Artist",status="COMPLETED",savedUri=a.contentUri,trackId=a.id)
+        val saved=db.downloadDao().upsert(record)
+        val other=db.downloadDao().upsert(record.copy(requestKey="two",savedUri=unrelated.contentUri,trackId=unrelated.id))
+        start(a)
+        assertTrue(art.exists());assertEquals("CANCELLED",db.downloadDao().getById(saved)!!.status)
+        assertEquals("",db.downloadDao().getById(saved)!!.savedUri)
+        assertEquals("COMPLETED",db.downloadDao().getById(other)!!.status)
+        assertNotNull(db.trackDao().getTrackById(unrelated.id))
+    }
+
 }
