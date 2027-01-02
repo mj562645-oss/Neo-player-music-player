@@ -55,7 +55,7 @@ class AndroidAudioFileAccessTest {
             if(mode=="null") return null
             if(mode=="denied") throw SecurityException("denied")
             return MatrixCursor(projection!!).apply {
-                if(mode!="absent") addRow(projection.map { if(it=="is_trashed" && mode=="trashed") 1 else if(it=="_id") 42 else 0 })
+                if(mode!="absent") addRow(projection.map { if(it=="is_trashed" && mode=="trashed") 1 else if(it=="_id") 42 else if(it=="volume_name" && mode=="primary") "external_primary" else 0 })
             }
         }
     }
@@ -212,6 +212,12 @@ class AndroidAudioFileAccessTest {
             assertEquals(AudioDeleteResult.Deleted,access.delete(source))
         }
         assertEquals(4,calls)
+    }
+
+    @Test fun `merged external alias resolves its real provider volume before grouping`() {
+        mode="primary"
+        assertEquals("content://media/external_primary/audio/media/42",access.resolve("content://media/external/audio/media/42"))
+        assertEquals(access.identity(uri),access.identity("content://media/external/file/42"))
     }
 
 }

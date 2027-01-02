@@ -46,10 +46,26 @@ class AndroidAudioFileAccess(
 
     override fun resolve(value: String): String {
         val uri=Uri.parse(value)
-        if(mediaItem(uri)) return uri.toString()
+        if(mediaItem(uri)) {
+            if(uri.pathSegments.first()=="external") {
+                try {
+                    resolver.query(uri,arrayOf(MediaStore.MediaColumns.VOLUME_NAME),null,null,null)?.use { cursor ->
+                        if(cursor.moveToFirst()) {
+                            val volume=cursor.getString(0).orEmpty()
+                            if(volume=="external_primary" || Regex("[0-9a-fA-F]{4}-[0-9a-fA-F]{4}").matches(volume)) {
+                                val builder=Uri.Builder().scheme("content").authority(MediaStore.AUTHORITY).appendPath(volume)
+                                uri.pathSegments.drop(1).forEach { builder.appendPath(it) }
+                                return builder.build().toString()
+                            }
+                        }
+                    }
+                } catch(_: Exception) { /* Exact merged-volume URI remains usable with Android consent. */ }
+            }
+            return uri.toString()
+        }
         // Official document→MediaStore mapping preserves the provider's real volume and row ID.
         if(Build.VERSION.SDK_INT>=29 && uri.scheme=="content" && DocumentsContract.isDocumentUri(context,uri)) {
-            try { MediaStore.getMediaUri(context,uri)?.takeIf(::mediaItem)?.let { return it.toString() } }
+            try { MediaStore.getMediaUri(context,uri)?.takeIf(::mediaItem)?.let { return resolve(it.toString()) } }
             catch(_: Exception) { /* Keep the original SAF URI; never fabricate an ID from a filename. */ }
         }
         // Legacy shared file imports are resolved by exact indexed DATA identity, not deleted by path.

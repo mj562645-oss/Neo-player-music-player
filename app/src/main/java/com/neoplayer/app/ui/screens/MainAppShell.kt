@@ -1,5 +1,6 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 
