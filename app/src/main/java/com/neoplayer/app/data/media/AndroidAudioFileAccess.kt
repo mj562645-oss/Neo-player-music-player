@@ -75,7 +75,7 @@ class AndroidAudioFileAccess(
                     "${MediaStore.MediaColumns.DATA} = ?",arrayOf(uri.path ?: return value),null)?.use { cursor ->
                     if(cursor.moveToFirst()) {
                         val id=cursor.getLong(0)
-                        if(id>0 && !cursor.moveToNext()) return android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString()
+                        if(id>0 && !cursor.moveToNext()) return resolve(android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString())
                     }
                 }
             } catch(_: Exception) { /* Unresolvable shared paths are rejected by delete(), never unlinked. */ }

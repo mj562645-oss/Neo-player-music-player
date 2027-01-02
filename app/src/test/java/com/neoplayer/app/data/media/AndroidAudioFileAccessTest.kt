@@ -223,6 +223,7 @@ class AndroidAudioFileAccessTest {
         mode="primary"
         assertEquals("content://media/external_primary/audio/media/42",access.resolve("content://media/external/audio/media/42"))
         assertEquals(access.identity(uri),access.identity("content://media/external/file/42"))
+        assertEquals(access.identity(uri),access.identity("file:///storage/emulated/0/Music/legacy.mp3"))
     }
 
 }
