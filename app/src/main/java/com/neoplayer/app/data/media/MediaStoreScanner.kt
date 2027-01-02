@@ -310,6 +310,19 @@ class MediaStoreScanner(
         return verifyOrExtractArtUri(contentUri, albumArtUri, mediaId)
     }
 
+    /** Only delete this track's orphaned app-owned extraction, never provider or shared album art. */
+    internal suspend fun cleanupDeletedArtwork(value: String?) {
+        if(value.isNullOrBlank() || trackDao.isArtworkReferenced(value)) return
+        try {
+            val uri=Uri.parse(value)
+            if(uri.scheme!="file") return
+            val file=File(uri.path ?: return).canonicalFile
+            if(file.parentFile==artCacheDir.canonicalFile && file.isFile && !file.delete()) {
+                android.util.Log.w("NeoFileDelete","Orphaned extracted artwork could not be removed")
+            }
+        } catch(error: Exception) { android.util.Log.w("NeoFileDelete","Artwork cleanup failed",error) }
+    }
+
     suspend fun importAudioUris(uris: List<Uri>, persistAccess: Boolean = true, readEmbeddedLyrics: Boolean = true): ScanSummary = withContext(Dispatchers.IO) { reconciliationMutex.withLock {
         val imported = mutableListOf<TrackEntity>()
         val importedUris = mutableListOf<String>()

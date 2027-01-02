@@ -223,7 +223,7 @@ class NeoPlayerDatabaseMigrationTest {
         val pairs = NeoPlayerDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }.toSet()
         assertEquals(
             "every step up to the current version needs a migration",
-            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8),
+            setOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9),
             pairs
         )
 
@@ -489,6 +489,28 @@ class NeoPlayerDatabaseMigrationTest {
         assertNull(event.releaseYear); assertNull(event.playlistId)
         assertEquals(174000L, event.durationPlayedMs)
         assertEquals(1, current.listeningHistoryDao().getAllHistoryOnce().size)
+    }
+
+    @Test fun `version8 migration pins default target without losing pending operations or favourites`() = runBlocking {
+        val schema=org.json.JSONObject(javaClass.getResource("/schema-v8.json")!!.readText()).getJSONObject("database")
+        val entities=schema.getJSONArray("entities")
+        val statements=mutableListOf<String>()
+        for(index in 0 until entities.length()) {
+            val entity=entities.getJSONObject(index)
+            statements+=entity.getString("createSql").replace("\${TABLE_NAME}",entity.getString("tableName"))
+            val indices=entity.optJSONArray("indices") ?: org.json.JSONArray()
+            for(j in 0 until indices.length()) statements+=indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}",entity.getString("tableName"))
+        }
+        val name="migration8-delete.db"
+        val file=createLegacyDatabase(name,8,statements)
+        SQLiteDatabase.openDatabase(file.path,null,SQLiteDatabase.OPEN_READWRITE).use { old ->
+            old.execSQL("INSERT INTO file_operations(operationId,trackId,contentUri,action,position,state,message,createdAt) VALUES('pending',42,'content://media/external/audio/media/42','DELETE',0,'AWAITING_CONSENT','token',1)")
+        }
+        val current=openCurrent(name)
+        val pending=current.fileOperationDao().active().single()
+        assertEquals("pending",pending.operationId);assertEquals("token",pending.message)
+        assertEquals("",pending.targetUri);assertEquals("AWAITING_CONSENT",pending.state)
+        assertEquals(9,current.openHelper.readableDatabase.version)
     }
 
 }

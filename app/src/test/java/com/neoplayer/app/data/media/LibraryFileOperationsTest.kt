@@ -38,12 +38,21 @@ class LibraryFileOperationsTest {
         val requests = mutableListOf<List<String>>()
         var throwRequest = false
         var interruptDelete = false
-        override fun isMediaUri(value: String) = value.startsWith("content://media/")
+        var confirmDirect=true
+        val aliases=mutableMapOf<String,String>()
+        override fun resolve(value: String)=aliases[value] ?: value
+        override fun identity(value: String)=resolve(value)
+        override fun isMediaUri(value: String) = resolve(value).startsWith("content://media/")
         override fun inspect(value: String) = states[value] ?: FilePresence.PRESENT
         override fun delete(value: String): AudioDeleteResult {
             deleted += value
             if (interruptDelete) throw CancellationException("simulated process interruption")
-            return outcomes[value] ?: AudioDeleteResult.Deleted
+            val result=outcomes[value] ?: AudioDeleteResult.Deleted
+            if(result==AudioDeleteResult.Deleted && confirmDirect) {
+                states[value]=FilePresence.ABSENT
+                aliases.filterValues { it==resolve(value) }.keys.forEach { states[it]=FilePresence.ABSENT }
+            }
+            return result
         }
         override fun request(values: List<String>, action: FileAction): IntentSender {
             if (throwRequest) error("Provider unavailable")
@@ -294,6 +303,121 @@ class LibraryFileOperationsTest {
         operations.consentResult(c.operationId,true,c.requestToken)
         assertEquals("AVAILABLE",available(a.id));assertEquals("FAILED",result(c.operationId).single().state)
         assertTrue(access.deleted.isEmpty())
+    }
+
+    @Test fun `unreadable MediaStore item still requests Android authorization`() = runBlocking {
+        val a=add();access.states[a.contentUri]=FilePresence.UNKNOWN
+        val c=consent(a)
+        assertEquals(listOf(a.contentUri),access.requests.single())
+        operations.consentResult(c.operationId,false,c.requestToken)
+        assertNotNull(db.trackDao().getTrackById(a.id))
+    }
+    @Test fun `direct provider success without confirmed absence keeps all metadata`() = runBlocking {
+        access.sdk=29;access.confirmDirect=false;val a=add()
+        val response=start(a) as FileOperationProgress.Message
+        assertTrue(response.text.contains("could not be verified"))
+        assertNotNull(db.trackDao().getTrackById(a.id));assertTrue(db.trackDao().getTrackById(a.id)!!.isFavourite)
+    }
+    @Test fun `document aliases are included in one consent and all confirmed rows removed`() = runBlocking {
+        val a=add();val alias=add(2,"content://neo.documents/document/audio42")
+        access.aliases[alias.contentUri]=a.contentUri
+        val c=consent(alias)
+        assertEquals(listOf(a.contentUri),access.requests.single())
+        assertEquals(2,result(c.operationId).size)
+        access.states[a.contentUri]=FilePresence.ABSENT;access.states[alias.contentUri]=FilePresence.ABSENT
+        operations.consentResult(c.operationId,true,c.requestToken)
+        assertTrue(db.trackDao().getTrackedTracksOnce().isEmpty())
+        scanner.scanDeviceMediaStore(true)
+        assertTrue(db.trackDao().getTrackedTracksOnce().isEmpty())
+    }
+    @Test fun `direct alias batch deletes physical target once and removes aliases only`() = runBlocking {
+        access.sdk=29;val a=add();val alias=add(2,"content://neo.documents/document/audio42");val copy=add(3)
+        access.aliases[alias.contentUri]=a.contentUri
+        db.trackDao().updateTrack(copy.copy(audioFingerprint=a.audioFingerprint))
+        start(a)
+        assertEquals(1,access.deleted.size)
+        assertNull(available(a.id));assertNull(available(alias.id));assertNotNull(available(copy.id))
+    }
+    @Test fun `Android10 approved recoverable deletion removes all original aliases`() = runBlocking {
+        access.sdk=29;val a=add();val alias=add(2,"content://neo.documents/document/audio42")
+        access.aliases[alias.contentUri]=a.contentUri
+        access.outcomes[a.contentUri]=AudioDeleteResult.Consent(sender())
+        val c=consent(a);access.outcomes.remove(a.contentUri)
+        operations.consentResult(c.operationId,true,c.requestToken)
+        assertTrue(db.trackDao().getTrackedTracksOnce().isEmpty());assertEquals(2,access.deleted.size)
+    }
+    @Test fun `Android policy versions 11 through newest require consent and retain cancelled files`() = runBlocking {
+        for(sdk in listOf(30,31,32,33,36)) {
+            access.sdk=sdk;val a=add(sdk)
+            val c=consent(a)
+            operations.consentResult(c.operationId,false,c.requestToken)
+            assertNotNull(db.trackDao().getTrackById(a.id))
+        }
+        assertTrue(access.deleted.isEmpty())
+    }
+    @Test fun `playback callback failure does not leave a deleted file in Room`() = runBlocking {
+        access.sdk=29;val a=add()
+        operations=LibraryFileOperations(db,scanner,access) { _,_ -> error("controller disconnected") }
+        start(a)
+        assertNull(db.trackDao().getTrackById(a.id))
+    }
+    @Test fun `permanent delete cleans orphan features but preserves listening history`() = runBlocking {
+        access.sdk=29;val a=add()
+        db.intelligenceDao().saveFeatures(listOf(TrackFeatureEntity(a.id,"fixture")))
+        assertNotNull(db.intelligenceDao().feature(a.id))
+        db.listeningHistoryDao().insertEvent(ListeningHistoryEntity(trackId=a.id,trackTitle=a.title,artistName=a.artist,albumName=a.album,genre="Other",durationListenedMs=12))
+        start(a)
+        assertNull(db.intelligenceDao().feature(a.id))
+        assertEquals(1,db.listeningHistoryDao().getAllHistoryOnce().size)
+    }
+    @Test fun `unreferenced artwork extraction is removed but shared artwork is preserved`() = runBlocking {
+        access.sdk=29
+        val art=java.io.File(context.filesDir,"artwork_cache/delete-owned.jpg").apply { parentFile!!.mkdirs();writeText("fixture") }
+        val a=add();val b=add(2);val artUri=android.net.Uri.fromFile(art).toString()
+        db.trackDao().updateTrack(a.copy(artworkUri=artUri));db.trackDao().updateTrack(b.copy(artworkUri=artUri))
+        start(a);assertTrue(art.exists())
+        start(b);assertFalse(art.exists())
+    }
+    @Test fun `actual private files with each supported extension are physically deleted and stay absent`() = runBlocking {
+        operations=LibraryFileOperations(db,scanner,AndroidAudioFileAccess(context,29))
+        for((index,extension) in listOf("mp3","flac","wav","m4a").withIndex()) {
+            val dir=java.io.File(context.filesDir,"deletion-fixtures/Music").apply { mkdirs() }
+            val file=java.io.File(dir,"test.$extension").apply { writeBytes(byteArrayOf(1,2,3,4)) }
+            val a=add(100+index,android.net.Uri.fromFile(file).toString())
+            val response=start(a) as FileOperationProgress.Message
+            assertTrue(response.text.startsWith("1/1"));assertFalse(file.exists());assertNull(db.trackDao().getTrackById(a.id))
+        }
+        scanner.scanDeviceMediaStore(true)
+        assertTrue(db.trackDao().getTrackedTracksOnce().isEmpty())
+    }
+
+    @Test fun `resolved document target survives process loss and no longer resolvable source`() = runBlocking {
+        val target="content://media/external_primary/audio/media/42"
+        val a=add(42,"content://neo.documents/document/source")
+        access.aliases[a.contentUri]=target
+        val c=consent(a)
+        assertEquals(target,result(c.operationId).single().targetUri)
+        access.aliases.clear();access.states[a.contentUri]=FilePresence.UNKNOWN
+        access.states[target]=FilePresence.ABSENT
+        operations=LibraryFileOperations(db,scanner,access)
+        operations.consentResult(c.operationId,true,c.requestToken)
+        assertNull(db.trackDao().getTrackById(a.id))
+    }
+
+    @Test fun `confirmed deletion detaches completed download only and retains history artwork`() = runBlocking {
+        access.sdk=29;val a=add();val unrelated=add(2)
+        val art=java.io.File(context.filesDir,"artwork_cache/history.jpg").apply { parentFile!!.mkdirs();writeText("fixture") }
+        val artUri=android.net.Uri.fromFile(art).toString()
+        db.trackDao().updateTrack(a.copy(artworkUri=artUri))
+        db.listeningHistoryDao().insertEvent(ListeningHistoryEntity(trackId=a.id,trackTitle=a.title,artistName=a.artist,albumName=a.album,genre="Other",durationListenedMs=12,artworkUri=artUri))
+        val record=DownloadRecordEntity(requestKey="one",title="Song",artist="Artist",status="COMPLETED",savedUri=a.contentUri,trackId=a.id)
+        val saved=db.downloadDao().upsert(record)
+        val other=db.downloadDao().upsert(record.copy(requestKey="two",savedUri=unrelated.contentUri,trackId=unrelated.id))
+        start(a)
+        assertTrue(art.exists());assertEquals("CANCELLED",db.downloadDao().getById(saved)!!.status)
+        assertEquals("",db.downloadDao().getById(saved)!!.savedUri)
+        assertEquals("COMPLETED",db.downloadDao().getById(other)!!.status)
+        assertNotNull(db.trackDao().getTrackById(unrelated.id))
     }
 
 }

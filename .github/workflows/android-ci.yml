@@ -275,16 +275,18 @@ jobs:
         if: always() && steps.revision.outcome == 'success'
         run: |
           python3 - <<'PYSCHEMA'
-          import base64, gzip, subprocess
+          import base64, gzip, subprocess, re
           from pathlib import Path
-          path = Path("app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/8.json")
+          source = Path("app/src/main/java/com/neoplayer/app/data/local/NeoPlayerDatabase.kt").read_text()
+          version = int(re.search(r"version\s*=\s*(\d+)", source).group(1))
+          path = Path(f"app/schemas/com.neoplayer.app.data.local.NeoPlayerDatabase/{version}.json")
           tracked = subprocess.check_output(["git", "ls-files", str(path)], text=True).strip()
           if path.exists() and not tracked:
               encoded = base64.b64encode(gzip.compress(path.read_bytes())).decode()
               chunks = [encoded[i:i+2800] for i in range(0, len(encoded), 2800)]
               for i, chunk in enumerate(chunks):
-                  print(f"::notice title=Generated Room v8 schema {i+1}/{len(chunks)}::{chunk}")
-          assert tracked, "Commit the actual KSP-generated v8 schema before delivery"
+                  print(f"::notice title=Generated Room v{version} schema {i+1}/{len(chunks)}::{chunk}")
+          assert tracked, f"Commit the actual KSP-generated v{version} schema before delivery"
           PYSCHEMA
           git diff --exit-code -- app/schemas/
 

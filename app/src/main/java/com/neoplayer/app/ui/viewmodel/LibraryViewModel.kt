@@ -633,6 +633,8 @@ class LibraryViewModel(
         }
     }
 
+    private val _fileOperationBusy=MutableStateFlow(false)
+    val fileOperationBusy=_fileOperationBusy.asStateFlow()
     val pendingFileOperations = container.fileOperations.pending
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val excludedTracks = container.fileOperations.excluded
@@ -648,12 +650,16 @@ class LibraryViewModel(
         container.fileOperations.start(ids, com.neoplayer.app.data.media.FileAction.TRASH)
     }
     fun restoreRemovedTracks() = fileOperation { container.fileOperations.restoreRemoved() }
-    fun continueFileOperation() = fileOperation { container.fileOperations.continuePending() }
-    fun cancelFileOperation() = fileOperation { container.fileOperations.cancelPending() }
-    fun fileConsentResult(id: String, granted: Boolean, token: String) = fileOperation {
+    fun continueFileOperation() = fileOperation(allowPending=true) { container.fileOperations.continuePending() }
+    fun cancelFileOperation() = fileOperation(allowPending=true) { container.fileOperations.cancelPending() }
+    fun fileConsentResult(id: String, granted: Boolean, token: String) = fileOperation(allowPending=true) {
         container.fileOperations.consentResult(id, granted, token)
     }
-    private fun fileOperation(block: suspend () -> com.neoplayer.app.data.media.FileOperationProgress) {
+    private fun fileOperation(allowPending: Boolean=false,block: suspend () -> com.neoplayer.app.data.media.FileOperationProgress) {
+        if(!allowPending && (_fileOperationBusy.value || pendingFileOperations.value.isNotEmpty())) {
+            _events.tryEmit(LibraryUiEvent.Message("A file operation is already running; finish or cancel it first"));return
+        }
+        if(!_fileOperationBusy.compareAndSet(false,true)) return
         viewModelScope.launch {
             try {
                 when (val result = block()) {
@@ -664,7 +670,7 @@ class LibraryViewModel(
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (_: Exception) {
                 _events.emit(LibraryUiEvent.Message("File operation interrupted. Continue or cancel in Settings; unconfirmed files stay in Neo."))
-            }
+            } finally { _fileOperationBusy.value=false }
         }
     }
 

@@ -20,7 +20,7 @@ fun rememberAudioDeleter(onConsentResult: (Boolean) -> Unit): (IntentSender) -> 
         callback.value(it.resultCode == Activity.RESULT_OK)
     }
     return { sender ->
-        try { launcher.launch(IntentSenderRequest.Builder(sender).build()) }
-        catch (_: Exception) { callback.value(false) }
+        // Caller reports launch failures separately; do not disguise them as a user's denial.
+        launcher.launch(IntentSenderRequest.Builder(sender).build())
     }
 }

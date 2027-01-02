@@ -22,7 +22,8 @@ fun FileOperationDialog(
     onRemove: () -> Unit,
     onDelete: () -> Unit,
     onTrash: (() -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    enabled: Boolean=true
 ) {
     com.neoplayer.app.ui.components.NativeAlertDialog(
         stackedActions = true,
@@ -40,11 +41,11 @@ fun FileOperationDialog(
         },
         confirmButton = {
             Column {
-                NativeAlertAction(modifier = Modifier.testTag("file_operation_delete"), onClick = onDelete) {
+                NativeAlertAction(modifier = Modifier.testTag("file_operation_delete"), enabled=enabled,onClick = onDelete) {
                     Text("Delete $count from device", color = MaterialTheme.colorScheme.error)
                 }
-                if (Build.VERSION.SDK_INT >= 30 && onTrash != null) NativeAlertAction(onClick = onTrash) { Text("Move $count to device trash") }
-                NativeAlertAction(modifier = Modifier.testTag("file_operation_remove"), onClick = onRemove) { Text("Remove $count from Neo") }
+                if (Build.VERSION.SDK_INT >= 30 && onTrash != null) NativeAlertAction(enabled=enabled,onClick = onTrash) { Text("Move $count to device trash") }
+                NativeAlertAction(modifier = Modifier.testTag("file_operation_remove"), enabled=enabled,onClick = onRemove) { Text("Remove $count from Neo") }
             }
         },
         dismissButton = { NativeAlertAction(onClick = onDismiss) { Text("Cancel") } }

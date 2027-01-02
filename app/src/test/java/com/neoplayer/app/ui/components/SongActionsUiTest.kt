@@ -220,4 +220,12 @@ class SongActionsUiTest {
         compose.runOnIdle { assertTrue(called); assertTrue(dismissed) }
     }
 
+    @Test fun `pending file operation disables existing destructive confirmation actions`() {
+        var deleted=false;var removed=false
+        compose.setContent { MaterialTheme { FileOperationDialog(1,listOf("One"),{removed=true},{deleted=true},null,{},enabled=false) } }
+        compose.onNodeWithTag("file_operation_delete").assertIsNotEnabled().performTouchInput { click() }
+        compose.onNodeWithTag("file_operation_remove").assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertFalse(deleted);assertFalse(removed) }
+    }
+
 }

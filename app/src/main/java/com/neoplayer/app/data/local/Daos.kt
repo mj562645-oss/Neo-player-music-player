@@ -41,6 +41,9 @@ interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY id")
     suspend fun getTrackedTracksOnce(): List<TrackEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM tracks WHERE artworkUri = :uri) OR EXISTS(SELECT 1 FROM listening_history WHERE artworkUri = :uri)")
+    suspend fun isArtworkReferenced(uri: String): Boolean
+
     @Query("SELECT * FROM tracks ORDER BY id")
     fun observeTrackedTracks(): Flow<List<TrackEntity>>
 
@@ -399,6 +402,9 @@ interface DownloadDao {
     @Query("UPDATE download_records SET status = :status, progressPercent = :progress, statusMessage = :message, updatedAt = :now WHERE id = :id")
     suspend fun updateProgress(id: Long, status: String, progress: Int, message: String, now: Long)
 
+    @Query("UPDATE download_records SET status = 'CANCELLED', statusMessage = 'Deleted from device', progressPercent = 0, savedUri = '', savedPath = '', trackId = 0, updatedAt = :now WHERE status = 'COMPLETED' AND (trackId = :id OR savedUri = :source OR savedUri = :target)")
+    suspend fun detachDeletedFile(id: Long,source: String,target: String,now: Long)
+
     @Query("DELETE FROM download_records WHERE id = :id")
     suspend fun deleteById(id: Long)
 
@@ -446,6 +452,7 @@ interface IntelligenceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSession(row: MeasuredSessionEntity)
     @Query("DELETE FROM measured_sessions WHERE updatedAt < :cutoff OR token NOT IN (SELECT token FROM measured_sessions ORDER BY updatedAt DESC LIMIT 20000)") suspend fun pruneSessions(cutoff: Long)
     @Query("SELECT * FROM track_features WHERE trackId = :id") suspend fun feature(id: Long): TrackFeatureEntity?
+    @Query("DELETE FROM track_features WHERE trackId = :id") suspend fun deleteFeatures(id: Long)
     @Query("DELETE FROM track_features") suspend fun clearFeatures()
     @Query("SELECT * FROM track_features") suspend fun features(): List<TrackFeatureEntity>
     @Query("SELECT * FROM track_features") fun observeFeatures(): Flow<List<TrackFeatureEntity>>
