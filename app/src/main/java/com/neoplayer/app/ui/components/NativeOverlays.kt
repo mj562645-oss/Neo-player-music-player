@@ -111,8 +111,8 @@ internal fun NativeAlertDialog(onDismissRequest: () -> Unit,confirmButton: @Comp
     }
 }
 
-@Composable internal fun NativeAlertAction(onClick: () -> Unit,modifier: Modifier=Modifier,content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min=48.dp).then(Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick))
+@Composable internal fun NativeAlertAction(onClick: () -> Unit,modifier: Modifier=Modifier,enabled: Boolean=true,content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min=48.dp).then(Modifier.clickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,onClick=onClick))
         .padding(horizontal=12.dp,vertical=10.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
         ProvideTextStyle(TextStyle(color=NativeCoral,fontSize=17.sp,fontWeight=FontWeight.SemiBold)) { content() }
     }

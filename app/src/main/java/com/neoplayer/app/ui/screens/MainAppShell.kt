@@ -1,5 +1,8 @@
 package com.neoplayer.app.ui.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+
 import androidx.compose.foundation.background
 import android.Manifest
 import android.app.Activity
@@ -250,6 +253,7 @@ fun MainAppShell(
     var pendingFileConsentToken by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showRestoreRemovedConfirmation by remember { mutableStateOf(false) }
     val excludedSongs by libraryViewModel.excludedTracks.collectAsStateWithLifecycle()
+    val fileOperationBusy by libraryViewModel.fileOperationBusy.collectAsStateWithLifecycle()
     val pendingFileOperations by libraryViewModel.pendingFileOperations.collectAsStateWithLifecycle()
     // Bumped on every resume so the audio-permission grant is re-read from the system - it can be
     // granted or revoked in Settings while the app is in the background.
@@ -1673,8 +1677,14 @@ fun MainAppShell(
                         confirmButton={TextButton(onClick={libraryViewModel.deleteTracks(ids,false);pendingLibraryRemovalIds=null;songSelection=SongSelection()}) { Text("Remove from Neo") }},
                         dismissButton={TextButton(onClick={pendingLibraryRemovalIds=null}) { Text("Cancel") }})
                 }
+                if(fileOperationBusy || pendingFileOperations.isNotEmpty()) {
+                    // Existing shell overlay; no second confirmation or deletion implementation.
+                    androidx.compose.material3.LinearProgressIndicator(modifier=Modifier.fillMaxWidth()
+                        .semantics { contentDescription=if(pendingFileOperations.any { it.state=="AWAITING_CONSENT" }) "Waiting for Android file authorization" else "Processing file operation" })
+                }
                 pendingSongFileIds?.let { ids ->
                     FileOperationDialog(ids.size, ids.mapNotNull { id -> tracks.firstOrNull { it.id == id }?.title },
+                        enabled=!fileOperationBusy && pendingFileOperations.isEmpty(),
                         onRemove = { libraryViewModel.deleteTracks(ids, false); pendingSongFileIds = null; songSelection = SongSelection() },
                         onDelete = { libraryViewModel.deleteTracks(ids, true); pendingSongFileIds = null; songSelection = SongSelection() },
                         onTrash = if (ids.any { id -> tracks.any { it.id == id && it.contentUri.startsWith("content://media/") } }) ({
@@ -1694,7 +1704,7 @@ fun MainAppShell(
 
                 shellTrackPendingDelete?.let { pending ->
                     com.neoplayer.app.ui.components.FileOperationDialog(
-                        count = 1, titles = listOf(pending.title),
+                        count = 1, titles = listOf(pending.title),enabled=!fileOperationBusy && pendingFileOperations.isEmpty(),
                         onRemove = { libraryViewModel.deleteTracks(listOf(pending.id), false); shellTrackPendingDelete = null },
                         onDelete = { libraryViewModel.deleteTracks(listOf(pending.id), true); shellTrackPendingDelete = null },
                         onTrash = if (pending.contentUri.startsWith("content://media/")) ({

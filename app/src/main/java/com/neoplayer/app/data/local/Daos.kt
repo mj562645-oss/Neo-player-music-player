@@ -446,6 +446,7 @@ interface IntelligenceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSession(row: MeasuredSessionEntity)
     @Query("DELETE FROM measured_sessions WHERE updatedAt < :cutoff OR token NOT IN (SELECT token FROM measured_sessions ORDER BY updatedAt DESC LIMIT 20000)") suspend fun pruneSessions(cutoff: Long)
     @Query("SELECT * FROM track_features WHERE trackId = :id") suspend fun feature(id: Long): TrackFeatureEntity?
+    @Query("DELETE FROM track_features WHERE trackId = :id") suspend fun deleteFeatures(id: Long)
     @Query("DELETE FROM track_features") suspend fun clearFeatures()
     @Query("SELECT * FROM track_features") suspend fun features(): List<TrackFeatureEntity>
     @Query("SELECT * FROM track_features") fun observeFeatures(): Flow<List<TrackFeatureEntity>>

@@ -26,6 +26,9 @@ class AndroidAudioFileAccessTest {
     private val uri="content://media/external_primary/audio/media/42"
     private var deleteCount=0
     private var calls=0
+    private var requestMethod: String?=null
+    private var lastSelection: String?=null
+    private var lastArgs: List<String>?=null
     private var mode="present"
     private var deleteError: SecurityException? = null
     private val files=mutableListOf<File>()
@@ -40,7 +43,15 @@ class AndroidAudioFileAccessTest {
             if(mode=="denied") throw SecurityException("denied")
             return deleteCount
         }
+        override fun call(method: String,arg: String?,extras: android.os.Bundle?): android.os.Bundle {
+            requestMethod=method
+            val pending=android.app.PendingIntent.getBroadcast(context,0,android.content.Intent("neo.SYSTEM_DELETE"),android.app.PendingIntent.FLAG_IMMUTABLE)
+            return android.os.Bundle().apply {
+                putParcelable("result",pending);putParcelable("android.provider.extra.RESULT",pending)
+            }
+        }
         override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor? {
+            lastSelection=selection;lastArgs=selectionArgs?.toList()
             if(mode=="null") return null
             if(mode=="denied") throw SecurityException("denied")
             return MatrixCursor(projection!!).apply {
@@ -165,6 +176,42 @@ class AndroidAudioFileAccessTest {
         val docs=documents();docs.fail=true
         assertTrue(access.delete("content://neo.documents/document/42") is AudioDeleteResult.Failed)
         assertEquals(0,docs.deletes)
+    }
+
+    @Test fun `MediaStore audio file and downloads items share exact physical identity`() {
+        assertTrue(access.isMediaUri("content://media/external_primary/file/42"))
+        assertTrue(access.isMediaUri("content://media/external_primary/downloads/42"))
+        assertEquals(access.identity(uri),access.identity("content://media/external_primary/file/42"))
+        assertNotEquals(access.identity(uri),access.identity("content://media/external_primary/file/43"))
+        assertFalse(access.isMediaUri("content://media/external_primary/file/42?other=1"))
+    }
+    @Test fun `legacy shared file import resolves by exact DATA without raw unlink`() {
+        val source="file:///storage/emulated/0/Download/imported.m4a"
+        assertEquals("content://media/external/audio/media/42",access.resolve(source))
+        assertEquals("_data = ?",lastSelection)
+        assertEquals(listOf("/storage/emulated/0/Download/imported.m4a"),lastArgs)
+        assertEquals(0,calls)
+    }
+    @Test fun `unindexed shared file is never guessed from display name`() {
+        mode="absent"
+        val source="file:///storage/emulated/0/Music/not-indexed.flac"
+        assertEquals(source,access.resolve(source))
+        assertTrue(access.delete(source) is AudioDeleteResult.Failed)
+        assertEquals(0,calls)
+    }
+    @Test fun `native Android batch request accepts downloads and files collections`() {
+        val sender=access.request(listOf("content://media/external_primary/downloads/42","content://media/external_primary/file/43"),FileAction.DELETE)
+        assertNotNull(sender)
+        assertTrue(requestMethod.orEmpty().contains("delete"))
+        assertEquals(0,calls)
+    }
+    @Test fun `Music Downloads and other indexed audio paths use provider deletion`() {
+        for((folder,extension) in listOf("Music" to "mp3","Download" to "flac","Podcasts" to "wav","Recordings" to "m4a")) {
+            val source="file:///storage/emulated/0/$folder/test.$extension"
+            deleteCount=1
+            assertEquals(AudioDeleteResult.Deleted,access.delete(source))
+        }
+        assertEquals(4,calls)
     }
 
 }

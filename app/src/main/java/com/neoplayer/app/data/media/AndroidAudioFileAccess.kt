@@ -21,6 +21,9 @@ enum class FilePresence { PRESENT, ABSENT, TRASHED, UNKNOWN }
 /** Android boundary separated from the durable operation policy for deterministic tests. */
 interface AudioFileAccess {
     val sdk: Int
+    /** Resolve exact provider identity, never guess by display name or use a raw path to delete. */
+    fun resolve(value: String): String = value
+    fun identity(value: String): String = resolve(value)
     fun isMediaUri(value: String): Boolean
     fun inspect(value: String): FilePresence
     fun delete(value: String): AudioDeleteResult
@@ -33,18 +36,47 @@ class AndroidAudioFileAccess(
 ) : AudioFileAccess {
     private val resolver get() = context.contentResolver
 
-    override fun isMediaUri(value: String): Boolean {
-        val uri = Uri.parse(value)
-        val parts = uri.pathSegments
-        return uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY && parts.size == 4 &&
-            parts[0].isNotBlank() && parts[1] == "audio" && parts[2] == "media" &&
-            (parts[3].toLongOrNull() ?: 0) > 0
+    private fun mediaItem(uri: Uri): Boolean {
+        val parts=uri.pathSegments
+        return uri.scheme=="content" && uri.authority==MediaStore.AUTHORITY &&
+            parts.firstOrNull()?.isNotBlank()==true && (parts.lastOrNull()?.toLongOrNull() ?: 0)>0 &&
+            ((parts.size==4 && parts[1]=="audio" && parts[2]=="media") ||
+                (parts.size==3 && parts[1] in setOf("file","downloads"))) && uri.query==null && uri.fragment==null
     }
 
+    override fun resolve(value: String): String {
+        val uri=Uri.parse(value)
+        if(mediaItem(uri)) return uri.toString()
+        // Official document→MediaStore mapping preserves the provider's real volume and row ID.
+        if(Build.VERSION.SDK_INT>=29 && uri.scheme=="content" && DocumentsContract.isDocumentUri(context,uri)) {
+            try { MediaStore.getMediaUri(context,uri)?.takeIf(::mediaItem)?.let { return it.toString() } }
+            catch(_: Exception) { /* Keep the original SAF URI; never fabricate an ID from a filename. */ }
+        }
+        // Legacy shared file imports are resolved by exact indexed DATA identity, not deleted by path.
+        if(uri.scheme=="file" && privateFile(uri)==null) {
+            try {
+                resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,arrayOf(MediaStore.MediaColumns._ID),
+                    "${MediaStore.MediaColumns.DATA} = ?",arrayOf(uri.path ?: return value),null)?.use { cursor ->
+                    if(cursor.moveToFirst()) {
+                        val id=cursor.getLong(0)
+                        if(id>0 && !cursor.moveToNext()) return android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id).toString()
+                    }
+                }
+            } catch(_: Exception) { /* Unresolvable shared paths are rejected by delete(), never unlinked. */ }
+        }
+        return value
+    }
+
+    override fun identity(value: String): String {
+        val uri=Uri.parse(resolve(value))
+        return if(mediaItem(uri)) "media:${uri.pathSegments.first()}:${uri.lastPathSegment}" else uri.toString()
+    }
+    override fun isMediaUri(value: String): Boolean = mediaItem(Uri.parse(resolve(value)))
+
     override fun inspect(value: String): FilePresence = try {
-        val uri = Uri.parse(value)
+        val uri = Uri.parse(resolve(value))
         when {
-            isMediaUri(value) -> {
+            mediaItem(uri) -> {
                 val columns = if (sdk >= 30) arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED)
                     else arrayOf(MediaStore.MediaColumns._ID)
                 // Explicitly include trashed rows: a normal query hides them even when not deleted.
@@ -71,7 +103,7 @@ class AndroidAudioFileAccess(
 
     override fun request(values: List<String>, action: FileAction): IntentSender {
         require(sdk >= 30 && values.isNotEmpty() && values.size <= 500 && values.all(::isMediaUri))
-        val uris = values.map(Uri::parse)
+        val uris = values.map { Uri.parse(resolve(it)) }.distinct()
         // Keep the real runtime API guard even when tests inject a policy SDK.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return when (action) {
@@ -83,10 +115,10 @@ class AndroidAudioFileAccess(
     }
 
     override fun delete(value: String): AudioDeleteResult {
-        val uri = Uri.parse(value)
+        val uri = Uri.parse(resolve(value))
         return try {
             val deleted = when {
-                isMediaUri(value) -> resolver.delete(uri, null, null) > 0
+                mediaItem(uri) -> resolver.delete(uri, null, null) > 0
                 DocumentsContract.isDocumentUri(context, uri) -> {
                     val supported = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), android.os.Bundle(), null)?.use {
                         it.moveToFirst() && (it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_DELETE) != 0

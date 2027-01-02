@@ -65,7 +65,11 @@ class LibraryFileOperations(
         mutex.withLock { scanner.withLibraryMutation {
             if (ledger.active().isNotEmpty()) return@withLibraryMutation FileOperationProgress.Message("A file operation is pending. Continue or cancel it first.")
             val op = UUID.randomUUID().toString()
-            val rows = ids.distinct().mapNotNull { db.trackDao().getTrackById(it) }
+            val selected = ids.distinct().mapNotNull { db.trackDao().getTrackById(it) }
+            val targets=selected.map { access.identity(it.contentUri) }.toSet()
+            // Same physical MediaStore item can have audio/file/document aliases in legacy imports.
+            // Never deduplicate by fingerprint: different copies are different physical files.
+            val rows = (selected + db.trackDao().getTrackedTracksOnce().filter { access.identity(it.contentUri) in targets }).distinctBy { it.id }
             if (rows.isEmpty()) return@withLibraryMutation FileOperationProgress.Message("No local songs to process")
             val now = System.currentTimeMillis()
             ledger.insert(rows.mapIndexed { index, row -> FileOperationEntity(op, row.id, row.contentUri, action.name, index, createdAt = now) })
@@ -83,7 +87,13 @@ class LibraryFileOperations(
                     !granted -> ledger.update(item.copy(state = "DENIED", message = "System request cancelled or denied"))
                     !identityStillMatches(item) -> ledger.update(item.copy(state = "FAILED", message = "File identity changed; select it again"))
                     access.sdk >= 30 -> verifySystemResult(item)
-                    else -> attemptDirect(item, allowConsent = false)
+                    else -> {
+                        val aliases=ledger.forOperation(id).filter { it.state=="READY" && access.identity(it.contentUri)==access.identity(item.contentUri) }
+                        attemptDirect(item, allowConsent = false)
+                        if(ledger.forOperation(id).any { it.trackId==item.trackId && it.state=="SUCCEEDED" }) {
+                            aliases.forEach { alias -> if(identityStillMatches(alias)) complete(alias) }
+                        }
+                    }
                 }
             }
             if (!granted) ledger.active().filter { it.operationId == id }.forEach {
@@ -126,20 +136,28 @@ class LibraryFileOperations(
     }
 
     private suspend fun advance(id: String): FileOperationProgress {
+        val identities=ledger.forOperation(id).associate { it.trackId to access.identity(it.contentUri) }
         for (item in ledger.forOperation(id).filter { it.state == "READY" }) {
             if (ledger.forOperation(id).none { it.trackId == item.trackId && it.state == "READY" }) continue
             if (!identityStillMatches(item)) {
                 ledger.update(item.copy(state = "FAILED", message = "File identity changed; select it again")); continue
             }
             val action = FileAction.valueOf(item.action)
-            if (access.inspect(item.contentUri) != FilePresence.PRESENT) {
+            val presence=access.inspect(item.contentUri)
+            if (presence == FilePresence.ABSENT || (presence==FilePresence.TRASHED && action==FileAction.TRASH)) {
                 ledger.update(item.copy(state = "FAILED", message = "File is missing, trashed, disconnected or inaccessible")); continue
             }
             if (access.sdk >= 30 && access.isMediaUri(item.contentUri)) {
                 val batch = ledger.forOperation(id).filter { it.state == "READY" && it.action == item.action &&
-                    access.isMediaUri(it.contentUri) && identityStillMatches(it) && access.inspect(it.contentUri) == FilePresence.PRESENT }.take(500)
+                    access.isMediaUri(it.contentUri) && identityStillMatches(it) && access.inspect(it.contentUri) != FilePresence.ABSENT }
+                    .groupBy { identities[it.trackId] }.values.let { groups ->
+                        val batch=mutableListOf<FileOperationEntity>()
+                        for(group in groups) { if(batch.size+group.size>500) break;batch.addAll(group) }
+                        // A single identity with >500 aliases is still bounded; later aliases reconcile below.
+                        if(batch.isEmpty()) groups.first().take(500) else batch
+                    }
                 try {
-                    val sender = access.request(batch.map { it.contentUri }, action)
+                    val sender = access.request(batch.map { access.resolve(it.contentUri) }.distinct(), action)
                     val token = UUID.randomUUID().toString()
                     db.withTransaction { batch.forEach { ledger.update(it.copy(state = "AWAITING_CONSENT", message = token)) } }
                     return consentProgress(id, sender)
@@ -152,6 +170,11 @@ class LibraryFileOperations(
             } else {
                 val consent = attemptDirect(item, allowConsent = true)
                 if (consent != null) return consentProgress(id, consent)
+                if(ledger.forOperation(id).any { it.trackId==item.trackId && it.state=="SUCCEEDED" }) {
+                    // Already confirmed absent: remove all aliases without deleting the file twice.
+                    ledger.forOperation(id).filter { it.state=="READY" && identities[it.trackId]==identities[item.trackId] }
+                        .forEach { alias -> if(identityStillMatches(alias)) complete(alias) }
+                }
             }
         }
         return summary(id)
@@ -160,7 +183,11 @@ class LibraryFileOperations(
     private suspend fun attemptDirect(item: FileOperationEntity, allowConsent: Boolean): IntentSender? {
         ledger.update(item.copy(state = "EXECUTING"))
         return when (val result = access.delete(item.contentUri)) {
-            AudioDeleteResult.Deleted -> { complete(item); null }
+            AudioDeleteResult.Deleted -> {
+                if(access.inspect(item.contentUri)==FilePresence.ABSENT) complete(item)
+                else ledger.update(item.copy(state="FAILED",message="Provider reported deletion but absence could not be verified; file kept in Neo"))
+                null
+            }
             is AudioDeleteResult.Failed -> { ledger.update(item.copy(state = "FAILED", message = result.reason)); null }
             is AudioDeleteResult.Consent -> {
                 if (allowConsent) { ledger.update(item.copy(state = "AWAITING_CONSENT", message = UUID.randomUUID().toString())); result.sender }
@@ -184,7 +211,12 @@ class LibraryFileOperations(
 
     private suspend fun complete(item: FileOperationEntity) {
         // OS deletion is already confirmed. Evict decoder/queue occurrences before deleting Room rows.
-        if (item.action == FileAction.DELETE.name && identityStillMatches(item)) onConfirmedDelete(item.contentUri, item.trackId)
+        val removed=db.trackDao().getTrackById(item.trackId)
+        if (item.action == FileAction.DELETE.name && identityStillMatches(item)) {
+            try { onConfirmedDelete(item.contentUri, item.trackId) }
+            catch(cancel: CancellationException) { throw cancel }
+            catch(error: Exception) { android.util.Log.w("NeoFileDelete","Playback eviction callback failed; Room invalidation will evict the deleted item",error) }
+        }
         db.withTransaction {
             if (!identityStillMatches(item)) {
                 ledger.update(item.copy(state = "FAILED", message = "File identity changed during operation"))
@@ -194,10 +226,14 @@ class LibraryFileOperations(
             else {
                 db.playlistDao().removeDeletedTrack(item.trackId)
                 db.lyricsDao().deleteLyrics(item.trackId)
+                db.intelligenceDao().deleteFeatures(item.trackId)
                 db.trackDao().deleteTracksByIds(listOf(item.trackId))
                 db.queueDao().pruneUnavailable()
             }
             ledger.update(item.copy(state = "SUCCEEDED", message = if (item.action == "TRASH") "Moved to device trash" else "Deleted from device"))
+        }
+        if(item.action==FileAction.DELETE.name && db.trackDao().getTrackById(item.trackId)==null) {
+            scanner.cleanupDeletedArtwork(removed?.artworkUri)
         }
     }
 
